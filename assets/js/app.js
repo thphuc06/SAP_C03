@@ -1,22 +1,22 @@
 {
 /* ============ constants ============ */
 const DOM = {
-  1:{n:'Kiến trúc cloud‑native',en:'Architecture Design and Implementation Built for the Cloud',w:25,c:'#8C4FFF',ic:['Amazon-EventBridge','Amazon-Simple-Queue-Service','Amazon-Elastic-Kubernetes-Service','Amazon-Bedrock','AWS-Transit-Gateway','Amazon-DynamoDB'],
-     t:['1.1 Kiến trúc built for the cloud','1.2 Tích hợp AI/ML','1.3 Hybrid cloud','1.4 Kiến trúc mạng','1.5 Dữ liệu, storage, database']},
-  2:{n:'Bảo mật, tuân thủ, quản trị',en:'Security, Compliance, and Governance',w:25,c:'#DD344C',ic:['AWS-Identity-and-Access-Management','AWS-Key-Management-Service','AWS-Organizations','AWS-Security-Hub','Amazon-GuardDuty'],
-     t:['2.1 Identity security','2.2 Mã hoá và quản lý khoá','2.3 Quản trị multi‑account','2.4 Đáp ứng compliance','2.5 Bảo mật và responsible AI']},
-  3:{n:'Tối ưu chi phí',en:'Cost-Optimized Architecture Design',w:15,c:'#7AA116',ic:['AWS-Cost-Explorer','Savings-Plans','AWS-Budgets','AWS-Compute-Optimizer'],
-     t:['3.1 Mô hình giá','3.2 Chi phí truyền dữ liệu và mạng','3.3 Phân bổ và theo dõi chi phí','3.4 Chi phí storage và database']},
+  1:{n:'Cloud-native architecture',en:'Architecture Design and Implementation Built for the Cloud',w:25,c:'#8C4FFF',ic:['Amazon-EventBridge','Amazon-Simple-Queue-Service','Amazon-Elastic-Kubernetes-Service','Amazon-Bedrock','AWS-Transit-Gateway','Amazon-DynamoDB'],
+     t:['1.1 Architecture built for the cloud','1.2 AI/ML integration','1.3 Hybrid cloud','1.4 Network architecture','1.5 Data, storage and databases']},
+  2:{n:'Security, compliance, governance',en:'Security, Compliance, and Governance',w:25,c:'#DD344C',ic:['AWS-Identity-and-Access-Management','AWS-Key-Management-Service','AWS-Organizations','AWS-Security-Hub','Amazon-GuardDuty'],
+     t:['2.1 Identity security','2.2 Encryption and key management','2.3 Multi-account governance','2.4 Meeting compliance requirements','2.5 Security and responsible AI']},
+  3:{n:'Cost optimization',en:'Cost-Optimized Architecture Design',w:15,c:'#7AA116',ic:['AWS-Cost-Explorer','Savings-Plans','AWS-Budgets','AWS-Compute-Optimizer'],
+     t:['3.1 Pricing models','3.2 Data transfer and network costs','3.3 Cost allocation and tracking','3.4 Storage and database costs']},
   4:{n:'Resilience, migration, DR',en:'Resilience, Migration, and Business Continuity',w:15,c:'#ED7100',ic:['AWS-Application-Migration-Service','AWS-Elastic-Disaster-Recovery','AWS-Backup','AWS-Resilience-Hub'],
-     t:['4.1 Chiến lược migration','4.2 Disaster recovery','4.3 Business continuity']},
-  5:{n:'Vận hành và tự động hoá',en:'Operational Excellence and Automation',w:20,c:'#E7157B',ic:['AWS-CloudFormation','AWS-CodePipeline','Amazon-CloudWatch','AWS-Systems-Manager','AWS-X-Ray'],
-     t:['5.1 Infrastructure as code','5.2 CI/CD và DevSecOps','5.3 Observability','5.4 Tự động hoá vận hành']},
-  0:{n:'Chiến lược thi và tổng hợp',en:'Cross-cutting and exam technique',w:0,c:'#0f172a',ic:['AWS-Well-Architected-Tool'],t:[]}
+     t:['4.1 Migration strategy','4.2 Disaster recovery','4.3 Business continuity']},
+  5:{n:'Operations and automation',en:'Operational Excellence and Automation',w:20,c:'#E7157B',ic:['AWS-CloudFormation','AWS-CodePipeline','Amazon-CloudWatch','AWS-Systems-Manager','AWS-X-Ray'],
+     t:['5.1 Infrastructure as code','5.2 CI/CD and DevSecOps','5.3 Observability','5.4 Operational automation']},
+  0:{n:'Exam strategy and review',en:'Cross-cutting and exam technique',w:0,c:'#0f172a',ic:['AWS-Well-Architected-Tool'],t:[]}
 };
 const EXAMS = {
-  d1:{t:'Đề luyện Domain 1',min:96,d:1}, d2:{t:'Đề luyện Domain 2',min:96,d:2}, d3:{t:'Đề luyện Domain 3',min:96,d:3},
-  d4:{t:'Đề luyện Domain 4',min:96,d:4}, d5:{t:'Đề luyện Domain 5',min:96,d:5},
-  mock:{t:'Full mock 75 câu',min:180,d:0}, mock2:{t:'Full mock 2 · 75 câu',min:180,d:0}, mix:{t:'Trộn ngẫu nhiên 20 câu',min:48,d:0}, wrong:{t:'Ôn lại câu đã sai',min:0,d:0}
+  d1:{t:'Domain 1 practice',min:96,d:1}, d2:{t:'Domain 2 practice',min:96,d:2}, d3:{t:'Domain 3 practice',min:96,d:3},
+  d4:{t:'Domain 4 practice',min:96,d:4}, d5:{t:'Domain 5 practice',min:96,d:5},
+  mock:{t:'Full mock exam 1',min:180,d:0}, mock2:{t:'Full mock exam 2',min:180,d:0}, mix:{t:'Random mix of 20',min:48,d:0}, wrong:{t:'Review wrong answers',min:0,d:0}
 };
 const STICK = ['var(--y)','var(--p)','var(--g)','var(--b)'];
 const $ = (s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -121,7 +121,7 @@ const nextIvl=(c,g)=>{ // returns [ivlDays, dueMs]
   else {ivl=Math.max(2,ivl*ef*1.3);ef+=.15}
   return [ivl,ivl*DAY,ef];
 };
-const fmtIvl=ms=>ms<60*MIN?`${Math.round(ms/MIN)} phút`:ms<DAY?`${Math.round(ms/36e5)} giờ`:`${Math.round(ms/DAY)} ngày`;
+const fmtIvl=ms=>ms<60*MIN?`${Math.round(ms/MIN)} min`:ms<DAY?`${Math.round(ms/36e5)} h`:`${Math.round(ms/DAY)} d`;
 const grade=(id,g)=>{const c=card(id);const [ivl,ms,ef]=nextIvl(c,g);S.srs[id]={ivl,ef,due:Date.now()+ms,reps:g===0?0:c.reps+1,last:Date.now()};save()};
 const isDue=id=>{const c=S.srs[id];return c&&c.due<=Date.now()};
 const dueCount=I=>allCards(I).filter(c=>isDue(c.id)).length;
@@ -160,7 +160,7 @@ async function route(){
     else if(m=h.match(/^x-(\w+)$/)) await runExam(I,m[1]);
     else (routes[h]||home)(I);
     updDue(I);
-  }catch(e){console.error(e);app.innerHTML=`<div class="wrap sec"><div class="empty">Không tải được nội dung này. ${esc(e.message)}</div></div>`}
+  }catch(e){console.error(e);app.innerHTML=`<div class="wrap sec"><div class="empty">Could not load this content. ${esc(e.message)}</div></div>`}
   app.firstElementChild?.classList.add('view');
   window.scrollTo(0,0);
   reveal();
@@ -180,41 +180,41 @@ function home(I){
   const weak=[1,2,3,4,5].sort((a,b)=>R[a-1]-R[b-1])[0];
   const td=today();
   const items=[
-    ['les',`Học bài ${next.num}: ${next.titleVi||next.title}`,`#m${next.id}`,!!S.done[next.id]&&S.plan[td]?.les],
-    ['card',`Ôn ${dues||'các'} thẻ flashcard đến hạn`,'#cards',dues===0&&Object.keys(S.srs).length>0],
-    ['ex',`Làm đề luyện Domain ${weak} (domain yếu nhất)`,`#x-d${weak}`,false],
-    ['note','Chép câu sai vào bảng ghi chú','#notes',false]];
+    ['les',`Study lesson ${next.num}: ${next.title}`,`#m${next.id}`,!!S.done[next.id]&&S.plan[td]?.les],
+    ['card',`Review ${dues||'your'} due flashcards`,'#cards',dues===0&&Object.keys(S.srs).length>0],
+    ['ex',`Take the Domain ${weak} practice exam (weakest domain)`,`#x-d${weak}`,false],
+    ['note','Copy wrong answers to the notes board','#notes',false]];
   const P=S.plan[td]||(S.plan[td]={});
   const lastRun=Object.entries(S.exams).flatMap(([id,r])=>r.map(x=>({...x,id}))).sort((a,b)=>b.at-a.at)[0];
   // rings
   let rs='';[86,74,62,50,38].forEach((r,i)=>{const L=2*Math.PI*r;rs+=`<circle cx="100" cy="100" r="${r}" fill="none" stroke="var(--soft)" stroke-width="9"/><circle cx="100" cy="100" r="${r}" fill="none" stroke="${DOM[i+1].c}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${L}" stroke-dashoffset="${L}" data-to="${L*(1-Math.max(.005,R[i]))}" transform="rotate(-90 100 100)" style="transition:stroke-dashoffset 1.3s cubic-bezier(.2,.7,.2,1) ${i*110}ms"/>`});
   app.innerHTML=`<div>
   <section class="wrap" style="padding-top:clamp(32px,6vw,72px)">
-    <h1>Ôn AWS Solutions Architect Professional</h1>
-    <p class="lead">${total} bài học trong ${I.chapters.length} chương. Theo dõi mức sẵn sàng theo 5 domain của kỳ thi SAP‑C03.</p>
-    <div class="stats"><div><b>65 + 10</b><span>câu chấm điểm + câu không chấm</span></div><div><b>180 phút</b><span>thời gian làm bài</span></div><div><b>750 / 1000</b><span>điểm đỗ (thang 100–1000)</span></div><div><b>5 domain</b><span>AI xuất hiện ở mọi domain</span></div></div>
+    <h1>AWS Solutions Architect Professional prep</h1>
+    <p class="lead">${total} lessons in ${I.chapters.length} chapters. Track your readiness across the 5 domains of the SAP‑C03 exam.</p>
+    <div class="stats"><div><b>65 + 10</b><span>scored + unscored questions</span></div><div><b>180 min</b><span>exam time</span></div><div><b>750 / 1000</b><span>passing score (scale 100–1000)</span></div><div><b>5 domains</b><span>AI appears in every domain</span></div></div>
     <div class="map">${[1,2,3,4,5].map(d=>{const D=DOM[d],ms=I.modules.filter(m=>m.domain===d),dn=ms.filter(m=>S.done[m.id]).length;
-      return `<a class="dcol reveal" href="#d${d}" style="--c:${D.c};--p:${Math.round(R[d-1]*100)}%;height:${42+D.w*2.3}%;transition-delay:${d*70}ms"><div class="fill" style="height:${Math.max(4,R[d-1]*100)}%"></div><div class="pct">${D.w}%</div><div class="nm">Domain ${d}<br>${D.n}</div><div class="pr">${dn}/${ms.length} bài · sẵn sàng ${Math.round(R[d-1]*100)}%</div><div class="ic">${D.ic.map(k=>ico(k)).join('')}</div></a>`}).join('')}</div>
+      return `<a class="dcol reveal" href="#d${d}" style="--c:${D.c};--p:${Math.round(R[d-1]*100)}%;height:${42+D.w*2.3}%;transition-delay:${d*70}ms"><div class="fill" style="height:${Math.max(4,R[d-1]*100)}%"></div><div class="pct">${D.w}%</div><div class="nm">Domain ${d}<br>${D.n}</div><div class="pr">${dn}/${ms.length} lessons · ${Math.round(R[d-1]*100)}% ready</div><div class="ic">${D.ic.map(k=>ico(k)).join('')}</div></a>`}).join('')}</div>
   </section>
   <section class="wrap sec">
-    <h2>Hôm nay</h2>
-    ${hasData()&&(!S.bk||Date.now()-S.bk>7*DAY)?`<div class="card bkwarn" id="bkw"><div><b>${S.bk?`Đã ${Math.floor((Date.now()-S.bk)/DAY)} ngày chưa sao lưu.`:'Bạn chưa sao lưu tiến độ lần nào.'}</b><div class="mute small">Tiến độ chỉ lưu trên trình duyệt này. Xoá dữ liệu duyệt web hay đổi máy là mất.</div></div><span class="spacer"></span><button class="pri" id="bkn">Tải file sao lưu</button><a class="btn" href="#notes" id="bkm">Khôi phục…</a></div>`:''}
+    <h2>Today</h2>
+    ${hasData()&&(!S.bk||Date.now()-S.bk>7*DAY)?`<div class="card bkwarn" id="bkw"><div><b>${S.bk?`No backup for ${Math.floor((Date.now()-S.bk)/DAY)} days.`:'You have never backed up your progress.'}</b><div class="mute small">Progress is stored only in this browser. Clearing browsing data or switching devices loses it.</div></div><span class="spacer"></span><button class="pri" id="bkn">Download backup</button><a class="btn" href="#notes" id="bkm">Restore…</a></div>`:''}
     <div class="today">
-      <div class="card plan reveal"><div class="row"><h3>Kế hoạch học</h3><span class="hand mute" style="font-size:22px">${new Date().toLocaleDateString('vi-VN',{weekday:'long',day:'numeric',month:'numeric'})}</span></div>
-        <ul>${items.map(([k,t,href,auto],i)=>`<li class="${P[k]||auto?'done':''}"><input type="checkbox" id="pl-${k}" data-k="${k}" ${P[k]||auto?'checked':''}><label for="pl-${k}">${esc(t)}</label><span class="spacer"></span><a class="small mute" href="${href}">Mở</a></li>`).join('')}</ul></div>
-      <div class="card reveal"><div class="ring"><svg viewBox="0 0 200 200" id="rings">${rs}</svg><div><div class="big">${Math.round(overall*100)}%</div><div class="mute small">mức sẵn sàng, tính theo trọng số domain từ bài đã học, thẻ đã thuộc và điểm đề</div></div></div></div>
-      <div class="card reveal"><div class="big">${dues}</div><div class="mute small">thẻ đến hạn ôn hôm nay</div>
-        <div class="bar" style="margin:14px 0 6px"><i style="width:${total?done/total*100:0}%"></i></div><div class="small mute">${done}/${total} bài đã học</div>
-        ${lastRun?`<div class="small" style="margin-top:10px">Đề gần nhất: <b>${esc(EXAMS[lastRun.id]?.t||lastRun.id)}</b> · ${Math.round(lastRun.c/lastRun.t*100)}%</div>`:''}
-        <div class="row" style="margin-top:14px"><a class="btn pri" href="#m${next.id}">Học tiếp bài ${next.num}</a><a class="btn" href="#cards">Ôn thẻ</a></div></div>
+      <div class="card plan reveal"><div class="row"><h3>Study plan</h3><span class="hand mute" style="font-size:22px">${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</span></div>
+        <ul>${items.map(([k,t,href,auto],i)=>`<li class="${P[k]||auto?'done':''}"><input type="checkbox" id="pl-${k}" data-k="${k}" ${P[k]||auto?'checked':''}><label for="pl-${k}">${esc(t)}</label><span class="spacer"></span><a class="small mute" href="${href}">Open</a></li>`).join('')}</ul></div>
+      <div class="card reveal"><div class="ring"><svg viewBox="0 0 200 200" id="rings">${rs}</svg><div><div class="big">${Math.round(overall*100)}%</div><div class="mute small">readiness, weighted by domain from lessons done, cards mastered and exam scores</div></div></div></div>
+      <div class="card reveal"><div class="big">${dues}</div><div class="mute small">cards due today</div>
+        <div class="bar" style="margin:14px 0 6px"><i style="width:${total?done/total*100:0}%"></i></div><div class="small mute">${done}/${total} lessons done</div>
+        ${lastRun?`<div class="small" style="margin-top:10px">Last exam: <b>${esc(EXAMS[lastRun.id]?.t||lastRun.id)}</b> · ${Math.round(lastRun.c/lastRun.t*100)}%</div>`:''}
+        <div class="row" style="margin-top:14px"><a class="btn pri" href="#m${next.id}">Continue lesson ${next.num}</a><a class="btn" href="#cards">Review cards</a></div></div>
     </div>
   </section>
   <section class="wrap sec" style="padding-top:0">
-    <h2>Cách dùng trang này</h2>
+    <h2>How to use this site</h2>
     <div class="grid3" style="margin-top:20px">
-      <div class="card reveal"><h4>1. Học theo bài</h4><p class="mute small">Mỗi bài: ý cốt lõi, sơ đồ chạy theo khi cuộn, bảng so sánh, câu "trên đề thi", ví dụ tình huống và bẫy hay gặp. Bấm <b>Đánh dấu đã học</b> khi xong.</p></div>
-      <div class="card reveal"><h4>2. Ôn bằng flashcard</h4><p class="mute small">Thẻ của mọi bài vào chung một bộ lặp lại ngắt quãng. Chọn Quên / Khó / Nhớ / Dễ, thẻ khó quay lại sớm hơn. Phím tắt: Space lật, 1–4 chấm.</p></div>
-      <div class="card reveal"><h4>3. Thi thử và ghi chú</h4><p class="mute small">Đề luyện 40 câu mỗi domain và 2 đề full mock 75 câu có đồng hồ. Câu sai được lưu để ôn lại, có thể đẩy thẳng sang bảng ghi chú.</p></div>
+      <div class="card reveal"><h4>1. Study lesson by lesson</h4><p class="mute small">Each lesson has the core idea, diagrams that follow your scroll, comparison tables, "on the exam" tips, a worked scenario and common traps. Click <b>Mark as completed</b> when you finish.</p></div>
+      <div class="card reveal"><h4>2. Review with flashcards</h4><p class="mute small">Cards from every lesson share one spaced-repetition deck. Rate Again / Hard / Good / Easy; hard cards come back sooner. Shortcuts: Space flips, 1–4 rates.</p></div>
+      <div class="card reveal"><h4>3. Practice exams and notes</h4><p class="mute small">A 40-question practice exam per domain and two timed 75-question mocks. Wrong answers are saved for review and can go straight to your notes.</p></div>
     </div>
   </section></div>`;
   requestAnimationFrame(()=>requestAnimationFrame(()=>$$('#rings [data-to]').forEach(c=>c.style.strokeDashoffset=c.dataset.to)));
@@ -223,14 +223,14 @@ function home(I){
 }
 
 /* ============ LEARN ============ */
-const modCard=m=>`<a class="mod reveal" href="#m${m.id}" style="--c:${DOM[m.domain].c}"><div class="top"><span><span class="domain-dot" role="img" aria-label="${m.domain?`Domain ${m.domain}`:DOM[0].n}" title="${m.domain?`Domain ${m.domain}`:DOM[0].n}"></span>Lesson ${m.num}${m.c03?' <b class="dd">C03</b>':''}${m.task?` · Task ${m.task}`:''}</span><span class="done-dot ${S.done[m.id]?'on':''}">${S.done[m.id]?check:''}</span></div><div class="t">${esc(m.titleVi||m.title)}</div>${m.titleVi?`<div class="small mute">${esc(m.title)}</div>`:(m.core?`<div class="small mute">${esc(m.core.replace(/[*=`]/g,'').slice(0,110))}${m.core.length>110?'…':''}</div>`:'')}<div class="ic">${m.services.slice(0,6).map(k=>ico(k)).join('')}</div></a>`;
+const modCard=m=>`<a class="mod reveal" href="#m${m.id}" style="--c:${DOM[m.domain].c}"><div class="top"><span><span class="domain-dot" role="img" aria-label="${m.domain?`Domain ${m.domain}`:DOM[0].n}" title="${m.domain?`Domain ${m.domain}`:DOM[0].n}"></span>Lesson ${m.num}${m.c03?' <b class="dd">C03</b>':''}${m.task?` · Task ${m.task}`:''}</span><span class="done-dot ${S.done[m.id]?'on':''}">${S.done[m.id]?check:''}</span></div><div class="t">${esc(m.title)}</div>${false?`<div class="small mute">${esc(m.title)}</div>`:(m.core?`<div class="small mute">${esc(m.core.replace(/[*=`]/g,'').slice(0,110))}${m.core.length>110?'…':''}</div>`:'')}<div class="ic">${m.services.slice(0,6).map(k=>ico(k)).join('')}</div></a>`;
 const modGrid=ms=>`<div class="mods">${ms.map(modCard).join('')}</div>`;
 function learn(I){
-  app.innerHTML=`<div class="wrap sec"><h1>Bài học</h1><p class="lead">${I.modules.length} bài trong ${I.chapters.length} chương. Bài đã học có dấu tích.</p>
+  app.innerHTML=`<div class="wrap sec"><h1>Lessons</h1><p class="lead">${I.modules.length} lessons in ${I.chapters.length} chapters. Completed lessons are ticked.</p>
   ${I.chapters.map(chapter=>{
     const ms=I.modules.filter(m=>m.chapter===chapter.id);
     const done=ms.filter(m=>S.done[m.id]).length;
-    return `<section class="chapter" id="c${chapter.id}"><header class="chapter-head">${ico(chapter.icon)}<h2>${esc(chapterLabel(chapter))}</h2><span class="mute small">${done}/${ms.length} bài</span></header>${modGrid(ms)}</section>`;
+    return `<section class="chapter" id="c${chapter.id}"><header class="chapter-head">${ico(chapter.icon)}<h2>${esc(chapterLabel(chapter))}</h2><span class="mute small">${done}/${ms.length} done</span></header>${modGrid(ms)}</section>`;
   }).join('')}</div>`;
 }
 
@@ -240,13 +240,13 @@ function domain(I,d){
   const ms=I.modules.filter(m=>m.domain===d), r=readiness(I,d);
   const cs=I.cards.filter(c=>c.d===d);
   app.innerHTML=`<div class="wrap sec" style="--c:${D.c}">
-    <div class="crumb"><a href="#learn">Bài học</a><span>/</span><span>Domain ${d}</span></div>
+    <div class="crumb"><a href="#learn">Lessons</a><span>/</span><span>Domain ${d}</span></div>
     <div class="dhead" style="margin-top:14px">${d?`<div class="pct">${D.w}%</div>`:''}<div><h1 style="font-size:clamp(28px,4vw,44px)">${d?`Domain ${d}: `:''}${D.n}</h1><div class="mute">${D.en}</div></div><span class="spacer"></span><div class="chips">${serviceChips(D.ic)}</div></div>
     ${D.t.length?`<div class="tasks">${D.t.map(t=>`<div>${esc(t)}</div>`).join('')}</div>`:''}
     <div class="grid3" style="margin-top:24px">
-      <div class="card"><div class="big">${Math.round(r*100)}%</div><div class="mute small">mức sẵn sàng</div><div class="bar" style="margin-top:10px"><i style="width:${r*100}%"></i></div></div>
-      <div class="card"><div class="big">${cs.filter(c=>mastered(c.id)).length}/${cs.length}</div><div class="mute small">flashcard đã thuộc</div><a class="btn" style="margin-top:10px" href="#cards" data-d="${d}" id="dcards">Ôn thẻ domain này</a></div>
-      <div class="card"><div class="big">${d?15:'—'}</div><div class="mute small">câu đề luyện của domain</div>${d?`<a class="btn pri" style="margin-top:10px" href="#x-d${d}">Làm đề Domain ${d}</a>`:''}</div>
+      <div class="card"><div class="big">${Math.round(r*100)}%</div><div class="mute small">readiness</div><div class="bar" style="margin-top:10px"><i style="width:${r*100}%"></i></div></div>
+      <div class="card"><div class="big">${cs.filter(c=>mastered(c.id)).length}/${cs.length}</div><div class="mute small">flashcards mastered</div><a class="btn" style="margin-top:10px" href="#cards" data-d="${d}" id="dcards">Review this domain's cards</a></div>
+      <div class="card"><div class="big">${I.exams.find(e=>e.id===`d${d}`)?.n??'—'}</div><div class="mute small">practice questions in this domain</div>${d?`<a class="btn pri" style="margin-top:10px" href="#x-d${d}">Take the Domain ${d} exam</a>`:''}</div>
     </div>
     ${modGrid(ms)}</div>`;
   $('#dcards')?.addEventListener('click',()=>{sessionStorage.setItem('cf',String(d))});
@@ -273,15 +273,16 @@ async function lesson(I,id){
     ${[s.table,...(s.tables||[])].filter(Boolean).map(table).join('')}
     ${s.exam?`<div class="exam">${flagI}<div><b>On the exam</b>${paragraphs(s.exam)}</div></div>`:''}</div>`;
   const flow=m.flow?.steps?.length>=2?m.flow:null;
+  const tocItems=[...(flow?[['flow','Diagram']]:[]),...secs.map((s,i)=>[`s${i}`,s.heading]),...(m.example?[['ex','Scenario']]:[]),...(m.traps?.length?[['tr','Traps']]:[]),...(m.flashcards?.length?[['fc','Flashcards']]:[]),...(m.quiz?.length?[['qz','Quiz']]:[])];
   app.innerHTML=`<div style="--c:${D.c}">
   <div class="wrap lhead">
-    <div class="crumb"><a href="#learn">Bài học</a><span>/</span><a href="#d${m.domain}">${m.domain?`Domain ${m.domain}`:'Chiến lược thi'}</a><span>/</span><span>Lesson ${m.num}${m.c03?' · C03':''}${m.task?` · Task ${m.task}`:''}</span></div>
+    <div class="crumb"><a href="#learn">Lessons</a><span>/</span><a href="#d${m.domain}">${m.domain?`Domain ${m.domain}`:'Exam strategy'}</a><span>/</span><span>Lesson ${m.num}${m.c03?' · C03':''}${m.task?` · Task ${m.task}`:''}</span></div>
     <div class="row chapter-label">${ico(chapter.icon,'sm')}<span>${esc(chapterLabel(chapter))}</span></div>
-    <h1 style="margin-top:14px">${esc(m.titleVi||m.title)}</h1>
-    ${m.titleVi?`<div class="mute" style="margin-top:6px">${esc(m.title)}</div>`:`<div class="mute" style="margin-top:6px">${m.domain?`Domain ${m.domain} · ${DOM[m.domain].en}`:'Cross-cutting and exam technique'}</div>`}
+    <h1 style="margin-top:14px">${esc(m.title)}</h1>
+    ${false?`<div class="mute" style="margin-top:6px">${esc(m.title)}</div>`:`<div class="mute" style="margin-top:6px">${m.domain?`Domain ${m.domain} · ${DOM[m.domain].en}`:'Cross-cutting and exam technique'}</div>`}
     ${m.core?`<p class="core">${md(m.core)}</p>`:''}
     <div class="chips" style="margin-top:18px">${serviceChips(m.services)}</div>
-    <nav class="toc" id="toc">${flow?'<a href="#" data-t="flow">Diagram</a>':''}${secs.map((s,i)=>`<a href="#" data-t="s${i}">${esc(s.heading)}</a>`).join('')}${m.example?'<a href="#" data-t="ex">Scenario</a>':''}${m.traps?.length?'<a href="#" data-t="tr">Traps</a>':''}${m.flashcards?.length?'<a href="#" data-t="fc">Flashcards</a>':''}${m.quiz?.length?'<a href="#" data-t="qz">Quiz</a>':''}</nav>
+    <nav class="toc" id="toc" aria-label="Sections">${tocItems.map(([t,l])=>`<a href="#" data-t="${t}">${esc(l)}</a>`).join('')}</nav>
   </div>
   ${flow?`<section class="wrap" id="flow" style="padding-top:20px"><h2>${esc(flow.title||'Architecture flow')}</h2><p class="lead">Scroll down: the diagram follows each step. Click a step to jump to it.</p>
     <div class="story"><div class="steps">${flow.steps.map((s,i)=>`<div class="step" data-s="${i}"><small>Step ${i+1}${s.zone?` · ${esc(s.zone)}`:''}</small><h3>${esc(s.title)}</h3><p>${md(s.text)}</p></div>`).join('')}</div><div class="stage"><svg id="stage" role="img" aria-label="Architecture flow diagram"></svg></div></div></section>`:''}
@@ -294,22 +295,34 @@ async function lesson(I,id){
         <div class="flip" id="flip" tabindex="0" aria-label="Flashcard, click to flip"><div class="in"><div class="face"><div class="meta"><span>Question</span><span>Click or press Space to flip</span></div><div class="qq" id="fq"></div></div><div class="face back"><div class="meta"><span>Answer</span></div><div class="aa" id="fa"></div></div></div></div>
         <div class="row" style="margin-top:12px"><button id="fp">← Prev</button><button id="ff">Flip</button><button id="fn">Next →</button><span class="spacer"></span><a class="btn" href="#cards" id="fall">Review with spaced repetition</a></div></div>`:''}
       ${m.quiz?.length?`<div class="s" id="qz"><h3>Check your understanding</h3><div id="quiz"></div></div>`:''}
-      <div class="row lesson-nav">${prev?`<a class="btn" href="#m${prev.id}">← Lesson ${prev.num}</a>`:''}<span class="spacer"></span>${next?`<a class="btn pri" href="#m${next.id}">Lesson ${next.num}: ${esc(next.titleVi||next.title)} →</a>`:''}</div>
+      <div class="row lesson-nav">${prev?`<a class="btn" href="#m${prev.id}">← Lesson ${prev.num}</a>`:''}<span class="spacer"></span>${next?`<a class="btn pri" href="#m${next.id}">Lesson ${next.num}: ${esc(next.title)} →</a>`:''}</div>
     </article>
     <aside class="aside">
       <button class="${S.done[id]?'':'pri'}" id="done">${S.done[id]?'✓ Completed':'Mark as completed'}</button>
       <div class="card mynote"><div class="row"><b>Your notes</b><span class="spacer"></span><span class="saved" id="sv"></span></div><textarea id="note" placeholder="Write your own notes for this lesson… Saved automatically.">${esc(S.notes[id]||'')}</textarea>
-        <div class="row" style="margin-top:8px"><button id="tob" class="small">Send to notes board</button></div><p class="mute small" style="margin:8px 0 0">Mẹo: bôi đen chữ trong bài để tô màu, ghi chú hoặc tạo flashcard. Bấm ✎ cạnh tiêu đề để ghi chú cho cả mục.</p></div>
+        <div class="row" style="margin-top:8px"><button id="tob" class="small">Send to notes board</button></div><p class="mute small" style="margin:8px 0 0">Tip: select text in the lesson to highlight it, add a note or make a flashcard. Use the pencil next to a heading to note a whole section.</p></div>
       ${secs.some(x=>x.arch)?`<button class="small" id="atall">${S.archOff?'Show all diagrams':'Hide all diagrams'}</button>`:''}
       <div class="card small"><b>In this lesson</b><div class="mute">${secs.length} sections · ${m.flashcards?.length||0} flashcards · ${m.quiz?.length||0} questions</div></div>
     </aside>
-  </div></div>`;
+  </div>
+  <nav class="rail" id="rail" aria-label="Lesson contents"><button type="button" class="rbtn" id="rbtn" aria-expanded="false" aria-controls="rpanel" aria-label="Lesson contents"><span class="ticks" aria-hidden="true">${tocItems.map(([t])=>`<i data-t="${t}"></i>`).join('')}</span><svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg></button>
+    <div class="rpanel" id="rpanel"><div class="rhead"><b>Contents</b><span class="mute small" id="rpct">0%</span></div><div class="rbar"><i id="rbi"></i></div><div class="rlist" id="rlist">${tocItems.map(([t,l])=>`<a href="#" data-t="${t}">${esc(l)}</a>`).join('')}</div></div></nav></div>`;
   // toc
-  $('#toc').addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();document.getElementById(a.dataset.t)?.scrollIntoView({behavior:'smooth'})});
-  const tocIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){$$('#toc a').forEach(a=>a.classList.toggle('on',a.dataset.t===e.target.id));const a=$(`#toc a[data-t="${e.target.id}"]`),tc=$('#toc');if(a&&tc){const ar=a.getBoundingClientRect(),tr=tc.getBoundingClientRect();tc.scrollTo({left:tc.scrollLeft+ar.left-tr.left-tc.clientWidth/2+ar.width/2,behavior:'smooth'})}}}),{rootMargin:'-30% 0px -60% 0px'});
+  const goSec=e=>{const a=e.target.closest('a[data-t]');if(!a)return;e.preventDefault();document.getElementById(a.dataset.t)?.scrollIntoView({behavior:'smooth'});if(a.closest('#rail'))railOpen(false)};
+  $('#toc').addEventListener('click',goSec);
+  // right-hand contents rail: hover on desktop, tap on touch
+  const rail=$('#rail'),rbtn=$('#rbtn');
+  const railOpen=v=>{rail.classList.toggle('open',v);rbtn.setAttribute('aria-expanded',String(v));if(v)$('#rlist a.on')?.scrollIntoView({block:'nearest'})};
+  rbtn.onclick=e=>{e.stopPropagation();railOpen(!rail.classList.contains('open'))};
+  $('#rlist').addEventListener('click',goSec);
+  rail.addEventListener('mouseenter',()=>{const a=$('#rlist a.on');if(a){const l=$('#rlist');l.scrollTop=a.offsetTop-l.clientHeight/2}});
+  rail.addEventListener('focusout',e=>{if(!rail.contains(e.relatedTarget))railOpen(false)});
+  const railDoc=e=>{if(!rail.contains(e.target))railOpen(false)},railKey=e=>{if(e.key==='Escape'&&rail.classList.contains('open')){railOpen(false);rbtn.focus()}};
+  document.addEventListener('click',railDoc);document.addEventListener('keydown',railKey);onLeave(()=>{document.removeEventListener('click',railDoc);document.removeEventListener('keydown',railKey)});
+  const tocIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){$$('#toc a,#rail [data-t]').forEach(a=>a.classList.toggle('on',a.dataset.t===e.target.id));const a=$(`#toc a[data-t="${e.target.id}"]`),tc=$('#toc');if(a&&tc){const ar=a.getBoundingClientRect(),tr=tc.getBoundingClientRect();tc.scrollTo({left:tc.scrollLeft+ar.left-tr.left-tc.clientWidth/2+ar.width/2,behavior:'smooth'})}}}),{rootMargin:'-30% 0px -60% 0px'});
   $$('#art > .s, #flow').forEach(s=>tocIO.observe(s));onLeave(()=>tocIO.disconnect());
   // reading progress
-  const pb=$('#pbar');const onSc=()=>{const h=document.documentElement;pb.style.width=Math.min(100,h.scrollTop/(h.scrollHeight-h.clientHeight)*100)+'%'};
+  const pb=$('#pbar');const onSc=()=>{const h=document.documentElement;const pc=Math.min(100,h.scrollTop/(h.scrollHeight-h.clientHeight)*100);pb.style.width=pc+'%';$('#rbi').style.width=pc+'%';$('#rpct').textContent=Math.round(pc)+'%'};
   addEventListener('scroll',onSc,{passive:true});onLeave(()=>{removeEventListener('scroll',onSc);pb.style.width=0});
   // done
   $('#done').onclick=e=>{if(S.done[id])delete S.done[id];else{S.done[id]=Date.now();toast(`Lesson ${m.num} marked as completed`)}save();e.target.className=S.done[id]?'':'pri';e.target.textContent=S.done[id]?'✓ Completed':'Mark as completed'};
@@ -478,19 +491,19 @@ function cards(I){
   const next=()=>{cur=queue.shift();shown=false;paint()};
   const AC=allCards(I),total=AC.length,learned=AC.filter(c=>S.srs[c.id]).length,mast=AC.filter(c=>mastered(c.id)).length;
   app.innerHTML=`<div class="wrap sec"><div class="deck">
-    <h1>Flashcard</h1><p class="lead">Lặp lại ngắt quãng: thẻ bạn quên sẽ quay lại sau vài phút, thẻ nhớ chắc giãn dần ra nhiều ngày.</p>
-    <div class="row" style="margin-top:18px;gap:24px"><div><div class="big">${dueCount(I)}</div><div class="mute small">đến hạn</div></div><div><div class="big">${learned}</div><div class="mute small">đã học / ${total}</div></div><div><div class="big">${mast}</div><div class="mute small">đã thuộc (≥ 3 ngày)</div></div></div>
+    <h1>Flashcard</h1><p class="lead">Spaced repetition: cards you forget come back in minutes, cards you know well spread out over days.</p>
+    <div class="row" style="margin-top:18px;gap:24px"><div><div class="big">${dueCount(I)}</div><div class="mute small">due</div></div><div><div class="big">${learned}</div><div class="mute small">studied / ${total}</div></div><div><div class="big">${mast}</div><div class="mute small">mastered (≥ 3 days)</div></div></div>
     <div class="filters" style="margin-top:20px" id="flt">
-      <button class="pill" data-f="due">Đến hạn + thẻ mới</button>${[1,2,3,4,5,0].map(d=>`<button class="pill" data-f="${d}">${d?`Domain ${d}`:'Chiến lược'}</button>`).join('')}<button class="pill" data-f="hard">Thẻ khó</button>${S.my.length?`<button class="pill" data-f="my">Thẻ của tôi <span class="mute">${S.my.length}</span></button>`:''}
-      <select id="fm" aria-label="Chọn bài"><option value="">Theo bài…</option>${I.modules.map(m=>`<option value="m${m.id}">Lesson ${m.num} · ${esc(m.titleVi||m.title)}</option>`).join('')}</select></div>
+      <button class="pill" data-f="due">Due + new</button>${[1,2,3,4,5,0].map(d=>`<button class="pill" data-f="${d}">${d?`Domain ${d}`:'Strategy'}</button>`).join('')}<button class="pill" data-f="hard">Hard cards</button>${S.my.length?`<button class="pill" data-f="my">My cards <span class="mute">${S.my.length}</span></button>`:''}
+      <select id="fm" aria-label="Choose a lesson"><option value="">By lesson…</option>${I.modules.map(m=>`<option value="m${m.id}">Lesson ${m.num} · ${esc(m.title)}</option>`).join('')}</select></div>
     <div id="cv"></div></div></div>`;
   const paint=()=>{$$('#flt .pill').forEach(p=>p.classList.toggle('on',p.dataset.f===f));$('#fm').value=f!=='my'&&f.startsWith('m')?f:'';
     const v=$('#cv');
-    if(!cur){v.innerHTML=`<div class="empty" style="margin-top:22px"><h3>Xong rồi${doneN?`: ${doneN} thẻ`:''}.</h3><p>Không còn thẻ nào trong bộ lọc này. Chọn domain khác, hoặc quay lại sau.</p></div>`;updDue(I);return}
+    if(!cur){v.innerHTML=`<div class="empty" style="margin-top:22px"><h3>All done${doneN?`: ${doneN} cards`:''}.</h3><p>No cards left in this filter. Pick another one or come back later.</p></div>`;updDue(I);return}
     const c=card(cur.id),m=I.modules.find(x=>x.id===cur.m);
-    const opts=[['again','Quên',0],['hard','Khó',1],['good','Nhớ',2],['easy','Dễ',3]].map(([cl,l,g])=>`<button class="${cl}" data-g="${g}" ${shown?'':'disabled'}>${l}<span>${fmtIvl(nextIvl(c,g)[1]||MIN)} · phím ${g+1}</span></button>`).join('');
-    v.innerHTML=`<div class="row small mute" style="margin-top:22px"><span>Còn ${queue.length+1} thẻ</span><span class="spacer"></span><span>${cur.id.startsWith('u-')?'thẻ của bạn · ':''}${S.srs[cur.id]?`ôn lần ${c.reps+1}`:'thẻ mới'}</span></div>
-      <div class="flip ${shown?'on':''}" id="flip" tabindex="0"><div class="in"><div class="face" style="border-top:4px solid ${DOM[cur.d].c}"><div class="meta"><span>${cur.d?`Domain ${cur.d}`:'Chiến lược'} · Lesson ${m.num}</span><span>Space để lật</span></div><div class="qq">${md(cur.q)}</div><div class="meta"><span>${esc(m.titleVi||m.title)}</span><span></span></div></div><div class="face back"><div class="meta"><span>Đáp án</span><a href="#m${cur.m}" class="small">Mở Lesson ${m.num}</a></div><div class="mute small">${md(cur.q)}</div><div class="aa">${md(lessonRefs(I,cur.a))}</div></div></div></div>
+    const opts=[['again','Again',0],['hard','Hard',1],['good','Good',2],['easy','Easy',3]].map(([cl,l,g])=>`<button class="${cl}" data-g="${g}" ${shown?'':'disabled'}>${l}<span>${fmtIvl(nextIvl(c,g)[1]||MIN)} · key ${g+1}</span></button>`).join('');
+    v.innerHTML=`<div class="row small mute" style="margin-top:22px"><span>${queue.length+1} left</span><span class="spacer"></span><span>${cur.id.startsWith('u-')?'your card · ':''}${S.srs[cur.id]?`review ${c.reps+1}`:'new card'}</span></div>
+      <div class="flip ${shown?'on':''}" id="flip" tabindex="0"><div class="in"><div class="face" style="border-top:4px solid ${DOM[cur.d].c}"><div class="meta"><span>${cur.d?`Domain ${cur.d}`:'Strategy'} · Lesson ${m.num}</span><span>Space to flip</span></div><div class="qq">${md(cur.q)}</div><div class="meta"><span>${esc(m.title)}</span><span></span></div></div><div class="face back"><div class="meta"><span>Answer</span><a href="#m${cur.m}" class="small">Open lesson ${m.num}</a></div><div class="mute small">${md(cur.q)}</div><div class="aa">${md(lessonRefs(I,cur.a))}</div></div></div></div>
       <div class="srs">${opts}</div>`;
     $('#flip').onclick=e=>{if(e.target.closest('a'))return;shown=!shown;$('#flip').classList.toggle('on',shown);$$('.srs button').forEach(b=>b.disabled=!shown)};
     $('.srs').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;rate(+b.dataset.g)}};
@@ -507,19 +520,19 @@ function cards(I){
 function exam(I){
   const best=id=>{const r=S.exams[id];if(!r?.length)return null;return Math.max(...r.map(x=>x.c/x.t))};
   const wrongN=Object.keys(S.wrong).length;
-  const items=[...[1,2,3,4,5].map(d=>({id:`d${d}`,n:40,c:DOM[d].c,sub:DOM[d].n,min:96})),{id:'mock',n:75,c:'var(--ink)',sub:'Trọng số như đề thật, 3 phần × 25 câu',min:180},{id:'mock2',n:75,c:'var(--ink)',sub:'Đề thứ hai, có câu chọn 2 đáp án',min:180},{id:'mix',n:20,c:'var(--acc)',sub:'Lấy ngẫu nhiên từ câu hỏi cuối mỗi bài',min:48}];
-  app.innerHTML=`<div class="wrap sec"><h1>Thi thử</h1><p class="lead">Chế độ thi: có đồng hồ, đánh dấu câu, nộp bài mới xem đáp án. Chế độ luyện: xem giải thích ngay sau mỗi câu. Đề gốc bằng tiếng Anh như đề thật, có nút xem bản dịch.</p>
-  ${S.run?`<div class="card" style="margin-top:20px;border-color:var(--acc)"><div class="row"><b>Đang làm dở: ${esc(EXAMS[S.run.id]?.t||S.run.id)}</b><span class="mute small">${S.run.ans.filter(a=>a?.length).length}/${S.run.n} câu đã trả lời</span><span class="spacer"></span><a class="btn pri" href="#x-${S.run.id}">Tiếp tục</a><button id="drop">Huỷ</button></div></div>`:''}
-  <div class="exlist">${items.map(x=>{const b=best(x.id);const ok=I.exams.some(e=>e.id===x.id)||x.id==='mix';return `<div class="exitem reveal" style="--c:${x.c}"><div class="n">${esc(EXAMS[x.id].t)}</div><div class="mute small">${esc(x.sub)}</div><div class="small">${x.n} câu · ${x.min} phút${b!=null?` · tốt nhất <b>${Math.round(b*100)}%</b>`:''}</div>
-    <div class="row" style="margin-top:auto">${ok?`<a class="btn pri" href="#x-${x.id}" data-mode="exam">Thi</a><a class="btn" href="#x-${x.id}" data-mode="learn">Luyện</a>`:'<span class="mute small">Chưa có dữ liệu</span>'}</div></div>`}).join('')}
-    <div class="exitem reveal" style="--c:var(--d2)"><div class="n">Ôn lại câu đã sai</div><div class="mute small">Tất cả câu bạn từng trả lời sai, ở đề luyện lẫn câu hỏi cuối bài</div><div class="small">${wrongN} câu</div><div class="row" style="margin-top:auto">${wrongN?'<a class="btn pri" href="#x-wrong" data-mode="learn">Luyện</a>':'<span class="mute small">Chưa có câu sai</span>'}</div></div>
+  const items=[...[1,2,3,4,5].map(d=>({id:`d${d}`,n:40,c:DOM[d].c,sub:DOM[d].n,min:96})),{id:'mock',n:75,c:'var(--ink)',sub:'Single-answer questions, weighted like the real exam',min:180},{id:'mock2',n:75,c:'var(--ink)',sub:'Second mock, includes choose-two questions',min:180},{id:'mix',n:20,c:'var(--acc)',sub:'Random picks from the lesson quizzes',min:48}];
+  app.innerHTML=`<div class="wrap sec"><h1>Practice exams</h1><p class="lead">Exam mode: timer, flags, answers shown only after you submit. Practice mode: see the explanation after each question. A Vietnamese translation is one click away.</p>
+  ${S.run?`<div class="card" style="margin-top:20px;border-color:var(--acc)"><div class="row"><b>In progress: ${esc(EXAMS[S.run.id]?.t||S.run.id)}</b><span class="mute small">${S.run.ans.filter(a=>a?.length).length}/${S.run.n} answered</span><span class="spacer"></span><a class="btn pri" href="#x-${S.run.id}">Resume</a><button id="drop">Discard</button></div></div>`:''}
+  <div class="exlist">${items.map(x=>{const b=best(x.id);const ok=I.exams.some(e=>e.id===x.id)||x.id==='mix';return `<div class="exitem reveal" style="--c:${x.c}"><div class="n">${esc(EXAMS[x.id].t)}</div><div class="mute small">${esc(x.sub)}</div><div class="small">${x.n} questions · ${x.min} min${b!=null?` · best <b>${Math.round(b*100)}%</b>`:''}</div>
+    <div class="row" style="margin-top:auto">${ok?`<a class="btn pri" href="#x-${x.id}" data-mode="exam">Exam</a><a class="btn" href="#x-${x.id}" data-mode="learn">Practice</a>`:'<span class="mute small">No data yet</span>'}</div></div>`}).join('')}
+    <div class="exitem reveal" style="--c:var(--d2)"><div class="n">Review wrong answers</div><div class="mute small">Every question you got wrong, in exams and lesson quizzes</div><div class="small">${wrongN} questions</div><div class="row" style="margin-top:auto">${wrongN?'<a class="btn pri" href="#x-wrong" data-mode="learn">Practice</a>':'<span class="mute small">No wrong answers yet</span>'}</div></div>
   </div>
   ${histHTML()}</div>`;
   app.addEventListener('click',e=>{const a=e.target.closest('[data-mode]');if(a)sessionStorage.setItem('xm',a.dataset.mode)});
   $('#drop')?.addEventListener('click',()=>{S.run=null;save();exam(I)});
 }
 const histHTML=()=>{const runs=Object.entries(S.exams).flatMap(([id,r])=>r.map(x=>({...x,id}))).sort((a,b)=>b.at-a.at).slice(0,8);
-  if(!runs.length)return'';return `<h2 style="margin-top:44px">Lịch sử</h2><div class="tbl"><table><thead><tr><th>Đề</th><th>Ngày</th><th style="text-align:right">Điểm</th><th style="text-align:right">Thời gian</th></tr></thead><tbody>${runs.map(r=>`<tr><td>${esc(EXAMS[r.id]?.t||r.id)}</td><td>${new Date(r.at).toLocaleString('vi-VN',{dateStyle:'short',timeStyle:'short'})}</td><td style="text-align:right" class="${r.c/r.t>=.75?'pass':'fail'}"><b>${r.c}/${r.t} · ${Math.round(r.c/r.t*100)}%</b></td><td style="text-align:right">${Math.round(r.sec/60)} phút</td></tr>`).join('')}</tbody></table></div>`};
+  if(!runs.length)return'';return `<h2 style="margin-top:44px">History</h2><div class="tbl"><table><thead><tr><th>Exam</th><th>Date</th><th style="text-align:right">Score</th><th style="text-align:right">Time</th></tr></thead><tbody>${runs.map(r=>`<tr><td>${esc(EXAMS[r.id]?.t||r.id)}</td><td>${new Date(r.at).toLocaleString('en-GB',{dateStyle:'short',timeStyle:'short'})}</td><td style="text-align:right" class="${r.c/r.t>=.75?'pass':'fail'}"><b>${r.c}/${r.t} · ${Math.round(r.c/r.t*100)}%</b></td><td style="text-align:right">${Math.round(r.sec/60)} min</td></tr>`).join('')}</tbody></table></div>`};
 
 /* ============ EXAM runner ============ */
 async function runExam(I,id){
@@ -529,36 +542,36 @@ async function runExam(I,id){
   let E;
   if(R&&R.qs){E={id,questions:R.qs}}else{E=await getExam(id);}
   const Q=E.questions;
-  if(!Q?.length){app.innerHTML=`<div class="wrap sec"><div class="empty">Đề này chưa có câu hỏi.</div></div>`;return}
+  if(!Q?.length){app.innerHTML=`<div class="wrap sec"><div class="empty">This exam has no questions yet.</div></div>`;return}
   if(!R){R={id,n:Q.length,ans:Q.map(()=>[]),flag:[],cur:0,left:EXAMS[id].min*60,start:Date.now(),mode,checked:[],qs:(id==='mix'||id==='wrong')?Q:null};}
   if(R.mode==='exam'){S.run=R;save()}
   let review=false;
   const total=Q.length;
-  app.innerHTML=`<div class="wrap sec" style="padding-top:28px"><div class="row"><a href="#exam" class="small">← Thi thử</a><span class="mute small">/ ${esc(EXAMS[id].t)} · ${R.mode==='exam'?'Chế độ thi':'Chế độ luyện'}</span></div>
-    <div class="exwrap"><div id="qv"></div><aside class="side card"><div class="mute small">${R.mode==='exam'&&EXAMS[id].min?'Thời gian còn lại':'Tiến độ'}</div><div class="timer" id="tm"></div><div class="qgrid" id="qg"></div>
-    <div class="small mute" style="margin-top:10px"><span class="kbd">←</span> <span class="kbd">→</span> chuyển câu · <span class="kbd">A</span>–<span class="kbd">E</span> chọn · <span class="kbd">F</span> đánh dấu</div>
-    <button class="pri" id="sub" style="width:100%;margin-top:14px">${R.mode==='exam'?'Nộp bài':'Kết thúc'}</button></aside></div></div>`;
+  app.innerHTML=`<div class="wrap sec" style="padding-top:28px"><div class="row"><a href="#exam" class="small">← Practice exams</a><span class="mute small">/ ${esc(EXAMS[id].t)} · ${R.mode==='exam'?'Exam mode':'Practice mode'}</span></div>
+    <div class="exwrap"><div id="qv"></div><aside class="side card"><div class="mute small">${R.mode==='exam'&&EXAMS[id].min?'Time left':'Progress'}</div><div class="timer" id="tm"></div><div class="qgrid" id="qg"></div>
+    <div class="small mute" style="margin-top:10px"><span class="kbd">←</span> <span class="kbd">→</span> move · <span class="kbd">A</span>–<span class="kbd">E</span> answer · <span class="kbd">F</span> flag</div>
+    <button class="pri" id="sub" style="width:100%;margin-top:14px">${R.mode==='exam'?'Submit':'Finish'}</button></aside></div></div>`;
   const fmt=s=>[Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(v=>String(v).padStart(2,'0')).join(':');
   const tick=()=>{if(R.mode==='exam'&&EXAMS[id].min){R.left=Math.max(0,R.left-1);$('#tm').textContent=fmt(R.left);$('#tm').classList.toggle('warn',R.left<600);if(R.left===0){clearInterval(iv);finish()}if(R.left%10===0)save()}else $('#tm').textContent=`${R.ans.filter(a=>a.length).length} / ${total}`};
   const iv=setInterval(tick,1000);onLeave(()=>{clearInterval(iv);save()});tick();
-  const grid=()=>{$('#qg').innerHTML=Q.map((q,i)=>{let c='';if(review){c=isOk(i)?'ok':'no'}else{if(R.ans[i].length)c='a';if(R.mode==='learn'&&R.checked[i])c=isOk(i)?'ok':'no'}return `<button class="${c} ${R.flag[i]?'f':''} ${i===R.cur?'cur':''}" data-i="${i}" aria-label="Câu ${i+1}">${i+1}</button>`}).join('')};
+  const grid=()=>{$('#qg').innerHTML=Q.map((q,i)=>{let c='';if(review){c=isOk(i)?'ok':'no'}else{if(R.ans[i].length)c='a';if(R.mode==='learn'&&R.checked[i])c=isOk(i)?'ok':'no'}return `<button class="${c} ${R.flag[i]?'f':''} ${i===R.cur?'cur':''}" data-i="${i}" aria-label="Question ${i+1}">${i+1}</button>`}).join('')};
   const isOk=i=>{const a=Q[i].answer,s=R.ans[i];return s.length===a.length&&s.every(x=>a.includes(x))};
   const show=()=>{const i=R.cur,q=Q[i],multi=q.answer.length>1,reveal=review||(R.mode==='learn'&&R.checked[i]),num=lessonNum(I,q.module);
-    $('#qv').innerHTML=`<div class="card"><div class="qhead"><span>Câu ${i+1} / ${total}${q.domain?` · Domain ${q.domain}`:''}${multi?` · <b>Chọn ${q.answer.length}</b>`:''}</span><span class="row" style="gap:6px"><button id="vi" class="small" style="min-height:34px">Bản dịch</button><button id="fl" class="small" style="min-height:34px">${R.flag[i]?'Bỏ đánh dấu':'Đánh dấu'}</button></span></div>
-      <p style="margin:12px 0 4px;font-size:17px">${md(q.q)}</p><div class="qvi" id="qvi" hidden>${md(q.qVi||'')}</div>
+    $('#qv').innerHTML=`<div class="card"><div class="qhead"><span>Question ${i+1} / ${total}${q.domain?` · Domain ${q.domain}`:''}${multi?` · <b>Choose ${q.answer.length}</b>`:''}</span><span class="row" style="gap:6px"><button id="vi" class="small" style="min-height:34px">Tiếng Việt</button><button id="fl" class="small" style="min-height:34px">${R.flag[i]?'Unflag':'Flag'}</button></span></div>
+      <p style="margin:12px 0 4px;font-size:17px">${md(q.q)}</p><div class="qvi" id="qvi" lang="vi" hidden>${md(q.qVi||'')}</div>
       <div id="ops">${q.options.map((o,j)=>{let c=R.ans[i].includes(j)?'sel':'';if(reveal){c=q.answer.includes(j)?'ok':(R.ans[i].includes(j)?'no':'')}return `<button class="opt ${c}" data-j="${j}"><i>${'ABCDEF'[j]}</i><span>${md(o)}</span></button>`}).join('')}</div>
-      ${R.mode==='learn'&&!reveal?`<button class="pri" id="chk" style="margin-top:12px">Kiểm tra</button>`:''}
-      ${reveal?`<div class="why"><b>${isOk(i)?'Đúng.':'Sai.'}</b> ${md(q.explain||'')}${q.signal?`<span class="sig">Tín hiệu: ${md(q.signal)}</span>`:''}${num?`<span class="sig"><a href="#m${q.module}">Xem lại Lesson ${num}</a> · <a href="#" id="tonote">Đẩy vào bảng ghi chú</a></span>`:''}</div>`:''}
-      <div class="row" style="margin-top:16px"><button id="pv" ${i?'':'disabled'}>← Câu trước</button><span class="spacer"></span><button id="nx" class="${i<total-1?'pri':''}" ${i<total-1?'':'disabled'}>Câu sau →</button></div></div>`;
+      ${R.mode==='learn'&&!reveal?`<button class="pri" id="chk" style="margin-top:12px">Check</button>`:''}
+      ${reveal?`<div class="why"><b>${isOk(i)?'Correct.':'Incorrect.'}</b> ${md(q.explain||'')}${q.signal?`<span class="sig">Signal: ${md(q.signal)}</span>`:''}${num?`<span class="sig"><a href="#m${q.module}">Revisit lesson ${num}</a> · <a href="#" id="tonote">Send to notes board</a></span>`:''}</div>`:''}
+      <div class="row" style="margin-top:16px"><button id="pv" ${i?'':'disabled'}>← Previous</button><span class="spacer"></span><button id="nx" class="${i<total-1?'pri':''}" ${i<total-1?'':'disabled'}>Next →</button></div></div>`;
     grid();
     $('#ops').onclick=e=>{const o=e.target.closest('.opt');if(!o||reveal)return;const j=+o.dataset.j;
       if(multi){const s=R.ans[i];R.ans[i]=s.includes(j)?s.filter(x=>x!==j):[...s,j].slice(-q.answer.length)}else R.ans[i]=[j];
       save();show()};
-    $('#chk')?.addEventListener('click',()=>{if(!R.ans[i].length)return toast('Chọn đáp án trước');R.checked[i]=1;mark(i);show()});
+    $('#chk')?.addEventListener('click',()=>{if(!R.ans[i].length)return toast('Choose an answer first');R.checked[i]=1;mark(i);show()});
     $('#pv').onclick=()=>{R.cur--;show()};$('#nx').onclick=()=>{R.cur++;show()};
     $('#fl').onclick=()=>{R.flag[i]=!R.flag[i];save();show()};
     $('#vi').onclick=()=>{$('#qvi').hidden=!$('#qvi').hidden};
-    $('#tonote')?.addEventListener('click',e=>{e.preventDefault();addSticky(`${q.qVi||q.q}\n→ ${q.options[q.answer[0]]}`,`Câu sai · Lesson ${num}`);toast('Đã thêm vào bảng ghi chú')});
+    $('#tonote')?.addEventListener('click',e=>{e.preventDefault();addSticky(`${q.q}\n→ ${q.options[q.answer[0]]}`,`Wrong answer · Lesson ${num}`);toast('Added to the notes board')});
   };
   const wkey=(q,i)=>id==='mix'||id==='wrong'?(q.id?`quiz:${q.id}`:null):`${id}:${i}`;
   const mark=i=>{const k=wkey(Q[i],i);if(!k)return;if(isOk(i))delete S.wrong[k];else S.wrong[k]=Date.now();save()};
@@ -569,16 +582,16 @@ async function runExam(I,id){
     const rec={at:Date.now(),c,t:total,by,sec:Math.round((Date.now()-R.start)/1000)};
     (S.exams[id]=S.exams[id]||[]).push(rec);S.run=null;save();
     const pct=c/total;
-    $('#qv').innerHTML=`<div class="card"><div class="mute">Kết quả</div><div class="score ${pct>=.75?'pass':'fail'}">${Math.round(pct*100)}%</div><div>${c}/${total} câu đúng · ${Math.round(rec.sec/60)} phút</div>
-      <p class="mute small">Đề thật chấm theo thang 100–1000, đỗ từ 750, không quy đổi tuyến tính. Mốc tham khảo khi luyện: ổn định trên 75% là tốt.</p>
+    $('#qv').innerHTML=`<div class="card"><div class="mute">Result</div><div class="score ${pct>=.75?'pass':'fail'}">${Math.round(pct*100)}%</div><div>${c}/${total} correct · ${Math.round(rec.sec/60)} min</div>
+      <p class="mute small">The real exam is scaled 100–1000 with a pass at 750, not a straight percentage. A steady 75% or more in practice is a good sign.</p>
       ${Object.entries(by).filter(([d])=>+d).map(([d,v])=>`<div class="hbar"><span>Domain ${d}</span><div class="bar" style="--c:${DOM[d].c}"><i style="width:${v.c/v.t*100}%"></i></div><b>${v.c}/${v.t}</b></div>`).join('')}
-      <div class="row" style="margin-top:18px"><button class="pri" id="rv">Xem lại từng câu</button><button id="rw">Chỉ câu sai</button><a class="btn" href="#exam">Về danh sách đề</a></div></div>`;
-    $('#sub').textContent='Xem kết quả';grid();
-    $('#rv').onclick=()=>{R.cur=0;show()};$('#rw').onclick=()=>{const w=Q.findIndex((q,i)=>!isOk(i));if(w<0)return toast('Không có câu sai');R.cur=w;show()};
+      <div class="row" style="margin-top:18px"><button class="pri" id="rv">Review each question</button><button id="rw">Wrong ones only</button><a class="btn" href="#exam">Back to exams</a></div></div>`;
+    $('#sub').textContent='View result';grid();
+    $('#rv').onclick=()=>{R.cur=0;show()};$('#rw').onclick=()=>{const w=Q.findIndex((q,i)=>!isOk(i));if(w<0)return toast('No wrong answers');R.cur=w;show()};
   };
   $('#qg').onclick=e=>{const b=e.target.closest('button');if(b){R.cur=+b.dataset.i;show()}};
   $('#sub').onclick=()=>{if(review)return;const un=R.ans.filter(a=>!a.length).length;
-    if(R.mode==='exam'&&un&&!$('#sub').dataset.c){$('#sub').dataset.c=1;$('#sub').textContent=`Còn ${un} câu trống. Bấm lần nữa để nộp`;return}finish()};
+    if(R.mode==='exam'&&un&&!$('#sub').dataset.c){$('#sub').dataset.c=1;$('#sub').textContent=`${un} unanswered. Click again to submit`;return}finish()};
   const key=e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName))return;
     if(e.key==='ArrowRight'&&R.cur<total-1){R.cur++;show()}else if(e.key==='ArrowLeft'&&R.cur>0){R.cur--;show()}
     else if(/^[a-e]$/i.test(e.key)){const b=$$('#ops .opt')['abcde'.indexOf(e.key.toLowerCase())];b?.click()}
@@ -588,7 +601,7 @@ async function runExam(I,id){
 }
 
 /* ============ highlights, section notes, my cards ============ */
-const HLN=['Vàng','Hồng','Xanh lá','Xanh dương'];
+const HLN=['Yellow','Pink','Green','Blue'];
 const hlOf=id=>S.hl[id]||(S.hl[id]=[]);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const allCards=I=>I.cards.concat(S.my);
@@ -614,11 +627,11 @@ const secHead=root=>root.querySelector('h3')?.firstChild?.textContent?.trim()||'
 
 /* small modal: create or edit a personal flashcard */
 function cardDialog(c,onSave,onCancel){let saved=false;const d=document.createElement('div');d.className='sdlg on';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');
-  d.innerHTML=`<form class="sbox cdlg"><h3>${c.id?'Sửa flashcard':'Tạo flashcard'}</h3><label class="small mute" for="cq">Mặt trước (câu hỏi)</label><textarea id="cq" rows="3">${esc(c.q||'')}</textarea><label class="small mute" for="ca">Mặt sau (đáp án)</label><textarea id="ca" rows="4">${esc(c.a||'')}</textarea><div class="row"><span class="mute small">Thẻ vào chung lịch ôn với các thẻ khác.</span><span class="spacer"></span><button type="button" data-x>Huỷ</button><button class="pri">Lưu thẻ</button></div></form>`;
+  d.innerHTML=`<form class="sbox cdlg"><h3>${c.id?'Edit flashcard':'New flashcard'}</h3><label class="small mute" for="cq">Front (question)</label><textarea id="cq" rows="3">${esc(c.q||'')}</textarea><label class="small mute" for="ca">Back (answer)</label><textarea id="ca" rows="4">${esc(c.a||'')}</textarea><div class="row"><span class="mute small">Joins the same review schedule as the other cards.</span><span class="spacer"></span><button type="button" data-x>Cancel</button><button class="pri">Save card</button></div></form>`;
   document.body.append(d);const q=$('#cq',d);q.focus();q.setSelectionRange(q.value.length,q.value.length);
   const close=()=>{d.remove();removeEventListener('keydown',k);if(!saved)onCancel?.()},k=e=>{if(e.key==='Escape')close()};addEventListener('keydown',k);
   d.addEventListener('click',e=>{if(e.target===d||e.target.closest('[data-x]'))close()});
-  $('form',d).onsubmit=e=>{e.preventDefault();const q=$('#cq',d).value.trim(),a=$('#ca',d).value.trim();if(!q||!a){toast('Cần cả câu hỏi và đáp án');return}
+  $('form',d).onsubmit=e=>{e.preventDefault();const q=$('#cq',d).value.trim(),a=$('#ca',d).value.trim();if(!q||!a){toast('Both a question and an answer are needed');return}
     if(c.id){Object.assign(S.my.find(x=>x.id===c.id)||{},{q,a})}else{c={id:'u-'+uid(),m:c.m,d:c.d,q,a,at:Date.now(),h:c.h};S.my.push(c)}saved=true;save();close();onSave?.(c)}}
 
 /* lesson: highlight toolbar, popover, section notes, jump target */
@@ -627,15 +640,15 @@ function lessonNotes(I,m){const id=m.id;
   // section notes
   const SN=S.sn[id]||(S.sn[id]={});
   const noteBox=(sec,focus)=>{const root=document.getElementById(sec),h3=root.querySelector('h3');let ta=root.querySelector('.snote');
-    if(!ta){ta=document.createElement('textarea');ta.className='snote';ta.placeholder='Ghi chú cho mục này… (tự lưu, để trống để xoá)';ta.value=SN[sec]?.t||'';h3.after(ta);
+    if(!ta){ta=document.createElement('textarea');ta.className='snote';ta.placeholder='Note for this section… (saved automatically; leave empty to delete)';ta.value=SN[sec]?.t||'';h3.after(ta);
       const fit=()=>{ta.style.height='auto';ta.style.height=Math.max(64,ta.scrollHeight+2)+'px'};fit();
       ta.addEventListener('input',()=>{fit();const t=ta.value;if(t.trim())SN[sec]={t,h:secHead(root),at:Date.now()};else delete SN[sec];save()});
       ta.addEventListener('blur',()=>{if(!ta.value.trim())ta.remove()})}
     if(focus)ta.focus()};
-  $$(HLROOT).forEach(root=>{const h3=root.querySelector('h3');if(!h3)return;const b=document.createElement('button');b.className='snbtn small';b.type='button';b.title='Ghi chú cho mục này';b.setAttribute('aria-label','Ghi chú cho mục này');b.textContent='✎';b.onclick=()=>noteBox(root.id,true);h3.append(b);if(SN[root.id])noteBox(root.id)});
+  $$(HLROOT).forEach(root=>{const h3=root.querySelector('h3');if(!h3)return;const b=document.createElement('button');b.className='snbtn small';b.type='button';b.title='Note for this section';b.setAttribute('aria-label','Note for this section');b.textContent='✎';b.onclick=()=>noteBox(root.id,true);h3.append(b);if(SN[root.id])noteBox(root.id)});
   // selection toolbar
   const tb=document.createElement('div');tb.className='seltb';tb.hidden=true;
-  tb.innerHTML=`<span class="hlg">${HLN.map((n,i)=>`<button class="sw hc${i}" data-c="${i}" title="Tô ${n}" aria-label="Tô màu ${n}"></button>`).join('')}</span><button data-a="note" title="Tô và ghi chú">✎ Ghi chú</button><button data-a="card" title="Tạo flashcard từ đoạn này">Flashcard</button><button data-a="sticky" title="Dán sang bảng note">Sticky</button>`;
+  tb.innerHTML=`<span class="hlg">${HLN.map((n,i)=>`<button class="sw hc${i}" data-c="${i}" title="Highlight ${n.toLowerCase()}" aria-label="Highlight ${n.toLowerCase()}"></button>`).join('')}</span><button data-a="note" title="Highlight and add a note">✎ Note</button><button data-a="card" title="Make a flashcard from this text">Flashcard</button><button data-a="sticky" title="Send to the notes board">Sticky</button>`;
   document.body.append(tb);
   let cur=null;const coarse=matchMedia('(pointer:coarse)').matches;
   const hide=()=>{tb.hidden=true;cur=null};
@@ -647,27 +660,27 @@ function lessonNotes(I,m){const id=m.id;
   const make=c=>{if(!cur?.root)return null;const A=anchorOf(cur.root,cur.range);if(!A)return null;const h={id:uid(),sec:cur.root.id,sh:secHead(cur.root),...A,c,n:'',at:Date.now()};list.push(h);save();paintHL(h);getSelection().removeAllRanges();hide();return h};
   tb.addEventListener('mousedown',e=>e.preventDefault());
   tb.addEventListener('click',e=>{e.stopPropagation();const b=e.target.closest('button');if(!b||!cur)return;
-    if(b.dataset.c){make(+b.dataset.c)&&toast('Đã tô màu. Bấm vào chỗ tô để thêm ghi chú.');return}
+    if(b.dataset.c){make(+b.dataset.c)&&toast('Highlighted. Click it to add a note.');return}
     const a=b.dataset.a;
-    if(a==='sticky'){addSticky(cur.text,`Lesson ${m.num}`);toast('Đã dán sang bảng note');getSelection().removeAllRanges();hide()}
+    if(a==='sticky'){addSticky(cur.text,`Lesson ${m.num}`);toast('Sent to the notes board');getSelection().removeAllRanges();hide()}
     else if(a==='note'){const h=make(0);if(h)openPop(h,true)}
-    else if(a==='card'){const h=make(3);if(h)cardDialog({q:h.sh?`${h.sh}: `:'',a:h.t||h.q,m:id,d:m.domain,h:h.id},c=>{h.card=c.id;save();toast('Đã thêm flashcard. Thẻ sẽ xuất hiện trong phần ôn.')},()=>{list.splice(list.indexOf(h),1);save();unpaintHL(h.id)})}});
+    else if(a==='card'){const h=make(3);if(h)cardDialog({q:h.sh?`${h.sh}: `:'',a:h.t||h.q,m:id,d:m.domain,h:h.id},c=>{h.card=c.id;save();toast('Flashcard added to your review deck')},()=>{list.splice(list.indexOf(h),1);save();unpaintHL(h.id)})}});
   let st;const sel=()=>{clearTimeout(st);st=setTimeout(show,coarse?350:10)};
   document.addEventListener('mouseup',sel);document.addEventListener('touchend',sel);document.addEventListener('selectionchange',()=>{if(coarse)sel();else if(getSelection()?.isCollapsed)hide()});
   // popover for an existing highlight
   const pop=document.createElement('div');pop.className='hlpop';pop.hidden=true;document.body.append(pop);
   function openPop(h,focus){const mk=$(`mark.uh[data-h="${h.id}"]`);if(!mk)return;
-    pop.innerHTML=`<div class="row"><span class="hlg">${HLN.map((n,i)=>`<button class="sw hc${i}${i===h.c?' on':''}" data-c="${i}" aria-label="Đổi sang ${n}"></button>`).join('')}</span><span class="spacer"></span><button class="small" data-x aria-label="Đóng">×</button></div>
-      <textarea placeholder="Ghi chú cho đoạn đã tô… (tự lưu)">${esc(h.n||'')}</textarea>
-      <div class="row"><button class="small" data-a="card">${h.card&&S.my.some(c=>c.id===h.card)?'Sửa flashcard':'Tạo flashcard'}</button><span class="spacer"></span><button class="small danger" data-a="del">Xoá chỗ tô</button></div>`;
+    pop.innerHTML=`<div class="row"><span class="hlg">${HLN.map((n,i)=>`<button class="sw hc${i}${i===h.c?' on':''}" data-c="${i}" aria-label="Change to ${n.toLowerCase()}"></button>`).join('')}</span><span class="spacer"></span><button class="small" data-x aria-label="Close">×</button></div>
+      <textarea placeholder="Note for this highlight… (saved automatically)">${esc(h.n||'')}</textarea>
+      <div class="row"><button class="small" data-a="card">${h.card&&S.my.some(c=>c.id===h.card)?'Edit flashcard':'Make flashcard'}</button><span class="spacer"></span><button class="small danger" data-a="del">Remove highlight</button></div>`;
     pop.hidden=false;const rc=mk.getBoundingClientRect(),w=pop.offsetWidth;pop.style.left=Math.max(8,Math.min(innerWidth-w-8,rc.left))+scrollX+'px';pop.style.top=rc.bottom+scrollY+8+'px';
     const ta=$('textarea',pop);if(focus)ta.focus();
     ta.oninput=()=>{h.n=ta.value;save();$$(`mark.uh[data-h="${h.id}"]`).forEach(x=>{x.classList.toggle('nt',!!h.n.trim());x.title=h.n})};
     pop.onclick=e=>{e.stopPropagation();const b=e.target.closest('button');if(!b)return;
       if(b.dataset.c){h.c=+b.dataset.c;save();repaintHL(h);openPop(h)}
       else if(b.dataset.x!==undefined)closePop();
-      else if(b.dataset.a==='del'){list.splice(list.indexOf(h),1);save();unpaintHL(h.id);closePop();toast('Đã xoá chỗ tô')}
-      else if(b.dataset.a==='card'){const ex=S.my.find(c=>c.id===h.card);closePop();cardDialog(ex||{q:h.sh?`${h.sh}: `:'',a:(h.t||h.q)+(h.n?`\n\n${h.n}`:''),m:id,d:m.domain,h:h.id},c=>{h.card=c.id;save();toast(ex?'Đã lưu thẻ':'Đã thêm flashcard')})}}}
+      else if(b.dataset.a==='del'){list.splice(list.indexOf(h),1);save();unpaintHL(h.id);closePop();toast('Highlight removed')}
+      else if(b.dataset.a==='card'){const ex=S.my.find(c=>c.id===h.card);closePop();cardDialog(ex||{q:h.sh?`${h.sh}: `:'',a:(h.t||h.q)+(h.n?`\n\n${h.n}`:''),m:id,d:m.domain,h:h.id},c=>{h.card=c.id;save();toast(ex?'Card saved':'Flashcard added')})}}}
   const closePop=()=>{pop.hidden=true};
   const onDoc=e=>{const mk=e.target.closest?.('mark.uh');if(mk&&getSelection().isCollapsed){const h=list.find(x=>x.id===mk.dataset.h);if(h){openPop(h);return}}if(!pop.hidden&&!pop.contains(e.target))closePop()};
   const onKey=e=>{if(e.key==='Escape'){closePop();hide()}};
@@ -682,25 +695,25 @@ function lessonNotes(I,m){const id=m.id;
 const stamp=()=>new Date().toISOString().slice(0,10);
 const download=(name,text,type)=>{const u=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)};
 const hasData=()=>Object.keys(S.done).length+Object.keys(S.srs).length+Object.values(S.hl).reduce((t,l)=>t+l.length,0)+S.my.length+Object.values(S.notes).filter(x=>x?.trim()).length>0;
-function backupNow(){S.bk=Date.now();save();download(`sapc03-backup-${stamp()}.json`,JSON.stringify({app:'sapc03-studio',v:1,at:new Date().toISOString(),state:S}),'application/json');toast('Đã tải file sao lưu')}
-function restoreFrom(I,text){let j;try{j=JSON.parse(text)}catch(e){toast('File không phải JSON hợp lệ');return false}
+function backupNow(){S.bk=Date.now();save();download(`sapc03-backup-${stamp()}.json`,JSON.stringify({app:'sapc03-studio',v:1,at:new Date().toISOString(),state:S}),'application/json');toast('Backup downloaded')}
+function restoreFrom(I,text){let j;try{j=JSON.parse(text)}catch(e){toast('That file is not valid JSON');return false}
   if(j?.app==='sapc03-studio'&&j.state&&typeof j.state==='object'){
-    const d=j.at?new Date(j.at).toLocaleString('vi-VN'):'không rõ ngày';
-    if(!confirm(`Thay toàn bộ tiến độ, flashcard, ghi chú hiện tại bằng bản sao lưu lúc ${d}?\nDữ liệu hiện tại trên trình duyệt này sẽ bị ghi đè.`))return false;
+    const d=j.at?new Date(j.at).toLocaleString('en-GB'):'an unknown date';
+    if(!confirm(`Replace all current progress, flashcards and notes with the backup from ${d}?\nThe data in this browser will be overwritten.`))return false;
     S=Object.assign({done:{},srs:{},notes:{},board:null,exams:{},plan:{},run:null,wrong:{},seen:{},hl:{},sn:{},my:[],bk:0},j.state);
-    try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}toast('Đã khôi phục');route();return true}
-  if(j&&(j.board||j.notes)){if(j.board){moveBoard(I,j.board);S.board=j.board}if(j.notes)Object.assign(S.notes,moveNotes(I,j.notes));save();toast('Đã nhập ghi chú');route();return true}
-  toast('Không nhận ra định dạng file này');return false}
+    try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}toast('Restored');route();return true}
+  if(j&&(j.board||j.notes)){if(j.board){moveBoard(I,j.board);S.board=j.board}if(j.notes)Object.assign(S.notes,moveNotes(I,j.notes));save();toast('Notes imported');route();return true}
+  toast('Unrecognised file format');return false}
 
 /* ============ NOTES ============ */
-const LANES={todo:'Cần ôn',doing:'Đang học',done:'Đã nắm'};
-const board=()=>S.board||(S.board={todo:[{t:'Route 53 Resolver: inbound vs outbound endpoint',s:'Lesson 3.5',c:0}],doing:[{t:'SCP giới hạn principal trong org; RCP giới hạn ai truy cập resource',s:'Lesson 1.2',c:3}],done:[{t:'SQS FIFO vs Kinesis: nhiều consumer + replay → Kinesis',s:'Lesson 7.1',c:2}]});
+const LANES={todo:'To review',doing:'Studying',done:'Got it'};
+const board=()=>S.board||(S.board={todo:[{t:'Route 53 Resolver: inbound vs outbound endpoint',s:'Lesson 3.5',c:0}],doing:[{t:'SCPs limit principals in the org; RCPs limit who can reach resources',s:'Lesson 1.2',c:3}],done:[{t:'SQS FIFO vs Kinesis: many consumers + replay → Kinesis',s:'Lesson 7.1',c:2}]});
 function addSticky(t,s){board().todo.unshift({t,s,c:Math.floor(Math.random()*4)});save()}
 function notes(I){
   let tab=sessionStorage.getItem('ntab')||'book';
   const nHL=Object.values(S.hl).reduce((t,l)=>t+l.length,0),nSN=Object.values(S.sn).reduce((t,o)=>t+Object.keys(o).length,0),nLN=Object.values(S.notes).filter(x=>x?.trim()).length;
-  app.innerHTML=`<div class="wrap sec"><h1>Ghi chú</h1><p class="lead">Bôi đen chữ trong bài để tô màu, ghi chú, tạo flashcard hoặc dán sang bảng note. Mọi thứ gom về đây.</p>
-    <div class="filters ntabs" id="ntabs" role="tablist"><button class="pill" data-t="book" role="tab">Sổ tay <span class="mute">${nHL+nSN+nLN+S.my.length}</span></button><button class="pill" data-t="board" role="tab">Bảng note</button><button class="pill" data-t="data" role="tab">Sao lưu dữ liệu</button></div>
+  app.innerHTML=`<div class="wrap sec"><h1>Notes</h1><p class="lead">Select text in a lesson to highlight it, add a note, make a flashcard or send it to the board. Everything is collected here.</p>
+    <div class="filters ntabs" id="ntabs" role="tablist"><button class="pill" data-t="book" role="tab">Notebook <span class="mute">${nHL+nSN+nLN+S.my.length}</span></button><button class="pill" data-t="board" role="tab">Board</button><button class="pill" data-t="data" role="tab">Backup</button></div>
     <div id="nv"></div></div>`;
   const paint=()=>{sessionStorage.setItem('ntab',tab);$$('#ntabs .pill').forEach(p=>{p.classList.toggle('on',p.dataset.t===tab);p.setAttribute('aria-selected',p.dataset.t===tab)});({book,board:boardView,data:dataView})[tab]()};
   $('#ntabs').onclick=e=>{const p=e.target.closest('.pill');if(p){tab=p.dataset.t;paint()}};
@@ -712,51 +725,51 @@ function notes(I){
     Object.entries(S.sn[id]||{}).forEach(([sec,o])=>out.push({k:'sn',m,sec,o,txt:`${o.t} ${o.h}`,at:o.at}));
     if(S.notes[id]?.trim())out.push({k:'ln',m,txt:S.notes[id],at:S.seen[id]||0});
     S.my.filter(c=>c.m===id).forEach(c=>out.push({k:'my',m,c,txt:`${c.q} ${c.a}`,at:c.at}))});return out};
-  const KN={hl:'Chỗ tô',sn:'Ghi chú mục',ln:'Ghi chú bài',my:'Thẻ của tôi'};
+  const KN={hl:'Highlights',sn:'Section notes',ln:'Lesson notes',my:'My cards'};
   function book(){const E=entries();
-    $('#nv').innerHTML=E.length?`<div class="nbbar"><input type="search" id="nbq" placeholder="Tìm trong sổ tay…" value="${esc(F.q)}" aria-label="Tìm trong sổ tay">
-      <select id="nbch" aria-label="Lọc theo chương"><option value="">Mọi chương</option>${I.chapters.filter(c=>E.some(e=>e.m.chapter===c.id)).map(c=>`<option value="${c.id}" ${String(c.id)===F.ch?'selected':''}>${esc(chapterLabel(c))}</option>`).join('')}</select>
-      <button id="nbmd">Xuất Markdown</button></div>
-      <div class="filters" id="nbk" style="margin-top:12px"><button class="pill" data-k="all">Tất cả</button>${Object.entries(KN).map(([k,n])=>`<button class="pill" data-k="${k}">${n} <span class="mute">${E.filter(e=>e.k===k).length}</span></button>`).join('')}<span class="hlg nbc">${HLN.map((n,i)=>`<button class="sw hc${i}" data-c="${i}" title="Chỉ màu ${n}" aria-label="Chỉ hiện màu ${n}"></button>`).join('')}</span></div>
-      <div id="nbl"></div>`:`<div class="empty" style="margin-top:22px"><h3>Sổ tay đang trống.</h3><p>Mở một bài học, bôi đen một đoạn rồi chọn màu, <b>✎ Ghi chú</b> hoặc <b>Flashcard</b>. Hoặc bấm ✎ cạnh tiêu đề mục để ghi chú cho cả mục.</p></div>`;
+    $('#nv').innerHTML=E.length?`<div class="nbbar"><input type="search" id="nbq" placeholder="Search the notebook…" value="${esc(F.q)}" aria-label="Search the notebook">
+      <select id="nbch" aria-label="Filter by chapter"><option value="">All chapters</option>${I.chapters.filter(c=>E.some(e=>e.m.chapter===c.id)).map(c=>`<option value="${c.id}" ${String(c.id)===F.ch?'selected':''}>${esc(chapterLabel(c))}</option>`).join('')}</select>
+      <button id="nbmd">Export Markdown</button></div>
+      <div class="filters" id="nbk" style="margin-top:12px"><button class="pill" data-k="all">All</button>${Object.entries(KN).map(([k,n])=>`<button class="pill" data-k="${k}">${n} <span class="mute">${E.filter(e=>e.k===k).length}</span></button>`).join('')}<span class="hlg nbc">${HLN.map((n,i)=>`<button class="sw hc${i}" data-c="${i}" title="Only ${n.toLowerCase()}" aria-label="Show only ${n.toLowerCase()} highlights"></button>`).join('')}</span></div>
+      <div id="nbl"></div>`:`<div class="empty" style="margin-top:22px"><h3>The notebook is empty.</h3><p>Open a lesson, select some text and pick a colour, <b>✎ Note</b> or <b>Flashcard</b>. Or use the pencil next to a section heading to note the whole section.</p></div>`;
     if(!E.length)return;
     const list=()=>{const q=norm(F.q.trim()),ws=q?q.split(/\s+/):[];
       const R=E.filter(e=>(F.k==='all'||e.k===F.k)&&(F.c<0||(e.k==='hl'&&e.h.c===F.c))&&(!F.ch||String(e.m.chapter)===F.ch)&&ws.every(w=>norm(e.txt).includes(w)));
       $$('#nbk .pill').forEach(p=>p.classList.toggle('on',p.dataset.k===F.k));$$('#nbk .sw').forEach(p=>p.classList.toggle('on',+p.dataset.c===F.c));
       const by=new Map();R.forEach(e=>{if(!by.has(e.m))by.set(e.m,[]);by.get(e.m).push(e)});
-      $('#nbl').innerHTML=R.length?[...by].map(([m,es])=>`<section class="nbm"><h3><a href="#m${m.id}">Lesson ${m.num} · ${esc(m.titleVi||m.title)}</a></h3>${es.map(e=>item(e)).join('')}</section>`).join(''):'<div class="empty" style="margin-top:16px">Không có mục nào khớp bộ lọc.</div>'};
-    const item=e=>{const go=`<button class="small" data-go="${e.m.id}" data-sec="${e.k==='hl'?e.h.sec:e.sec||''}" data-h="${e.k==='hl'?e.h.id:''}">Mở trong bài</button>`;
-      if(e.k==='hl')return `<div class="nbi hl hc${e.h.c}"><blockquote>${esc(e.h.t||e.h.q)}</blockquote>${e.h.n?.trim()?`<p class="nbn">${esc(e.h.n)}</p>`:''}<div class="row nbmeta"><span class="mute small">${esc(e.h.sh||'')}${e.h.lost?' · <b>không còn khớp nội dung bài</b>':''}</span><span class="spacer"></span>${go}<button class="small" data-card="${e.m.id}|${e.h.id}">${e.h.card&&S.my.some(c=>c.id===e.h.card)?'Sửa thẻ':'Flashcard'}</button><button class="small danger" data-delh="${e.m.id}|${e.h.id}">Xoá</button></div></div>`;
-      if(e.k==='sn')return `<div class="nbi sn"><div class="small mute">Ghi chú mục · ${esc(e.o.h)}</div><p class="nbn">${esc(e.o.t)}</p><div class="row nbmeta"><span class="spacer"></span>${go}<button class="small danger" data-dels="${e.m.id}|${e.sec}">Xoá</button></div></div>`;
-      if(e.k==='ln')return `<div class="nbi sn"><div class="small mute">Ghi chú của bài</div><p class="nbn">${esc(S.notes[e.m.id])}</p><div class="row nbmeta"><span class="spacer"></span><button class="small" data-go="${e.m.id}" data-sec="" data-h="">Mở bài</button></div></div>`;
-      return `<div class="nbi my"><div class="small mute">Thẻ của tôi${S.srs[e.c.id]?` · ôn ${card(e.c.id).reps} lần`:' · chưa ôn'}</div><p class="nbq">${esc(e.c.q)}</p><p class="nbn">${esc(e.c.a)}</p><div class="row nbmeta"><span class="spacer"></span><button class="small" data-edc="${e.c.id}">Sửa</button><button class="small danger" data-delc="${e.c.id}">Xoá</button></div></div>`};
+      $('#nbl').innerHTML=R.length?[...by].map(([m,es])=>`<section class="nbm"><h3><a href="#m${m.id}">Lesson ${m.num} · ${esc(m.title)}</a></h3>${es.map(e=>item(e)).join('')}</section>`).join(''):'<div class="empty" style="margin-top:16px">Nothing matches this filter.</div>'};
+    const item=e=>{const go=`<button class="small" data-go="${e.m.id}" data-sec="${e.k==='hl'?e.h.sec:e.sec||''}" data-h="${e.k==='hl'?e.h.id:''}">Open in lesson</button>`;
+      if(e.k==='hl')return `<div class="nbi hl hc${e.h.c}"><blockquote>${esc(e.h.t||e.h.q)}</blockquote>${e.h.n?.trim()?`<p class="nbn">${esc(e.h.n)}</p>`:''}<div class="row nbmeta"><span class="mute small">${esc(e.h.sh||'')}${e.h.lost?' · <b>no longer matches the lesson text</b>':''}</span><span class="spacer"></span>${go}<button class="small" data-card="${e.m.id}|${e.h.id}">${e.h.card&&S.my.some(c=>c.id===e.h.card)?'Edit card':'Flashcard'}</button><button class="small danger" data-delh="${e.m.id}|${e.h.id}">Delete</button></div></div>`;
+      if(e.k==='sn')return `<div class="nbi sn"><div class="small mute">Section note · ${esc(e.o.h)}</div><p class="nbn">${esc(e.o.t)}</p><div class="row nbmeta"><span class="spacer"></span>${go}<button class="small danger" data-dels="${e.m.id}|${e.sec}">Delete</button></div></div>`;
+      if(e.k==='ln')return `<div class="nbi sn"><div class="small mute">Lesson note</div><p class="nbn">${esc(S.notes[e.m.id])}</p><div class="row nbmeta"><span class="spacer"></span><button class="small" data-go="${e.m.id}" data-sec="" data-h="">Open lesson</button></div></div>`;
+      return `<div class="nbi my"><div class="small mute">My card${S.srs[e.c.id]?` · reviewed ${card(e.c.id).reps}×`:' · not reviewed yet'}</div><p class="nbq">${esc(e.c.q)}</p><p class="nbn">${esc(e.c.a)}</p><div class="row nbmeta"><span class="spacer"></span><button class="small" data-edc="${e.c.id}">Edit</button><button class="small danger" data-delc="${e.c.id}">Delete</button></div></div>`};
     list();
     let qt;$('#nbq').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{F.q=e.target.value;list()},120)};
     $('#nbch').onchange=e=>{F.ch=e.target.value;list()};
     $('#nbk').onclick=e=>{const p=e.target.closest('.pill');if(p){F.k=p.dataset.k;F.c=-1;list();return}const s=e.target.closest('.sw');if(s){F.c=F.c===+s.dataset.c?-1:+s.dataset.c;if(F.c>=0)F.k='all';list()}};
-    $('#nbmd').onclick=()=>{download(`sapc03-notes-${stamp()}.md`,toMarkdown(),'text/markdown');toast('Đã xuất file Markdown')};
+    $('#nbmd').onclick=()=>{download(`sapc03-notes-${stamp()}.md`,toMarkdown(),'text/markdown');toast('Markdown exported')};
     $('#nbl').onclick=e=>{const b=e.target.closest('button');if(!b)return;const D=b.dataset;
       if(D.go){sessionStorage.setItem('jump',JSON.stringify({m:D.go,sec:D.sec,h:D.h}));location.hash='#m'+D.go;return}
       if(D.delh){const [m,h]=D.delh.split('|');S.hl[m]=S.hl[m].filter(x=>x.id!==h);save();book();return}
       if(D.dels){const [m,s]=D.dels.split('|');delete S.sn[m][s];save();book();return}
-      if(D.delc){if(!confirm('Xoá thẻ này và lịch ôn của nó?'))return;S.my=S.my.filter(c=>c.id!==D.delc);delete S.srs[D.delc];save();book();return}
+      if(D.delc){if(!confirm('Delete this card and its review history?'))return;S.my=S.my.filter(c=>c.id!==D.delc);delete S.srs[D.delc];save();book();return}
       if(D.edc){cardDialog(S.my.find(c=>c.id===D.edc),()=>book());return}
       if(D.card){const [mid,hid]=D.card.split('|'),h=S.hl[mid].find(x=>x.id===hid),m=I.modules.find(x=>x.id===mid),ex=S.my.find(c=>c.id===h.card);
-        cardDialog(ex||{q:h.sh?`${h.sh}: `:'',a:(h.t||h.q)+(h.n?`\n\n${h.n}`:''),m:mid,d:m.domain,h:h.id},c=>{h.card=c.id;save();book();toast('Đã lưu thẻ')})}}}
+        cardDialog(ex||{q:h.sh?`${h.sh}: `:'',a:(h.t||h.q)+(h.n?`\n\n${h.n}`:''),m:mid,d:m.domain,h:h.id},c=>{h.card=c.id;save();book();toast('Card saved')})}}}
   const toMarkdown=()=>{const E=entries(),by=new Map();E.forEach(e=>{if(!by.has(e.m))by.set(e.m,[]);by.get(e.m).push(e)});
     const q=s=>String(s).split('\n').map(l=>'> '+l).join('\n');
-    return `# SAP-C03 Studio · Sổ tay\n\nXuất ngày ${new Date().toLocaleString('vi-VN')}\n\n`+[...by].map(([m,es])=>`## Lesson ${m.num} · ${m.titleVi||m.title}\n\n`+es.map(e=>
+    return `# SAP-C03 Studio · Notebook\n\nExported ${new Date().toLocaleString('en-GB')}\n\n`+[...by].map(([m,es])=>`## Lesson ${m.num} · ${m.title}\n\n`+es.map(e=>
       e.k==='hl'?`${q(e.h.t||e.h.q)}\n\n${e.h.sh?`*${e.h.sh}* · `:''}${HLN[e.h.c]}${e.h.n?.trim()?`\n\n${e.h.n}`:''}\n`:
-      e.k==='sn'?`**Ghi chú mục ${e.o.h}:** ${e.o.t}\n`:
-      e.k==='ln'?`**Ghi chú bài:**\n\n${S.notes[e.m.id]}\n`:
-      `**Thẻ:** ${e.c.q}\n\n${q(e.c.a)}\n`).join('\n')).join('\n')};
+      e.k==='sn'?`**Section note, ${e.o.h}:** ${e.o.t}\n`:
+      e.k==='ln'?`**Lesson note:**\n\n${S.notes[e.m.id]}\n`:
+      `**Card:** ${e.c.q}\n\n${q(e.c.a)}\n`).join('\n')).join('\n')};
 
   /* ---- sticky board ---- */
   function boardView(){const B=board();let color=0;const keys=Object.keys(LANES);
-    $('#nv').innerHTML=`<p class="mute small" style="margin-top:16px">Kéo giấy note giữa các cột (hoặc dùng nút mũi tên trên điện thoại).</p><div class="board" id="bd"></div>`;
+    $('#nv').innerHTML=`<p class="mute small" style="margin-top:16px">Drag notes between columns (or use the arrow buttons on a phone).</p><div class="board" id="bd"></div>`;
     const paint=()=>{$('#bd').innerHTML=keys.map((k,ki)=>`<div class="lane" data-k="${k}"><h3>${LANES[k]}<span class="mute small">${B[k].length}</span></h3>
-      ${B[k].map((n,i)=>`<div class="sticky" draggable="true" data-k="${k}" data-i="${i}" style="background:${STICK[n.c%4]};--rt:${(i%2?1:-1)*(.4+(i%3)*.4)}deg"><button class="x" data-del aria-label="Xoá">×</button><div style="white-space:pre-wrap">${esc(n.t)}</div>${n.s?`<small>${esc(n.s)}</small>`:''}<div class="row" style="gap:4px;margin-top:6px">${ki>0?`<button class="small" data-mv="-1" style="min-height:30px;padding:0 8px;background:transparent">←</button>`:''}${ki<2?`<button class="small" data-mv="1" style="min-height:30px;padding:0 8px;background:transparent">→</button>`:''}</div></div>`).join('')}
-      ${k==='todo'?`<form class="addf" id="af"><input type="text" id="na" placeholder="Ghi nhanh…" aria-label="Giấy note mới"><button class="pri">Dán</button><div class="colors">${STICK.map((c,i)=>`<button type="button" data-c="${i}" class="${i===color?'on':''}" style="background:${c}" aria-label="Màu ${i+1}"></button>`).join('')}</div></form>`:''}</div>`).join('')};
+      ${B[k].map((n,i)=>`<div class="sticky" draggable="true" data-k="${k}" data-i="${i}" style="background:${STICK[n.c%4]};--rt:${(i%2?1:-1)*(.4+(i%3)*.4)}deg"><button class="x" data-del aria-label="Delete">×</button><div style="white-space:pre-wrap">${esc(n.t)}</div>${n.s?`<small>${esc(n.s)}</small>`:''}<div class="row" style="gap:4px;margin-top:6px">${ki>0?`<button class="small" data-mv="-1" style="min-height:30px;padding:0 8px;background:transparent">←</button>`:''}${ki<2?`<button class="small" data-mv="1" style="min-height:30px;padding:0 8px;background:transparent">→</button>`:''}</div></div>`).join('')}
+      ${k==='todo'?`<form class="addf" id="af"><input type="text" id="na" placeholder="Quick note…" aria-label="New sticky note"><button class="pri">Add</button><div class="colors">${STICK.map((c,i)=>`<button type="button" data-c="${i}" class="${i===color?'on':''}" style="background:${c}" aria-label="Colour ${i+1}"></button>`).join('')}</div></form>`:''}</div>`).join('')};
     paint();
     const bd=$('#bd');let drag=null;
     bd.addEventListener('dragstart',e=>{const n=e.target.closest('.sticky');if(n){drag=[n.dataset.k,+n.dataset.i];e.dataTransfer.effectAllowed='move'}});
@@ -770,14 +783,14 @@ function notes(I){
 
   /* ---- backup ---- */
   function dataView(){const ago=S.bk?Math.floor((Date.now()-S.bk)/DAY):null;
-    const rows=[['Bài đã học',Object.keys(S.done).length],['Thẻ đã ôn',Object.keys(S.srs).length],['Thẻ của tôi',S.my.length],['Chỗ tô',nHL],['Ghi chú (mục và bài)',nSN+nLN],['Giấy note',Object.values(board()).reduce((t,l)=>t+l.length,0)],['Lượt thi',Object.values(S.exams).reduce((t,r)=>t+r.length,0)]];
+    const rows=[['Lessons completed',Object.keys(S.done).length],['Cards reviewed',Object.keys(S.srs).length],['My cards',S.my.length],['Highlights',nHL],['Section and lesson notes',nSN+nLN],['Sticky notes',Object.values(board()).reduce((t,l)=>t+l.length,0)],['Exam attempts',Object.values(S.exams).reduce((t,r)=>t+r.length,0)]];
     $('#nv').innerHTML=`<div class="grid2" style="margin-top:20px">
-      <div class="card"><h3>Dữ liệu trên trình duyệt này</h3><p class="mute small">Mọi tiến độ chỉ lưu trong trình duyệt. Xoá dữ liệu duyệt web, dùng tab ẩn danh hay đổi máy là mất, nên hãy tải bản sao lưu định kỳ.</p>
+      <div class="card"><h3>Data in this browser</h3><p class="mute small">All progress lives only in this browser. Clearing browsing data, using a private window or switching devices loses it, so download a backup regularly.</p>
         <table class="kv">${rows.map(([k,v])=>`<tr><td>${k}</td><td><b>${v}</b></td></tr>`).join('')}</table>
-        <p class="small ${ago===null||ago>=7?'warn':'mute'}">${ago===null?'Chưa sao lưu lần nào.':ago===0?'Đã sao lưu hôm nay.':`Lần sao lưu gần nhất: ${ago} ngày trước.`}</p></div>
-      <div class="card"><h3>Sao lưu và khôi phục</h3><p class="mute small">File sao lưu chứa toàn bộ: bài đã học, lịch ôn flashcard, thẻ tự tạo, chỗ tô, ghi chú, bảng note và lịch sử thi. Mở file trên máy khác bằng nút khôi phục.</p>
-        <div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="pri" id="bkd">Tải file sao lưu</button><label class="btn" for="bkf">Khôi phục từ file…</label><input type="file" id="bkf" accept="application/json,.json" hidden></div>
-        <p class="mute small" style="margin-top:14px">Khôi phục sẽ ghi đè dữ liệu hiện tại. File JSON ghi chú kiểu cũ (chỉ có bảng note và ghi chú bài) vẫn nhập được và được gộp thêm vào.</p></div></div>`;
+        <p class="small ${ago===null||ago>=7?'warn':'mute'}">${ago===null?'Never backed up.':ago===0?'Backed up today.':`Last backup: ${ago} day${ago>1?'s':''} ago.`}</p></div>
+      <div class="card"><h3>Backup and restore</h3><p class="mute small">The backup holds everything: completed lessons, flashcard schedule, your own cards, highlights, notes, the board and exam history. Restore it on another device with the button below.</p>
+        <div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="pri" id="bkd">Download backup</button><label class="btn" for="bkf">Restore from file…</label><input type="file" id="bkf" accept="application/json,.json" hidden></div>
+        <p class="mute small" style="margin-top:14px">Restoring overwrites the current data. Older notes-only JSON exports can still be imported and are merged in.</p></div></div>`;
     $('#bkd').onclick=()=>{backupNow();dataView()};
     $('#bkf').onchange=async e=>{const f=e.target.files[0];if(!f)return;restoreFrom(I,await f.text());e.target.value=''}}
   paint();
@@ -789,12 +802,12 @@ const norm=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').toLow
 const openS=()=>{dlg.classList.add('on');sq.value='';doS();sq.focus()};
 const closeS=()=>dlg.classList.remove('on');
 const doS=async()=>{const I=await getIdx();const q=norm(sq.value.trim());let r=[];
-  if(!q){r=I.modules.slice(0,8).map(m=>({h:`#m${m.id}`,t:`Lesson ${m.num} · ${m.titleVi||m.title}`,s:chapterLabel(I.chapters.find(c=>c.id===m.chapter)),ic:m.services[0]}))}
+  if(!q){r=I.modules.slice(0,8).map(m=>({h:`#m${m.id}`,t:`Lesson ${m.num} · ${m.title}`,s:chapterLabel(I.chapters.find(c=>c.id===m.chapter)),ic:m.services[0]}))}
   else{const ws=q.split(/\s+/);const hit=t=>ws.every(w=>norm(t).includes(w));
-    I.modules.forEach(m=>{if(hit(`Lesson ${m.num} ${m.title} ${m.titleVi} ${m.services.join(' ')}`))r.push({h:`#m${m.id}`,t:`Lesson ${m.num} · ${m.titleVi||m.title}`,s:chapterLabel(I.chapters.find(c=>c.id===m.chapter)),ic:m.services[0]})});
-    I.search.forEach(x=>{if(r.length<40&&hit(`${x.h} ${x.t}`)){const m=I.modules.find(y=>y.id===x.m);r.push({h:`#m${x.m}`,t:x.h,s:`Lesson ${m.num} · ${m.titleVi||m.title}`,ic:m.services[0],sec:x.s})}});
+    I.modules.forEach(m=>{if(hit(`Lesson ${m.num} ${m.title} ${m.titleVi} ${m.services.join(' ')}`))r.push({h:`#m${m.id}`,t:`Lesson ${m.num} · ${m.title}`,s:chapterLabel(I.chapters.find(c=>c.id===m.chapter)),ic:m.services[0]})});
+    I.search.forEach(x=>{if(r.length<40&&hit(`${x.h} ${x.t}`)){const m=I.modules.find(y=>y.id===x.m);r.push({h:`#m${x.m}`,t:x.h,s:`Lesson ${m.num} · ${m.title}`,ic:m.services[0],sec:x.s})}});
     I.cards.forEach(c=>{if(r.length<50&&hit(`${c.q} ${c.a}`))r.push({h:'#cards',t:c.q.replace(/[*=`]/g,''),s:`Flashcard · Lesson ${lessonNum(I,c.m)}`,ic:null,cf:'m'+c.m})})}
-  sel=0;sres.innerHTML=r.length?r.slice(0,50).map((x,i)=>`<a href="${x.h}" data-sec="${x.sec??''}" data-cf="${x.cf||''}" class="${i?'':'on'}">${x.ic?ico(x.ic,'sm'):'<span class="aws sm"></span>'}<span>${esc(x.t)}<small>${esc(x.s)}</small></span></a>`).join(''):'<div class="empty">Không tìm thấy.</div>'};
+  sel=0;sres.innerHTML=r.length?r.slice(0,50).map((x,i)=>`<a href="${x.h}" data-sec="${x.sec??''}" data-cf="${x.cf||''}" class="${i?'':'on'}">${x.ic?ico(x.ic,'sm'):'<span class="aws sm"></span>'}<span>${esc(x.t)}<small>${esc(x.s)}</small></span></a>`).join(''):'<div class="empty">No results.</div>'};
 let st;sq.addEventListener('input',()=>{clearTimeout(st);st=setTimeout(doS,80)});
 sres.addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;if(a.dataset.cf)sessionStorage.setItem('cf',a.dataset.cf);goSec(a);closeS()});
 const goSec=a=>{const s=a.dataset.sec;if(s!==''){const target=a.getAttribute('href');if(location.hash===target){setTimeout(()=>document.getElementById('s'+s)?.scrollIntoView({behavior:'smooth'}),50)}else{const once=()=>{removeEventListener('hashchange',once);setTimeout(()=>document.getElementById('s'+s)?.scrollIntoView(),400)};addEventListener('hashchange',once)}}};
