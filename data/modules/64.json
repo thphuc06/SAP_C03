@@ -230,29 +230,185 @@
      ]
     ]
    },
-   "diagram": {
-    "caption": "Reads and writes go through DAX; cache hits never reach the table.",
-    "nodes": [
-     {
-      "icon": "AWS-Lambda",
-      "label": "Application",
-      "sub": "DAX client library",
-      "edge": "Read or write"
-     },
-     {
-      "icon": "Amazon-ElastiCache",
-      "label": "DAX cluster",
-      "sub": "Microsecond cache hits",
-      "edge": "Miss or write"
-     },
-     {
-      "icon": "Amazon-DynamoDB",
-      "label": "DynamoDB table",
-      "sub": "Source of truth"
-     }
-    ]
-   },
-   "exam": "Read-heavy DynamoDB with hot keys and no code rewrite: DAX. Cache an aggregate of many items or use a non-DynamoDB source: ElastiCache. See module 12."
+   "exam": "Read-heavy DynamoDB with hot keys and no code rewrite: DAX. Cache an aggregate of many items or use a non-DynamoDB source: ElastiCache. See module 12.",
+   "arch": [
+    {
+     "title": "DAX between the app and table",
+     "slide": 404,
+     "caption": "DAX serves cached eventual reads and writes through to DynamoDB.",
+     "w": 9,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "vpc",
+       "label": "Application VPC",
+       "x": 3.7,
+       "y": 2.05,
+       "w": 1.7,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_Client",
+       "label": "Application",
+       "x": 1.0,
+       "y": 2.52
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-DynamoDB",
+       "label": "DAX cluster",
+       "x": 4.05,
+       "y": 2.52
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-DynamoDB",
+       "label": "DynamoDB table",
+       "x": 7.1,
+       "y": 2.52
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "c",
+       "both": true
+      },
+      {
+       "from": "c",
+       "to": "d",
+       "both": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Architecture overview",
+       "text": "DAX serves cached eventual reads and writes through to DynamoDB.",
+       "nodes": [
+        "a",
+        "c",
+        "d"
+       ],
+       "edges": []
+      },
+      {
+       "title": "Read or write",
+       "text": "A DAX client uses the cluster endpoint for supported operations.",
+       "nodes": [
+        "a",
+        "c"
+       ],
+       "edges": [
+        "a-c"
+       ]
+      },
+      {
+       "title": "Read miss or write",
+       "text": "DAX reads from DynamoDB on a cache miss and forwards writes to the table.",
+       "nodes": [
+        "c",
+        "d"
+       ],
+       "edges": [
+        "c-d"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Cache DynamoDB access patterns",
+     "slide": 405,
+     "caption": "DAX caches DynamoDB operations, while ElastiCache stores custom computed results.",
+     "w": 11.15,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_Generic-Application",
+       "label": "Application",
+       "x": 1.0,
+       "y": 1.95
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-ElastiCache",
+       "label": "Custom cache",
+       "x": 3.75,
+       "y": 2.52
+      },
+      {
+       "id": "x",
+       "icon": "Amazon-DynamoDB",
+       "label": "DAX cluster",
+       "x": 6.5,
+       "y": 2.52
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-DynamoDB",
+       "label": "DynamoDB",
+       "x": 9.25,
+       "y": 2.52
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "c",
+       "both": true
+      },
+      {
+       "from": "a",
+       "to": "x",
+       "both": true,
+       "route": "hv"
+      },
+      {
+       "from": "x",
+       "to": "d",
+       "both": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Cache aggregates",
+       "text": "Explicitly cache precomputed results in ElastiCache.",
+       "nodes": [
+        "a",
+        "c"
+       ],
+       "edges": [
+        "a-c"
+       ]
+      },
+      {
+       "title": "DynamoDB API calls",
+       "text": "Use DAX for supported read operations against the underlying table.",
+       "nodes": [
+        "a",
+        "x"
+       ],
+       "edges": [
+        "a-x"
+       ]
+      },
+      {
+       "title": "Read cache miss",
+       "text": "DAX falls back to DynamoDB where it cannot return a cached item.",
+       "nodes": [
+        "d",
+        "x"
+       ],
+       "edges": [
+        "x-d"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "Streams and Kinesis Data Streams for DynamoDB",
@@ -291,35 +447,259 @@
      ]
     ]
    },
-   "diagram": {
-    "caption": "Item changes flow from the table into stream consumers and stores.",
-    "nodes": [
-     {
-      "icon": "Amazon-DynamoDB",
-      "label": "Table",
-      "sub": "Item-level changes",
-      "edge": "Capture"
-     },
-     {
-      "icon": "Amazon-Kinesis-Data-Streams",
-      "label": "Data stream",
-      "sub": "Retention up to 365 days",
-      "edge": "Consume"
-     },
-     {
-      "icon": "Amazon-Data-Firehose",
-      "label": "Firehose",
-      "sub": "Batch and convert",
-      "edge": "Deliver"
-     },
-     {
-      "icon": "Amazon-Simple-Storage-Service",
-      "label": "S3 or OpenSearch",
-      "sub": "Lake or search index"
-     }
-    ]
-   },
-   "exam": "React to a change with Lambda within 24 hours: DynamoDB Streams. Retain beyond 24 hours or fan out to several consumers and Firehose: Kinesis Data Streams for DynamoDB."
+   "exam": "React to a change with Lambda within 24 hours: DynamoDB Streams. Retain beyond 24 hours or fan out to several consumers and Firehose: Kinesis Data Streams for DynamoDB.",
+   "arch": [
+    {
+     "title": "DynamoDB change events and global tables",
+     "slide": 401,
+     "caption": "DynamoDB can publish an item-change stream and replicate table state across Regions.",
+     "w": 11.15,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "region",
+       "label": "Region A",
+       "x": 0.65,
+       "y": 3.63,
+       "w": 1.7,
+       "h": 1.91
+      },
+      {
+       "kind": "region",
+       "label": "Region B",
+       "x": 8.9,
+       "y": 3.63,
+       "w": 1.7,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "d",
+       "icon": "Amazon-DynamoDB",
+       "label": "DynamoDB",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "s",
+       "icon": "Amazon-Kinesis-Data-Streams",
+       "label": "DynamoDB Streams",
+       "x": 3.75,
+       "y": 1.6
+      },
+      {
+       "id": "l",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Lambda function",
+       "x": 6.5,
+       "y": 1.6
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Stream reader",
+       "x": 9.25,
+       "y": 2.17
+      },
+      {
+       "id": "a",
+       "icon": "Amazon-DynamoDB",
+       "label": "Global replica A",
+       "x": 1.0,
+       "y": 4.1
+      },
+      {
+       "id": "b",
+       "icon": "Amazon-DynamoDB",
+       "label": "Global replica B",
+       "x": 9.25,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "d",
+       "to": "s",
+       "dash": true
+      },
+      {
+       "from": "s",
+       "to": "l",
+       "dash": true
+      },
+      {
+       "from": "s",
+       "to": "e",
+       "route": "vh"
+      },
+      {
+       "from": "a",
+       "to": "b",
+       "label": "Replicate table changes",
+       "dash": true,
+       "both": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Capture changes",
+       "text": "Enable DynamoDB Streams on the table to capture updates.",
+       "nodes": [
+        "d",
+        "s"
+       ],
+       "edges": [
+        "d-s"
+       ]
+      },
+      {
+       "title": "Trigger Lambda",
+       "text": "An event source mapping consumes the stream.",
+       "nodes": [
+        "l",
+        "s"
+       ],
+       "edges": [
+        "s-l"
+       ]
+      },
+      {
+       "title": "Read stream",
+       "text": "Other applications can read the stream through supported libraries.",
+       "nodes": [
+        "e",
+        "s"
+       ],
+       "edges": [
+        "s-e"
+       ]
+      },
+      {
+       "title": "Replicate table changes",
+       "text": "Global table replicas can accept writes in multiple Regions. This is a data availability feature rather than another stream consumer.",
+       "nodes": [
+        "a",
+        "b"
+       ],
+       "edges": [
+        "a-b"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "DynamoDB change data into Kinesis",
+     "slide": 402,
+     "caption": "Send item changes to Kinesis Data Streams when consumers need additional streaming destinations.",
+     "w": 13.6,
+     "h": 6.67,
+     "nodes": [
+      {
+       "id": "d",
+       "icon": "Amazon-DynamoDB",
+       "label": "DynamoDB",
+       "x": 1.0,
+       "y": 2.96
+      },
+      {
+       "id": "s",
+       "icon": "Amazon-Kinesis-Data-Streams",
+       "label": "Kinesis Data Streams",
+       "x": 3.67,
+       "y": 2.96
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-Managed-Service-for-Apache-Flink",
+       "label": "Managed Apache Flink",
+       "x": 6.35,
+       "y": 2.96
+      },
+      {
+       "id": "f",
+       "icon": "Amazon-Data-Firehose",
+       "label": "Amazon Data Firehose",
+       "x": 9.02,
+       "y": 2.39
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "S3 bucket",
+       "x": 11.7,
+       "y": 2.96
+      }
+     ],
+     "edges": [
+      {
+       "from": "d",
+       "to": "s",
+       "dash": true
+      },
+      {
+       "from": "s",
+       "to": "c"
+      },
+      {
+       "from": "s",
+       "to": "f",
+       "route": "vh"
+      },
+      {
+       "from": "f",
+       "to": "b",
+       "dash": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Deliver changes",
+       "text": "Configure the table's Kinesis streaming destination.",
+       "nodes": [
+        "d",
+        "s"
+       ],
+       "edges": [
+        "d-s"
+       ]
+      },
+      {
+       "title": "Analyze stream",
+       "text": "A separate consumer can compute near-real-time results.",
+       "nodes": [
+        "c",
+        "s"
+       ],
+       "edges": [
+        "s-c"
+       ]
+      },
+      {
+       "title": "Subscribe to stream",
+       "text": "Firehose can deliver a managed archive.",
+       "nodes": [
+        "f",
+        "s"
+       ],
+       "edges": [
+        "s-f"
+       ]
+      },
+      {
+       "title": "Store records",
+       "text": "Archive streaming records to S3.",
+       "nodes": [
+        "b",
+        "f"
+       ],
+       "edges": [
+        "f-b"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "TTL: expiring items automatically",
@@ -416,35 +796,95 @@
     "Events can arrive more than once: make the write idempotent.",
     "For analytics instead of an API, S3 Inventory or S3 Metadata tables queried with Athena avoid building the pipeline."
    ],
-   "diagram": {
-    "caption": "Every upload creates a metadata item that an API can search by date or customer.",
+   "exam": "Search S3 object metadata by date, customer or attribute: S3 event, Lambda, DynamoDB index, not scanning the bucket.",
+   "arch": {
+    "title": "Index object metadata in DynamoDB",
+    "slide": 403,
+    "caption": "An S3 object event updates DynamoDB, which supports query patterns across object metadata.",
+    "w": 11.15,
+    "h": 5.8,
     "nodes": [
      {
-      "icon": "Amazon-Simple-Storage-Service",
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
       "label": "S3 bucket",
-      "sub": "Object created event",
-      "edge": "Triggers"
+      "x": 1.0,
+      "y": 2.52
      },
      {
-      "icon": "AWS-Lambda",
-      "label": "Lambda",
-      "sub": "Extract metadata",
-      "edge": "Writes"
+      "id": "i",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Index function",
+      "x": 3.75,
+      "y": 2.52
      },
      {
+      "id": "d",
       "icon": "Amazon-DynamoDB",
-      "label": "DynamoDB",
-      "sub": "One item per object",
-      "edge": "Queried by"
+      "label": "Metadata table",
+      "x": 6.5,
+      "y": 2.52
      },
      {
-      "icon": "AWS-Lambda",
-      "label": "API Lambda",
-      "sub": "Search by date, owner"
+      "id": "a",
+      "icon": "Res_Generic-Application",
+      "label": "Metadata client",
+      "x": 9.25,
+      "y": 2.52
+     }
+    ],
+    "edges": [
+     {
+      "from": "b",
+      "to": "i",
+      "dash": true
+     },
+     {
+      "from": "i",
+      "to": "d"
+     },
+     {
+      "from": "a",
+      "to": "d",
+      "both": true
+     }
+    ],
+    "steps": [
+     {
+      "title": "Object notification",
+      "text": "An S3 object change invokes the index function.",
+      "nodes": [
+       "b",
+       "i"
+      ],
+      "edges": [
+       "b-i"
+      ]
+     },
+     {
+      "title": "Upsert object metadata",
+      "text": "Include queryable fields such as object key, owner and creation date.",
+      "nodes": [
+       "d",
+       "i"
+      ],
+      "edges": [
+       "i-d"
+      ]
+     },
+     {
+      "title": "Query object attributes",
+      "text": "Use keys and indexes for date, customer or attribute lookups.",
+      "nodes": [
+       "a",
+       "d"
+      ],
+      "edges": [
+       "a-d"
+      ]
      }
     ]
-   },
-   "exam": "Search S3 object metadata by date, customer or attribute: S3 event, Lambda, DynamoDB index, not scanning the bucket."
+   }
   },
   {
    "heading": "Amazon OpenSearch Service",
@@ -517,35 +957,119 @@
     "The managed alternative is the **zero-ETL integration** between DynamoDB and OpenSearch Service using OpenSearch Ingestion, with no Lambda code.",
     "OpenSearch is eventually consistent with the table; the search result may lag a few seconds."
    ],
-   "diagram": {
-    "caption": "Key lookups use the table; search queries use the index kept up to date by the stream.",
+   "exam": "Search by text or arbitrary attributes on data held in DynamoDB: Streams, Lambda, OpenSearch; the table keeps the key lookups.",
+   "arch": {
+    "title": "Index DynamoDB in OpenSearch",
+    "slide": 408,
+    "caption": "A DynamoDB stream updates an OpenSearch index for full-text queries.",
+    "w": 11.15,
+    "h": 5.8,
     "nodes": [
      {
+      "id": "d",
       "icon": "Amazon-DynamoDB",
-      "label": "Table",
-      "sub": "System of record",
-      "edge": "Change"
+      "label": "DynamoDB",
+      "x": 1.0,
+      "y": 1.6
      },
      {
-      "icon": "Amazon-DynamoDB",
-      "label": "Stream",
-      "sub": "24-hour change log",
-      "edge": "Trigger"
+      "id": "s",
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "DynamoDB Streams",
+      "x": 3.75,
+      "y": 1.6
      },
      {
-      "icon": "AWS-Lambda",
-      "label": "Lambda",
-      "sub": "Index the document",
-      "edge": "Index"
+      "id": "l",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Index function",
+      "x": 6.5,
+      "y": 1.6
      },
      {
+      "id": "o",
       "icon": "Amazon-OpenSearch-Service",
-      "label": "OpenSearch",
-      "sub": "Search and filter"
+      "label": "OpenSearch Service",
+      "x": 9.25,
+      "y": 1.6
+     },
+     {
+      "id": "a",
+      "icon": "Res_Generic-Application",
+      "label": "Search client",
+      "x": 9.25,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "d",
+      "to": "s",
+      "dash": true
+     },
+     {
+      "from": "s",
+      "to": "l",
+      "dash": true
+     },
+     {
+      "from": "l",
+      "to": "o"
+     },
+     {
+      "from": "a",
+      "to": "o",
+      "label": "Search index",
+      "both": true
+     }
+    ],
+    "steps": [
+     {
+      "title": "Change records",
+      "text": "DynamoDB Streams records item changes from the primary table.",
+      "nodes": [
+       "d",
+       "s"
+      ],
+      "edges": [
+       "d-s"
+      ]
+     },
+     {
+      "title": "Consume events",
+      "text": "A Lambda event source mapping invokes the indexing function.",
+      "nodes": [
+       "l",
+       "s"
+      ],
+      "edges": [
+       "s-l"
+      ]
+     },
+     {
+      "title": "Upsert documents",
+      "text": "Write new or changed item data into the search index.",
+      "nodes": [
+       "l",
+       "o"
+      ],
+      "edges": [
+       "l-o"
+      ]
+     },
+     {
+      "title": "Search index",
+      "text": "Query OpenSearch for text, while DynamoDB remains the application record store.",
+      "nodes": [
+       "a",
+       "o"
+      ],
+      "edges": [
+       "a-o"
+      ]
      }
     ]
-   },
-   "exam": "Search by text or arbitrary attributes on data held in DynamoDB: Streams, Lambda, OpenSearch; the table keeps the key lookups."
+   }
   },
   {
    "heading": "Pattern: logs and streams into OpenSearch",
@@ -578,29 +1102,124 @@
      ]
     ]
    },
-   "diagram": {
-    "caption": "A subscription filter pushes log events out of CloudWatch Logs into the search index.",
+   "exam": "Logs searchable in OpenSearch within seconds: a subscription filter to Lambda. Buffered, no custom code and retried delivery: Firehose.",
+   "arch": {
+    "title": "CloudWatch Logs to OpenSearch",
+    "slide": 409,
+    "caption": "Two subscription paths can stream logs into an OpenSearch domain.",
+    "w": 9,
+    "h": 5.8,
     "nodes": [
      {
+      "id": "c",
       "icon": "Amazon-CloudWatch",
-      "label": "Log group",
-      "sub": "Subscription filter",
-      "edge": "Real time"
+      "label": "CloudWatch Logs",
+      "x": 1.0,
+      "y": 1.6
      },
      {
-      "icon": "AWS-Lambda",
-      "label": "Lambda",
-      "sub": "Managed by AWS",
-      "edge": "Index"
+      "id": "l",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Delivery Lambda",
+      "x": 4.05,
+      "y": 1.6
      },
      {
+      "id": "o",
       "icon": "Amazon-OpenSearch-Service",
-      "label": "OpenSearch",
-      "sub": "Dashboards on top"
+      "label": "OpenSearch Service",
+      "x": 7.1,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-CloudWatch",
+      "label": "CloudWatch Logs",
+      "x": 1.0,
+      "y": 4.1
+     },
+     {
+      "id": "s",
+      "icon": "Amazon-Data-Firehose",
+      "label": "Amazon Data Firehose",
+      "x": 4.05,
+      "y": 4.1
+     },
+     {
+      "id": "p",
+      "icon": "Amazon-OpenSearch-Service",
+      "label": "OpenSearch Service",
+      "x": 7.1,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "c",
+      "to": "l",
+      "dash": true
+     },
+     {
+      "from": "l",
+      "to": "o"
+     },
+     {
+      "from": "d",
+      "to": "s",
+      "dash": true
+     },
+     {
+      "from": "s",
+      "to": "p"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Subscription filter",
+      "text": "The direct subscription Lambda receives log records matching the filter.",
+      "nodes": [
+       "c",
+       "l"
+      ],
+      "edges": [
+       "c-l"
+      ]
+     },
+     {
+      "title": "Index logs",
+      "text": "Transform and forward the record to OpenSearch.",
+      "nodes": [
+       "l",
+       "o"
+      ],
+      "edges": [
+       "l-o"
+      ]
+     },
+     {
+      "title": "Subscription stream",
+      "text": "A Firehose destination provides buffering and managed delivery.",
+      "nodes": [
+       "d",
+       "s"
+      ],
+      "edges": [
+       "d-s"
+      ]
+     },
+     {
+      "title": "Deliver to index",
+      "text": "Configure the OpenSearch destination and failure handling.",
+      "nodes": [
+       "p",
+       "s"
+      ],
+      "edges": [
+       "s-p"
+      ]
      }
     ]
-   },
-   "exam": "Logs searchable in OpenSearch within seconds: a subscription filter to Lambda. Buffered, no custom code and retried delivery: Firehose."
+   }
   },
   {
    "heading": "DynamoDB or OpenSearch?",

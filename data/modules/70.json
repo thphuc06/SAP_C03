@@ -67,35 +67,306 @@
     "If an RDS database is created inside a Beanstalk environment, it is deleted with the environment. For production, create it separately and pass the connection details.",
     "Include a `cron.yaml` in the worker environment's source bundle to enqueue periodic jobs automatically in its SQS queue."
    ],
-   "diagram": {
-    "caption": "The web tier hands slow work to a queue that the worker tier drains.",
-    "nodes": [
-     {
-      "icon": "Elastic-Load-Balancing",
-      "label": "ALB",
-      "sub": "web tier entry",
-      "edge": "requests"
-     },
-     {
-      "icon": "Amazon-EC2",
-      "label": "Web tier ASG",
-      "sub": "EC2 instances",
-      "edge": "send message"
-     },
-     {
-      "icon": "Amazon-Simple-Queue-Service",
-      "label": "SQS queue",
-      "sub": "buffers tasks",
-      "edge": "poll"
-     },
-     {
-      "icon": "Amazon-EC2",
-      "label": "Worker tier ASG",
-      "sub": "cron.yaml tasks"
-     }
-    ]
-   },
-   "exam": "Long task blocks web requests: a Beanstalk worker environment with SQS, scheduled jobs via cron.yaml."
+   "exam": "Long task blocks web requests: a Beanstalk worker environment with SQS, scheduled jobs via cron.yaml.",
+   "arch": [
+    {
+     "title": "Beanstalk environment types",
+     "slide": 544,
+     "caption": "Beanstalk provides single-instance, load-balanced web and worker-tier deployment choices.",
+     "w": 11.15,
+     "h": 7.94,
+     "groups": [
+      {
+       "kind": "box",
+       "label": "Single-instance web",
+       "x": 3.4,
+       "y": 1.13,
+       "w": 4.45,
+       "h": 2.48
+      },
+      {
+       "kind": "box",
+       "label": "Load-balanced web",
+       "x": 3.4,
+       "y": 3.45,
+       "w": 4.45,
+       "h": 1.91
+      },
+      {
+       "kind": "box",
+       "label": "Worker tier",
+       "x": 6.15,
+       "y": 5.77,
+       "w": 4.45,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Users",
+       "label": "Users",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Single instance",
+       "x": 3.75,
+       "y": 1.6
+      },
+      {
+       "id": "i",
+       "icon": "Res_Amazon-EC2_Elastic-IP-Address",
+       "label": "Elastic IP",
+       "x": 6.5,
+       "y": 2.17
+      },
+      {
+       "id": "v",
+       "icon": "Res_Users",
+       "label": "Users",
+       "x": 1.0,
+       "y": 3.92
+      },
+      {
+       "id": "l",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "Application Load Balancer",
+       "x": 3.75,
+       "y": 3.92
+      },
+      {
+       "id": "a",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "Scaled web fleet",
+       "x": 6.5,
+       "y": 3.92
+      },
+      {
+       "id": "q",
+       "icon": "Amazon-Simple-Queue-Service",
+       "label": "SQS queue",
+       "x": 6.5,
+       "y": 6.24
+      },
+      {
+       "id": "w",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "Scaled worker fleet",
+       "x": 9.25,
+       "y": 6.24
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "i",
+       "route": "vh"
+      },
+      {
+       "from": "i",
+       "to": "e"
+      },
+      {
+       "from": "v",
+       "to": "l"
+      },
+      {
+       "from": "l",
+       "to": "a"
+      },
+      {
+       "from": "q",
+       "to": "w"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Public address",
+       "text": "A single-instance web tier can use an Elastic IP.",
+       "nodes": [
+        "i",
+        "u"
+       ],
+       "edges": [
+        "u-i"
+       ]
+      },
+      {
+       "title": "Reach instance",
+       "text": "One instance runs the application.",
+       "nodes": [
+        "e",
+        "i"
+       ],
+       "edges": [
+        "i-e"
+       ]
+      },
+      {
+       "title": "Web traffic",
+       "text": "A load-balanced tier fronts several instances.",
+       "nodes": [
+        "l",
+        "v"
+       ],
+       "edges": [
+        "v-l"
+       ]
+      },
+      {
+       "title": "Healthy targets",
+       "text": "The load balancer distributes to the scalable fleet.",
+       "nodes": [
+        "a",
+        "l"
+       ],
+       "edges": [
+        "l-a"
+       ]
+      },
+      {
+       "title": "Poll queued jobs",
+       "text": "A worker environment consumes queued jobs using the worker daemon.",
+       "nodes": [
+        "q",
+        "w"
+       ],
+       "edges": [
+        "q-w"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Beanstalk web and worker tiers",
+     "slide": 545,
+     "caption": "The web tier queues lengthy work for a separate worker fleet.",
+     "w": 13.6,
+     "h": 6.67,
+     "groups": [
+      {
+       "kind": "asg",
+       "label": "Web Auto Scaling group",
+       "x": 6.0,
+       "y": 2.49,
+       "w": 1.7,
+       "h": 1.91
+      },
+      {
+       "kind": "asg",
+       "label": "Worker Auto Scaling group",
+       "x": 9.285,
+       "y": 2.49,
+       "w": 3.765,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 1.0,
+       "y": 2.96
+      },
+      {
+       "id": "l",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "Application Load Balancer",
+       "x": 3.67,
+       "y": 2.96
+      },
+      {
+       "id": "a",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "Web instances",
+       "x": 6.35,
+       "y": 2.96
+      },
+      {
+       "id": "q",
+       "icon": "Amazon-Simple-Queue-Service",
+       "label": "SQS queue",
+       "x": 9.02,
+       "y": 2.96
+      },
+      {
+       "id": "w",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "Worker instances",
+       "x": 11.7,
+       "y": 2.96
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "l"
+      },
+      {
+       "from": "l",
+       "to": "a"
+      },
+      {
+       "from": "a",
+       "to": "q"
+      },
+      {
+       "from": "q",
+       "to": "w"
+      }
+     ],
+     "steps": [
+      {
+       "title": "HTTP request",
+       "text": "The customer-facing request reaches the web tier.",
+       "nodes": [
+        "l",
+        "u"
+       ],
+       "edges": [
+        "u-l"
+       ]
+      },
+      {
+       "title": "Run application",
+       "text": "The web fleet accepts the request and prepares background work.",
+       "nodes": [
+        "a",
+        "l"
+       ],
+       "edges": [
+        "l-a"
+       ]
+      },
+      {
+       "title": "Queue long job",
+       "text": "Use SQS to decouple work such as video processing from the response.",
+       "nodes": [
+        "a",
+        "q"
+       ],
+       "edges": [
+        "a-q"
+       ]
+      },
+      {
+       "title": "Process asynchronously",
+       "text": "The separate worker fleet polls and completes the job.",
+       "nodes": [
+        "q",
+        "w"
+       ],
+       "edges": [
+        "q-w"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "Beanstalk deployment modes and blue/green",
@@ -150,35 +421,94 @@
     "To ease in gradually, use **Route 53 weighted records** to send, say, 10 percent of traffic to the new environment first.",
     "Keep the database outside the environments so both can use it and it survives a swap."
    ],
-   "diagram": {
-    "caption": "Route 53 splits traffic between the blue and green environments; a URL swap completes the cut-over.",
+   "exam": "Zero downtime and fastest rollback with fresh instances: immutable. Test a complete new stack and swap: blue/green with swapped URLs.",
+   "arch": {
+    "title": "Beanstalk blue-green rollout",
+    "slide": 546,
+    "caption": "Two complete environments are tested independently and traffic moves by DNS.",
+    "w": 9,
+    "h": 5.8,
     "nodes": [
      {
+      "id": "u",
+      "icon": "Res_Users",
+      "label": "Users",
+      "x": 1.0,
+      "y": 1.6
+     },
+     {
+      "id": "r",
       "icon": "Amazon-Route-53",
       "label": "Route 53",
-      "sub": "weighted 90 / 10",
-      "edge": "90%"
+      "x": 4.05,
+      "y": 1.6
      },
      {
+      "id": "l",
       "icon": "AWS-Elastic-Beanstalk",
       "label": "Blue environment",
-      "sub": "version 1",
-      "edge": "10%"
+      "x": 7.1,
+      "y": 1.6
      },
      {
+      "id": "g",
       "icon": "AWS-Elastic-Beanstalk",
       "label": "Green environment",
-      "sub": "version 2, tested",
-      "edge": "shared"
+      "x": 7.1,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "r"
      },
      {
-      "icon": "Amazon-RDS",
-      "label": "RDS database",
-      "sub": "outside both"
+      "from": "r",
+      "to": "l"
+     },
+     {
+      "from": "r",
+      "to": "g",
+      "label": "Green weight"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Application hostname",
+      "text": "Clients resolve the stable application name.",
+      "nodes": [
+       "r",
+       "u"
+      ],
+      "edges": [
+       "u-r"
+      ]
+     },
+     {
+      "title": "Blue weight",
+      "text": "Keep most traffic on the current environment during testing.",
+      "nodes": [
+       "l",
+       "r"
+      ],
+      "edges": [
+       "r-l"
+      ]
+     },
+     {
+      "title": "Green weight",
+      "text": "Validate green independently, then swap Beanstalk environment URLs or complete the DNS shift.",
+      "nodes": [
+       "g",
+       "r"
+      ],
+      "edges": [
+       "r-g"
+      ]
      }
     ]
-   },
-   "exam": "Zero downtime and fastest rollback with fresh instances: immutable. Test a complete new stack and swap: blue/green with swapped URLs."
+   }
   },
   {
    "heading": "CodeDeploy: deploy to compute you already run",
@@ -220,7 +550,224 @@
     "Automatic **rollback** on failed deployment or when a CloudWatch alarm fires redeploys the last good revision.",
     "For an in-place EC2 deployment group integrated with Auto Scaling, CodeDeploy installs the deployment revision when instances launch. Blue/green can copy settings from the original Auto Scaling group to provision replacement instances, then register the replacement fleet with the load balancer."
    ],
-   "exam": "Deploy to a fleet you already run with hooks and automatic rollback: CodeDeploy. See module 44 for strategy choices."
+   "exam": "Deploy to a fleet you already run with hooks and automatic rollback: CodeDeploy. See module 44 for strategy choices.",
+   "arch": [
+    {
+     "title": "CodeDeploy in-place EC2 deployment",
+     "slide": 548,
+     "caption": "An application revision updates existing deployment group instances.",
+     "w": 9,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "c",
+       "icon": "AWS-CodeDeploy",
+       "label": "CodeDeploy",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "p",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Application revision",
+       "x": 4.05,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Target A",
+       "x": 7.1,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Target B",
+       "x": 7.1,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "c",
+       "to": "p"
+      },
+      {
+       "from": "p",
+       "to": "a"
+      },
+      {
+       "from": "p",
+       "to": "b",
+       "label": "Install on target"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Select revision",
+       "text": "CodeDeploy deploys the selected application revision and AppSpec.",
+       "nodes": [
+        "c",
+        "p"
+       ],
+       "edges": [
+        "c-p"
+       ]
+      },
+      {
+       "title": "Install on target",
+       "text": "The agent runs lifecycle hooks on the existing host.",
+       "nodes": [
+        "a",
+        "p"
+       ],
+       "edges": [
+        "p-a"
+       ]
+      },
+      {
+       "title": "Install on target",
+       "text": "A deployment configuration controls how many existing hosts change at once.",
+       "nodes": [
+        "b",
+        "p"
+       ],
+       "edges": [
+        "p-b"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "CodeDeploy blue-green Auto Scaling",
+     "slide": 549,
+     "caption": "CodeDeploy creates or selects a replacement fleet and switches the load balancer when it is ready.",
+     "w": 9,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "asg",
+       "label": "Original group",
+       "x": 6.258,
+       "y": 1.13,
+       "w": 2.192,
+       "h": 1.91
+      },
+      {
+       "kind": "asg",
+       "label": "Replacement group",
+       "x": 5.829,
+       "y": 3.63,
+       "w": 2.621,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Users",
+       "label": "Users",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "l",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "Application Load Balancer",
+       "x": 4.05,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "Original fleet",
+       "x": 7.1,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "AWS-CodeDeploy",
+       "label": "CodeDeploy",
+       "x": 4.05,
+       "y": 4.1
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "Replacement fleet",
+       "x": 7.1,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "l"
+      },
+      {
+       "from": "l",
+       "to": "a"
+      },
+      {
+       "from": "c",
+       "to": "b"
+      },
+      {
+       "from": "l",
+       "to": "b",
+       "label": "Reroute traffic",
+       "dash": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Client requests",
+       "text": "The client endpoint remains the load-balancer address.",
+       "nodes": [
+        "l",
+        "u"
+       ],
+       "edges": [
+        "u-l"
+       ]
+      },
+      {
+       "title": "Original targets",
+       "text": "The blue fleet serves traffic initially.",
+       "nodes": [
+        "a",
+        "l"
+       ],
+       "edges": [
+        "l-a"
+       ]
+      },
+      {
+       "title": "Install revision",
+       "text": "CodeDeploy installs the new software on replacement instances.",
+       "nodes": [
+        "b",
+        "c"
+       ],
+       "edges": [
+        "c-b"
+       ]
+      },
+      {
+       "title": "Reroute traffic",
+       "text": "The replacement fleet receives traffic after registration and validation.",
+       "nodes": [
+        "b",
+        "l"
+       ],
+       "edges": [
+        "l-b"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "CodeDeploy for Lambda and ECS",
@@ -270,35 +817,247 @@
     "**SAM** uses CodeDeploy natively for Lambda deployments (`AutoPublishAlias` and `DeploymentPreference`).",
     "ECS also has a built-in blue/green option without CodeDeploy; see module 44."
    ],
-   "diagram": {
-    "caption": "CodeDeploy shifts a Lambda alias while hooks and alarms guard the release.",
-    "nodes": [
-     {
-      "icon": "AWS-CodeDeploy",
-      "label": "CodeDeploy",
-      "sub": "triggered by pipeline",
-      "edge": "pre-hook"
-     },
-     {
-      "icon": "AWS-Lambda",
-      "label": "Pre-traffic hook",
-      "sub": "run tests",
-      "edge": "shift"
-     },
-     {
-      "icon": "AWS-Lambda",
-      "label": "Alias shift",
-      "sub": "canary or linear",
-      "edge": "watch"
-     },
-     {
-      "icon": "Amazon-CloudWatch",
-      "label": "Alarm",
-      "sub": "triggers rollback"
-     }
-    ]
-   },
-   "exam": "Gradual Lambda release with automatic rollback on an alarm: CodeDeploy canary or linear with an alias, and hooks for pre and post tests."
+   "exam": "Gradual Lambda release with automatic rollback on an alarm: CodeDeploy canary or linear with an alias, and hooks for pre and post tests.",
+   "arch": [
+    {
+     "title": "CodeDeploy traffic shifts on Lambda",
+     "slide": 550,
+     "caption": "CodeDeploy gradually moves a production alias between published Lambda versions.",
+     "w": 11.15,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Users",
+       "label": "Users",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "d",
+       "icon": "AWS-CodeDeploy",
+       "label": "CodeDeploy",
+       "x": 3.75,
+       "y": 1.6
+      },
+      {
+       "id": "f",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Production alias",
+       "x": 6.5,
+       "y": 2.17
+      },
+      {
+       "id": "p",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Current version",
+       "x": 9.25,
+       "y": 1.6
+      },
+      {
+       "id": "n",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "New version",
+       "x": 9.25,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "f",
+       "route": "vh"
+      },
+      {
+       "from": "d",
+       "to": "f",
+       "dash": true
+      },
+      {
+       "from": "f",
+       "to": "p"
+      },
+      {
+       "from": "f",
+       "to": "n"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Invoke stable alias",
+       "text": "Callers continue to use the same function alias during deployment.",
+       "nodes": [
+        "f",
+        "u"
+       ],
+       "edges": [
+        "u-f"
+       ]
+      },
+      {
+       "title": "Change alias weights",
+       "text": "CodeDeploy adjusts traffic according to the canary or linear deployment preference.",
+       "nodes": [
+        "d",
+        "f"
+       ],
+       "edges": [
+        "d-f"
+       ]
+      },
+      {
+       "title": "Current traffic",
+       "text": "The original version remains eligible while the rollout is evaluated.",
+       "nodes": [
+        "f",
+        "p"
+       ],
+       "edges": [
+        "f-p"
+       ]
+      },
+      {
+       "title": "Canary traffic",
+       "text": "Send an initial percentage to the candidate and monitor tests and alarms before increasing the weight.",
+       "nodes": [
+        "f",
+        "n"
+       ],
+       "edges": [
+        "f-n"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "ECS blue-green target switch",
+     "slide": 551,
+     "caption": "CodeDeploy changes which target group receives traffic as a new ECS task set becomes healthy.",
+     "w": 9,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "box",
+       "label": "Blue target group",
+       "x": 5.829,
+       "y": 1.13,
+       "w": 2.621,
+       "h": 1.91
+      },
+      {
+       "kind": "box",
+       "label": "Green target group",
+       "x": 5.686,
+       "y": 3.63,
+       "w": 2.764,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "c",
+       "icon": "AWS-CodeDeploy",
+       "label": "CodeDeploy",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "l",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "Application Load Balancer",
+       "x": 4.05,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Res_Generic-Application",
+       "label": "Original task set",
+       "x": 7.1,
+       "y": 1.6
+      },
+      {
+       "id": "s",
+       "icon": "Amazon-Elastic-Container-Service",
+       "label": "Amazon ECS",
+       "x": 4.05,
+       "y": 4.1
+      },
+      {
+       "id": "b",
+       "icon": "Res_Generic-Application",
+       "label": "Replacement task set",
+       "x": 7.1,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "c",
+       "to": "s",
+       "label": "Create replacement"
+      },
+      {
+       "from": "s",
+       "to": "b"
+      },
+      {
+       "from": "l",
+       "to": "a"
+      },
+      {
+       "from": "l",
+       "to": "b",
+       "label": "Shift traffic"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Create replacement",
+       "text": "CodeDeploy deploys the replacement task set.",
+       "nodes": [
+        "c",
+        "s"
+       ],
+       "edges": [
+        "c-s"
+       ]
+      },
+      {
+       "title": "Start green tasks",
+       "text": "Wait until replacement tasks are healthy in their target group.",
+       "nodes": [
+        "b",
+        "s"
+       ],
+       "edges": [
+        "s-b"
+       ]
+      },
+      {
+       "title": "Current production traffic",
+       "text": "The existing target group serves traffic at first.",
+       "nodes": [
+        "a",
+        "l"
+       ],
+       "edges": [
+        "l-a"
+       ]
+      },
+      {
+       "title": "Shift traffic",
+       "text": "Change the listener to the green target group according to the deployment policy.",
+       "nodes": [
+        "b",
+        "l"
+       ],
+       "edges": [
+        "l-b"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "CloudFormation: infrastructure as code and DeletionPolicy",
@@ -344,7 +1103,170 @@
     "Import runs as its own change set; no other resource changes happen in the same operation.",
     "Create an `AWS::SecretsManager::Secret` with a generated password, use a Secrets Manager dynamic reference for the RDS password, then link the database and secret with `AWS::SecretsManager::SecretTargetAttachment`. When RDS should manage the master password and its rotation, use its managed master user password capability."
    ],
-   "exam": "Resource type not supported or needs a cleanup step: custom resource backed by Lambda. Adopt existing resources into IaC: resource import."
+   "exam": "Resource type not supported or needs a cleanup step: custom resource backed by Lambda. Adopt existing resources into IaC: resource import.",
+   "arch": [
+    {
+     "title": "Lambda-backed custom resource",
+     "slide": 554,
+     "caption": "CloudFormation invokes custom logic and waits for a response.",
+     "w": 11.15,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "c",
+       "icon": "AWS-CloudFormation",
+       "label": "CloudFormation",
+       "x": 1.0,
+       "y": 2.52
+      },
+      {
+       "id": "l",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Lambda function",
+       "x": 3.75,
+       "y": 2.52
+      },
+      {
+       "id": "a",
+       "icon": "Res_Generic-Application",
+       "label": "Custom resource",
+       "x": 6.5,
+       "y": 2.52
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Response URL",
+       "x": 9.25,
+       "y": 1.95
+      }
+     ],
+     "edges": [
+      {
+       "from": "c",
+       "to": "l"
+      },
+      {
+       "from": "l",
+       "to": "a"
+      },
+      {
+       "from": "l",
+       "to": "b",
+       "route": "vh"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Create Update Delete",
+       "text": "CloudFormation sends the lifecycle request to the configured service token.",
+       "nodes": [
+        "c",
+        "l"
+       ],
+       "edges": [
+        "c-l"
+       ]
+      },
+      {
+       "title": "Manage resource",
+       "text": "The function calls the required resource API with permitted credentials.",
+       "nodes": [
+        "a",
+        "l"
+       ],
+       "edges": [
+        "l-a"
+       ]
+      },
+      {
+       "title": "Return status",
+       "text": "Send success or failure to the presigned ResponseURL before the operation times out.",
+       "nodes": [
+        "b",
+        "l"
+       ],
+       "edges": [
+        "l-b"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Import an existing resource",
+     "slide": 558,
+     "caption": "CloudFormation adopts an eligible named resource into the intended stack.",
+     "w": 9,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_User",
+       "label": "User",
+       "x": 1.0,
+       "y": 2.52
+      },
+      {
+       "id": "c",
+       "icon": "AWS-CloudFormation",
+       "label": "Target stack",
+       "x": 4.05,
+       "y": 2.52
+      },
+      {
+       "id": "s",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Existing bucket",
+       "x": 7.1,
+       "y": 2.52
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "c"
+      },
+      {
+       "from": "c",
+       "to": "s"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Architecture overview",
+       "text": "CloudFormation adopts an eligible named resource into the intended stack.",
+       "nodes": [
+        "u",
+        "c",
+        "s"
+       ],
+       "edges": []
+      },
+      {
+       "title": "Submit import",
+       "text": "Identify the existing resource and declare it in the target template.",
+       "nodes": [
+        "c",
+        "u"
+       ],
+       "edges": [
+        "u-c"
+       ]
+      },
+      {
+       "title": "Associate resource",
+       "text": "The import operation changes CloudFormation ownership metadata without recreating the bucket.",
+       "nodes": [
+        "c",
+        "s"
+       ],
+       "edges": [
+        "c-s"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "StackSets and drift detection",
@@ -387,35 +1309,233 @@
     "Remediating drift automatically and policy guardrails: see module 41.",
     "Use service-managed permissions with AWS Organizations to target OUs and optionally deploy to new member accounts automatically. Self-managed permissions use administrator and execution roles for the accounts you target."
    ],
-   "diagram": {
-    "caption": "One StackSet in an administrator account fans out to stacks in many accounts and Regions.",
-    "nodes": [
-     {
-      "icon": "AWS-CloudFormation",
-      "label": "StackSet",
-      "sub": "admin account",
-      "edge": "deploys"
-     },
-     {
-      "icon": "AWS-Organizations",
-      "label": "Target accounts",
-      "sub": "OU, auto deployment",
-      "edge": "creates"
-     },
-     {
-      "icon": "AWS-CloudFormation",
-      "label": "Stack instances",
-      "sub": "each account, Region",
-      "edge": "detect"
-     },
-     {
-      "icon": "AWS-Config",
-      "label": "Drift check",
-      "sub": "IN_SYNC or DRIFTED"
-     }
-    ]
-   },
-   "exam": "Same stack in every account and Region, including new accounts: StackSets, service-managed with automatic deployment. Manual console change detected: drift detection."
+   "exam": "Same stack in every account and Region, including new accounts: StackSets, service-managed with automatic deployment. Manual console change detected: drift detection.",
+   "arch": [
+    {
+     "title": "Manage CloudFormation stacks across accounts",
+     "slide": 555,
+     "caption": "A StackSet propagates a template to authorized accounts and Regions.",
+     "w": 9.93,
+     "h": 7.94,
+     "groups": [
+      {
+       "kind": "account",
+       "label": "Administrator",
+       "x": 0.65,
+       "y": 1.13,
+       "w": 5.21,
+       "h": 1.91
+      },
+      {
+       "kind": "account",
+       "label": "Member A",
+       "x": 7.68,
+       "y": 1.13,
+       "w": 1.7,
+       "h": 4.23
+      },
+      {
+       "kind": "account",
+       "label": "Member B",
+       "x": 7.68,
+       "y": 5.77,
+       "w": 1.7,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_AWS-Organizations_Management-Account",
+       "label": "Management account",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "s",
+       "icon": "AWS-CloudFormation",
+       "label": "StackSet",
+       "x": 4.51,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "AWS-CloudFormation",
+       "label": "Stack instance A",
+       "x": 8.03,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "AWS-CloudFormation",
+       "label": "Stack instance B",
+       "x": 8.03,
+       "y": 3.92
+      },
+      {
+       "id": "d",
+       "icon": "AWS-CloudFormation",
+       "label": "Stack instance C",
+       "x": 8.03,
+       "y": 6.24
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "s"
+      },
+      {
+       "from": "s",
+       "to": "b"
+      },
+      {
+       "from": "s",
+       "to": "c",
+       "label": "Deploy another Region"
+      },
+      {
+       "from": "s",
+       "to": "d",
+       "label": "Auto-deploy to OUs",
+       "route": "vh"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Define stack set",
+       "text": "Use the approved administrator or delegated administrator.",
+       "nodes": [
+        "a",
+        "s"
+       ],
+       "edges": [
+        "a-s"
+       ]
+      },
+      {
+       "title": "Deploy instance",
+       "text": "A stack instance is scoped to a target account and Region.",
+       "nodes": [
+        "b",
+        "s"
+       ],
+       "edges": [
+        "s-b"
+       ]
+      },
+      {
+       "title": "Deploy another Region",
+       "text": "Set deployment concurrency and Region order as appropriate.",
+       "nodes": [
+        "c",
+        "s"
+       ],
+       "edges": [
+        "s-c"
+       ]
+      },
+      {
+       "title": "Auto-deploy to OUs",
+       "text": "Service-managed permissions can automate enrollment of new accounts.",
+       "nodes": [
+        "d",
+        "s"
+       ],
+       "edges": [
+        "s-d"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Detect CloudFormation drift",
+     "slide": 556,
+     "caption": "Compare actual resource properties with the expected stack definition.",
+     "w": 11.15,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_User",
+       "label": "Operator",
+       "x": 1.0,
+       "y": 2.52
+      },
+      {
+       "id": "s",
+       "icon": "AWS-CloudFormation",
+       "label": "CloudFormation",
+       "x": 3.75,
+       "y": 2.52
+      },
+      {
+       "id": "a",
+       "icon": "Res_AWS-Identity-Access-Management_Permissions",
+       "label": "Expected template",
+       "x": 6.5,
+       "y": 2.52
+      },
+      {
+       "id": "r",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Live resource",
+       "x": 9.25,
+       "y": 1.95
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "s"
+      },
+      {
+       "from": "s",
+       "to": "a"
+      },
+      {
+       "from": "s",
+       "to": "r",
+       "route": "vh"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Detect drift",
+       "text": "Run DetectStackDrift when configuration may have changed outside CloudFormation.",
+       "nodes": [
+        "s",
+        "u"
+       ],
+       "edges": [
+        "u-s"
+       ]
+      },
+      {
+       "title": "Read expected state",
+       "text": "CloudFormation checks properties explicitly defined for supported resources.",
+       "nodes": [
+        "a",
+        "s"
+       ],
+       "edges": [
+        "s-a"
+       ]
+      },
+      {
+       "title": "Compare live state",
+       "text": "The drift result shows out-of-band changes without automatically replacing the resource.",
+       "nodes": [
+        "r",
+        "s"
+       ],
+       "edges": [
+        "s-r"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "AWS Service Catalog",
@@ -428,7 +1548,117 @@
     "Integrates with portals such as ServiceNow through the AWS Service Management Connector.",
     "Result: governance, compliance and consistency, with users who need little AWS knowledge."
    ],
-   "exam": "Self-service launch of pre-approved, compliant stacks for users who are new to AWS: Service Catalog."
+   "exam": "Self-service launch of pre-approved, compliant stacks for users who are new to AWS: Service Catalog.",
+   "arch": {
+    "title": "Service Catalog governance",
+    "slide": 560,
+    "caption": "An administrator publishes products and authorized users launch them under set constraints.",
+    "w": 9,
+    "h": 5.8,
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_User",
+      "label": "Administrator",
+      "x": 1.0,
+      "y": 1.6
+     },
+     {
+      "id": "p",
+      "icon": "AWS-Service-Catalog",
+      "label": "Portfolio",
+      "x": 4.05,
+      "y": 1.6
+     },
+     {
+      "id": "t",
+      "icon": "AWS-CloudFormation",
+      "label": "Product template",
+      "x": 7.1,
+      "y": 1.6
+     },
+     {
+      "id": "u",
+      "icon": "Res_User",
+      "label": "End user",
+      "x": 1.0,
+      "y": 4.1
+     },
+     {
+      "id": "r",
+      "icon": "Res_Generic-Application",
+      "label": "Provisioned product",
+      "x": 7.1,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "p"
+     },
+     {
+      "from": "p",
+      "to": "t"
+     },
+     {
+      "from": "u",
+      "to": "p",
+      "label": "Find approved product"
+     },
+     {
+      "from": "t",
+      "to": "r",
+      "label": "Launch stack"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Publish portfolio",
+      "text": "Group approved products for intended users.",
+      "nodes": [
+       "a",
+       "p"
+      ],
+      "edges": [
+       "a-p"
+      ]
+     },
+     {
+      "title": "Add product",
+      "text": "Create a version from an approved infrastructure template.",
+      "nodes": [
+       "p",
+       "t"
+      ],
+      "edges": [
+       "p-t"
+      ]
+     },
+     {
+      "title": "Find approved product",
+      "text": "Give users access to portfolios without granting broad underlying deployment permissions.",
+      "nodes": [
+       "p",
+       "u"
+      ],
+      "edges": [
+       "u-p"
+      ]
+     },
+     {
+      "title": "Launch stack",
+      "text": "The configured launch constraint and role provision the product.",
+      "nodes": [
+       "r",
+       "t"
+      ],
+      "edges": [
+       "t-r"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "AWS SAM and its CI/CD pipeline",
@@ -440,35 +1670,183 @@
     "With `AutoPublishAlias` and `DeploymentPreference`, SAM creates the alias and a **CodeDeploy** application, giving canary or linear traffic shifting with pre and post traffic hooks and alarm rollback.",
     "**Pipeline:** source in Git, CodeBuild builds, tests and packages, CloudFormation deploys the SAM template, CodeDeploy shifts traffic on the alias, all orchestrated by CodePipeline (see module 42)."
    ],
-   "diagram": {
-    "caption": "A SAM pipeline builds, deploys with CloudFormation and shifts Lambda traffic with CodeDeploy.",
+   "exam": "Serverless IaC shorthand with local testing and gradual Lambda deployments: SAM, which uses CodeDeploy.",
+   "arch": {
+    "title": "SAM continuous deployment",
+    "slide": 563,
+    "caption": "CodePipeline builds and deploys a SAM stack, then CodeDeploy shifts invocation traffic.",
+    "w": 16,
+    "h": 7.84,
     "nodes": [
      {
+      "id": "s",
       "icon": "AWS-CodeCommit",
-      "label": "Git source",
-      "sub": "SAM template",
-      "edge": "commit"
+      "label": "CodeCommit",
+      "x": 1.0,
+      "y": 1.6
      },
      {
+      "id": "b",
       "icon": "AWS-CodeBuild",
       "label": "CodeBuild",
-      "sub": "build, test, package",
-      "edge": "artifact"
+      "x": 3.18,
+      "y": 2.17
      },
      {
+      "id": "p",
+      "icon": "AWS-CodePipeline",
+      "label": "CodePipeline",
+      "x": 5.37,
+      "y": 1.6
+     },
+     {
+      "id": "c",
       "icon": "AWS-CloudFormation",
       "label": "CloudFormation",
-      "sub": "SAM transform",
-      "edge": "deploy"
+      "x": 7.55,
+      "y": 1.6
      },
      {
+      "id": "d",
       "icon": "AWS-CodeDeploy",
       "label": "CodeDeploy",
-      "sub": "alias traffic shift"
+      "x": 9.73,
+      "y": 1.6
+     },
+     {
+      "id": "l",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Lambda function",
+      "x": 11.92,
+      "y": 1.6
+     },
+     {
+      "id": "a",
+      "icon": "Amazon-API-Gateway",
+      "label": "API Gateway",
+      "x": 11.92,
+      "y": 6.14
+     },
+     {
+      "id": "db",
+      "icon": "Amazon-DynamoDB",
+      "label": "DynamoDB",
+      "x": 14.1,
+      "y": 6.14
+     }
+    ],
+    "edges": [
+     {
+      "from": "s",
+      "to": "p"
+     },
+     {
+      "from": "p",
+      "to": "b"
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "route": "hv"
+     },
+     {
+      "from": "c",
+      "to": "d"
+     },
+     {
+      "from": "d",
+      "to": "l"
+     },
+     {
+      "from": "a",
+      "to": "l",
+      "label": "Proxy request"
+     },
+     {
+      "from": "l",
+      "to": "db"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Source revision",
+      "text": "CodePipeline starts from the approved source change.",
+      "nodes": [
+       "p",
+       "s"
+      ],
+      "edges": [
+       "s-p"
+      ]
+     },
+     {
+      "title": "Build and test",
+      "text": "CodeBuild uses the SAM tooling to validate and package the code.",
+      "nodes": [
+       "b",
+       "p"
+      ],
+      "edges": [
+       "p-b"
+      ]
+     },
+     {
+      "title": "Deploy SAM stack",
+      "text": "CloudFormation transforms and deploys the template.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Apply deployment preference",
+      "text": "SAM uses the alias and deployment configuration for controlled traffic shifting.",
+      "nodes": [
+       "c",
+       "d"
+      ],
+      "edges": [
+       "c-d"
+      ]
+     },
+     {
+      "title": "Shift alias traffic",
+      "text": "CodeDeploy manages the rollout between Lambda versions.",
+      "nodes": [
+       "d",
+       "l"
+      ],
+      "edges": [
+       "d-l"
+      ]
+     },
+     {
+      "title": "Proxy request",
+      "text": "API Gateway invokes the backed application.",
+      "nodes": [
+       "a",
+       "l"
+      ],
+      "edges": [
+       "a-l"
+      ]
+     },
+     {
+      "title": "Read and write state",
+      "text": "The function uses DynamoDB as its data store.",
+      "nodes": [
+       "db",
+       "l"
+      ],
+      "edges": [
+       "l-db"
+      ]
      }
     ]
-   },
-   "exam": "Serverless IaC shorthand with local testing and gradual Lambda deployments: SAM, which uses CodeDeploy."
+   }
   },
   {
    "heading": "AWS CDK",
@@ -481,7 +1859,93 @@
     "Infrastructure and **application runtime code can ship together**, which suits Lambda functions and Docker images for ECS or EKS (assets are built and uploaded automatically).",
     "A short program that creates a load-balanced Fargate service expands into hundreds of lines of template."
    ],
-   "exam": "Developers want to define infrastructure in Python or TypeScript and deploy it with the application: CDK, which produces CloudFormation."
+   "exam": "Developers want to define infrastructure in Python or TypeScript and deploy it with the application: CDK, which produces CloudFormation.",
+   "arch": {
+    "title": "CDK synthesis and deployment",
+    "slide": 564,
+    "caption": "CDK turns application code into CloudFormation templates.",
+    "w": 11.15,
+    "h": 5.8,
+    "nodes": [
+     {
+      "id": "u",
+      "icon": "Res_Client",
+      "label": "CDK application",
+      "x": 1.0,
+      "y": 2.52
+     },
+     {
+      "id": "c",
+      "icon": "Res_Generic-Application",
+      "label": "CDK CLI",
+      "x": 3.75,
+      "y": 2.52
+     },
+     {
+      "id": "t",
+      "icon": "AWS-CloudFormation",
+      "label": "Synthesized template",
+      "x": 6.5,
+      "y": 2.52
+     },
+     {
+      "id": "s",
+      "icon": "AWS-CloudFormation",
+      "label": "Deployed stack",
+      "x": 9.25,
+      "y": 2.52
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "c"
+     },
+     {
+      "from": "c",
+      "to": "t"
+     },
+     {
+      "from": "t",
+      "to": "s"
+     }
+    ],
+    "steps": [
+     {
+      "title": "cdk synth",
+      "text": "CDK reads the app and evaluates constructs.",
+      "nodes": [
+       "c",
+       "u"
+      ],
+      "edges": [
+       "u-c"
+      ]
+     },
+     {
+      "title": "Emit CloudFormation",
+      "text": "Synthesis outputs the deployment template.",
+      "nodes": [
+       "c",
+       "t"
+      ],
+      "edges": [
+       "c-t"
+      ]
+     },
+     {
+      "title": "cdk deploy",
+      "text": "CloudFormation creates or updates the stack.",
+      "nodes": [
+       "s",
+       "t"
+      ],
+      "edges": [
+       "t-s"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Systems Manager overview and how it connects",
@@ -536,7 +2000,131 @@
     "**If an instance is not controllable by Systems Manager, suspect the agent, the role or the network path.**",
     "Incident Manager and Change Manager are closed to new customers (module 51); use partner or other tools for those."
    ],
-   "exam": "An instance missing from Systems Manager: agent not running, missing instance profile, or no route to the SSM endpoints."
+   "exam": "An instance missing from Systems Manager: agent not running, missing instance profile, or no route to the SSM endpoints.",
+   "arch": {
+    "title": "Systems Manager managed nodes",
+    "slide": 567,
+    "caption": "Systems Manager communicates with agent-equipped cloud and hybrid hosts.",
+    "w": 11.15,
+    "h": 5.8,
+    "groups": [
+     {
+      "kind": "onprem",
+      "label": "Corporate site",
+      "x": 8.408,
+      "y": 2.17,
+      "w": 2.192,
+      "h": 1.91
+     }
+    ],
+    "nodes": [
+     {
+      "id": "s",
+      "icon": "AWS-Systems-Manager",
+      "label": "Systems Manager",
+      "x": 1.0,
+      "y": 1.6
+     },
+     {
+      "id": "a",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "EC2 node A",
+      "x": 3.75,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "EC2 node B",
+      "x": 6.5,
+      "y": 2.17
+     },
+     {
+      "id": "c",
+      "icon": "Res_Server",
+      "label": "On-premises node",
+      "x": 9.25,
+      "y": 2.64
+     },
+     {
+      "id": "r",
+      "icon": "Res_AWS-Systems-Manager_Run-Command",
+      "label": "Run Command",
+      "x": 1.0,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "s",
+      "to": "a",
+      "both": true
+     },
+     {
+      "from": "s",
+      "to": "b",
+      "both": true,
+      "route": "vh"
+     },
+     {
+      "from": "s",
+      "to": "c",
+      "both": true,
+      "route": "vh"
+     },
+     {
+      "from": "r",
+      "to": "a",
+      "label": "SendCommand"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Manage through SSM",
+      "text": "The instance role and SSM Agent allow AWS to manage the instance.",
+      "nodes": [
+       "a",
+       "s"
+      ],
+      "edges": [
+       "s-a"
+      ]
+     },
+     {
+      "title": "Manage through SSM",
+      "text": "Additional EC2 nodes register through their network path to Systems Manager.",
+      "nodes": [
+       "b",
+       "s"
+      ],
+      "edges": [
+       "s-b"
+      ]
+     },
+     {
+      "title": "Hybrid activation",
+      "text": "Managed servers register with supported activation and agent configuration.",
+      "nodes": [
+       "c",
+       "s"
+      ],
+      "edges": [
+       "s-c"
+      ]
+     },
+     {
+      "title": "SendCommand",
+      "text": "Run Command sends a document to selected agents and reports the command result, without an SSH login.",
+      "nodes": [
+       "a",
+       "r"
+      ],
+      "edges": [
+       "r-a"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Run Command, Automation and Session Manager",
@@ -547,35 +2135,242 @@
     "**Session Manager:** a secure shell to EC2 and on-premises servers from the console, CLI or SDK with **no SSH, no bastion host, no key pairs and no open inbound ports**. It supports Linux, macOS and Windows.",
     "Session Manager access is governed by IAM; session logs and commands can go to **S3 or CloudWatch Logs**, and CloudTrail records StartSession events."
    ],
-   "diagram": {
-    "caption": "A lifecycle hook pauses termination so an Automation runbook can finish its work first.",
-    "nodes": [
-     {
-      "icon": "Amazon-EC2-Auto-Scaling",
-      "label": "Auto Scaling group",
-      "sub": "lifecycle hook",
-      "edge": "Terminating:Wait"
-     },
-     {
-      "icon": "Amazon-EventBridge",
-      "label": "EventBridge",
-      "sub": "matches lifecycle event",
-      "edge": "trigger"
-     },
-     {
-      "icon": "AWS-Systems-Manager",
-      "label": "SSM Automation",
-      "sub": "runbook",
-      "edge": "SendCommand"
-     },
-     {
-      "icon": "Amazon-EC2",
-      "label": "Instance",
-      "sub": "save logs, then terminate"
-     }
-    ]
-   },
-   "exam": "Shell access without SSH, bastion or open ports, with audit logs: Session Manager. Act before an instance dies: lifecycle hook, EventBridge, Automation."
+   "exam": "Shell access without SSH, bastion or open ports, with audit logs: Session Manager. Act before an instance dies: lifecycle hook, EventBridge, Automation.",
+   "arch": [
+    {
+     "title": "Act before a fleet instance terminates",
+     "slide": 569,
+     "caption": "A lifecycle hook gives Systems Manager time to preserve state or drain an instance.",
+     "w": 13.6,
+     "h": 6.67,
+     "groups": [
+      {
+       "kind": "asg",
+       "label": "Auto Scaling group",
+       "x": 10.286,
+       "y": 2.49,
+       "w": 2.764,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Amazon-EC2-Auto-Scaling",
+       "label": "Auto Scaling group",
+       "x": 1.0,
+       "y": 2.96
+      },
+      {
+       "id": "e",
+       "icon": "Amazon-EventBridge",
+       "label": "EventBridge",
+       "x": 3.67,
+       "y": 2.96
+      },
+      {
+       "id": "d",
+       "icon": "Res_AWS-Systems-Manager_Automation",
+       "label": "Automation runbook",
+       "x": 6.35,
+       "y": 2.96
+      },
+      {
+       "id": "r",
+       "icon": "Res_AWS-Systems-Manager_Run-Command",
+       "label": "Run Command",
+       "x": 9.02,
+       "y": 2.96
+      },
+      {
+       "id": "x",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Terminating instance",
+       "x": 11.7,
+       "y": 2.96
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "e",
+       "dash": true
+      },
+      {
+       "from": "e",
+       "to": "d",
+       "dash": true
+      },
+      {
+       "from": "d",
+       "to": "r"
+      },
+      {
+       "from": "r",
+       "to": "x"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Terminating:Wait",
+       "text": "A termination lifecycle hook pauses the instance before it leaves the group.",
+       "nodes": [
+        "a",
+        "e"
+       ],
+       "edges": [
+        "a-e"
+       ]
+      },
+      {
+       "title": "Start automation",
+       "text": "An EventBridge rule matches the lifecycle event.",
+       "nodes": [
+        "d",
+        "e"
+       ],
+       "edges": [
+        "e-d"
+       ]
+      },
+      {
+       "title": "Send command",
+       "text": "The runbook invokes the approved command document.",
+       "nodes": [
+        "d",
+        "r"
+       ],
+       "edges": [
+        "d-r"
+       ]
+      },
+      {
+       "title": "Drain or copy logs",
+       "text": "Finish the work before completing the lifecycle action.",
+       "nodes": [
+        "r",
+        "x"
+       ],
+       "edges": [
+        "r-x"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Session Manager connection and logs",
+     "slide": 571,
+     "caption": "A user opens an IAM-authorized session through AWS without exposing SSH.",
+     "w": 11.15,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_User",
+       "label": "User",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "s",
+       "icon": "Res_AWS-Systems-Manager_Session-Manager",
+       "label": "Session Manager",
+       "x": 3.75,
+       "y": 1.6
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Managed instance",
+       "x": 6.5,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Session log bucket",
+       "x": 9.25,
+       "y": 2.17
+      },
+      {
+       "id": "w",
+       "icon": "Amazon-CloudWatch",
+       "label": "Session log group",
+       "x": 9.25,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "s"
+      },
+      {
+       "from": "s",
+       "to": "e",
+       "both": true
+      },
+      {
+       "from": "s",
+       "to": "b",
+       "dash": true,
+       "route": "vh"
+      },
+      {
+       "from": "s",
+       "to": "w",
+       "label": "Write session logs",
+       "dash": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "StartSession",
+       "text": "IAM checks the user's permission to start a session.",
+       "nodes": [
+        "s",
+        "u"
+       ],
+       "edges": [
+        "u-s"
+       ]
+      },
+      {
+       "title": "SSM Agent session",
+       "text": "The agent establishes the managed shell path without a public SSH listener.",
+       "nodes": [
+        "e",
+        "s"
+       ],
+       "edges": [
+        "s-e"
+       ]
+      },
+      {
+       "title": "Write session logs",
+       "text": "Session data can be sent to S3 when enabled.",
+       "nodes": [
+        "b",
+        "s"
+       ],
+       "edges": [
+        "s-b"
+       ]
+      },
+      {
+       "title": "Write session logs",
+       "text": "CloudWatch Logs is another supported destination.",
+       "nodes": [
+        "s",
+        "w"
+       ],
+       "edges": [
+        "s-w"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "Patch Manager, Parameter Store and OpsCenter",
@@ -609,7 +2404,116 @@
      ]
     ]
    },
-   "exam": "Patch a fleet on a schedule with compliance reports: Patch Manager, patch groups by tag, maintenance window, AWS-RunPatchBaseline."
+   "exam": "Patch a fleet on a schedule with compliance reports: Patch Manager, patch groups by tag, maintenance window, AWS-RunPatchBaseline.",
+   "arch": {
+    "title": "Patch at a maintenance window",
+    "slide": 570,
+    "caption": "Patch groups and baselines target a controlled installation through Run Command.",
+    "w": 13.6,
+    "h": 6.67,
+    "nodes": [
+     {
+      "id": "l",
+      "icon": "Res_AWS-Identity-Access-Management_Permissions",
+      "label": "Patch baseline",
+      "x": 1.0,
+      "y": 2.96
+     },
+     {
+      "id": "m",
+      "icon": "AWS-Systems-Manager",
+      "label": "Maintenance window",
+      "x": 3.67,
+      "y": 2.96
+     },
+     {
+      "id": "r",
+      "icon": "Res_AWS-Systems-Manager_Run-Command",
+      "label": "Run Command",
+      "x": 6.35,
+      "y": 2.96
+     },
+     {
+      "id": "e",
+      "icon": "Res_Amazon-EC2_Instances",
+      "label": "Patch group",
+      "x": 9.02,
+      "y": 2.96
+     },
+     {
+      "id": "c",
+      "icon": "AWS-Systems-Manager",
+      "label": "Compliance view",
+      "x": 11.7,
+      "y": 2.96
+     }
+    ],
+    "edges": [
+     {
+      "from": "l",
+      "to": "m"
+     },
+     {
+      "from": "m",
+      "to": "r"
+     },
+     {
+      "from": "r",
+      "to": "e"
+     },
+     {
+      "from": "e",
+      "to": "c",
+      "dash": true
+     }
+    ],
+    "steps": [
+     {
+      "title": "Register patch operation",
+      "text": "Select the appropriate patch baseline and maintenance window.",
+      "nodes": [
+       "l",
+       "m"
+      ],
+      "edges": [
+       "l-m"
+      ]
+     },
+     {
+      "title": "Run patch baseline",
+      "text": "Schedule AWS-RunPatchBaseline with concurrency and error controls.",
+      "nodes": [
+       "m",
+       "r"
+      ],
+      "edges": [
+       "m-r"
+      ]
+     },
+     {
+      "title": "Install approved patches",
+      "text": "Target instances using the approved groups and tags.",
+      "nodes": [
+       "e",
+       "r"
+      ],
+      "edges": [
+       "r-e"
+      ]
+     },
+     {
+      "title": "Report compliance",
+      "text": "Review patch compliance after the maintenance operation.",
+      "nodes": [
+       "c",
+       "e"
+      ],
+      "edges": [
+       "e-c"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "AWS Cloud Map: service discovery",
@@ -622,35 +2526,112 @@
     "ECS service discovery and Service Connect register tasks in Cloud Map automatically.",
     "To switch a backend from v1 to v2, register the new instance and deregister the old one after cutover. Clients discover the current endpoint by name through DNS or `DiscoverInstances` without hard-coding a new address."
    ],
-   "diagram": {
-    "caption": "The frontend asks Cloud Map where the backend is, so versions can change without code changes.",
+   "exam": "Dynamic discovery of backend endpoints with health checking, by API or DNS: AWS Cloud Map.",
+   "arch": {
+    "title": "Cloud Map discovery",
+    "slide": 573,
+    "caption": "The frontend resolves the current service endpoint from Cloud Map.",
+    "w": 9,
+    "h": 5.8,
     "nodes": [
      {
-      "icon": "AWS-Cloud-Map",
-      "label": "Cloud Map",
-      "sub": "registry and health",
-      "edge": "register"
-     },
-     {
-      "icon": "Amazon-Elastic-Container-Service",
-      "label": "Backend v2",
-      "sub": "new endpoint",
-      "edge": "lookup"
-     },
-     {
-      "icon": "Amazon-EC2",
+      "id": "f",
+      "icon": "Res_Generic-Application",
       "label": "Frontend",
-      "sub": "DNS or API query",
-      "edge": "connect"
+      "x": 1.0,
+      "y": 1.6
      },
      {
-      "icon": "Amazon-Elastic-Container-Service",
+      "id": "c",
+      "icon": "AWS-Cloud-Map",
+      "label": "AWS Cloud Map",
+      "x": 4.05,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Res_Generic-Application",
+      "label": "Backend v1",
+      "x": 7.1,
+      "y": 1.6
+     },
+     {
+      "id": "n",
+      "icon": "Res_Generic-Application",
       "label": "Backend v2",
-      "sub": "healthy only"
+      "x": 7.1,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "b",
+      "to": "c"
+     },
+     {
+      "from": "n",
+      "to": "c",
+      "label": "Register replacement"
+     },
+     {
+      "from": "f",
+      "to": "c",
+      "both": true
+     },
+     {
+      "from": "f",
+      "to": "n",
+      "label": "Connect to backend",
+      "route": "vh"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Register first version",
+      "text": "Backend components register their service locations and health.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Register replacement",
+      "text": "Register the new backend service instance before retiring an old one.",
+      "nodes": [
+       "c",
+       "n"
+      ],
+      "edges": [
+       "n-c"
+      ]
+     },
+     {
+      "title": "DiscoverInstances",
+      "text": "The caller resolves the live endpoint through the registry API or DNS.",
+      "nodes": [
+       "c",
+       "f"
+      ],
+      "edges": [
+       "f-c"
+      ]
+     },
+     {
+      "title": "Connect to backend",
+      "text": "The frontend can connect without embedding the replacement address in its code.",
+      "nodes": [
+       "f",
+       "n"
+      ],
+      "edges": [
+       "f-n"
+      ]
      }
     ]
-   },
-   "exam": "Dynamic discovery of backend endpoints with health checking, by API or DNS: AWS Cloud Map."
+   }
   },
   {
    "heading": "Reading the scenario: keyword to tool",

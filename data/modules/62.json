@@ -290,7 +290,95 @@
      }
     ]
    },
-   "exam": "Old data piles up means lifecycle rules. Hidden storage charges from failed uploads means abort incomplete multipart uploads."
+   "exam": "Old data piles up means lifecycle rules. Hidden storage charges from failed uploads means abort incomplete multipart uploads.",
+   "arch": {
+    "title": "Remove unfinished multipart uploads",
+    "slide": 337,
+    "caption": "A lifecycle rule cleans up storage left behind by failed uploads.",
+    "w": 11.15,
+    "h": 5.8,
+    "nodes": [
+     {
+      "id": "c",
+      "icon": "Res_Client",
+      "label": "Upload client",
+      "x": 1.0,
+      "y": 2.52
+     },
+     {
+      "id": "p",
+      "icon": "Res_Amazon-Simple-Storage-Service_Object",
+      "label": "Incomplete parts",
+      "x": 3.75,
+      "y": 1.95
+     },
+     {
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "S3 bucket",
+      "x": 6.5,
+      "y": 2.52
+     },
+     {
+      "id": "r",
+      "icon": "Res_AWS-Identity-Access-Management_Permissions",
+      "label": "Lifecycle rule",
+      "x": 9.25,
+      "y": 2.52
+     }
+    ],
+    "edges": [
+     {
+      "from": "c",
+      "to": "p"
+     },
+     {
+      "from": "p",
+      "to": "b"
+     },
+     {
+      "from": "r",
+      "to": "p",
+      "dash": true,
+      "route": "vh"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Upload parts",
+      "text": "Parts can be stored even if the client never completes the upload.",
+      "nodes": [
+       "c",
+       "p"
+      ],
+      "edges": [
+       "c-p"
+      ]
+     },
+     {
+      "title": "Unfinished storage",
+      "text": "The unfinished upload occupies storage without appearing as a completed object.",
+      "nodes": [
+       "b",
+       "p"
+      ],
+      "edges": [
+       "p-b"
+      ]
+     },
+     {
+      "title": "Abort incomplete upload",
+      "text": "Apply AbortIncompleteMultipartUpload after the approved age.",
+      "nodes": [
+       "p",
+       "r"
+      ],
+      "edges": [
+       "r-p"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "What the classes cost, and other cost levers",
@@ -379,29 +467,101 @@
     "The replica can use a different storage class, owner and KMS key.",
     "**Replication Time Control (RTC)** replicates most objects within seconds and **99.99 percent within 15 minutes**, backed by an SLA, metrics and events. It costs extra and suits compliance and DR."
    ],
-   "diagram": {
-    "caption": "CRR with RTC, then lifecycle in the destination.",
+   "exam": "Requirement of 15 minutes means RTC. Existing objects means Batch Replication. Both buckets need versioning.",
+   "arch": {
+    "title": "Cross-Region S3 replication",
+    "slide": 331,
+    "caption": "Versioned buckets can asynchronously copy eligible objects across Regions.",
+    "w": 9,
+    "h": 5.8,
+    "groups": [
+     {
+      "kind": "region",
+      "label": "Primary Region",
+      "x": 0.65,
+      "y": 2.05,
+      "w": 1.7,
+      "h": 1.91
+     },
+     {
+      "kind": "region",
+      "label": "Recovery Region",
+      "x": 3.7,
+      "y": 2.05,
+      "w": 4.75,
+      "h": 1.91
+     }
+    ],
     "nodes": [
      {
-      "icon": "Amazon-Simple-Storage-Service",
+      "id": "a",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
       "label": "Source bucket",
-      "sub": "us-east-1, versioned",
-      "edge": "replicate, RTC"
+      "x": 1.0,
+      "y": 2.52
      },
      {
-      "icon": "Amazon-Simple-Storage-Service",
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
       "label": "Destination bucket",
-      "sub": "us-west-2, versioned",
-      "edge": "lifecycle"
+      "x": 4.05,
+      "y": 2.52
      },
      {
+      "id": "c",
       "icon": "Amazon-Simple-Storage-Service-Glacier",
-      "label": "Glacier copy",
-      "sub": "cheap long retention"
+      "label": "Archive tier",
+      "x": 7.1,
+      "y": 2.52
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "dash": true
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "dash": true
+     }
+    ],
+    "steps": [
+     {
+      "title": "Architecture overview",
+      "text": "Versioned buckets can asynchronously copy eligible objects across Regions.",
+      "nodes": [
+       "a",
+       "b",
+       "c"
+      ],
+      "edges": []
+     },
+     {
+      "title": "Replicate objects",
+      "text": "Enable versioning on both sides and grant the replication role the required permissions.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Apply lifecycle",
+      "text": "A separate destination lifecycle rule can move replicated objects to an archive class.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
      }
     ]
-   },
-   "exam": "Requirement of 15 minutes means RTC. Existing objects means Batch Replication. Both buckets need versioning."
+   }
   },
   {
    "heading": "Event notifications",
@@ -435,29 +595,191 @@
      ]
     ]
    },
-   "diagram": {
-    "caption": "All events go to EventBridge, which fans out by rule.",
-    "nodes": [
-     {
-      "icon": "Amazon-Simple-Storage-Service",
-      "label": "Bucket",
-      "sub": "EventBridge enabled",
-      "edge": "all events"
-     },
-     {
-      "icon": "Amazon-EventBridge",
-      "label": "Rules",
-      "sub": "JSON filters, replay",
-      "edge": "targets"
-     },
-     {
-      "icon": "AWS-Step-Functions",
-      "label": "Workflow",
-      "sub": "one of many targets"
-     }
-    ]
-   },
-   "exam": "Simple Lambda, SQS or SNS trigger means native notifications. Advanced filtering, many targets, archive or replay means EventBridge."
+   "exam": "Simple Lambda, SQS or SNS trigger means native notifications. Advanced filtering, many targets, archive or replay means EventBridge.",
+   "arch": [
+    {
+     "title": "S3 event destinations",
+     "slide": 332,
+     "caption": "Native S3 notifications can send events to queues, topics and functions.",
+     "w": 9.93,
+     "h": 7.94,
+     "nodes": [
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "S3 bucket",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "s",
+       "icon": "Amazon-Simple-Notification-Service",
+       "label": "SNS topic",
+       "x": 8.03,
+       "y": 1.6
+      },
+      {
+       "id": "q",
+       "icon": "Amazon-Simple-Queue-Service",
+       "label": "SQS queue",
+       "x": 8.03,
+       "y": 3.92
+      },
+      {
+       "id": "f",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Lambda function",
+       "x": 8.03,
+       "y": 6.24
+      }
+     ],
+     "edges": [
+      {
+       "from": "b",
+       "to": "s",
+       "label": "Publish notification",
+       "dash": true
+      },
+      {
+       "from": "b",
+       "to": "q",
+       "label": "Enqueue work",
+       "dash": true
+      },
+      {
+       "from": "b",
+       "to": "f",
+       "label": "Invoke function",
+       "dash": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Publish notification",
+       "text": "Subscribe multiple destinations to a topic when the event needs fan-out.",
+       "nodes": [
+        "b",
+        "s"
+       ],
+       "edges": [
+        "b-s"
+       ]
+      },
+      {
+       "title": "Enqueue work",
+       "text": "Use supported standard SQS notifications to buffer processing.",
+       "nodes": [
+        "b",
+        "q"
+       ],
+       "edges": [
+        "b-q"
+       ]
+      },
+      {
+       "title": "Invoke function",
+       "text": "A Lambda notification can process object changes asynchronously.",
+       "nodes": [
+        "b",
+        "f"
+       ],
+       "edges": [
+        "b-f"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "S3 notifications through EventBridge",
+     "slide": 333,
+     "caption": "EventBridge adds richer matching, target options and event replay.",
+     "w": 9,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "S3 bucket",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "e",
+       "icon": "Amazon-EventBridge",
+       "label": "Default event bus",
+       "x": 4.05,
+       "y": 1.6
+      },
+      {
+       "id": "f",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Lambda function",
+       "x": 7.1,
+       "y": 1.6
+      },
+      {
+       "id": "q",
+       "icon": "Amazon-Simple-Queue-Service",
+       "label": "SQS queue",
+       "x": 7.1,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "b",
+       "to": "e",
+       "dash": true
+      },
+      {
+       "from": "e",
+       "to": "f",
+       "dash": true
+      },
+      {
+       "from": "e",
+       "to": "q",
+       "label": "Buffer events",
+       "dash": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Emit object events",
+       "text": "Enable Amazon EventBridge for events from the S3 bucket.",
+       "nodes": [
+        "b",
+        "e"
+       ],
+       "edges": [
+        "b-e"
+       ]
+      },
+      {
+       "title": "Match event rule",
+       "text": "Use event patterns to select the appropriate subset and route it to a function.",
+       "nodes": [
+        "e",
+        "f"
+       ],
+       "edges": [
+        "e-f"
+       ]
+      },
+      {
+       "title": "Buffer events",
+       "text": "A second target can safely consume the same event independently.",
+       "nodes": [
+        "e",
+        "q"
+       ],
+       "edges": [
+        "e-q"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "Request rates and prefixes",
@@ -524,28 +846,122 @@
     "Clean up unfinished multipart uploads with a lifecycle rule; list them with the CLI.",
     "For bulk and recurring moves, see DataSync and module 34 instead."
    ],
-   "diagram": {
-    "caption": "Transfer Acceleration shortens the slow public hop.",
+   "exam": "Huge file means multipart. Far-away uploaders means Transfer Acceleration. Faster or partial reads means byte-range fetches.",
+   "arch": {
+    "title": "Multipart and accelerated transfer",
+    "slide": 335,
+    "caption": "Split large uploads into parts, and use Transfer Acceleration when long-distance routing is the bottleneck.",
+    "w": 9,
+    "h": 5.8,
     "nodes": [
      {
-      "label": "Client",
-      "sub": "Sydney, large file",
-      "edge": "public internet"
+      "id": "c",
+      "icon": "Res_Client",
+      "label": "Upload client",
+      "x": 1.0,
+      "y": 1.6
      },
      {
+      "id": "p",
+      "icon": "Res_Amazon-Simple-Storage-Service_Object",
+      "label": "Multipart upload",
+      "x": 4.05,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "S3 bucket",
+      "x": 7.1,
+      "y": 1.6
+     },
+     {
+      "id": "s",
+      "icon": "Res_Client",
+      "label": "Distant client",
+      "x": 1.0,
+      "y": 4.1
+     },
+     {
+      "id": "e",
       "icon": "Amazon-CloudFront",
-      "label": "Edge location",
-      "sub": "nearest, accelerate endpoint",
-      "edge": "AWS backbone"
+      "label": "AWS edge",
+      "x": 4.05,
+      "y": 4.1
      },
      {
-      "icon": "Amazon-Simple-Storage-Service",
-      "label": "Bucket",
-      "sub": "us-east-1"
+      "id": "t",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "Regional bucket",
+      "x": 7.1,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "c",
+      "to": "p"
+     },
+     {
+      "from": "p",
+      "to": "b"
+     },
+     {
+      "from": "s",
+      "to": "e"
+     },
+     {
+      "from": "e",
+      "to": "t"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Upload parts",
+      "text": "Send parts in parallel and retry individual failures.",
+      "nodes": [
+       "c",
+       "p"
+      ],
+      "edges": [
+       "c-p"
+      ]
+     },
+     {
+      "title": "Complete upload",
+      "text": "S3 assembles completed parts into the object.",
+      "nodes": [
+       "b",
+       "p"
+      ],
+      "edges": [
+       "p-b"
+      ]
+     },
+     {
+      "title": "Accelerated endpoint",
+      "text": "A remote client can upload through an AWS edge location.",
+      "nodes": [
+       "e",
+       "s"
+      ],
+      "edges": [
+       "s-e"
+      ]
+     },
+     {
+      "title": "Transfer to Region",
+      "text": "AWS's optimized path carries data to the destination bucket.",
+      "nodes": [
+       "e",
+       "t"
+      ],
+      "edges": [
+       "e-t"
+      ]
      }
     ]
-   },
-   "exam": "Huge file means multipart. Far-away uploaders means Transfer Acceleration. Faster or partial reads means byte-range fetches."
+   }
   },
   {
    "heading": "S3 Select and Glacier Select",
@@ -578,7 +994,82 @@
      ]
     ]
    },
-   "exam": "Cut network and CPU cost by filtering one object on the server means S3 Select. A query over a whole data lake means Athena."
+   "exam": "Cut network and CPU cost by filtering one object on the server means S3 Select. A query over a whole data lake means Athena.",
+   "arch": {
+    "title": "S3 Select results",
+    "slide": 338,
+    "caption": "Eligible existing callers can return filtered fields from a supported S3 object.",
+    "w": 9,
+    "h": 5.8,
+    "nodes": [
+     {
+      "id": "c",
+      "icon": "Res_Client",
+      "label": "Client",
+      "x": 1.0,
+      "y": 2.52
+     },
+     {
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "S3 bucket",
+      "x": 4.05,
+      "y": 2.52
+     },
+     {
+      "id": "o",
+      "icon": "Res_Amazon-Simple-Storage-Service_Object",
+      "label": "Source object",
+      "x": 7.1,
+      "y": 2.52
+     }
+    ],
+    "edges": [
+     {
+      "from": "c",
+      "to": "b"
+     },
+     {
+      "from": "b",
+      "to": "o",
+      "both": true
+     }
+    ],
+    "steps": [
+     {
+      "title": "Architecture overview",
+      "text": "Eligible existing callers can return filtered fields from a supported S3 object.",
+      "nodes": [
+       "c",
+       "b",
+       "o"
+      ],
+      "edges": []
+     },
+     {
+      "title": "SelectObjectContent",
+      "text": "The client submits a supported SQL expression to S3 Select.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "c-b"
+      ]
+     },
+     {
+      "title": "Filter server-side",
+      "text": "S3 filters a single object and streams only the selected rows and fields back.",
+      "nodes": [
+       "b",
+       "o"
+      ],
+      "edges": [
+       "b-o"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Storage Class Analysis and Storage Lens",
@@ -621,7 +1112,208 @@
      ]
     ]
    },
-   "exam": "Which objects should move to Standard-IA means Storage Class Analysis. Organisation-wide visibility and anomalies means Storage Lens."
+   "exam": "Which objects should move to Standard-IA means Storage Class Analysis. Organisation-wide visibility and anomalies means Storage Lens.",
+   "arch": [
+    {
+     "title": "Storage Class Analysis reports",
+     "slide": 339,
+     "caption": "Use observed access frequency to inform Standard-to-Standard-IA lifecycle transitions.",
+     "w": 11.15,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "S3 bucket",
+       "x": 1.0,
+       "y": 2.52
+      },
+      {
+       "id": "s",
+       "icon": "Res_Generic-Application",
+       "label": "Storage Class Analysis",
+       "x": 3.75,
+       "y": 2.52
+      },
+      {
+       "id": "c",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "CSV report",
+       "x": 6.5,
+       "y": 2.52
+      },
+      {
+       "id": "q",
+       "icon": "Amazon-Quick",
+       "label": "AWS Quick Sight",
+       "x": 9.25,
+       "y": 2.52
+      }
+     ],
+     "edges": [
+      {
+       "from": "b",
+       "to": "s"
+      },
+      {
+       "from": "s",
+       "to": "c",
+       "dash": true
+      },
+      {
+       "from": "q",
+       "to": "c",
+       "both": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Analyze access",
+       "text": "Analyze selected eligible objects in the source bucket.",
+       "nodes": [
+        "b",
+        "s"
+       ],
+       "edges": [
+        "b-s"
+       ]
+      },
+      {
+       "title": "Export usage data",
+       "text": "Export report records with object age and storage class.",
+       "nodes": [
+        "c",
+        "s"
+       ],
+       "edges": [
+        "s-c"
+       ]
+      },
+      {
+       "title": "Read report",
+       "text": "Visualize results to decide whether a lifecycle transition makes sense.",
+       "nodes": [
+        "c",
+        "q"
+       ],
+       "edges": [
+        "q-c"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Organization-wide Storage Lens",
+     "slide": 340,
+     "caption": "Storage Lens aggregates usage metrics and exports them for analysis.",
+     "w": 13.6,
+     "h": 6.67,
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Member buckets",
+       "x": 1.0,
+       "y": 2.96
+      },
+      {
+       "id": "s",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Storage Lens",
+       "x": 3.67,
+       "y": 2.96
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Metrics export",
+       "x": 6.35,
+       "y": 2.96
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-CloudWatch",
+       "label": "CloudWatch",
+       "x": 9.02,
+       "y": 2.39
+      },
+      {
+       "id": "r",
+       "icon": "Amazon-Athena",
+       "label": "Amazon Athena",
+       "x": 11.7,
+       "y": 2.96
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "s"
+      },
+      {
+       "from": "s",
+       "to": "e",
+       "dash": true
+      },
+      {
+       "from": "s",
+       "to": "c",
+       "dash": true,
+       "route": "vh"
+      },
+      {
+       "from": "e",
+       "to": "r"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Aggregate usage",
+       "text": "Collect metrics at the account, organization and configured bucket scope.",
+       "nodes": [
+        "a",
+        "s"
+       ],
+       "edges": [
+        "a-s"
+       ]
+      },
+      {
+       "title": "Export metrics",
+       "text": "Export metrics to S3 for further analysis.",
+       "nodes": [
+        "e",
+        "s"
+       ],
+       "edges": [
+        "s-e"
+       ]
+      },
+      {
+       "title": "Publish metrics",
+       "text": "Advanced features support publishing metrics to CloudWatch.",
+       "nodes": [
+        "c",
+        "s"
+       ],
+       "edges": [
+        "s-c"
+       ]
+      },
+      {
+       "title": "Query export",
+       "text": "Athena can query eligible metrics exports for reporting.",
+       "nodes": [
+        "e",
+        "r"
+       ],
+       "edges": [
+        "e-r"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "Architecture: static objects and static versus dynamic content",
@@ -631,29 +1323,369 @@
     "**Route 53** gives the entry DNS name; CloudFront routes static paths to S3 and dynamic paths to the compute origin.",
     "Let clients upload straight to S3 with a **pre-signed URL**, so large files never pass through application servers. Events from the upload can trigger indexing."
    ],
-   "diagram": {
-    "caption": "DNS, CDN and S3 serve static files; compute serves the rest.",
-    "nodes": [
-     {
-      "icon": "Amazon-Route-53",
-      "label": "Route 53",
-      "sub": "entry DNS name",
-      "edge": "alias"
-     },
-     {
-      "icon": "Amazon-CloudFront",
-      "label": "CloudFront",
-      "sub": "cache and route by path",
-      "edge": "static path"
-     },
-     {
-      "icon": "Amazon-Simple-Storage-Service",
-      "label": "S3 bucket",
-      "sub": "private, access via OAC"
-     }
-    ]
-   },
-   "exam": "Offload static assets from web servers means S3 plus CloudFront. Direct uploads without proxying means pre-signed URLs."
+   "exam": "Offload static assets from web servers means S3 plus CloudFront. Direct uploads without proxying means pre-signed URLs.",
+   "arch": [
+    {
+     "title": "Static asset hosting choices",
+     "slide": 343,
+     "caption": "CloudFront can cache assets from an application fleet, shared storage or S3.",
+     "w": 13.6,
+     "h": 6.67,
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Users",
+       "label": "Users",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-CloudFront",
+       "label": "CloudFront",
+       "x": 3.67,
+       "y": 2.17
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 origin",
+       "x": 6.35,
+       "y": 1.6
+      },
+      {
+       "id": "l",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "Application Load Balancer",
+       "x": 9.02,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "Web targets",
+       "x": 11.7,
+       "y": 1.6
+      },
+      {
+       "id": "s",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Static bucket",
+       "x": 9.02,
+       "y": 4.97
+      },
+      {
+       "id": "f",
+       "icon": "Amazon-EFS",
+       "label": "Shared assets",
+       "x": 11.7,
+       "y": 4.97
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "c"
+      },
+      {
+       "from": "c",
+       "to": "e"
+      },
+      {
+       "from": "c",
+       "to": "l",
+       "route": "hv"
+      },
+      {
+       "from": "l",
+       "to": "a"
+      },
+      {
+       "from": "a",
+       "to": "f",
+       "label": "Read files"
+      },
+      {
+       "from": "c",
+       "to": "s",
+       "label": "Fetch S3 object"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Request static content",
+       "text": "CloudFront serves a cached asset when one is fresh.",
+       "nodes": [
+        "c",
+        "u"
+       ],
+       "edges": [
+        "u-c"
+       ]
+      },
+      {
+       "title": "Single server origin",
+       "text": "An EC2 origin exposes application files over HTTP.",
+       "nodes": [
+        "c",
+        "e"
+       ],
+       "edges": [
+        "c-e"
+       ]
+      },
+      {
+       "title": "Load-balanced origin",
+       "text": "An ALB can distribute requests across a web fleet.",
+       "nodes": [
+        "c",
+        "l"
+       ],
+       "edges": [
+        "c-l"
+       ]
+      },
+      {
+       "title": "Select web target",
+       "text": "The fleet can share assets on EFS.",
+       "nodes": [
+        "a",
+        "l"
+       ],
+       "edges": [
+        "l-a"
+       ]
+      },
+      {
+       "title": "Read files",
+       "text": "Mounted EFS is reached by the web servers.",
+       "nodes": [
+        "a",
+        "f"
+       ],
+       "edges": [
+        "a-f"
+       ]
+      },
+      {
+       "title": "Fetch S3 object",
+       "text": "A private S3 origin removes the need to serve static objects through the fleet.",
+       "nodes": [
+        "c",
+        "s"
+       ],
+       "edges": [
+        "c-s"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Dynamic and static paths",
+     "slide": 345,
+     "caption": "CloudFront routes dynamic API traffic separately from static data and uploads.",
+     "w": 16,
+     "h": 7.84,
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Users",
+       "label": "Users",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "r",
+       "icon": "Amazon-Route-53",
+       "label": "Route 53",
+       "x": 3.62,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-CloudFront",
+       "label": "CloudFront",
+       "x": 6.24,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Amazon-API-Gateway",
+       "label": "API Gateway",
+       "x": 8.86,
+       "y": 1.6
+      },
+      {
+       "id": "l",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "REST function",
+       "x": 11.48,
+       "y": 1.6
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-DynamoDB",
+       "label": "DynamoDB",
+       "x": 14.1,
+       "y": 1.6
+      },
+      {
+       "id": "s",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Static assets",
+       "x": 8.86,
+       "y": 6.14
+      },
+      {
+       "id": "f",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Index function",
+       "x": 11.48,
+       "y": 6.14
+      },
+      {
+       "id": "k",
+       "icon": "Amazon-ElastiCache",
+       "label": "DAX or cache",
+       "x": 14.1,
+       "y": 6.14
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "r",
+       "label": "Resolve app"
+      },
+      {
+       "from": "r",
+       "to": "c"
+      },
+      {
+       "from": "c",
+       "to": "a"
+      },
+      {
+       "from": "a",
+       "to": "l"
+      },
+      {
+       "from": "l",
+       "to": "k",
+       "label": "Read through cache"
+      },
+      {
+       "from": "k",
+       "to": "d"
+      },
+      {
+       "from": "c",
+       "to": "s",
+       "label": "Static request"
+      },
+      {
+       "from": "u",
+       "to": "s",
+       "label": "Presigned upload"
+      },
+      {
+       "from": "s",
+       "to": "f",
+       "dash": true
+      },
+      {
+       "from": "f",
+       "to": "d"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Resolve app",
+       "text": "The application name resolves to CloudFront.",
+       "nodes": [
+        "r",
+        "u"
+       ],
+       "edges": [
+        "u-r"
+       ]
+      },
+      {
+       "title": "Edge distribution",
+       "text": "CloudFront selects the origin based on the request path.",
+       "nodes": [
+        "c",
+        "r"
+       ],
+       "edges": [
+        "r-c"
+       ]
+      },
+      {
+       "title": "Dynamic request",
+       "text": "Requests for live data pass to the API integration. The function performs the API operation using its own permissions.",
+       "nodes": [
+        "a",
+        "c",
+        "l"
+       ],
+       "edges": [
+        "c-a",
+        "a-l"
+       ]
+      },
+      {
+       "title": "Read through cache",
+       "text": "Use DAX for supported DynamoDB cache operations or another cache for the session layer.",
+       "nodes": [
+        "k",
+        "l"
+       ],
+       "edges": [
+        "l-k"
+       ]
+      },
+      {
+       "title": "Read base table",
+       "text": "The data persists in DynamoDB. CloudFront caches static objects from S3.",
+       "nodes": [
+        "c",
+        "d",
+        "k",
+        "s"
+       ],
+       "edges": [
+        "k-d",
+        "c-s"
+       ]
+      },
+      {
+       "title": "Presigned upload",
+       "text": "The application can give the client a presigned URL for direct upload.",
+       "nodes": [
+        "s",
+        "u"
+       ],
+       "edges": [
+        "u-s"
+       ]
+      },
+      {
+       "title": "Object event",
+       "text": "A notification invokes the index function. The function updates the same metadata catalog.",
+       "nodes": [
+        "d",
+        "f",
+        "s"
+       ],
+       "edges": [
+        "s-f",
+        "f-d"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "Architecture: indexing objects in DynamoDB",
@@ -664,35 +1696,94 @@
     "Managed alternatives: **S3 Inventory** reports (scheduled lists of objects, queryable with Athena) and **S3 Metadata** tables, which keep queryable metadata for you.",
     "Remember that notifications are delivered at least once, so make the indexer **idempotent**."
    ],
-   "diagram": {
-    "caption": "Every upload leaves a searchable record.",
+   "exam": "Search or list S3 by attribute or date means an index outside S3 (DynamoDB, or Athena over Inventory or Metadata).",
+   "arch": {
+    "title": "Index S3 metadata in DynamoDB",
+    "slide": 344,
+    "caption": "S3 notifications trigger an index update so later requests can query metadata quickly.",
+    "w": 11.15,
+    "h": 5.8,
     "nodes": [
      {
-      "icon": "Amazon-Simple-Storage-Service",
-      "label": "Bucket",
-      "sub": "uploads arrive",
-      "edge": "ObjectCreated"
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "S3 bucket",
+      "x": 1.0,
+      "y": 2.52
      },
      {
-      "icon": "AWS-Lambda",
-      "label": "Indexer",
-      "sub": "extracts attributes",
-      "edge": "put item"
+      "id": "l",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Index function",
+      "x": 3.75,
+      "y": 2.52
      },
      {
+      "id": "d",
       "icon": "Amazon-DynamoDB",
-      "label": "Index table",
-      "sub": "key, size, owner, date",
-      "edge": "query"
+      "label": "Metadata index",
+      "x": 6.5,
+      "y": 2.52
      },
      {
+      "id": "a",
       "icon": "Amazon-API-Gateway",
       "label": "Metadata API",
-      "sub": "search and totals"
+      "x": 9.25,
+      "y": 2.52
+     }
+    ],
+    "edges": [
+     {
+      "from": "b",
+      "to": "l",
+      "dash": true
+     },
+     {
+      "from": "l",
+      "to": "d"
+     },
+     {
+      "from": "a",
+      "to": "d"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Object event",
+      "text": "Configure notifications for the object changes that affect the index.",
+      "nodes": [
+       "b",
+       "l"
+      ],
+      "edges": [
+       "b-l"
+      ]
+     },
+     {
+      "title": "Write metadata",
+      "text": "Store useful values such as object key, owner and upload time.",
+      "nodes": [
+       "d",
+       "l"
+      ],
+      "edges": [
+       "l-d"
+      ]
+     },
+     {
+      "title": "Query index",
+      "text": "The application's lookup layer uses the indexed metadata rather than scanning the bucket.",
+      "nodes": [
+       "a",
+       "d"
+      ],
+      "edges": [
+       "a-d"
+      ]
      }
     ]
-   },
-   "exam": "Search or list S3 by attribute or date means an index outside S3 (DynamoDB, or Athena over Inventory or Metadata)."
+   }
   },
   {
    "heading": "Reading the scenario",

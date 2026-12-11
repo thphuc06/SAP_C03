@@ -27,35 +27,198 @@
     "**Schedule** with Amazon EventBridge; **orchestrate** multi-step flows with AWS Step Functions.",
     "Good fits: image or video processing, financial simulation, genomics, anything with thousands of concurrent jobs."
    ],
-   "diagram": {
-    "caption": "A file upload triggers a containerised job that writes results to S3 and metadata to DynamoDB.",
+   "exam": "Containerised jobs, thousands of them, no fixed run time limit, least operations: AWS Batch.",
+   "arch": {
+    "title": "Event-driven AWS Batch job",
+    "slide": 487,
+    "caption": "An S3 upload starts a container job and the worker writes results and metadata.",
+    "w": 16,
+    "h": 7.84,
     "nodes": [
      {
-      "icon": "Amazon-Simple-Storage-Service",
-      "label": "Upload to S3",
-      "sub": "object created",
-      "edge": "event"
+      "id": "u",
+      "icon": "Res_User",
+      "label": "User",
+      "x": 1.0,
+      "y": 1.6
      },
      {
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "Input bucket",
+      "x": 3.62,
+      "y": 1.6
+     },
+     {
+      "id": "l",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Lambda function",
+      "x": 6.24,
+      "y": 1.6
+     },
+     {
+      "id": "q",
+      "icon": "AWS-Batch",
+      "label": "AWS Batch",
+      "x": 8.86,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Amazon-Elastic-Container-Service",
+      "label": "Worker capacity",
+      "x": 11.48,
+      "y": 1.6
+     },
+     {
+      "id": "r",
+      "icon": "Amazon-Elastic-Container-Registry",
+      "label": "Amazon ECR",
+      "x": 14.1,
+      "y": 1.6
+     },
+     {
+      "id": "v",
       "icon": "Amazon-EventBridge",
       "label": "EventBridge",
-      "sub": "rule matches",
-      "edge": "submit job"
+      "x": 3.62,
+      "y": 6.14
      },
      {
-      "icon": "AWS-Batch",
-      "label": "Batch",
-      "sub": "Fargate or EC2/Spot",
-      "edge": "write"
-     },
-     {
+      "id": "d",
       "icon": "Amazon-DynamoDB",
-      "label": "DynamoDB + S3",
-      "sub": "metadata, output"
+      "label": "DynamoDB",
+      "x": 11.48,
+      "y": 6.14
+     },
+     {
+      "id": "o",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "Output bucket",
+      "x": 14.1,
+      "y": 6.14
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "b"
+     },
+     {
+      "from": "b",
+      "to": "l",
+      "dash": true
+     },
+     {
+      "from": "v",
+      "to": "q",
+      "label": "Scheduled submit",
+      "dash": true
+     },
+     {
+      "from": "l",
+      "to": "q"
+     },
+     {
+      "from": "q",
+      "to": "e"
+     },
+     {
+      "from": "e",
+      "to": "r"
+     },
+     {
+      "from": "e",
+      "to": "d",
+      "label": "Write metadata"
+     },
+     {
+      "from": "e",
+      "to": "o"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Upload input",
+      "text": "The object holds the work payload.",
+      "nodes": [
+       "b",
+       "u"
+      ],
+      "edges": [
+       "u-b"
+      ]
+     },
+     {
+      "title": "Object notification",
+      "text": "An object event invokes the submitter.",
+      "nodes": [
+       "b",
+       "l"
+      ],
+      "edges": [
+       "b-l"
+      ]
+     },
+     {
+      "title": "Scheduled submit",
+      "text": "An EventBridge rule can also submit periodic work.",
+      "nodes": [
+       "q",
+       "v"
+      ],
+      "edges": [
+       "v-q"
+      ]
+     },
+     {
+      "title": "SubmitJob",
+      "text": "The submitter provides the job definition and input reference.",
+      "nodes": [
+       "l",
+       "q"
+      ],
+      "edges": [
+       "l-q"
+      ]
+     },
+     {
+      "title": "Run container",
+      "text": "Batch arranges eligible EC2 or Fargate capacity.",
+      "nodes": [
+       "e",
+       "q"
+      ],
+      "edges": [
+       "q-e"
+      ]
+     },
+     {
+      "title": "Pull image",
+      "text": "The job pulls its container image from the registry.",
+      "nodes": [
+       "e",
+       "r"
+      ],
+      "edges": [
+       "e-r"
+      ]
+     },
+     {
+      "title": "Write metadata",
+      "text": "The worker stores durable job metadata. The processed result is written back to storage.",
+      "nodes": [
+       "d",
+       "e",
+       "o"
+      ],
+      "edges": [
+       "e-d",
+       "e-o"
+      ]
      }
     ]
-   },
-   "exam": "Containerised jobs, thousands of them, no fixed run time limit, least operations: AWS Batch."
+   }
   },
   {
    "heading": "Batch compute environments",
@@ -93,7 +256,94 @@
     "Allocation strategies for EC2: best fit (progressive) for On-Demand, **SPOT_CAPACITY_OPTIMIZED** or price-capacity-optimised for Spot.",
     "Spot can be reclaimed; keep jobs idempotent and set job **retry attempts**."
    ],
-   "exam": "Cheapest Batch compute for fault-tolerant jobs: a managed Spot compute environment (or Fargate Spot) with retries."
+   "exam": "Cheapest Batch compute for fault-tolerant jobs: a managed Spot compute environment (or Fargate Spot) with retries.",
+   "arch": {
+    "title": "Managed Batch compute environment",
+    "slide": 490,
+    "caption": "AWS Batch scales its EC2 capacity to run jobs in a compute environment.",
+    "w": 11.15,
+    "h": 5.8,
+    "nodes": [
+     {
+      "id": "q",
+      "icon": "AWS-Batch",
+      "label": "Job queue",
+      "x": 1.0,
+      "y": 2.52
+     },
+     {
+      "id": "a",
+      "icon": "Amazon-Elastic-Container-Service",
+      "label": "Amazon ECS",
+      "x": 3.75,
+      "y": 2.52
+     },
+     {
+      "id": "e",
+      "icon": "Res_Amazon-EC2_Instances",
+      "label": "Managed instances",
+      "x": 6.5,
+      "y": 2.52
+     },
+     {
+      "id": "r",
+      "icon": "Amazon-Elastic-Container-Registry",
+      "label": "Amazon ECR",
+      "x": 9.25,
+      "y": 2.52
+     }
+    ],
+    "edges": [
+     {
+      "from": "q",
+      "to": "a",
+      "label": "Place job"
+     },
+     {
+      "from": "a",
+      "to": "e"
+     },
+     {
+      "from": "e",
+      "to": "r"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Place job",
+      "text": "The queue targets a managed compute environment.",
+      "nodes": [
+       "a",
+       "q"
+      ],
+      "edges": [
+       "q-a"
+      ]
+     },
+     {
+      "title": "Scale capacity",
+      "text": "Batch adjusts instances based on pending jobs and the compute environment limits.",
+      "nodes": [
+       "a",
+       "e"
+      ],
+      "edges": [
+       "a-e"
+      ]
+     },
+     {
+      "title": "Pull job image",
+      "text": "The container host reaches ECR using its configured networking and permissions.",
+      "nodes": [
+       "e",
+       "r"
+      ],
+      "edges": [
+       "e-r"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Multi-node parallel jobs and Batch versus Lambda",
@@ -132,7 +382,137 @@
      ]
     ]
    },
-   "exam": "A job that runs for hours or needs a custom runtime or a lot of disk: Batch. Tightly coupled HPC across nodes: Batch multi-node mode in a cluster placement group."
+   "exam": "A job that runs for hours or needs a custom runtime or a lot of disk: Batch. Tightly coupled HPC across nodes: Batch multi-node mode in a cluster placement group.",
+   "arch": {
+    "title": "Multi-node parallel Batch job",
+    "slide": 491,
+    "caption": "A tightly coupled Batch job runs a main node and several child nodes on EC2.",
+    "w": 11.15,
+    "h": 5.8,
+    "groups": [
+     {
+      "kind": "box",
+      "label": "Cluster placement group",
+      "x": 6.15,
+      "y": 1.13,
+      "w": 4.45,
+      "h": 4.41
+     },
+     {
+      "kind": "az",
+      "label": "One Availability Zone",
+      "x": 5.97,
+      "y": 0.62,
+      "w": 4.81,
+      "h": 5.07
+     }
+    ],
+    "nodes": [
+     {
+      "id": "u",
+      "icon": "Res_User",
+      "label": "User",
+      "x": 1.0,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "AWS-Batch",
+      "label": "AWS Batch",
+      "x": 3.75,
+      "y": 1.6
+     },
+     {
+      "id": "m",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "Main node",
+      "x": 6.5,
+      "y": 1.6
+     },
+     {
+      "id": "a",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "Child A",
+      "x": 9.25,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "Child B",
+      "x": 9.25,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "b",
+      "label": "Submit job"
+     },
+     {
+      "from": "b",
+      "to": "m"
+     },
+     {
+      "from": "m",
+      "to": "a",
+      "both": true
+     },
+     {
+      "from": "m",
+      "to": "c",
+      "label": "Coordinate workers",
+      "both": true
+     }
+    ],
+    "steps": [
+     {
+      "title": "Submit job",
+      "text": "Request a multi-node parallel compute environment.",
+      "nodes": [
+       "b",
+       "u"
+      ],
+      "edges": [
+       "u-b"
+      ]
+     },
+     {
+      "title": "Launch main node",
+      "text": "The main node coordinates the job's execution and startup.",
+      "nodes": [
+       "b",
+       "m"
+      ],
+      "edges": [
+       "b-m"
+      ]
+     },
+     {
+      "title": "Coordinate workers",
+      "text": "The child nodes need a low-latency communication path.",
+      "nodes": [
+       "a",
+       "m"
+      ],
+      "edges": [
+       "m-a"
+      ]
+     },
+     {
+      "title": "Coordinate workers",
+      "text": "A cluster placement group keeps compatible instances close together.",
+      "nodes": [
+       "c",
+       "m"
+      ],
+      "edges": [
+       "m-c"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Six ways to run a job on AWS",
@@ -175,7 +555,148 @@
      ]
     ]
    },
-   "exam": "Short and event-driven: Lambda. Long container jobs at scale: Batch. Hadoop or Spark over big data: EMR."
+   "exam": "Short and event-driven: Lambda. Long container jobs at scale: Batch. Hadoop or Spark over big data: EMR.",
+   "arch": {
+    "title": "AWS job trigger patterns",
+    "slide": 496,
+    "caption": "Choose a direct server schedule, an event-driven Lambda job, or a managed job engine.",
+    "w": 11.15,
+    "h": 5.8,
+    "nodes": [
+     {
+      "id": "s",
+      "icon": "Amazon-EventBridge",
+      "label": "Scheduled trigger",
+      "x": 1.0,
+      "y": 1.6
+     },
+     {
+      "id": "l",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Short task",
+      "x": 3.75,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "AWS-Batch",
+      "label": "Container job",
+      "x": 6.5,
+      "y": 2.17
+     },
+     {
+      "id": "f",
+      "icon": "AWS-Fargate",
+      "label": "Run task",
+      "x": 9.25,
+      "y": 2.64
+     },
+     {
+      "id": "q",
+      "icon": "Res_Generic-Application",
+      "label": "Reactive event",
+      "x": 1.0,
+      "y": 4.1
+     },
+     {
+      "id": "r",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "Instance cron",
+      "x": 3.75,
+      "y": 4.1
+     },
+     {
+      "id": "m",
+      "icon": "Amazon-EMR",
+      "label": "Cluster step",
+      "x": 6.5,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "s",
+      "to": "l"
+     },
+     {
+      "from": "q",
+      "to": "l",
+      "label": "Invoke on event"
+     },
+     {
+      "from": "s",
+      "to": "b",
+      "route": "vh"
+     },
+     {
+      "from": "s",
+      "to": "f",
+      "label": "Start task",
+      "route": "vh"
+     },
+     {
+      "from": "s",
+      "to": "m"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Invoke on schedule",
+      "text": "Use a scheduled Lambda for bounded short work.",
+      "nodes": [
+       "l",
+       "s"
+      ],
+      "edges": [
+       "s-l"
+      ]
+     },
+     {
+      "title": "Invoke on event",
+      "text": "A reactive workload can invoke Lambda when a source event arrives.",
+      "nodes": [
+       "l",
+       "q"
+      ],
+      "edges": [
+       "q-l"
+      ]
+     },
+     {
+      "title": "Submit batch job",
+      "text": "Batch handles queued container jobs and managed capacity.",
+      "nodes": [
+       "b",
+       "s"
+      ],
+      "edges": [
+       "s-b"
+      ]
+     },
+     {
+      "title": "Start task",
+      "text": "Run a container without maintaining hosts when Fargate fits.",
+      "nodes": [
+       "f",
+       "s"
+      ],
+      "edges": [
+       "s-f"
+      ]
+     },
+     {
+      "title": "Submit EMR step",
+      "text": "Use EMR for jobs requiring a big data execution engine.",
+      "nodes": [
+       "m",
+       "s"
+      ],
+      "edges": [
+       "s-m"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Amazon EMR: Hadoop and Spark clusters",
@@ -214,7 +735,129 @@
     "**Transient cluster**: starts, runs its steps, terminates. **Long-running cluster**: stays up for many jobs or services such as HBase.",
     "Use S3 for input and output so a transient cluster loses nothing."
    ],
-   "exam": "Spark, Hive or HBase on petabytes: EMR. Persistent data belongs in S3 through EMRFS, not HDFS."
+   "exam": "Spark, Hive or HBase on petabytes: EMR. Persistent data belongs in S3 through EMRFS, not HDFS.",
+   "arch": {
+    "title": "EMR scratch and durable storage",
+    "slide": 493,
+    "caption": "EMR workers use local HDFS for intermediate data and S3 or DynamoDB for persistent data.",
+    "w": 11.15,
+    "h": 5.8,
+    "groups": [
+     {
+      "kind": "az",
+      "label": "Cluster Availability Zone",
+      "x": 3.4,
+      "y": 1.13,
+      "w": 4.45,
+      "h": 1.91
+     }
+    ],
+    "nodes": [
+     {
+      "id": "m",
+      "icon": "Amazon-EMR",
+      "label": "Amazon EMR",
+      "x": 1.0,
+      "y": 1.6
+     },
+     {
+      "id": "w",
+      "icon": "Res_Amazon-EC2_Instances",
+      "label": "EMR workers",
+      "x": 3.75,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Amazon-Elastic-Block-Store",
+      "label": "HDFS scratch",
+      "x": 6.5,
+      "y": 1.6
+     },
+     {
+      "id": "s",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "S3 bucket",
+      "x": 9.25,
+      "y": 2.17
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-DynamoDB",
+      "label": "DynamoDB",
+      "x": 9.25,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "m",
+      "to": "w"
+     },
+     {
+      "from": "w",
+      "to": "e",
+      "both": true
+     },
+     {
+      "from": "w",
+      "to": "s",
+      "both": true,
+      "route": "vh"
+     },
+     {
+      "from": "w",
+      "to": "d",
+      "label": "Read source data"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Run job steps",
+      "text": "The EMR control plane coordinates job processing on cluster workers.",
+      "nodes": [
+       "m",
+       "w"
+      ],
+      "edges": [
+       "m-w"
+      ]
+     },
+     {
+      "title": "Write intermediate data",
+      "text": "Local storage is suitable for scratch data.",
+      "nodes": [
+       "e",
+       "w"
+      ],
+      "edges": [
+       "w-e"
+      ]
+     },
+     {
+      "title": "Read and write",
+      "text": "Use S3 for inputs and durable outputs.",
+      "nodes": [
+       "s",
+       "w"
+      ],
+      "edges": [
+       "w-s"
+      ]
+     },
+     {
+      "title": "Read source data",
+      "text": "Supported jobs can read DynamoDB for additional input.",
+      "nodes": [
+       "d",
+       "w"
+      ],
+      "edges": [
+       "w-d"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "EMR purchasing and instance configuration",
@@ -264,29 +907,274 @@
     "Also: **Glue Studio** (visual jobs), **DataBrew** (no-code data prep), **job bookmarks** (process only new data), triggers and workflows, **Schema Registry** and streaming ETL from Kinesis and Kafka.",
     "JDBC sources in a VPC are reached through a Glue connection that places network interfaces in your subnets."
    ],
-   "diagram": {
-    "caption": "A crawler fills the catalog; every engine reads the same table definitions.",
-    "nodes": [
-     {
-      "icon": "Amazon-Simple-Storage-Service",
-      "label": "Data sources",
-      "sub": "S3, RDS, DynamoDB",
-      "edge": "crawl"
-     },
-     {
-      "icon": "AWS-Glue",
-      "label": "Glue Data Catalog",
-      "sub": "tables and schemas",
-      "edge": "shared by"
-     },
-     {
-      "icon": "Amazon-Athena",
-      "label": "Athena, Spectrum",
-      "sub": "EMR, Glue ETL"
-     }
-    ]
-   },
-   "exam": "Serverless ETL, schema discovery and a shared metadata catalog: AWS Glue. Convert to Parquet before querying with Athena."
+   "exam": "Serverless ETL, schema discovery and a shared metadata catalog: AWS Glue. Convert to Parquet before querying with Athena.",
+   "arch": [
+    {
+     "title": "Glue extracts, transforms and loads",
+     "slide": 497,
+     "caption": "AWS Glue ETL reads source data, transforms it and loads the output.",
+     "w": 11.15,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "s",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "S3 bucket",
+       "x": 1.0,
+       "y": 2.52
+      },
+      {
+       "id": "a",
+       "icon": "Amazon-RDS",
+       "label": "Amazon RDS",
+       "x": 3.75,
+       "y": 2.52
+      },
+      {
+       "id": "g",
+       "icon": "AWS-Glue",
+       "label": "AWS Glue",
+       "x": 6.5,
+       "y": 1.95
+      },
+      {
+       "id": "w",
+       "icon": "Amazon-Redshift",
+       "label": "Amazon Redshift",
+       "x": 9.25,
+       "y": 2.52
+      }
+     ],
+     "edges": [
+      {
+       "from": "s",
+       "to": "g",
+       "route": "vh"
+      },
+      {
+       "from": "a",
+       "to": "g"
+      },
+      {
+       "from": "g",
+       "to": "w"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Extract S3 data",
+       "text": "Use S3 as a source location.",
+       "nodes": [
+        "g",
+        "s"
+       ],
+       "edges": [
+        "s-g"
+       ]
+      },
+      {
+       "title": "Extract relational data",
+       "text": "A configured JDBC connection can provide relational data.",
+       "nodes": [
+        "a",
+        "g"
+       ],
+       "edges": [
+        "a-g"
+       ]
+      },
+      {
+       "title": "Load transformed rows",
+       "text": "Transform the data and load the result into the managed warehouse.",
+       "nodes": [
+        "g",
+        "w"
+       ],
+       "edges": [
+        "g-w"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Glue catalog and shared metadata",
+     "slide": 498,
+     "caption": "Crawlers and ETL jobs publish table metadata that several analytics engines can use.",
+     "w": 16,
+     "h": 7.84,
+     "nodes": [
+      {
+       "id": "s",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "S3 bucket",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "r",
+       "icon": "Amazon-RDS",
+       "label": "Amazon RDS",
+       "x": 3.62,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "Res_AWS-Glue_Crawler",
+       "label": "Glue crawler",
+       "x": 6.24,
+       "y": 2.17
+      },
+      {
+       "id": "g",
+       "icon": "Res_AWS-Glue_Data-Catalog",
+       "label": "Glue Data Catalog",
+       "x": 8.86,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Amazon-Athena",
+       "label": "Amazon Athena",
+       "x": 11.48,
+       "y": 1.6
+      },
+      {
+       "id": "j",
+       "icon": "AWS-Glue",
+       "label": "AWS Glue",
+       "x": 6.24,
+       "y": 6.14
+      },
+      {
+       "id": "w",
+       "icon": "Amazon-Redshift",
+       "label": "Amazon Redshift",
+       "x": 11.48,
+       "y": 6.14
+      },
+      {
+       "id": "e",
+       "icon": "Amazon-EMR",
+       "label": "Amazon EMR",
+       "x": 14.1,
+       "y": 6.14
+      }
+     ],
+     "edges": [
+      {
+       "from": "s",
+       "to": "c",
+       "route": "vh"
+      },
+      {
+       "from": "r",
+       "to": "c"
+      },
+      {
+       "from": "c",
+       "to": "g"
+      },
+      {
+       "from": "j",
+       "to": "g",
+       "label": "Use metadata",
+       "both": true
+      },
+      {
+       "from": "a",
+       "to": "g"
+      },
+      {
+       "from": "w",
+       "to": "g",
+       "label": "Resolve external table"
+      },
+      {
+       "from": "e",
+       "to": "g"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Discover data",
+       "text": "The crawler inspects supported object formats and partitions.",
+       "nodes": [
+        "c",
+        "s"
+       ],
+       "edges": [
+        "s-c"
+       ]
+      },
+      {
+       "title": "Discover tables",
+       "text": "A configured JDBC data source exposes metadata for supported tables.",
+       "nodes": [
+        "c",
+        "r"
+       ],
+       "edges": [
+        "r-c"
+       ]
+      },
+      {
+       "title": "Write catalog tables",
+       "text": "Record schemas and storage locations in the shared catalog.",
+       "nodes": [
+        "c",
+        "g"
+       ],
+       "edges": [
+        "c-g"
+       ]
+      },
+      {
+       "title": "Use metadata",
+       "text": "Glue ETL can read or update catalog entries.",
+       "nodes": [
+        "g",
+        "j"
+       ],
+       "edges": [
+        "j-g"
+       ]
+      },
+      {
+       "title": "Resolve metadata",
+       "text": "Athena reads table and partition definitions.",
+       "nodes": [
+        "a",
+        "g"
+       ],
+       "edges": [
+        "a-g"
+       ]
+      },
+      {
+       "title": "Resolve external table",
+       "text": "Redshift Spectrum can use the catalog.",
+       "nodes": [
+        "g",
+        "w"
+       ],
+       "edges": [
+        "w-g"
+       ]
+      },
+      {
+       "title": "Read catalog tables",
+       "text": "EMR applications can integrate with the same definitions.",
+       "nodes": [
+        "e",
+        "g"
+       ],
+       "edges": [
+        "e-g"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "Redshift: the warehouse",
@@ -313,29 +1201,158 @@
     "If the cluster is **KMS-encrypted**, the destination Region needs a **different KMS key** (keys are Regional). Create a **snapshot copy grant** in the destination Region for that key, then enable cross-Region copy on the source cluster using the grant.",
     "The grant authorises Redshift to perform the encryption operations on the snapshot copy in the destination Region."
    ],
-   "diagram": {
-    "caption": "Copying an encrypted snapshot: the grant lets Redshift use the destination key.",
+   "exam": "KMS-encrypted Redshift to another Region: snapshot copy grant for a key in the destination Region.",
+   "arch": {
+    "title": "Copy encrypted Redshift snapshots",
+    "slide": 502,
+    "caption": "A destination Region key and snapshot copy grant enable cross-Region copies.",
+    "w": 13.6,
+    "h": 6.67,
+    "groups": [
+     {
+      "kind": "region",
+      "label": "Source Region",
+      "x": 0.65,
+      "y": 1.13,
+      "w": 7.05,
+      "h": 2.48
+     },
+     {
+      "kind": "region",
+      "label": "Destination Region",
+      "x": 6.0,
+      "y": 4.5,
+      "w": 7.05,
+      "h": 1.91
+     }
+    ],
     "nodes": [
      {
+      "id": "a",
       "icon": "Amazon-Redshift",
       "label": "Source cluster",
-      "sub": "KMS key A, Region 1",
-      "edge": "copy snapshot"
+      "x": 1.0,
+      "y": 2.17
      },
      {
+      "id": "x",
       "icon": "AWS-Key-Management-Service",
-      "label": "Copy grant",
-      "sub": "key B, Region 2",
-      "edge": "re-encrypt"
+      "label": "Source Region key",
+      "x": 3.67,
+      "y": 1.6
      },
      {
+      "id": "s",
       "icon": "Amazon-Redshift",
+      "label": "Source snapshot",
+      "x": 6.35,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-Redshift",
+      "label": "Destination snapshot",
+      "x": 6.35,
+      "y": 4.97
+     },
+     {
+      "id": "k",
+      "icon": "AWS-Key-Management-Service",
+      "label": "Destination Region key",
+      "x": 9.02,
+      "y": 4.97
+     },
+     {
+      "id": "g",
+      "icon": "Res_AWS-Identity-Access-Management_Permissions",
+      "label": "Snapshot copy grant",
+      "x": 11.7,
+      "y": 4.97
+     }
+    ],
+    "edges": [
+     {
+      "from": "x",
+      "to": "a"
+     },
+     {
+      "from": "a",
+      "to": "s",
+      "route": "hv"
+     },
+     {
+      "from": "g",
+      "to": "k"
+     },
+     {
+      "from": "s",
+      "to": "d",
       "label": "Snapshot copy",
-      "sub": "restore in Region 2"
+      "dash": true
+     },
+     {
+      "from": "k",
+      "to": "d"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Encrypt cluster",
+      "text": "The source Region key protects the provisioned cluster and snapshots.",
+      "nodes": [
+       "a",
+       "x"
+      ],
+      "edges": [
+       "x-a"
+      ]
+     },
+     {
+      "title": "Create snapshot",
+      "text": "Create a backup before the cross-Region copy.",
+      "nodes": [
+       "a",
+       "s"
+      ],
+      "edges": [
+       "a-s"
+      ]
+     },
+     {
+      "title": "Authorize key use",
+      "text": "Create the snapshot copy grant against the destination key.",
+      "nodes": [
+       "g",
+       "k"
+      ],
+      "edges": [
+       "g-k"
+      ]
+     },
+     {
+      "title": "Snapshot copy",
+      "text": "Enable copying in the source Region with the grant name.",
+      "nodes": [
+       "d",
+       "s"
+      ],
+      "edges": [
+       "s-d"
+      ]
+     },
+     {
+      "title": "Encrypt snapshot",
+      "text": "The destination Region key protects the copied snapshot.",
+      "nodes": [
+       "d",
+       "k"
+      ],
+      "edges": [
+       "k-d"
+      ]
      }
     ]
-   },
-   "exam": "KMS-encrypted Redshift to another Region: snapshot copy grant for a key in the destination Region."
+   }
   },
   {
    "heading": "Spectrum, workload management and concurrency scaling",
@@ -367,7 +1384,321 @@
     "Related features: **data sharing** (live access across clusters without copying), **materialised views**, **federated queries** to RDS and Aurora, and **Redshift ML**.",
     "Elastic resize changes node count quickly; it does not fix a concurrency problem by itself."
    ],
-   "exam": "Query exabytes in S3 from the warehouse: Spectrum. Many concurrent dashboard users: concurrency scaling. Short queries blocked by long ones: WLM."
+   "exam": "Query exabytes in S3 from the warehouse: Spectrum. Many concurrent dashboard users: concurrency scaling. Short queries blocked by long ones: WLM.",
+   "arch": [
+    {
+     "title": "Redshift Spectrum query path",
+     "slide": 503,
+     "caption": "Redshift executes SQL over S3 files through external table metadata.",
+     "w": 11.15,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "c",
+       "icon": "Res_Client",
+       "label": "JDBC or ODBC",
+       "x": 1.0,
+       "y": 2.52
+      },
+      {
+       "id": "l",
+       "icon": "Amazon-Redshift",
+       "label": "Redshift compute",
+       "x": 3.75,
+       "y": 1.95
+      },
+      {
+       "id": "g",
+       "icon": "Res_AWS-Glue_Data-Catalog",
+       "label": "Glue Data Catalog",
+       "x": 6.5,
+       "y": 2.52
+      },
+      {
+       "id": "s",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "External data",
+       "x": 9.25,
+       "y": 2.52
+      }
+     ],
+     "edges": [
+      {
+       "from": "c",
+       "to": "l",
+       "label": "Run SQL"
+      },
+      {
+       "from": "l",
+       "to": "g"
+      },
+      {
+       "from": "l",
+       "to": "s",
+       "both": true,
+       "route": "hv"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Run SQL",
+       "text": "Run an external-table query from provisioned Redshift or Serverless.",
+       "nodes": [
+        "c",
+        "l"
+       ],
+       "edges": [
+        "c-l"
+       ]
+      },
+      {
+       "title": "Resolve external table",
+       "text": "The catalog supplies location and schema.",
+       "nodes": [
+        "g",
+        "l"
+       ],
+       "edges": [
+        "l-g"
+       ]
+      },
+      {
+       "title": "Scan external data",
+       "text": "Spectrum provides access to data stored in S3 without loading it into a local table.",
+       "nodes": [
+        "l",
+        "s"
+       ],
+       "edges": [
+        "l-s"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Route Redshift queries by workload",
+     "slide": 504,
+     "caption": "Workload management separates short requests from long-running work.",
+     "w": 11.15,
+     "h": 7.94,
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_User",
+       "label": "Administrator",
+       "x": 1.0,
+       "y": 2.17
+      },
+      {
+       "id": "u",
+       "icon": "Res_Users",
+       "label": "SQL users",
+       "x": 3.75,
+       "y": 1.6
+      },
+      {
+       "id": "w",
+       "icon": "Amazon-Redshift",
+       "label": "WLM",
+       "x": 6.5,
+       "y": 1.6
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-Redshift",
+       "label": "Superuser queue",
+       "x": 9.25,
+       "y": 1.6
+      },
+      {
+       "id": "q",
+       "icon": "Amazon-Redshift",
+       "label": "Short query queue",
+       "x": 9.25,
+       "y": 3.92
+      },
+      {
+       "id": "l",
+       "icon": "Amazon-Redshift",
+       "label": "Long query queue",
+       "x": 9.25,
+       "y": 6.24
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "w",
+       "route": "hv"
+      },
+      {
+       "from": "u",
+       "to": "w"
+      },
+      {
+       "from": "w",
+       "to": "d"
+      },
+      {
+       "from": "w",
+       "to": "q",
+       "label": "Route brief queries"
+      },
+      {
+       "from": "w",
+       "to": "l",
+       "label": "Route longer jobs",
+       "route": "vh"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Admin queries",
+       "text": "System operations can use an administrative workload queue.",
+       "nodes": [
+        "a",
+        "w"
+       ],
+       "edges": [
+        "a-w"
+       ]
+      },
+      {
+       "title": "Submit queries",
+       "text": "The engine routes eligible queries according to workload management.",
+       "nodes": [
+        "u",
+        "w"
+       ],
+       "edges": [
+        "u-w"
+       ]
+      },
+      {
+       "title": "Route administration",
+       "text": "Reserved administrative access remains available.",
+       "nodes": [
+        "d",
+        "w"
+       ],
+       "edges": [
+        "w-d"
+       ]
+      },
+      {
+       "title": "Route brief queries",
+       "text": "Separating short requests avoids waiting behind long-running jobs.",
+       "nodes": [
+        "q",
+        "w"
+       ],
+       "edges": [
+        "w-q"
+       ]
+      },
+      {
+       "title": "Route longer jobs",
+       "text": "Automatic WLM can manage concurrency and memory across queues.",
+       "nodes": [
+        "l",
+        "w"
+       ],
+       "edges": [
+        "w-l"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Redshift concurrency scaling",
+     "slide": 505,
+     "caption": "Eligible queued queries move to additional cluster capacity.",
+     "w": 9,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Users",
+       "label": "Users",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "w",
+       "icon": "Amazon-Redshift",
+       "label": "WLM",
+       "x": 4.05,
+       "y": 1.6
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-Redshift",
+       "label": "Primary cluster",
+       "x": 7.1,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-Redshift",
+       "label": "Scaling cluster",
+       "x": 7.1,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "w",
+       "label": "Submit queries"
+      },
+      {
+       "from": "w",
+       "to": "d"
+      },
+      {
+       "from": "w",
+       "to": "c",
+       "label": "Eligible overflow",
+       "dash": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Submit queries",
+       "text": "User queries enter workload management.",
+       "nodes": [
+        "u",
+        "w"
+       ],
+       "edges": [
+        "u-w"
+       ]
+      },
+      {
+       "title": "Normal query load",
+       "text": "The main cluster processes normal workload capacity.",
+       "nodes": [
+        "d",
+        "w"
+       ],
+       "edges": [
+        "w-d"
+       ]
+      },
+      {
+       "title": "Eligible overflow",
+       "text": "Concurrency scaling adds capacity for eligible workloads when demand rises.",
+       "nodes": [
+        "c",
+        "w"
+       ],
+       "edges": [
+        "w-c"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "DocumentDB and Timestream",
@@ -416,7 +1747,302 @@
     "Timestream ingests from IoT, Kinesis, MSK, Flink and Lambda, and feeds QuickSight and SageMaker through JDBC.",
     "LiveAnalytics supports scheduled SQL queries, multi-measure records, time-series functions and encryption in transit and at rest. The architecture also supports inputs via Prometheus and Telegraf and visualization through Grafana."
    ],
-   "exam": "MongoDB workloads: DocumentDB. Time-series, new account: Timestream for InfluxDB."
+   "exam": "MongoDB workloads: DocumentDB. Time-series, new account: Timestream for InfluxDB.",
+   "arch": [
+    {
+     "title": "DocumentDB shared storage and backups",
+     "slide": 507,
+     "caption": "Instances share replicated database storage and back up to an AWS-managed storage service.",
+     "w": 9,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Amazon-RDS",
+       "label": "Primary instance",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "Amazon-RDS",
+       "label": "Read replica",
+       "x": 4.05,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-RDS",
+       "label": "Read replica",
+       "x": 7.1,
+       "y": 1.6
+      },
+      {
+       "id": "d",
+       "icon": "Res_Database",
+       "label": "Shared cluster volume",
+       "x": 4.05,
+       "y": 4.1
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Managed backups",
+       "x": 7.1,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "d",
+       "label": "Write or read",
+       "both": true
+      },
+      {
+       "from": "b",
+       "to": "d",
+       "both": true
+      },
+      {
+       "from": "c",
+       "to": "d",
+       "label": "Read data",
+       "both": true
+      },
+      {
+       "from": "d",
+       "to": "e",
+       "dash": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Write or read",
+       "text": "Instance usage and storage are distinct billing components in the provisioned topology.",
+       "nodes": [
+        "a",
+        "d"
+       ],
+       "edges": [
+        "a-d"
+       ]
+      },
+      {
+       "title": "Read data",
+       "text": "Replica instances use the same cluster volume.",
+       "nodes": [
+        "b",
+        "d"
+       ],
+       "edges": [
+        "b-d"
+       ]
+      },
+      {
+       "title": "Read data",
+       "text": "Additional replicas can increase read capacity.",
+       "nodes": [
+        "c",
+        "d"
+       ],
+       "edges": [
+        "c-d"
+       ]
+      },
+      {
+       "title": "Back up volume",
+       "text": "Managed backups and excess retention contribute a storage cost.",
+       "nodes": [
+        "d",
+        "e"
+       ],
+       "edges": [
+        "d-e"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Timestream ingestion and analytics",
+     "slide": 509,
+     "caption": "Time-series integrations feed a managed datastore queried by dashboards and analytics.",
+     "w": 13.6,
+     "h": 6.67,
+     "nodes": [
+      {
+       "id": "i",
+       "icon": "AWS-IoT-Core",
+       "label": "AWS IoT Core",
+       "x": 1.0,
+       "y": 2.17
+      },
+      {
+       "id": "k",
+       "icon": "Amazon-Kinesis-Data-Streams",
+       "label": "Kinesis Data Streams",
+       "x": 3.67,
+       "y": 1.6
+      },
+      {
+       "id": "f",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Lambda function",
+       "x": 6.35,
+       "y": 1.6
+      },
+      {
+       "id": "t",
+       "icon": "Amazon-Timestream",
+       "label": "LiveAnalytics",
+       "x": 9.02,
+       "y": 1.6
+      },
+      {
+       "id": "q",
+       "icon": "Amazon-Quick",
+       "label": "AWS Quick Sight",
+       "x": 11.7,
+       "y": 1.6
+      },
+      {
+       "id": "m",
+       "icon": "Amazon-Managed-Streaming-for-Apache-Kafka",
+       "label": "Amazon MSK",
+       "x": 3.67,
+       "y": 4.97
+      },
+      {
+       "id": "l",
+       "icon": "Amazon-Managed-Service-for-Apache-Flink",
+       "label": "Managed Apache Flink",
+       "x": 6.35,
+       "y": 4.97
+      },
+      {
+       "id": "a",
+       "icon": "Amazon-SageMaker-AI",
+       "label": "Amazon SageMaker AI",
+       "x": 11.7,
+       "y": 4.97
+      }
+     ],
+     "edges": [
+      {
+       "from": "i",
+       "to": "t",
+       "route": "hv"
+      },
+      {
+       "from": "k",
+       "to": "f"
+      },
+      {
+       "from": "f",
+       "to": "t"
+      },
+      {
+       "from": "m",
+       "to": "l"
+      },
+      {
+       "from": "l",
+       "to": "t",
+       "label": "Store measurements"
+      },
+      {
+       "from": "q",
+       "to": "t",
+       "both": true
+      },
+      {
+       "from": "a",
+       "to": "t",
+       "label": "Analyze history",
+       "both": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Write telemetry",
+       "text": "IoT workloads can ingest time-series measurements.",
+       "nodes": [
+        "i",
+        "t"
+       ],
+       "edges": [
+        "i-t"
+       ]
+      },
+      {
+       "title": "Process events",
+       "text": "Lambda can prepare streaming samples.",
+       "nodes": [
+        "f",
+        "k"
+       ],
+       "edges": [
+        "k-f"
+       ]
+      },
+      {
+       "title": "Write time series",
+       "text": "The function writes time-stamped data records.",
+       "nodes": [
+        "f",
+        "t"
+       ],
+       "edges": [
+        "f-t"
+       ]
+      },
+      {
+       "title": "Consume Kafka",
+       "text": "Managed Flink can process streaming sources.",
+       "nodes": [
+        "l",
+        "m"
+       ],
+       "edges": [
+        "m-l"
+       ]
+      },
+      {
+       "title": "Store measurements",
+       "text": "A downstream connector writes cleaned time-series data.",
+       "nodes": [
+        "l",
+        "t"
+       ],
+       "edges": [
+        "l-t"
+       ]
+      },
+      {
+       "title": "Query metrics",
+       "text": "Dashboards can visualize the measurements.",
+       "nodes": [
+        "q",
+        "t"
+       ],
+       "edges": [
+        "q-t"
+       ]
+      },
+      {
+       "title": "Analyze history",
+       "text": "Analytics consumers can query the time-series store. LiveAnalytics is restricted to eligible existing customers.",
+       "nodes": [
+        "a",
+        "t"
+       ],
+       "edges": [
+        "a-t"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "Athena: serverless SQL on S3",
@@ -454,29 +2080,220 @@
     "Common uses: BI and reporting, and ad hoc analysis of **VPC flow logs, ELB logs and CloudTrail**.",
     "Queries are logged in CloudTrail for audit; Iceberg tables add updates and time travel (see module 13)."
    ],
-   "diagram": {
-    "caption": "Federated queries reach other stores through Lambda connectors.",
-    "nodes": [
-     {
-      "icon": "Amazon-Athena",
-      "label": "Athena",
-      "sub": "one SQL statement",
-      "edge": "invoke"
-     },
-     {
-      "icon": "AWS-Lambda",
-      "label": "Data source connector",
-      "sub": "per source",
-      "edge": "read"
-     },
-     {
-      "icon": "Amazon-DynamoDB",
-      "label": "Other stores",
-      "sub": "RDS, on-premises"
-     }
-    ]
-   },
-   "exam": "Serverless SQL over files in S3, pay per data scanned: Athena. Cut the bill with Parquet, compression and partitions."
+   "exam": "Serverless SQL over files in S3, pay per data scanned: Athena. Cut the bill with Parquet, compression and partitions.",
+   "arch": [
+    {
+     "title": "Query S3 with Athena",
+     "slide": 510,
+     "caption": "Athena queries data in place and supplies the reporting layer with SQL results.",
+     "w": 9,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Log or data bucket",
+       "x": 1.0,
+       "y": 2.52
+      },
+      {
+       "id": "a",
+       "icon": "Amazon-Athena",
+       "label": "Amazon Athena",
+       "x": 4.05,
+       "y": 2.52
+      },
+      {
+       "id": "q",
+       "icon": "Amazon-Quick",
+       "label": "AWS Quick Sight",
+       "x": 7.1,
+       "y": 2.52
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "b",
+       "both": true
+      },
+      {
+       "from": "q",
+       "to": "a",
+       "both": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Architecture overview",
+       "text": "Athena queries data in place and supplies the reporting layer with SQL results.",
+       "nodes": [
+        "b",
+        "a",
+        "q"
+       ],
+       "edges": []
+      },
+      {
+       "title": "Scan selected files",
+       "text": "Partitioned, compressed columnar storage can reduce data scanned.",
+       "nodes": [
+        "a",
+        "b"
+       ],
+       "edges": [
+        "a-b"
+       ]
+      },
+      {
+       "title": "Run dashboard query",
+       "text": "AWS Quick Sight can use Athena to visualize data from the bucket.",
+       "nodes": [
+        "a",
+        "q"
+       ],
+       "edges": [
+        "q-a"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Athena federated query",
+     "slide": 512,
+     "caption": "Lambda data source connectors let an Athena query combine additional sources with S3 data.",
+     "w": 13.6,
+     "h": 6.67,
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Amazon-Athena",
+       "label": "Amazon Athena",
+       "x": 3.67,
+       "y": 1.6
+      },
+      {
+       "id": "l",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Source connector",
+       "x": 6.35,
+       "y": 1.6
+      },
+      {
+       "id": "r",
+       "icon": "Amazon-RDS",
+       "label": "Amazon RDS",
+       "x": 9.02,
+       "y": 1.6
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-DynamoDB",
+       "label": "DynamoDB",
+       "x": 11.7,
+       "y": 2.17
+      },
+      {
+       "id": "s",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Query results",
+       "x": 3.67,
+       "y": 4.97
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "a",
+       "label": "Run SQL"
+      },
+      {
+       "from": "a",
+       "to": "l"
+      },
+      {
+       "from": "l",
+       "to": "r",
+       "both": true
+      },
+      {
+       "from": "l",
+       "to": "d",
+       "both": true,
+       "route": "vh"
+      },
+      {
+       "from": "a",
+       "to": "s",
+       "label": "Write results"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Run SQL",
+       "text": "Submit the query through Athena.",
+       "nodes": [
+        "a",
+        "u"
+       ],
+       "edges": [
+        "u-a"
+       ]
+      },
+      {
+       "title": "Invoke connector",
+       "text": "Athena invokes the selected data source connector for a federated table.",
+       "nodes": [
+        "a",
+        "l"
+       ],
+       "edges": [
+        "a-l"
+       ]
+      },
+      {
+       "title": "Read relational data",
+       "text": "Allow the connector to reach and authenticate to its database.",
+       "nodes": [
+        "l",
+        "r"
+       ],
+       "edges": [
+        "l-r"
+       ]
+      },
+      {
+       "title": "Read AWS data",
+       "text": "A different connector can query DynamoDB.",
+       "nodes": [
+        "d",
+        "l"
+       ],
+       "edges": [
+        "l-d"
+       ]
+      },
+      {
+       "title": "Write results",
+       "text": "Query results are retained in the configured S3 location.",
+       "nodes": [
+        "a",
+        "s"
+       ],
+       "edges": [
+        "a-s"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "Amazon QuickSight and its integrations",
@@ -490,7 +2307,163 @@
     "An **analysis** is the author's working copy; a **dashboard** is a published, **read-only snapshot** that keeps filters, parameters, controls and sort; publish first, then share with users or groups.",
     "People who can see a dashboard can see the underlying data unless row-level or column-level security restricts it."
    ],
-   "exam": "Interactive dashboards on Athena, Redshift or RDS with per-user or reader-session capacity pricing: AWS Quick Sight. Restrict who sees which rows or columns: row-level or column-level security."
+   "exam": "Interactive dashboards on Athena, Redshift or RDS with per-user or reader-session capacity pricing: AWS Quick Sight. Restrict who sees which rows or columns: row-level or column-level security.",
+   "arch": {
+    "title": "BI connections and data sources",
+    "slide": 514,
+    "caption": "AWS Quick Sight can report across AWS datastores and compatible external sources.",
+    "w": 13.6,
+    "h": 6.67,
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Amazon-Athena",
+      "label": "Amazon Athena",
+      "x": 1.0,
+      "y": 2.17
+     },
+     {
+      "id": "r",
+      "icon": "Amazon-Redshift",
+      "label": "Amazon Redshift",
+      "x": 3.67,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-RDS",
+      "label": "Amazon RDS",
+      "x": 6.35,
+      "y": 1.6
+     },
+     {
+      "id": "q",
+      "icon": "Amazon-Quick",
+      "label": "AWS Quick Sight",
+      "x": 9.02,
+      "y": 2.17
+     },
+     {
+      "id": "u",
+      "icon": "Res_Users",
+      "label": "Dashboard viewers",
+      "x": 11.7,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "S3 bucket",
+      "x": 1.0,
+      "y": 4.97
+     },
+     {
+      "id": "o",
+      "icon": "Res_Database",
+      "label": "External data",
+      "x": 3.67,
+      "y": 4.97
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "q"
+     },
+     {
+      "from": "r",
+      "to": "q",
+      "route": "vh"
+     },
+     {
+      "from": "d",
+      "to": "q"
+     },
+     {
+      "from": "b",
+      "to": "q",
+      "label": "Import file data"
+     },
+     {
+      "from": "o",
+      "to": "q",
+      "label": "Connector data",
+      "route": "hv"
+     },
+     {
+      "from": "q",
+      "to": "u"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Athena query data",
+      "text": "Athena can provide a SQL view of data in S3.",
+      "nodes": [
+       "a",
+       "q"
+      ],
+      "edges": [
+       "a-q"
+      ]
+     },
+     {
+      "title": "Warehouse data",
+      "text": "Connect to a Redshift dataset with appropriate permissions.",
+      "nodes": [
+       "q",
+       "r"
+      ],
+      "edges": [
+       "r-q"
+      ]
+     },
+     {
+      "title": "Relational data",
+      "text": "Use a VPC connection when the database is private.",
+      "nodes": [
+       "d",
+       "q"
+      ],
+      "edges": [
+       "d-q"
+      ]
+     },
+     {
+      "title": "Import file data",
+      "text": "Grant access to the authorized S3 data sources.",
+      "nodes": [
+       "b",
+       "q"
+      ],
+      "edges": [
+       "b-q"
+      ]
+     },
+     {
+      "title": "Connector data",
+      "text": "Compatible external data sources can also be added.",
+      "nodes": [
+       "o",
+       "q"
+      ],
+      "edges": [
+       "o-q"
+      ]
+     },
+     {
+      "title": "Publish dashboard",
+      "text": "Share a dashboard using the appropriate user and data security settings.",
+      "nodes": [
+       "q",
+       "u"
+      ],
+      "edges": [
+       "q-u"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "A big data ingestion and analytics pipeline",
@@ -501,35 +2474,339 @@
     "A second Lambda function, running about every minute, pulls from the queue and runs **Athena** queries or CTAS jobs that write curated results to a **reporting bucket**.",
     "**QuickSight** reads the reporting bucket through Athena; a provisioned **Redshift** cluster is an alternative for sustained warehouse workloads. Redshift Serverless is also available if you need warehouse capabilities without provisioned nodes."
    ],
-   "diagram": {
-    "caption": "Serverless reporting: stream in, query on S3, visualise.",
-    "nodes": [
-     {
-      "icon": "Amazon-Kinesis-Data-Streams",
-      "label": "Stream + Firehose",
-      "sub": "land in S3",
-      "edge": "event"
-     },
-     {
-      "icon": "AWS-Lambda",
-      "label": "Lambda + SQS",
-      "sub": "trigger and batch",
-      "edge": "query"
-     },
-     {
-      "icon": "Amazon-Athena",
-      "label": "Athena",
-      "sub": "results to S3",
-      "edge": "visualise"
-     },
-     {
-      "icon": "Amazon-Quick",
-      "label": "QuickSight",
-      "sub": "dashboards"
-     }
-    ]
-   },
-   "exam": "Use Athena and AWS Quick Sight for on-demand SQL and dashboards. For warehouse capabilities without a provisioned cluster, consider Redshift Serverless."
+   "exam": "Use Athena and AWS Quick Sight for on-demand SQL and dashboards. For warehouse capabilities without a provisioned cluster, consider Redshift Serverless.",
+   "arch": [
+    {
+     "title": "Analytics engines on an S3 lake",
+     "slide": 516,
+     "caption": "Select an analytics engine that fits the query and share results through BI.",
+     "w": 13.6,
+     "h": 6.67,
+     "nodes": [
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "S3 bucket",
+       "x": 1.0,
+       "y": 2.39
+      },
+      {
+       "id": "e",
+       "icon": "Amazon-EMR",
+       "label": "Amazon EMR",
+       "x": 3.67,
+       "y": 2.96
+      },
+      {
+       "id": "r",
+       "icon": "Amazon-Redshift",
+       "label": "Amazon Redshift",
+       "x": 6.35,
+       "y": 2.96
+      },
+      {
+       "id": "a",
+       "icon": "Amazon-Athena",
+       "label": "Amazon Athena",
+       "x": 9.02,
+       "y": 2.39
+      },
+      {
+       "id": "q",
+       "icon": "Amazon-Quick",
+       "label": "AWS Quick Sight",
+       "x": 11.7,
+       "y": 2.96
+      }
+     ],
+     "edges": [
+      {
+       "from": "b",
+       "to": "e"
+      },
+      {
+       "from": "b",
+       "to": "r",
+       "route": "hv"
+      },
+      {
+       "from": "b",
+       "to": "a"
+      },
+      {
+       "from": "a",
+       "to": "q"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Framework jobs",
+       "text": "EMR runs Spark, Hive or other large-scale data processing.",
+       "nodes": [
+        "b",
+        "e"
+       ],
+       "edges": [
+        "b-e"
+       ]
+      },
+      {
+       "title": "Warehouse SQL",
+       "text": "Redshift and Spectrum make warehouse and external tables available.",
+       "nodes": [
+        "b",
+        "r"
+       ],
+       "edges": [
+        "b-r"
+       ]
+      },
+      {
+       "title": "Serverless SQL",
+       "text": "Athena can query the objects without provisioning a warehouse.",
+       "nodes": [
+        "a",
+        "b"
+       ],
+       "edges": [
+        "b-a"
+       ]
+      },
+      {
+       "title": "Visualize results",
+       "text": "AWS Quick Sight can provide an interactive dashboard.",
+       "nodes": [
+        "a",
+        "q"
+       ],
+       "edges": [
+        "a-q"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Event-driven data ingestion",
+     "slide": 517,
+     "caption": "A near-real-time feed lands in S3, and an event-driven processing path builds a reporting dataset.",
+     "w": 16,
+     "h": 7.94,
+     "nodes": [
+      {
+       "id": "i",
+       "icon": "AWS-IoT-Core",
+       "label": "AWS IoT Core",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "k",
+       "icon": "Amazon-Kinesis-Data-Streams",
+       "label": "Kinesis Data Streams",
+       "x": 3.62,
+       "y": 1.6
+      },
+      {
+       "id": "h",
+       "icon": "Amazon-Data-Firehose",
+       "label": "Amazon Data Firehose",
+       "x": 6.24,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Landing bucket",
+       "x": 8.86,
+       "y": 1.6
+      },
+      {
+       "id": "l",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Lambda function",
+       "x": 11.48,
+       "y": 1.6
+      },
+      {
+       "id": "q",
+       "icon": "Amazon-Simple-Queue-Service",
+       "label": "SQS queue",
+       "x": 14.1,
+       "y": 1.6
+      },
+      {
+       "id": "v",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Transform batch",
+       "x": 6.24,
+       "y": 3.92
+      },
+      {
+       "id": "c",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Query worker",
+       "x": 14.1,
+       "y": 3.92
+      },
+      {
+       "id": "o",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Reporting bucket",
+       "x": 8.86,
+       "y": 6.24
+      },
+      {
+       "id": "a",
+       "icon": "Amazon-Athena",
+       "label": "Amazon Athena",
+       "x": 11.48,
+       "y": 6.24
+      },
+      {
+       "id": "r",
+       "icon": "Amazon-Quick",
+       "label": "AWS Quick Sight",
+       "x": 14.1,
+       "y": 6.24
+      }
+     ],
+     "edges": [
+      {
+       "from": "i",
+       "to": "k"
+      },
+      {
+       "from": "k",
+       "to": "h"
+      },
+      {
+       "from": "h",
+       "to": "v",
+       "label": "Transform events",
+       "both": true
+      },
+      {
+       "from": "h",
+       "to": "b",
+       "dash": true
+      },
+      {
+       "from": "b",
+       "to": "l",
+       "dash": true
+      },
+      {
+       "from": "l",
+       "to": "q",
+       "dash": true
+      },
+      {
+       "from": "q",
+       "to": "c",
+       "label": "Pull work"
+      },
+      {
+       "from": "c",
+       "to": "a",
+       "label": "Run transformation"
+      },
+      {
+       "from": "a",
+       "to": "o"
+      },
+      {
+       "from": "r",
+       "to": "a",
+       "both": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Publish telemetry",
+       "text": "Stream device measurements to Kinesis Data Streams.",
+       "nodes": [
+        "i",
+        "k"
+       ],
+       "edges": [
+        "i-k"
+       ]
+      },
+      {
+       "title": "Read events",
+       "text": "Amazon Data Firehose manages buffered output.",
+       "nodes": [
+        "h",
+        "k"
+       ],
+       "edges": [
+        "k-h"
+       ]
+      },
+      {
+       "title": "Transform events",
+       "text": "Optionally transform records before landing them. Keep the landing objects in S3.",
+       "nodes": [
+        "b",
+        "h",
+        "v"
+       ],
+       "edges": [
+        "h-v",
+        "h-b"
+       ]
+      },
+      {
+       "title": "Object event",
+       "text": "A function processes the notification.",
+       "nodes": [
+        "b",
+        "l"
+       ],
+       "edges": [
+        "b-l"
+       ]
+      },
+      {
+       "title": "Enqueue processing",
+       "text": "Use a queue to decouple report generation. A scheduled or event-driven worker reads the next batch.",
+       "nodes": [
+        "c",
+        "l",
+        "q"
+       ],
+       "edges": [
+        "l-q",
+        "q-c"
+       ]
+      },
+      {
+       "title": "Run transformation",
+       "text": "The worker starts a query or writes a derived dataset.",
+       "nodes": [
+        "a",
+        "c"
+       ],
+       "edges": [
+        "c-a"
+       ]
+      },
+      {
+       "title": "Store curated data",
+       "text": "Write the results to the reporting bucket. AWS Quick Sight uses Athena to read the curated data.",
+       "nodes": [
+        "a",
+        "o",
+        "r"
+       ],
+       "edges": [
+        "a-o",
+        "r-a"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "EMR, Athena or Redshift?",

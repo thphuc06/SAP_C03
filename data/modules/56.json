@@ -130,7 +130,104 @@
     "aws:PrincipalOrgID works in any resource policy, so a bucket for financial data can be readable only by accounts in the organization.",
     "Trusted Advisor and IAM Access Analyzer report buckets that are public or shared outside the organization."
    ],
-   "exam": "Cross-account access to a bucket: a bucket policy (plus an allow on the caller's side). Restrict to the whole organization: aws:PrincipalOrgID."
+   "exam": "Cross-account access to a bucket: a bucket policy (plus an allow on the caller's side). Restrict to the whole organization: aws:PrincipalOrgID.",
+   "arch": {
+    "title": "Limit S3 access to the organization",
+    "slide": 161,
+    "caption": "The bucket policy evaluates the caller's organization ID.",
+    "w": 9,
+    "h": 5.8,
+    "groups": [
+     {
+      "kind": "org",
+      "label": "Trusted organization",
+      "x": 0.65,
+      "y": 1.13,
+      "w": 1.7,
+      "h": 1.91
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_User",
+      "label": "Organization caller",
+      "x": 1.0,
+      "y": 1.6
+     },
+     {
+      "id": "p",
+      "icon": "Res_AWS-Identity-Access-Management_Permissions",
+      "label": "Bucket policy",
+      "x": 4.05,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "S3 bucket",
+      "x": 7.1,
+      "y": 1.6
+     },
+     {
+      "id": "o",
+      "icon": "Res_User",
+      "label": "External caller",
+      "x": 1.0,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "p"
+     },
+     {
+      "from": "o",
+      "to": "p",
+      "label": "External request"
+     },
+     {
+      "from": "p",
+      "to": "b"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Organization request",
+      "text": "A matching aws:PrincipalOrgID condition scopes the resource policy to the organization.",
+      "nodes": [
+       "a",
+       "p"
+      ],
+      "edges": [
+       "a-p"
+      ]
+     },
+     {
+      "title": "External request",
+      "text": "A caller outside the organization fails that condition.",
+      "nodes": [
+       "o",
+       "p"
+      ],
+      "edges": [
+       "o-p"
+      ]
+     },
+     {
+      "title": "Evaluate permission",
+      "text": "The normal S3 authorization and explicit deny checks still apply.",
+      "nodes": [
+       "b",
+       "p"
+      ],
+      "edges": [
+       "p-b"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Pre-signed URLs",
@@ -157,29 +254,430 @@
     "**S3 Access Points** give each team its own DNS name and its own policy on a shared bucket (for example finance read-write on /finance, analytics read-only on everything). They can be restricted to one VPC, and are easier than one giant bucket policy.",
     "**Multi-Region Access Points** add one global endpoint over replicated buckets."
    ],
-   "diagram": {
-    "caption": "Private instances reach S3 through a free gateway endpoint.",
-    "nodes": [
-     {
-      "icon": "Amazon-EC2",
-      "label": "Private instance",
-      "sub": "no internet route",
-      "edge": "S3 prefix route"
-     },
-     {
-      "icon": "Amazon-Virtual-Private-Cloud",
-      "label": "Gateway endpoint",
-      "sub": "endpoint policy",
-      "edge": "AWS network"
-     },
-     {
-      "icon": "Amazon-Simple-Storage-Service",
-      "label": "S3 bucket",
-      "sub": "policy: aws:SourceVpce"
-     }
-    ]
-   },
-   "exam": "Private subnet, no NAT, only from my VPC: gateway endpoint plus a bucket policy on aws:SourceVpce or aws:SourceVpc."
+   "exam": "Private subnet, no NAT, only from my VPC: gateway endpoint plus a bucket policy on aws:SourceVpce or aws:SourceVpc.",
+   "arch": [
+    {
+     "title": "S3 paths with and without a gateway endpoint",
+     "slide": 129,
+     "caption": "A gateway endpoint gives permitted instances a private path to S3.",
+     "w": 9,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "public",
+       "label": "Public subnet",
+       "x": 0.65,
+       "y": 1.13,
+       "w": 1.7,
+       "h": 1.91
+      },
+      {
+       "kind": "private",
+       "label": "Private subnet",
+       "x": 0.65,
+       "y": 3.63,
+       "w": 1.7,
+       "h": 1.91
+      },
+      {
+       "kind": "vpc",
+       "label": "VPC",
+       "x": 0.47,
+       "y": 0.62,
+       "w": 4.93,
+       "h": 5.07
+      }
+     ],
+     "nodes": [
+      {
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Public instance",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "i",
+       "icon": "Res_Amazon-VPC_Internet-Gateway",
+       "label": "Internet gateway",
+       "x": 4.05,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Public path bucket",
+       "x": 7.1,
+       "y": 1.6
+      },
+      {
+       "id": "f",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Private instance",
+       "x": 1.0,
+       "y": 4.1
+      },
+      {
+       "id": "p",
+       "icon": "Res_Amazon-VPC_Endpoints",
+       "label": "S3 gateway endpoint",
+       "x": 4.05,
+       "y": 4.1
+      },
+      {
+       "id": "c",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Private path bucket",
+       "x": 7.1,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "e",
+       "to": "i"
+      },
+      {
+       "from": "i",
+       "to": "b"
+      },
+      {
+       "from": "f",
+       "to": "p"
+      },
+      {
+       "from": "p",
+       "to": "c"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Public routing",
+       "text": "The public subnet uses an internet gateway for its public IPv4 path.",
+       "nodes": [
+        "e",
+        "i"
+       ],
+       "edges": [
+        "e-i"
+       ]
+      },
+      {
+       "title": "Public S3 endpoint",
+       "text": "Requests can use S3's public service endpoint.",
+       "nodes": [
+        "b",
+        "i"
+       ],
+       "edges": [
+        "i-b"
+       ]
+      },
+      {
+       "title": "S3 prefix route",
+       "text": "The private subnet's route table directs the S3 prefix list to the gateway endpoint.",
+       "nodes": [
+        "f",
+        "p"
+       ],
+       "edges": [
+        "f-p"
+       ]
+      },
+      {
+       "title": "Private S3 access",
+       "text": "Endpoint, bucket and IAM policies must all permit the request.",
+       "nodes": [
+        "c",
+        "p"
+       ],
+       "edges": [
+        "p-c"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Access points for separate teams",
+     "slide": 131,
+     "caption": "An S3 access point provides each team its own endpoint and access policy over a shared bucket.",
+     "w": 9,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_Users",
+       "label": "Finance",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "t",
+       "icon": "Res_Amazon-Simple-Storage-Service_General-Access-Points",
+       "label": "Finance access point",
+       "x": 4.05,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Shared bucket",
+       "x": 7.1,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "Res_Users",
+       "label": "Sales",
+       "x": 1.0,
+       "y": 4.1
+      },
+      {
+       "id": "u",
+       "icon": "Res_Amazon-Simple-Storage-Service_General-Access-Points",
+       "label": "Sales access point",
+       "x": 4.05,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "t"
+      },
+      {
+       "from": "t",
+       "to": "b"
+      },
+      {
+       "from": "c",
+       "to": "u"
+      },
+      {
+       "from": "u",
+       "to": "b",
+       "label": "Sales prefix"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Team endpoint",
+       "text": "Finance uses its own access point DNS name.",
+       "nodes": [
+        "a",
+        "t"
+       ],
+       "edges": [
+        "a-t"
+       ]
+      },
+      {
+       "title": "Finance prefix",
+       "text": "The access point authorizes the allowed finance objects and operations.",
+       "nodes": [
+        "b",
+        "t"
+       ],
+       "edges": [
+        "t-b"
+       ]
+      },
+      {
+       "title": "Team endpoint",
+       "text": "Sales uses a separately managed endpoint and access policy.",
+       "nodes": [
+        "c",
+        "u"
+       ],
+       "edges": [
+        "c-u"
+       ]
+      },
+      {
+       "title": "Sales prefix",
+       "text": "The bucket can delegate access through authorized access points.",
+       "nodes": [
+        "b",
+        "u"
+       ],
+       "edges": [
+        "u-b"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "VPC access points from isolated VPCs",
+     "slide": 132,
+     "caption": "Separate VPCs use distinct S3 access points for a shared bucket.",
+     "w": 11.15,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "vpc",
+       "label": "VPC A",
+       "x": 0.65,
+       "y": 1.13,
+       "w": 4.45,
+       "h": 1.91
+      },
+      {
+       "kind": "vpc",
+       "label": "VPC B",
+       "x": 0.65,
+       "y": 3.63,
+       "w": 4.45,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Workload A",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "x",
+       "icon": "Res_Amazon-VPC_Endpoints",
+       "label": "VPC endpoint",
+       "x": 3.75,
+       "y": 1.6
+      },
+      {
+       "id": "pa",
+       "icon": "Res_Amazon-Simple-Storage-Service_General-Access-Points",
+       "label": "Access point A",
+       "x": 6.5,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Shared bucket",
+       "x": 9.25,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Workload B",
+       "x": 1.0,
+       "y": 4.1
+      },
+      {
+       "id": "y",
+       "icon": "Res_Amazon-VPC_Endpoints",
+       "label": "VPC endpoint",
+       "x": 3.75,
+       "y": 4.1
+      },
+      {
+       "id": "pb",
+       "icon": "Res_Amazon-Simple-Storage-Service_General-Access-Points",
+       "label": "Access point B",
+       "x": 6.5,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "x"
+      },
+      {
+       "from": "x",
+       "to": "pa"
+      },
+      {
+       "from": "pa",
+       "to": "b"
+      },
+      {
+       "from": "c",
+       "to": "y"
+      },
+      {
+       "from": "y",
+       "to": "pb"
+      },
+      {
+       "from": "pb",
+       "to": "b",
+       "label": "Authorized prefix"
+      }
+     ],
+     "steps": [
+      {
+       "title": "S3 traffic",
+       "text": "The workload uses its VPC endpoint path.",
+       "nodes": [
+        "a",
+        "x"
+       ],
+       "edges": [
+        "a-x"
+       ]
+      },
+      {
+       "title": "Allowed VPC",
+       "text": "The access point is restricted to the matching VPC.",
+       "nodes": [
+        "pa",
+        "x"
+       ],
+       "edges": [
+        "x-pa"
+       ]
+      },
+      {
+       "title": "Authorized prefix",
+       "text": "Its policy narrows access to the permitted data.",
+       "nodes": [
+        "b",
+        "pa"
+       ],
+       "edges": [
+        "pa-b"
+       ]
+      },
+      {
+       "title": "S3 traffic",
+       "text": "The second VPC reaches S3 through its own endpoint.",
+       "nodes": [
+        "c",
+        "y"
+       ],
+       "edges": [
+        "c-y"
+       ]
+      },
+      {
+       "title": "Allowed VPC",
+       "text": "The second access point has its own VPC and policy.",
+       "nodes": [
+        "pb",
+        "y"
+       ],
+       "edges": [
+        "y-pb"
+       ]
+      },
+      {
+       "title": "Authorized prefix",
+       "text": "The shared bucket remains the source of storage.",
+       "nodes": [
+        "b",
+        "pb"
+       ],
+       "edges": [
+        "pb-b"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "S3 Object Lock and Glacier Vault Lock",
@@ -319,41 +817,209 @@
     "**Hide the origin**: instances in private subnets, load balancer security groups allowing only the CloudFront origin-facing prefix list, and no public access to origin IPs.",
     "Filter the rest with WAF and use network ACLs and security groups to limit open ports."
    ],
-   "diagram": {
-    "caption": "Layered defence: absorb at the edge, filter, then scale.",
+   "exam": "Frequent DDoS, a response team, or protection from DDoS-driven cost spikes: Shield Advanced.",
+   "arch": {
+    "title": "DDoS-resilient web architecture",
+    "slide": 136,
+    "caption": "AWS edge services absorb and filter traffic before it reaches the application.",
+    "w": 13.6,
+    "h": 6.67,
+    "groups": [
+     {
+      "kind": "edge",
+      "label": "AWS edge",
+      "x": 3.32,
+      "y": 1.13,
+      "w": 4.38,
+      "h": 5.28
+     },
+     {
+      "kind": "asg",
+      "label": "Auto Scaling group",
+      "x": 10.286,
+      "y": 1.13,
+      "w": 2.764,
+      "h": 1.91
+     },
+     {
+      "kind": "vpc",
+      "label": "Application VPC",
+      "x": 8.67,
+      "y": 0.62,
+      "w": 4.56,
+      "h": 5.79
+     }
+    ],
     "nodes": [
      {
+      "id": "u",
+      "icon": "Res_Users",
+      "label": "Internet users",
+      "x": 1.0,
+      "y": 1.6
+     },
+     {
+      "id": "d",
       "icon": "Amazon-Route-53",
       "label": "Route 53",
-      "sub": "global DNS, Shield Standard",
-      "edge": "resolve"
+      "x": 3.67,
+      "y": 1.6
      },
      {
+      "id": "c",
       "icon": "Amazon-CloudFront",
       "label": "CloudFront",
-      "sub": "edge cache, Shield Advanced",
-      "edge": "filter"
+      "x": 6.35,
+      "y": 1.6
      },
      {
+      "id": "l",
+      "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+      "label": "Application Load Balancer",
+      "x": 9.02,
+      "y": 1.6
+     },
+     {
+      "id": "a",
+      "icon": "Res_Amazon-EC2_Instances",
+      "label": "EC2 instances",
+      "x": 11.7,
+      "y": 1.6
+     },
+     {
+      "id": "w",
       "icon": "AWS-WAF",
       "label": "AWS WAF",
-      "sub": "rules and rate limits",
-      "edge": "forward"
+      "x": 6.35,
+      "y": 4.97
      },
      {
-      "icon": "Elastic-Load-Balancing",
-      "label": "ALB",
-      "sub": "only CloudFront may connect",
-      "edge": "spread"
+      "id": "s",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "Static assets",
+      "x": 9.02,
+      "y": 4.97
      },
      {
-      "icon": "Amazon-EC2-Auto-Scaling",
-      "label": "Auto Scaling",
-      "sub": "private subnets"
+      "id": "r",
+      "icon": "Amazon-RDS",
+      "label": "Amazon RDS",
+      "x": 11.7,
+      "y": 4.97
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "d"
+     },
+     {
+      "from": "d",
+      "to": "c"
+     },
+     {
+      "from": "w",
+      "to": "c",
+      "label": "Filter requests"
+     },
+     {
+      "from": "c",
+      "to": "s"
+     },
+     {
+      "from": "c",
+      "to": "l"
+     },
+     {
+      "from": "l",
+      "to": "a"
+     },
+     {
+      "from": "a",
+      "to": "r",
+      "label": "Database traffic"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Resolve name",
+      "text": "Route 53 provides globally distributed DNS.",
+      "nodes": [
+       "d",
+       "u"
+      ],
+      "edges": [
+       "u-d"
+      ]
+     },
+     {
+      "title": "CloudFront alias",
+      "text": "DNS points the clients to the CloudFront distribution.",
+      "nodes": [
+       "c",
+       "d"
+      ],
+      "edges": [
+       "d-c"
+      ]
+     },
+     {
+      "title": "Filter requests",
+      "text": "Attach an appropriate web ACL and use edge protections for eligible traffic.",
+      "nodes": [
+       "c",
+       "w"
+      ],
+      "edges": [
+       "w-c"
+      ]
+     },
+     {
+      "title": "Static cache origin",
+      "text": "Keep static assets separate from the application servers.",
+      "nodes": [
+       "c",
+       "s"
+      ],
+      "edges": [
+       "c-s"
+      ]
+     },
+     {
+      "title": "Dynamic requests",
+      "text": "Allowed dynamic requests go to the origin load balancer.",
+      "nodes": [
+       "c",
+       "l"
+      ],
+      "edges": [
+       "c-l"
+      ]
+     },
+     {
+      "title": "Healthy targets",
+      "text": "The target fleet scales in response to legitimate load.",
+      "nodes": [
+       "a",
+       "l"
+      ],
+      "edges": [
+       "l-a"
+      ]
+     },
+     {
+      "title": "Database traffic",
+      "text": "Keep database connections inside the application boundary.",
+      "nodes": [
+       "a",
+       "r"
+      ],
+      "edges": [
+       "a-r"
+      ]
      }
     ]
-   },
-   "exam": "Frequent DDoS, a response team, or protection from DDoS-driven cost spikes: Shield Advanced."
+   }
   },
   {
    "heading": "AWS WAF",
@@ -367,34 +1033,358 @@
     "**Protect the origin**: CloudFront adds a secret custom header (for example X-Origin-Verify); a WAF rule on the ALB allows only requests with it, and Secrets Manager rotates the value with a Lambda function that updates CloudFront and WAF together. A newer option is CloudFront VPC origins, which keep the ALB private.",
     "Choose the rule group by the threat: `AWSManagedRulesCommonRuleSet` for baseline protection, `AWSManagedRulesSQLiRuleSet` for SQL injection patterns, `AWSManagedRulesAmazonIpReputationList` for AWS threat intelligence, and `AWSManagedRulesBotControlRuleSet` for bot traffic."
    ],
-   "diagram": {
-    "caption": "Only requests that carry the rotating secret header reach the ALB.",
-    "nodes": [
-     {
-      "icon": "Amazon-CloudFront",
-      "label": "CloudFront",
-      "sub": "adds X-Origin-Verify header",
-      "edge": "request"
-     },
-     {
-      "icon": "AWS-WAF",
-      "label": "WAF on ALB",
-      "sub": "rule checks header value",
-      "edge": "allowed"
-     },
-     {
-      "icon": "Elastic-Load-Balancing",
-      "label": "ALB",
-      "sub": "no direct access"
-     },
-     {
-      "icon": "AWS-Secrets-Manager",
-      "label": "Secrets Manager",
-      "sub": "rotates secret, updates both"
-     }
-    ]
-   },
-   "exam": "SQL injection, XSS, bad bots, geo or rate rules: WAF. It cannot protect a Network Load Balancer or raw TCP."
+   "exam": "SQL injection, XSS, bad bots, geo or rate rules: WAF. It cannot protect a Network Load Balancer or raw TCP.",
+   "arch": [
+    {
+     "title": "WAF logging destinations",
+     "slide": 140,
+     "caption": "Choose a native logging destination or stream web ACL logs to downstream systems.",
+     "w": 11.15,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "w",
+       "icon": "AWS-WAF",
+       "label": "AWS WAF",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "l",
+       "icon": "Amazon-CloudWatch",
+       "label": "CloudWatch Logs",
+       "x": 3.75,
+       "y": 1.6
+      },
+      {
+       "id": "f",
+       "icon": "Amazon-Data-Firehose",
+       "label": "Amazon Data Firehose",
+       "x": 6.5,
+       "y": 2.17
+      },
+      {
+       "id": "s",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Archive bucket",
+       "x": 9.25,
+       "y": 1.6
+      },
+      {
+       "id": "o",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Log bucket",
+       "x": 3.75,
+       "y": 4.1
+      },
+      {
+       "id": "r",
+       "icon": "Amazon-Redshift",
+       "label": "Amazon Redshift",
+       "x": 6.5,
+       "y": 4.1
+      },
+      {
+       "id": "a",
+       "icon": "Amazon-OpenSearch-Service",
+       "label": "OpenSearch Service",
+       "x": 9.25,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "w",
+       "to": "l",
+       "dash": true
+      },
+      {
+       "from": "w",
+       "to": "o",
+       "label": "Write logs",
+       "dash": true
+      },
+      {
+       "from": "w",
+       "to": "f",
+       "dash": true,
+       "route": "vh"
+      },
+      {
+       "from": "f",
+       "to": "s",
+       "dash": true
+      },
+      {
+       "from": "f",
+       "to": "r",
+       "dash": true
+      },
+      {
+       "from": "f",
+       "to": "a",
+       "dash": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Publish logs",
+       "text": "CloudWatch Logs supports queries and operational monitoring.",
+       "nodes": [
+        "l",
+        "w"
+       ],
+       "edges": [
+        "w-l"
+       ]
+      },
+      {
+       "title": "Write logs",
+       "text": "Send records directly to an S3 bucket for archive.",
+       "nodes": [
+        "o",
+        "w"
+       ],
+       "edges": [
+        "w-o"
+       ]
+      },
+      {
+       "title": "Stream records",
+       "text": "Configure Firehose when an ingest pipeline needs managed delivery.",
+       "nodes": [
+        "f",
+        "w"
+       ],
+       "edges": [
+        "w-f"
+       ]
+      },
+      {
+       "title": "Archive data",
+       "text": "Firehose can deliver buffered records to S3.",
+       "nodes": [
+        "f",
+        "s"
+       ],
+       "edges": [
+        "f-s"
+       ]
+      },
+      {
+       "title": "Load warehouse",
+       "text": "Redshift is an available destination via S3 staging.",
+       "nodes": [
+        "f",
+        "r"
+       ],
+       "edges": [
+        "f-r"
+       ]
+      },
+      {
+       "title": "Index events",
+       "text": "OpenSearch can index log events for querying.",
+       "nodes": [
+        "a",
+        "f"
+       ],
+       "edges": [
+        "f-a"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "CloudFront origin request verification",
+     "slide": 141,
+     "caption": "A shared origin header and coordinated rotation protect the ALB path.",
+     "w": 13.6,
+     "h": 6.67,
+     "groups": [
+      {
+       "kind": "vpc",
+       "label": "Application VPC",
+       "x": 6.0,
+       "y": 1.13,
+       "w": 7.05,
+       "h": 1.91
+      },
+      {
+       "kind": "asg",
+       "label": "Auto Scaling group",
+       "x": 10.286,
+       "y": 1.13,
+       "w": 2.764,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Users",
+       "label": "Users",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-CloudFront",
+       "label": "CloudFront",
+       "x": 3.67,
+       "y": 1.6
+      },
+      {
+       "id": "w",
+       "icon": "AWS-WAF",
+       "label": "Origin web ACL",
+       "x": 6.35,
+       "y": 1.6
+      },
+      {
+       "id": "l",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "Application Load Balancer",
+       "x": 9.02,
+       "y": 1.6
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "EC2 instances",
+       "x": 11.7,
+       "y": 1.6
+      },
+      {
+       "id": "s",
+       "icon": "AWS-Secrets-Manager",
+       "label": "Secrets Manager",
+       "x": 6.35,
+       "y": 4.97
+      },
+      {
+       "id": "f",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Rotation Lambda",
+       "x": 9.02,
+       "y": 4.97
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "c"
+      },
+      {
+       "from": "c",
+       "to": "w"
+      },
+      {
+       "from": "w",
+       "to": "l"
+      },
+      {
+       "from": "l",
+       "to": "e"
+      },
+      {
+       "from": "s",
+       "to": "f",
+       "dash": true
+      },
+      {
+       "from": "f",
+       "to": "c",
+       "label": "Update header",
+       "dash": true
+      },
+      {
+       "from": "f",
+       "to": "w",
+       "dash": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Viewer request",
+       "text": "Customers access the public distribution.",
+       "nodes": [
+        "c",
+        "u"
+       ],
+       "edges": [
+        "u-c"
+       ]
+      },
+      {
+       "title": "Origin header",
+       "text": "CloudFront inserts the configured custom origin header.",
+       "nodes": [
+        "c",
+        "w"
+       ],
+       "edges": [
+        "c-w"
+       ]
+      },
+      {
+       "title": "Allow match",
+       "text": "The web ACL on the ALB only allows requests matching the current verification value.",
+       "nodes": [
+        "l",
+        "w"
+       ],
+       "edges": [
+        "w-l"
+       ]
+      },
+      {
+       "title": "Forward request",
+       "text": "Allowed requests are sent to healthy targets.",
+       "nodes": [
+        "e",
+        "l"
+       ],
+       "edges": [
+        "l-e"
+       ]
+      },
+      {
+       "title": "Rotate value",
+       "text": "Secrets Manager invokes the rotation procedure.",
+       "nodes": [
+        "f",
+        "s"
+       ],
+       "edges": [
+        "s-f"
+       ]
+      },
+      {
+       "title": "Update header",
+       "text": "The function updates the custom header value at the distribution.",
+       "nodes": [
+        "c",
+        "f"
+       ],
+       "edges": [
+        "f-c"
+       ]
+      },
+      {
+       "title": "Update rule",
+       "text": "Coordinate the WAF change so origin validation continues through rotation.",
+       "nodes": [
+        "f",
+        "w"
+       ],
+       "edges": [
+        "f-w"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "Firewall Manager, and WAF versus Firewall Manager versus Shield",
@@ -475,35 +1465,532 @@
      ]
     ]
    },
-   "diagram": {
-    "caption": "Blocking at the edge is the only place that sees real clients.",
-    "nodes": [
-     {
-      "icon": "Amazon-CloudFront",
-      "label": "CloudFront",
-      "sub": "geo restriction",
-      "edge": "inspect"
-     },
-     {
-      "icon": "AWS-WAF",
-      "label": "WAF web ACL",
-      "sub": "IP set block rule",
-      "edge": "pass"
-     },
-     {
-      "icon": "Elastic-Load-Balancing",
-      "label": "ALB",
-      "sub": "only CloudFront IPs seen",
-      "edge": "forward"
-     },
-     {
-      "icon": "Amazon-EC2",
-      "label": "Instances",
-      "sub": "private IPs"
-     }
-    ]
-   },
-   "exam": "Block one IP behind CloudFront or ALB: WAF. Block it on a subnet or behind an NLB: NACL. A security group cannot."
+   "exam": "Block one IP behind CloudFront or ALB: WAF. Block it on a subnet or behind an NLB: NACL. A security group cannot.",
+   "arch": [
+    {
+     "title": "EC2 network ACL filtering",
+     "slide": 144,
+     "caption": "A subnet network ACL can deny selected IP traffic before it reaches an instance.",
+     "w": 9,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "public",
+       "label": "EC2 subnet",
+       "x": 3.7,
+       "y": 2.05,
+       "w": 4.75,
+       "h": 1.91
+      },
+      {
+       "kind": "vpc",
+       "label": "VPC",
+       "x": 3.52,
+       "y": 1.54,
+       "w": 5.11,
+       "h": 2.57
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 1.0,
+       "y": 2.52
+      },
+      {
+       "id": "n",
+       "icon": "Res_Amazon-VPC_Network-Access-Control-List",
+       "label": "Network ACL",
+       "x": 4.05,
+       "y": 2.52
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 instance",
+       "x": 7.1,
+       "y": 2.52
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "n"
+      },
+      {
+       "from": "n",
+       "to": "e"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Architecture overview",
+       "text": "A subnet network ACL can deny selected IP traffic before it reaches an instance.",
+       "nodes": [
+        "u",
+        "n",
+        "e"
+       ],
+       "edges": []
+      },
+      {
+       "title": "Inbound traffic",
+       "text": "The network ACL is the subnet-level control that supports explicit deny rules.",
+       "nodes": [
+        "n",
+        "u"
+       ],
+       "edges": [
+        "u-n"
+       ]
+      },
+      {
+       "title": "Allowed traffic",
+       "text": "The instance still applies its security group to requests permitted by the subnet ACL.",
+       "nodes": [
+        "e",
+        "n"
+       ],
+       "edges": [
+        "n-e"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "ALB address filtering",
+     "slide": 145,
+     "caption": "Client-side controls apply at the load balancer before it proxies traffic to instances.",
+     "w": 11.15,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "public",
+       "label": "ALB subnet",
+       "x": 3.4,
+       "y": 2.05,
+       "w": 4.45,
+       "h": 1.91
+      },
+      {
+       "kind": "private",
+       "label": "Target subnet",
+       "x": 8.551,
+       "y": 2.05,
+       "w": 2.049,
+       "h": 1.91
+      },
+      {
+       "kind": "vpc",
+       "label": "VPC",
+       "x": 3.22,
+       "y": 1.54,
+       "w": 7.56,
+       "h": 2.57
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 1.0,
+       "y": 2.52
+      },
+      {
+       "id": "n",
+       "icon": "Res_Amazon-VPC_Network-Access-Control-List",
+       "label": "Network ACL",
+       "x": 3.75,
+       "y": 2.52
+      },
+      {
+       "id": "a",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "Application Load Balancer",
+       "x": 6.5,
+       "y": 2.52
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 instance",
+       "x": 9.25,
+       "y": 2.52
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "n"
+      },
+      {
+       "from": "n",
+       "to": "a"
+      },
+      {
+       "from": "a",
+       "to": "e"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Client traffic",
+       "text": "Filter at the load balancer subnet if an IP-layer deny is required.",
+       "nodes": [
+        "n",
+        "u"
+       ],
+       "edges": [
+        "u-n"
+       ]
+      },
+      {
+       "title": "Allow connection",
+       "text": "The ALB listener receives the permitted request.",
+       "nodes": [
+        "a",
+        "n"
+       ],
+       "edges": [
+        "n-a"
+       ]
+      },
+      {
+       "title": "Proxy connection",
+       "text": "The target security group can trust the ALB security group instead of individual client IPs.",
+       "nodes": [
+        "a",
+        "e"
+       ],
+       "edges": [
+        "a-e"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "NLB source-IP filtering",
+     "slide": 146,
+     "caption": "Network ACL and target controls can use the client IP when the target preserves it.",
+     "w": 11.15,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "vpc",
+       "label": "VPC",
+       "x": 3.4,
+       "y": 2.05,
+       "w": 7.2,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 1.0,
+       "y": 2.52
+      },
+      {
+       "id": "n",
+       "icon": "Res_Amazon-VPC_Network-Access-Control-List",
+       "label": "Network ACL",
+       "x": 3.75,
+       "y": 2.52
+      },
+      {
+       "id": "l",
+       "icon": "Res_Elastic-Load-Balancing_Network-Load-Balancer",
+       "label": "Network Load Balancer",
+       "x": 6.5,
+       "y": 2.52
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 instance",
+       "x": 9.25,
+       "y": 2.52
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "n"
+      },
+      {
+       "from": "n",
+       "to": "l"
+      },
+      {
+       "from": "l",
+       "to": "e"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Client traffic",
+       "text": "Use subnet rules appropriate to the NLB listener and source path.",
+       "nodes": [
+        "n",
+        "u"
+       ],
+       "edges": [
+        "u-n"
+       ]
+      },
+      {
+       "title": "Allowed traffic",
+       "text": "The NLB forwards a connection to a healthy target.",
+       "nodes": [
+        "l",
+        "n"
+       ],
+       "edges": [
+        "n-l"
+       ]
+      },
+      {
+       "title": "Preserve client IP",
+       "text": "Where source IP preservation is supported and enabled, the backend can see the original address.",
+       "nodes": [
+        "e",
+        "l"
+       ],
+       "edges": [
+        "l-e"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "WAF addresses at the ALB",
+     "slide": 147,
+     "caption": "An ALB web ACL can block requests by IP set before traffic reaches targets.",
+     "w": 11.15,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "vpc",
+       "label": "Application VPC",
+       "x": 3.4,
+       "y": 2.05,
+       "w": 7.2,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 1.0,
+       "y": 2.52
+      },
+      {
+       "id": "w",
+       "icon": "AWS-WAF",
+       "label": "AWS WAF",
+       "x": 3.75,
+       "y": 2.52
+      },
+      {
+       "id": "a",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "Application Load Balancer",
+       "x": 6.5,
+       "y": 2.52
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 instance",
+       "x": 9.25,
+       "y": 2.52
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "w"
+      },
+      {
+       "from": "w",
+       "to": "a"
+      },
+      {
+       "from": "a",
+       "to": "e"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Client request",
+       "text": "The IP set rule evaluates the incoming source address.",
+       "nodes": [
+        "u",
+        "w"
+       ],
+       "edges": [
+        "u-w"
+       ]
+      },
+      {
+       "title": "Allow web request",
+       "text": "Allowed HTTP requests pass the web ACL at the ALB.",
+       "nodes": [
+        "a",
+        "w"
+       ],
+       "edges": [
+        "w-a"
+       ]
+      },
+      {
+       "title": "Forward to target",
+       "text": "The ALB sends the request to the application instance.",
+       "nodes": [
+        "a",
+        "e"
+       ],
+       "edges": [
+        "a-e"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Filter viewer addresses at CloudFront",
+     "slide": 148,
+     "caption": "WAF at the edge sees the viewer, while the ALB network path sees CloudFront.",
+     "w": 13.6,
+     "h": 6.67,
+     "groups": [
+      {
+       "kind": "edge",
+       "label": "CloudFront edge",
+       "x": 3.32,
+       "y": 2.49,
+       "w": 4.38,
+       "h": 1.91
+      },
+      {
+       "kind": "vpc",
+       "label": "Origin VPC",
+       "x": 8.67,
+       "y": 2.49,
+       "w": 4.38,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 1.0,
+       "y": 2.96
+      },
+      {
+       "id": "w",
+       "icon": "AWS-WAF",
+       "label": "AWS WAF",
+       "x": 3.67,
+       "y": 2.96
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-CloudFront",
+       "label": "CloudFront",
+       "x": 6.35,
+       "y": 2.96
+      },
+      {
+       "id": "a",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "Application Load Balancer",
+       "x": 9.02,
+       "y": 2.96
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 instance",
+       "x": 11.7,
+       "y": 2.96
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "w",
+       "label": "Viewer IP"
+      },
+      {
+       "from": "w",
+       "to": "c"
+      },
+      {
+       "from": "c",
+       "to": "a"
+      },
+      {
+       "from": "a",
+       "to": "e"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Viewer IP",
+       "text": "An edge web ACL can match the viewer IP or geography.",
+       "nodes": [
+        "u",
+        "w"
+       ],
+       "edges": [
+        "u-w"
+       ]
+      },
+      {
+       "title": "Allowed request",
+       "text": "CloudFront caches or forwards the permitted request.",
+       "nodes": [
+        "c",
+        "w"
+       ],
+       "edges": [
+        "w-c"
+       ]
+      },
+      {
+       "title": "Origin request",
+       "text": "The origin receives the CloudFront connection rather than a direct viewer connection.",
+       "nodes": [
+        "a",
+        "c"
+       ],
+       "edges": [
+        "c-a"
+       ]
+      },
+      {
+       "title": "Forward request",
+       "text": "The ALB proxies traffic to EC2.",
+       "nodes": [
+        "a",
+        "e"
+       ],
+       "edges": [
+        "a-e"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "Amazon Inspector and AWS Config",
@@ -549,7 +2036,142 @@
     "Inspector Classic (assessment templates and agent) has ended; the current Inspector is the one above. See modules 22 and 51.",
     "The Config resource timeline shows configuration and compliance history and can link to CloudTrail API activity. Use **Custom Lambda Rules** for Lambda-based evaluation or **Custom Policy Rules** for CloudFormation Guard. Rule triggers depend on the rule type, for example configuration changes or periodic evaluation."
    ],
-   "exam": "Vulnerabilities and CVEs: Inspector. Compliance with configuration rules and history: Config. Neither can deny an action."
+   "exam": "Vulnerabilities and CVEs: Inspector. Compliance with configuration rules and history: Config. Neither can deny an action.",
+   "arch": {
+    "title": "Inspector scanning and findings",
+    "slide": 149,
+    "caption": "Amazon Inspector discovers vulnerabilities in supported compute and forwards findings.",
+    "w": 16,
+    "h": 7.84,
+    "nodes": [
+     {
+      "id": "e",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "EC2 instance",
+      "x": 1.0,
+      "y": 4.11
+     },
+     {
+      "id": "c",
+      "icon": "Amazon-Elastic-Container-Registry",
+      "label": "Amazon ECR",
+      "x": 3.62,
+      "y": 2.97
+     },
+     {
+      "id": "f",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Lambda function",
+      "x": 6.24,
+      "y": 3.54
+     },
+     {
+      "id": "i",
+      "icon": "Amazon-Inspector",
+      "label": "Amazon Inspector",
+      "x": 8.86,
+      "y": 2.97
+     },
+     {
+      "id": "s",
+      "icon": "AWS-Security-Hub",
+      "label": "Security Hub CSPM",
+      "x": 11.48,
+      "y": 3.54
+     },
+     {
+      "id": "v",
+      "icon": "Amazon-EventBridge",
+      "label": "EventBridge",
+      "x": 14.1,
+      "y": 3.54
+     }
+    ],
+    "edges": [
+     {
+      "from": "e",
+      "to": "i",
+      "label": "EC2 findings",
+      "route": "hvh"
+     },
+     {
+      "from": "c",
+      "to": "i"
+     },
+     {
+      "from": "f",
+      "to": "i"
+     },
+     {
+      "from": "i",
+      "to": "s",
+      "dash": true
+     },
+     {
+      "from": "i",
+      "to": "v",
+      "dash": true,
+      "route": "hv"
+     }
+    ],
+    "steps": [
+     {
+      "title": "EC2 findings",
+      "text": "Inspector uses agent-based or supported agentless scanning for eligible EC2 instances.",
+      "nodes": [
+       "e",
+       "i"
+      ],
+      "edges": [
+       "e-i"
+      ]
+     },
+     {
+      "title": "ECR scanning",
+      "text": "Enhanced image scanning evaluates supported packages.",
+      "nodes": [
+       "c",
+       "i"
+      ],
+      "edges": [
+       "c-i"
+      ]
+     },
+     {
+      "title": "Lambda scanning",
+      "text": "Inspector checks supported Lambda functions for vulnerabilities.",
+      "nodes": [
+       "f",
+       "i"
+      ],
+      "edges": [
+       "f-i"
+      ]
+     },
+     {
+      "title": "Send findings",
+      "text": "Findings can be shared with Security Hub CSPM.",
+      "nodes": [
+       "i",
+       "s"
+      ],
+      "edges": [
+       "i-s"
+      ]
+     },
+     {
+      "title": "Publish event",
+      "text": "EventBridge can route new findings into operational workflows.",
+      "nodes": [
+       "i",
+       "v"
+      ],
+      "edges": [
+       "i-v"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "AWS managed logs and S3 event feeds",
@@ -651,35 +2273,308 @@
     "It is Regional, so enable it in each Region.",
     "**Delegated administrator**: the Organizations management account designates a member account to enable and manage GuardDuty for every account in the organization."
    ],
-   "diagram": {
-    "caption": "GuardDuty reads logs itself and routes findings to automation.",
-    "nodes": [
-     {
-      "icon": "AWS-CloudTrail",
-      "label": "Log sources",
-      "sub": "CloudTrail, flow, DNS, EKS",
-      "edge": "analysed by"
-     },
-     {
-      "icon": "Amazon-GuardDuty",
-      "label": "GuardDuty",
-      "sub": "ML and threat intelligence",
-      "edge": "finding"
-     },
-     {
-      "icon": "Amazon-EventBridge",
-      "label": "EventBridge",
-      "sub": "rule matches finding",
-      "edge": "target"
-     },
-     {
-      "icon": "AWS-Lambda",
-      "label": "Lambda or SNS",
-      "sub": "remediate or notify"
-     }
-    ]
-   },
-   "exam": "Detect compromised instances, crypto mining or odd API behaviour with no agents: GuardDuty. Org-wide: delegated administrator."
+   "exam": "Detect compromised instances, crypto mining or odd API behaviour with no agents: GuardDuty. Org-wide: delegated administrator.",
+   "arch": [
+    {
+     "title": "GuardDuty log-to-finding route",
+     "slide": 156,
+     "caption": "GuardDuty produces findings without requiring customers to build log ingestion.",
+     "w": 16,
+     "h": 7.84,
+     "nodes": [
+      {
+       "id": "c",
+       "icon": "AWS-CloudTrail",
+       "label": "AWS CloudTrail",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "v",
+       "icon": "Res_Amazon-VPC_Flow-Logs",
+       "label": "VPC Flow Logs",
+       "x": 3.62,
+       "y": 1.6
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-Route-53",
+       "label": "Resolver DNS logs",
+       "x": 6.24,
+       "y": 1.6
+      },
+      {
+       "id": "k",
+       "icon": "Amazon-Elastic-Kubernetes-Service",
+       "label": "EKS audit logs",
+       "x": 8.86,
+       "y": 1.6
+      },
+      {
+       "id": "g",
+       "icon": "Amazon-GuardDuty",
+       "label": "GuardDuty",
+       "x": 6.24,
+       "y": 6.14
+      },
+      {
+       "id": "e",
+       "icon": "Amazon-EventBridge",
+       "label": "EventBridge",
+       "x": 8.86,
+       "y": 5.57
+      },
+      {
+       "id": "s",
+       "icon": "Amazon-Simple-Notification-Service",
+       "label": "SNS topic",
+       "x": 11.48,
+       "y": 6.14
+      },
+      {
+       "id": "f",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Lambda function",
+       "x": 14.1,
+       "y": 6.14
+      }
+     ],
+     "edges": [
+      {
+       "from": "c",
+       "to": "g",
+       "label": "API activity"
+      },
+      {
+       "from": "v",
+       "to": "g"
+      },
+      {
+       "from": "d",
+       "to": "g",
+       "label": "DNS activity"
+      },
+      {
+       "from": "k",
+       "to": "g"
+      },
+      {
+       "from": "g",
+       "to": "e",
+       "dash": true
+      },
+      {
+       "from": "e",
+       "to": "s",
+       "dash": true
+      },
+      {
+       "from": "e",
+       "to": "f",
+       "dash": true,
+       "route": "hv"
+      }
+     ],
+     "steps": [
+      {
+       "title": "API activity",
+       "text": "GuardDuty uses CloudTrail activity as a detection input.",
+       "nodes": [
+        "c",
+        "g"
+       ],
+       "edges": [
+        "c-g"
+       ]
+      },
+      {
+       "title": "Network metadata",
+       "text": "VPC Flow Logs expose suspicious patterns of traffic.",
+       "nodes": [
+        "g",
+        "v"
+       ],
+       "edges": [
+        "v-g"
+       ]
+      },
+      {
+       "title": "DNS activity",
+       "text": "Resolver queries help identify suspicious DNS behavior.",
+       "nodes": [
+        "d",
+        "g"
+       ],
+       "edges": [
+        "d-g"
+       ]
+      },
+      {
+       "title": "Audit activity",
+       "text": "The EKS protection plan analyzes Kubernetes audit activity when enabled.",
+       "nodes": [
+        "g",
+        "k"
+       ],
+       "edges": [
+        "k-g"
+       ]
+      },
+      {
+       "title": "Publish finding",
+       "text": "Findings go to EventBridge for matching and routing.",
+       "nodes": [
+        "e",
+        "g"
+       ],
+       "edges": [
+        "g-e"
+       ]
+      },
+      {
+       "title": "Notify responders",
+       "text": "SNS sends the notification.",
+       "nodes": [
+        "e",
+        "s"
+       ],
+       "edges": [
+        "e-s"
+       ]
+      },
+      {
+       "title": "Invoke workflow",
+       "text": "Lambda can enrich the finding or trigger an approved response.",
+       "nodes": [
+        "e",
+        "f"
+       ],
+       "edges": [
+        "e-f"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "GuardDuty delegated administration",
+     "slide": 157,
+     "caption": "The organization management account designates a member to manage GuardDuty.",
+     "w": 11.15,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "org",
+       "label": "AWS Organizations",
+       "x": 0.65,
+       "y": 1.13,
+       "w": 9.95,
+       "h": 4.41
+      }
+     ],
+     "nodes": [
+      {
+       "id": "m",
+       "icon": "Res_AWS-Organizations_Management-Account",
+       "label": "Management account",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Amazon-GuardDuty",
+       "label": "GuardDuty admin",
+       "x": 3.75,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "Res_AWS-Organizations_Account",
+       "label": "Member B",
+       "x": 6.5,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "Res_AWS-Organizations_Account",
+       "label": "Member C",
+       "x": 6.5,
+       "y": 4.1
+      },
+      {
+       "id": "d",
+       "icon": "Res_AWS-Organizations_Account",
+       "label": "Member D",
+       "x": 9.25,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "m",
+       "to": "a"
+      },
+      {
+       "from": "a",
+       "to": "b"
+      },
+      {
+       "from": "a",
+       "to": "c",
+       "label": "Manage GuardDuty"
+      },
+      {
+       "from": "a",
+       "to": "d"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Designate admin",
+       "text": "Only the organization management account configures the delegated administrator.",
+       "nodes": [
+        "a",
+        "m"
+       ],
+       "edges": [
+        "m-a"
+       ]
+      },
+      {
+       "title": "Manage GuardDuty",
+       "text": "The delegated administrator enrolls and governs member detectors.",
+       "nodes": [
+        "a",
+        "b"
+       ],
+       "edges": [
+        "a-b"
+       ]
+      },
+      {
+       "title": "Manage GuardDuty",
+       "text": "It applies central settings to other members.",
+       "nodes": [
+        "a",
+        "c"
+       ],
+       "edges": [
+        "a-c"
+       ]
+      },
+      {
+       "title": "Manage GuardDuty",
+       "text": "Findings are available in the delegated administrator view.",
+       "nodes": [
+        "a",
+        "d"
+       ],
+       "edges": [
+        "a-d"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "EC2 Instance Connect",
@@ -718,7 +2613,142 @@
      ]
     ]
    },
-   "exam": "Temporary, IAM-controlled SSH with the security group opened to the EC2 Instance Connect IP range: EC2 Instance Connect. No inbound port at all: Session Manager."
+   "exam": "Temporary, IAM-controlled SSH with the security group opened to the EC2 Instance Connect IP range: EC2 Instance Connect. No inbound port at all: Session Manager.",
+   "arch": {
+    "title": "Temporary EC2 Instance Connect key",
+    "slide": 162,
+    "caption": "AWS authorizes the key push, then the user makes an SSH connection to the instance.",
+    "w": 13.6,
+    "h": 6.67,
+    "groups": [
+     {
+      "kind": "az",
+      "label": "Instance Availability Zone",
+      "x": 8.67,
+      "y": 1.92,
+      "w": 1.7,
+      "h": 1.91
+     }
+    ],
+    "nodes": [
+     {
+      "id": "u",
+      "icon": "Res_User",
+      "label": "User",
+      "x": 1.0,
+      "y": 2.96
+     },
+     {
+      "id": "i",
+      "icon": "AWS-Identity-and-Access-Management",
+      "label": "IAM",
+      "x": 3.67,
+      "y": 2.96
+     },
+     {
+      "id": "s",
+      "icon": "Res_Generic-Application",
+      "label": "Instance Connect",
+      "x": 6.35,
+      "y": 2.96
+     },
+     {
+      "id": "e",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "EC2 instance",
+      "x": 9.02,
+      "y": 2.39
+     },
+     {
+      "id": "v",
+      "icon": "AWS-CloudTrail",
+      "label": "AWS CloudTrail",
+      "x": 11.7,
+      "y": 2.96
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "i"
+     },
+     {
+      "from": "i",
+      "to": "s"
+     },
+     {
+      "from": "s",
+      "to": "e"
+     },
+     {
+      "from": "u",
+      "to": "e",
+      "route": "vh"
+     },
+     {
+      "from": "s",
+      "to": "v",
+      "dash": true
+     }
+    ],
+    "steps": [
+     {
+      "title": "Authorize request",
+      "text": "IAM checks whether the user can call ec2-instance-connect:SendSSHPublicKey.",
+      "nodes": [
+       "i",
+       "u"
+      ],
+      "edges": [
+       "u-i"
+      ]
+     },
+     {
+      "title": "Submit public key",
+      "text": "Use the authorized operation for the target instance and OS user.",
+      "nodes": [
+       "i",
+       "s"
+      ],
+      "edges": [
+       "i-s"
+      ]
+     },
+     {
+      "title": "Temporary key",
+      "text": "EC2 Instance Connect provides the key to the instance for a short period.",
+      "nodes": [
+       "e",
+       "s"
+      ],
+      "edges": [
+       "s-e"
+      ]
+     },
+     {
+      "title": "SSH connection",
+      "text": "The network path to TCP 22 must still be allowed.",
+      "nodes": [
+       "e",
+       "u"
+      ],
+      "edges": [
+       "u-e"
+      ]
+     },
+     {
+      "title": "Audit operation",
+      "text": "CloudTrail records the AWS API activity.",
+      "nodes": [
+       "s",
+       "v"
+      ],
+      "edges": [
+       "s-v"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Security Hub and Amazon Detective",
@@ -757,7 +2787,189 @@
     "Pipeline: GuardDuty, Inspector, Macie, Access Analyzer and others report to Security Hub; an EventBridge event triggers automation; Detective is where you pivot to investigate.",
     "Detective does not detect threats itself: it needs the data sources and tools above."
    ],
-   "exam": "One dashboard of findings across accounts: Security Hub. Why did this finding happen, and what else did the actor touch: Detective."
+   "exam": "One dashboard of findings across accounts: Security Hub. Why did this finding happen, and what else did the actor touch: Detective.",
+   "arch": {
+    "title": "Findings, automation and investigation",
+    "slide": 164,
+    "caption": "Security Hub CSPM aggregates findings and routes them to response and investigation tools.",
+    "w": 16,
+    "h": 7.84,
+    "nodes": [
+     {
+      "id": "g",
+      "icon": "Amazon-GuardDuty",
+      "label": "GuardDuty",
+      "x": 1.0,
+      "y": 2.17
+     },
+     {
+      "id": "i",
+      "icon": "Amazon-Inspector",
+      "label": "Amazon Inspector",
+      "x": 3.62,
+      "y": 2.64
+     },
+     {
+      "id": "c",
+      "icon": "AWS-Config",
+      "label": "AWS Config",
+      "x": 6.24,
+      "y": 1.6
+     },
+     {
+      "id": "s",
+      "icon": "AWS-Security-Hub",
+      "label": "Security Hub CSPM",
+      "x": 8.86,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Amazon-EventBridge",
+      "label": "EventBridge",
+      "x": 11.48,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-Detective",
+      "label": "Amazon Detective",
+      "x": 14.1,
+      "y": 2.17
+     },
+     {
+      "id": "w",
+      "icon": "AWS-Firewall-Manager",
+      "label": "Firewall Manager",
+      "x": 6.24,
+      "y": 6.14
+     },
+     {
+      "id": "f",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Lambda function",
+      "x": 11.48,
+      "y": 6.14
+     }
+    ],
+    "edges": [
+     {
+      "from": "g",
+      "to": "s",
+      "route": "hv"
+     },
+     {
+      "from": "i",
+      "to": "s",
+      "label": "Vulnerability findings",
+      "route": "hv"
+     },
+     {
+      "from": "c",
+      "to": "s"
+     },
+     {
+      "from": "w",
+      "to": "s",
+      "label": "Policy findings"
+     },
+     {
+      "from": "s",
+      "to": "e",
+      "dash": true
+     },
+     {
+      "from": "e",
+      "to": "f",
+      "label": "Automate response",
+      "dash": true
+     },
+     {
+      "from": "s",
+      "to": "d",
+      "route": "vh"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Threat findings",
+      "text": "GuardDuty sends detected threats to the aggregation layer.",
+      "nodes": [
+       "g",
+       "s"
+      ],
+      "edges": [
+       "g-s"
+      ]
+     },
+     {
+      "title": "Vulnerability findings",
+      "text": "Inspector contributes vulnerability findings.",
+      "nodes": [
+       "i",
+       "s"
+      ],
+      "edges": [
+       "i-s"
+      ]
+     },
+     {
+      "title": "Compliance evidence",
+      "text": "Config supports many control evaluations.",
+      "nodes": [
+       "c",
+       "s"
+      ],
+      "edges": [
+       "c-s"
+      ]
+     },
+     {
+      "title": "Policy findings",
+      "text": "Integrated services can also send policy findings.",
+      "nodes": [
+       "s",
+       "w"
+      ],
+      "edges": [
+       "w-s"
+      ]
+     },
+     {
+      "title": "Route findings",
+      "text": "EventBridge can select findings for downstream handling.",
+      "nodes": [
+       "e",
+       "s"
+      ],
+      "edges": [
+       "s-e"
+      ]
+     },
+     {
+      "title": "Automate response",
+      "text": "Approved workflows can process matched findings.",
+      "nodes": [
+       "e",
+       "f"
+      ],
+      "edges": [
+       "e-f"
+      ]
+     },
+     {
+      "title": "Investigate",
+      "text": "Analysts can pivot into Detective when they need resource context.",
+      "nodes": [
+       "d",
+       "s"
+      ],
+      "edges": [
+       "s-d"
+      ]
+     }
+    ]
+   }
   }
  ],
  "flow": {

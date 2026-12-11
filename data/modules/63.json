@@ -119,28 +119,116 @@
      ]
     ]
    },
-   "diagram": {
-    "caption": "The bucket stays private; only this distribution is allowed in through the bucket policy.",
+   "exam": "Make a bucket reachable only through CloudFront, with SSE-KMS: OAC, not OAI and not a public bucket.",
+   "arch": {
+    "title": "Private S3 behind CloudFront",
+    "slide": 366,
+    "caption": "CloudFront uses Origin Access Control to request private objects on behalf of viewers.",
+    "w": 11.15,
+    "h": 5.8,
     "nodes": [
      {
+      "id": "a",
+      "icon": "Res_Users",
       "label": "Viewers",
-      "sub": "Public internet",
-      "edge": "HTTPS"
+      "x": 1.0,
+      "y": 1.6
      },
      {
+      "id": "c",
       "icon": "Amazon-CloudFront",
-      "label": "Edge location",
-      "sub": "OAC signs the request",
-      "edge": "SigV4"
+      "label": "CloudFront edge",
+      "x": 3.75,
+      "y": 1.6
      },
      {
-      "icon": "Amazon-Simple-Storage-Service",
-      "label": "Private bucket",
-      "sub": "Policy trusts the distribution"
+      "id": "o",
+      "icon": "Res_Amazon-Simple-Storage-Service_General-Access-Points",
+      "label": "OAC policy",
+      "x": 6.5,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "Private S3 origin",
+      "x": 9.25,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-CloudFront",
+      "label": "Other edge",
+      "x": 3.75,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "c"
+     },
+     {
+      "from": "c",
+      "to": "o"
+     },
+     {
+      "from": "d",
+      "to": "o",
+      "label": "Sign origin request"
+     },
+     {
+      "from": "o",
+      "to": "b"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Viewer request",
+      "text": "Users send their requests to an edge location.",
+      "nodes": [
+       "a",
+       "c"
+      ],
+      "edges": [
+       "a-c"
+      ]
+     },
+     {
+      "title": "Sign origin request",
+      "text": "On a miss, Origin Access Control signs the request to the S3 REST endpoint.",
+      "nodes": [
+       "c",
+       "o"
+      ],
+      "edges": [
+       "c-o"
+      ]
+     },
+     {
+      "title": "Sign origin request",
+      "text": "Other edge locations use the same origin access configuration.",
+      "nodes": [
+       "d",
+       "o"
+      ],
+      "edges": [
+       "d-o"
+      ]
+     },
+     {
+      "title": "Fetch private object",
+      "text": "Limit bucket access to the authorized distribution rather than exposing the bucket.",
+      "nodes": [
+       "b",
+       "o"
+      ],
+      "edges": [
+       "o-b"
+      ]
      }
     ]
-   },
-   "exam": "Make a bucket reachable only through CloudFront, with SSE-KMS: OAC, not OAI and not a public bucket."
+   }
   },
   {
    "heading": "Locking down ALB, EC2 and custom origins",
@@ -174,38 +262,230 @@
      ]
     ]
    },
-   "diagram": {
-    "caption": "The ALB trusts only requests that carry the secret header CloudFront injected.",
-    "nodes": [
-     {
-      "label": "Users",
-      "sub": "No custom header",
-      "edge": "GET"
-     },
-     {
-      "icon": "Amazon-CloudFront",
-      "label": "CloudFront",
-      "sub": "Adds secret header",
-      "edge": "Header added"
-     },
-     {
-      "icon": "Elastic-Load-Balancing",
-      "label": "ALB",
-      "sub": "Rule matches header",
-      "edge": "Forward"
-     },
-     {
-      "icon": "Amazon-EC2",
-      "label": "EC2 targets",
-      "sub": "Private subnets OK"
-     }
-    ]
-   },
    "points": [
     "A **public** ALB or EC2 origin must allow inbound traffic from CloudFront. An EC2 behind an ALB can stay in a private subnet.",
     "Without a lock, anyone who finds the ALB DNS name skips your WAF, caching and geo rules."
    ],
-   "exam": "Only CloudFront may reach the ALB: secret header plus listener rule, or the managed prefix list. No internet exposure at all: a VPC origin."
+   "exam": "Only CloudFront may reach the ALB: secret header plus listener rule, or the managed prefix list. No internet exposure at all: a VPC origin.",
+   "arch": [
+    {
+     "title": "ALB or EC2 custom origin",
+     "slide": 368,
+     "caption": "CloudFront can fetch content from a public custom origin with narrow origin access controls.",
+     "w": 11.15,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "c",
+       "icon": "Amazon-CloudFront",
+       "label": "CloudFront",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "g",
+       "icon": "Res_AWS-Identity-Access-Management_Permissions",
+       "label": "Origin ingress",
+       "x": 3.75,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "Application Load Balancer",
+       "x": 6.5,
+       "y": 1.6
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "EC2 instances",
+       "x": 9.25,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Direct EC2 origin",
+       "x": 6.5,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "c",
+       "to": "g"
+      },
+      {
+       "from": "g",
+       "to": "a"
+      },
+      {
+       "from": "a",
+       "to": "e"
+      },
+      {
+       "from": "g",
+       "to": "b",
+       "label": "Direct origin option"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Origin request",
+       "text": "Use origin-facing network rules where the architecture needs a public custom origin.",
+       "nodes": [
+        "c",
+        "g"
+       ],
+       "edges": [
+        "c-g"
+       ]
+      },
+      {
+       "title": "Approved source",
+       "text": "The ALB receives permitted CloudFront traffic.",
+       "nodes": [
+        "a",
+        "g"
+       ],
+       "edges": [
+        "g-a"
+       ]
+      },
+      {
+       "title": "Route request",
+       "text": "The ALB routes the requests to healthy backends.",
+       "nodes": [
+        "a",
+        "e"
+       ],
+       "edges": [
+        "a-e"
+       ]
+      },
+      {
+       "title": "Direct origin option",
+       "text": "A reachable EC2 instance can instead be a custom origin.",
+       "nodes": [
+        "b",
+        "g"
+       ],
+       "edges": [
+        "g-b"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Restrict ALB origin access",
+     "slide": 369,
+     "caption": "Permit requests that arrive through CloudFront with a verification header.",
+     "w": 13.6,
+     "h": 6.67,
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Users",
+       "label": "Users",
+       "x": 1.0,
+       "y": 2.96
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-CloudFront",
+       "label": "CloudFront",
+       "x": 3.67,
+       "y": 2.96
+      },
+      {
+       "id": "p",
+       "icon": "Res_AWS-Identity-Access-Management_Permissions",
+       "label": "Header validation",
+       "x": 6.35,
+       "y": 2.96
+      },
+      {
+       "id": "a",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "Application Load Balancer",
+       "x": 9.02,
+       "y": 2.96
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "EC2 instances",
+       "x": 11.7,
+       "y": 2.96
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "c"
+      },
+      {
+       "from": "c",
+       "to": "p"
+      },
+      {
+       "from": "p",
+       "to": "a"
+      },
+      {
+       "from": "a",
+       "to": "e"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Viewer request",
+       "text": "Users enter through the distribution's HTTPS endpoint.",
+       "nodes": [
+        "c",
+        "u"
+       ],
+       "edges": [
+        "u-c"
+       ]
+      },
+      {
+       "title": "Inject origin header",
+       "text": "CloudFront configures a custom header for the origin request.",
+       "nodes": [
+        "c",
+        "p"
+       ],
+       "edges": [
+        "c-p"
+       ]
+      },
+      {
+       "title": "Allow valid header",
+       "text": "Use a listener condition or WAF control and reject unmatched traffic.",
+       "nodes": [
+        "a",
+        "p"
+       ],
+       "edges": [
+        "p-a"
+       ]
+      },
+      {
+       "title": "Route request",
+       "text": "Allowed requests are sent to the application fleet.",
+       "nodes": [
+        "a",
+        "e"
+       ],
+       "edges": [
+        "a-e"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "How caching is decided",
@@ -249,7 +529,95 @@
      ]
     ]
    },
-   "exam": "Low cache hit ratio: shrink the cache key, normalise at the edge, lengthen the TTL, add Origin Shield."
+   "exam": "Low cache hit ratio: shrink the cache key, normalise at the edge, lengthen the TTL, add Origin Shield.",
+   "arch": {
+    "title": "Origin errors through CloudFront",
+    "slide": 377,
+    "caption": "The distribution can substitute a static response and cache the error.",
+    "w": 9,
+    "h": 5.8,
+    "nodes": [
+     {
+      "id": "u",
+      "icon": "Res_Client",
+      "label": "Client",
+      "x": 1.0,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Amazon-CloudFront",
+      "label": "CloudFront",
+      "x": 4.05,
+      "y": 1.6
+     },
+     {
+      "id": "a",
+      "icon": "Res_Generic-Application",
+      "label": "Application origin",
+      "x": 7.1,
+      "y": 1.6
+     },
+     {
+      "id": "s",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "Error page origin",
+      "x": 7.1,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "c"
+     },
+     {
+      "from": "c",
+      "to": "a",
+      "both": true
+     },
+     {
+      "from": "c",
+      "to": "s",
+      "label": "Fetch error page"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Request object",
+      "text": "The viewer asks for an object from the distribution.",
+      "nodes": [
+       "c",
+       "u"
+      ],
+      "edges": [
+       "u-c"
+      ]
+     },
+     {
+      "title": "Origin request",
+      "text": "If the origin returns a configured error code, CloudFront can return a different object.",
+      "nodes": [
+       "a",
+       "c"
+      ],
+      "edges": [
+       "c-a"
+      ]
+     },
+     {
+      "title": "Fetch error page",
+      "text": "CloudFront fetches the custom page and caches it according to the error TTL.",
+      "nodes": [
+       "c",
+       "s"
+      ],
+      "edges": [
+       "c-s"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "CloudFront or S3 Cross-Region Replication?",
@@ -293,34 +661,113 @@
     "Classic pattern: two S3 buckets in different Regions linked by **Cross-Region Replication**, set as primary and secondary, for Regional-level resilience of static content.",
     "Dynamic pattern: primary ALB in one Region, secondary ALB in another."
    ],
-   "diagram": {
-    "caption": "A failing primary triggers a retry of the same request against the secondary.",
+   "exam": "Static site must survive a Regional S3 or origin failure with no DNS change: origin group plus CRR.",
+   "arch": {
+    "title": "CloudFront origin failover",
+    "slide": 370,
+    "caption": "A CloudFront origin group retries eligible requests against the secondary when the primary fails.",
+    "w": 9,
+    "h": 5.8,
+    "groups": [
+     {
+      "kind": "region",
+      "label": "Primary Region",
+      "x": 6.258,
+      "y": 1.13,
+      "w": 2.192,
+      "h": 1.91
+     },
+     {
+      "kind": "region",
+      "label": "Secondary Region",
+      "x": 5.972,
+      "y": 3.63,
+      "w": 2.478,
+      "h": 1.91
+     }
+    ],
     "nodes": [
      {
-      "label": "Viewer",
-      "sub": "One request",
-      "edge": "GET"
+      "id": "u",
+      "icon": "Res_Client",
+      "label": "Client",
+      "x": 1.0,
+      "y": 1.6
      },
      {
+      "id": "c",
       "icon": "Amazon-CloudFront",
-      "label": "Origin group",
-      "sub": "Fails over on 5xx",
-      "edge": "Primary"
+      "label": "CloudFront",
+      "x": 4.05,
+      "y": 1.6
      },
      {
-      "icon": "Amazon-Simple-Storage-Service",
-      "label": "Bucket A",
-      "sub": "Region 1, errors",
-      "edge": "Retry"
+      "id": "a",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "Primary origin",
+      "x": 7.1,
+      "y": 1.6
      },
      {
-      "icon": "Amazon-Simple-Storage-Service",
-      "label": "Bucket B",
-      "sub": "Region 2, replica"
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "Secondary origin",
+      "x": 7.1,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "c"
+     },
+     {
+      "from": "c",
+      "to": "a"
+     },
+     {
+      "from": "c",
+      "to": "b",
+      "label": "Retry secondary",
+      "dash": true
+     }
+    ],
+    "steps": [
+     {
+      "title": "Viewer request",
+      "text": "A cache miss causes CloudFront to fetch from its origin group.",
+      "nodes": [
+       "c",
+       "u"
+      ],
+      "edges": [
+       "u-c"
+      ]
+     },
+     {
+      "title": "Try primary",
+      "text": "CloudFront first contacts the configured primary origin.",
+      "nodes": [
+       "a",
+       "c"
+      ],
+      "edges": [
+       "c-a"
+      ]
+     },
+     {
+      "title": "Retry secondary",
+      "text": "The same eligible request is attempted against the secondary after a configured failure condition.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "c-b"
+      ]
      }
     ]
-   },
-   "exam": "Static site must survive a Regional S3 or origin failure with no DNS change: origin group plus CRR."
+   }
   },
   {
    "heading": "Geo restriction and price classes",
@@ -398,34 +845,177 @@
      ]
     ]
    },
-   "diagram": {
-    "caption": "The app authenticates the user, then issues a signed URL that CloudFront verifies.",
-    "nodes": [
-     {
-      "label": "Client",
-      "sub": "Logs in to the app",
-      "edge": "Auth"
-     },
-     {
-      "icon": "Amazon-EC2",
-      "label": "App server",
-      "sub": "Signs URL with private key",
-      "edge": "Signed URL"
-     },
-     {
-      "icon": "Amazon-CloudFront",
-      "label": "Edge location",
-      "sub": "Validates signature, expiry",
-      "edge": "OAC"
-     },
-     {
-      "icon": "Amazon-Simple-Storage-Service",
-      "label": "Private bucket",
-      "sub": "Origin stays private"
-     }
-    ]
-   },
-   "exam": "One file: signed URL. Many files without changing URLs: signed cookies. Bypassing CloudFront straight to S3: pre-signed URL. Use trusted key groups, not root-account key pairs."
+   "exam": "One file: signed URL. Many files without changing URLs: signed cookies. Bypassing CloudFront straight to S3: pre-signed URL. Use trusted key groups, not root-account key pairs.",
+   "arch": [
+    {
+     "title": "Signed CloudFront URLs",
+     "slide": 375,
+     "caption": "An application authorizes a viewer and supplies a URL the distribution can verify.",
+     "w": 11.15,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_Generic-Application",
+       "label": "Application",
+       "x": 1.0,
+       "y": 2.52
+      },
+      {
+       "id": "u",
+       "icon": "Res_Client",
+       "label": "Authorized client",
+       "x": 3.75,
+       "y": 2.52
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-CloudFront",
+       "label": "CloudFront",
+       "x": 6.5,
+       "y": 2.52
+      },
+      {
+       "id": "o",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Private origin",
+       "x": 9.25,
+       "y": 2.52
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "a",
+       "both": true
+      },
+      {
+       "from": "u",
+       "to": "c"
+      },
+      {
+       "from": "c",
+       "to": "o"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Authenticate",
+       "text": "The application decides whether the viewer may access the file and signs a URL.",
+       "nodes": [
+        "a",
+        "u"
+       ],
+       "edges": [
+        "u-a"
+       ]
+      },
+      {
+       "title": "Present signed URL",
+       "text": "CloudFront validates the signature and policy under a trusted key group.",
+       "nodes": [
+        "c",
+        "u"
+       ],
+       "edges": [
+        "u-c"
+       ]
+      },
+      {
+       "title": "Fetch on miss",
+       "text": "The origin remains private and is reached through the distribution's configured origin access.",
+       "nodes": [
+        "c",
+        "o"
+       ],
+       "edges": [
+        "c-o"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Direct S3 presigned access",
+     "slide": 376,
+     "caption": "An S3 presigned URL authorizes a request directly to the bucket rather than through CloudFront.",
+     "w": 9,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "c",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 1.0,
+       "y": 2.52
+      },
+      {
+       "id": "a",
+       "icon": "Res_Generic-Application",
+       "label": "Signing app",
+       "x": 4.05,
+       "y": 2.52
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "S3 bucket",
+       "x": 7.1,
+       "y": 1.95
+      }
+     ],
+     "edges": [
+      {
+       "from": "c",
+       "to": "a",
+       "both": true
+      },
+      {
+       "from": "a",
+       "to": "b"
+      },
+      {
+       "from": "c",
+       "to": "b",
+       "route": "vh"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Request temporary URL",
+       "text": "The application first decides whether the caller may access the object.",
+       "nodes": [
+        "a",
+        "c"
+       ],
+       "edges": [
+        "c-a"
+       ]
+      },
+      {
+       "title": "Sign scoped operation",
+       "text": "The application signs the operation with an authorized credential and a limited lifetime.",
+       "nodes": [
+        "a",
+        "b"
+       ],
+       "edges": [
+        "a-b"
+       ]
+      },
+      {
+       "title": "Direct read or upload",
+       "text": "The client uses the presigned S3 URL directly without an edge cache.",
+       "nodes": [
+        "b",
+        "c"
+       ],
+       "edges": [
+        "c-b"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "Field-level encryption",
@@ -561,7 +1151,136 @@
     "Origin events run only on a cache miss; viewer events run on every request.",
     "A cache behavior can use CloudFront Functions for viewer events and Lambda@Edge for origin events. If Lambda@Edge handles either viewer event, that behavior cannot use CloudFront Functions for its viewer events."
    ],
-   "exam": "Cheap, sub-millisecond header or URL tweaks: CloudFront Functions. Network calls, SDK, body access or long run time: Lambda@Edge."
+   "exam": "Cheap, sub-millisecond header or URL tweaks: CloudFront Functions. Network calls, SDK, body access or long run time: Lambda@Edge.",
+   "arch": {
+    "title": "Viewer and origin functions",
+    "slide": 379,
+    "caption": "Viewer functions can process requests at edge locations and origin logic handles cache misses.",
+    "w": 13.6,
+    "h": 6.67,
+    "groups": [
+     {
+      "kind": "edge",
+      "label": "Viewer edge",
+      "x": 3.32,
+      "y": 2.49,
+      "w": 4.38,
+      "h": 1.91
+     },
+     {
+      "kind": "edge",
+      "label": "Regional edge cache",
+      "x": 8.67,
+      "y": 1.92,
+      "w": 1.7,
+      "h": 1.91
+     }
+    ],
+    "nodes": [
+     {
+      "id": "u",
+      "icon": "Res_Client",
+      "label": "Client",
+      "x": 1.0,
+      "y": 2.96
+     },
+     {
+      "id": "v",
+      "icon": "Amazon-CloudFront",
+      "label": "Viewer edge",
+      "x": 3.67,
+      "y": 2.96
+     },
+     {
+      "id": "f",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "CloudFront Function",
+      "x": 6.35,
+      "y": 2.96
+     },
+     {
+      "id": "l",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Lambda@Edge",
+      "x": 9.02,
+      "y": 2.39
+     },
+     {
+      "id": "o",
+      "icon": "Res_Generic-Application",
+      "label": "Origin",
+      "x": 11.7,
+      "y": 2.96
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "v"
+     },
+     {
+      "from": "v",
+      "to": "f",
+      "both": true
+     },
+     {
+      "from": "v",
+      "to": "l",
+      "route": "vh"
+     },
+     {
+      "from": "l",
+      "to": "o",
+      "both": true
+     }
+    ],
+    "steps": [
+     {
+      "title": "Viewer request",
+      "text": "CloudFront receives the request at a viewer edge location.",
+      "nodes": [
+       "u",
+       "v"
+      ],
+      "edges": [
+       "u-v"
+      ]
+     },
+     {
+      "title": "Run viewer logic",
+      "text": "CloudFront Functions can modify viewer requests or responses.",
+      "nodes": [
+       "f",
+       "v"
+      ],
+      "edges": [
+       "v-f"
+      ]
+     },
+     {
+      "title": "Origin event",
+      "text": "On a cache miss, Lambda@Edge can run at the origin-request stage.",
+      "nodes": [
+       "l",
+       "v"
+      ],
+      "edges": [
+       "v-l"
+      ]
+     },
+     {
+      "title": "Fetch and respond",
+      "text": "A Lambda@Edge origin response function can modify the origin response before returning it.",
+      "nodes": [
+       "l",
+       "o"
+      ],
+      "edges": [
+       "l-o"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Edge function use cases",
@@ -622,6 +1341,524 @@
    "exam": "Does the code need the network, a library or the request body? Yes means Lambda@Edge. No means CloudFront Functions.",
    "points": [
     "For device-specific images, use a normalized device category in the cache key before serving a cached variant. A Lambda@Edge origin-request function can also query DynamoDB for an API response on a cache miss. Set the TTL and cache key to match how fresh and how private the result must be."
+   ],
+   "arch": [
+    {
+     "title": "Edge authentication choices",
+     "slide": 386,
+     "caption": "Different authentication checks need different edge execution capabilities.",
+     "w": 11.15,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "CloudFront Function",
+       "x": 3.75,
+       "y": 1.6
+      },
+      {
+       "id": "o",
+       "icon": "Res_Generic-Application",
+       "label": "Origin A",
+       "x": 6.5,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 1.0,
+       "y": 4.1
+      },
+      {
+       "id": "b",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Lambda@Edge",
+       "x": 3.75,
+       "y": 3.53
+      },
+      {
+       "id": "p",
+       "icon": "Res_Generic-Application",
+       "label": "Identity provider",
+       "x": 6.5,
+       "y": 4.1
+      },
+      {
+       "id": "x",
+       "icon": "Res_Generic-Application",
+       "label": "Origin B",
+       "x": 9.25,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "a"
+      },
+      {
+       "from": "a",
+       "to": "o"
+      },
+      {
+       "from": "c",
+       "to": "b"
+      },
+      {
+       "from": "b",
+       "to": "p",
+       "both": true
+      },
+      {
+       "from": "b",
+       "to": "x",
+       "route": "hv"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Viewer credentials",
+       "text": "A lightweight viewer function can verify a self-contained token where supported.",
+       "nodes": [
+        "a",
+        "u"
+       ],
+       "edges": [
+        "u-a"
+       ]
+      },
+      {
+       "title": "Allow request",
+       "text": "Authorized traffic continues to the origin.",
+       "nodes": [
+        "a",
+        "o"
+       ],
+       "edges": [
+        "a-o"
+       ]
+      },
+      {
+       "title": "Viewer credentials",
+       "text": "Use Lambda@Edge when the logic needs the capabilities of its runtime.",
+       "nodes": [
+        "b",
+        "c"
+       ],
+       "edges": [
+        "c-b"
+       ]
+      },
+      {
+       "title": "Remote validation",
+       "text": "Network access can retrieve keys or consult an external identity endpoint.",
+       "nodes": [
+        "b",
+        "p"
+       ],
+       "edges": [
+        "b-p"
+       ]
+      },
+      {
+       "title": "Allow request",
+       "text": "Only approved requests continue through the selected data path.",
+       "nodes": [
+        "b",
+        "x"
+       ],
+       "edges": [
+        "b-x"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Serve images by device type",
+     "slide": 387,
+     "caption": "Edge logic selects an image variant that matches the device and cache key.",
+     "w": 11.15,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_Client",
+       "label": "Desktop client",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-CloudFront",
+       "label": "CloudFront",
+       "x": 3.75,
+       "y": 1.6
+      },
+      {
+       "id": "f",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Lambda@Edge",
+       "x": 6.5,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Variant objects",
+       "x": 9.25,
+       "y": 1.6
+      },
+      {
+       "id": "m",
+       "icon": "Res_Mobile-client",
+       "label": "Mobile client",
+       "x": 1.0,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "c"
+      },
+      {
+       "from": "m",
+       "to": "c",
+       "label": "Send User-Agent"
+      },
+      {
+       "from": "c",
+       "to": "f"
+      },
+      {
+       "from": "f",
+       "to": "b"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Send User-Agent",
+       "text": "CloudFront receives the desktop request and its headers.",
+       "nodes": [
+        "a",
+        "c"
+       ],
+       "edges": [
+        "a-c"
+       ]
+      },
+      {
+       "title": "Send User-Agent",
+       "text": "The mobile request can select a different representation.",
+       "nodes": [
+        "c",
+        "m"
+       ],
+       "edges": [
+        "m-c"
+       ]
+      },
+      {
+       "title": "Classify device",
+       "text": "Normalize the device category to avoid sending another client's cached variant.",
+       "nodes": [
+        "c",
+        "f"
+       ],
+       "edges": [
+        "c-f"
+       ]
+      },
+      {
+       "title": "Fetch matching variant",
+       "text": "Request the correct object from the origin bucket.",
+       "nodes": [
+        "b",
+        "f"
+       ],
+       "edges": [
+        "f-b"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Dynamic logic at the edge",
+     "slide": 388,
+     "caption": "A CloudFront distribution can serve a static site and add a data-backed API path.",
+     "w": 11.15,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-CloudFront",
+       "label": "CloudFront",
+       "x": 3.75,
+       "y": 1.6
+      },
+      {
+       "id": "s",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Static site",
+       "x": 6.5,
+       "y": 1.6
+      },
+      {
+       "id": "l",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Lambda@Edge",
+       "x": 6.5,
+       "y": 4.1
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-DynamoDB",
+       "label": "DynamoDB",
+       "x": 9.25,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "c"
+      },
+      {
+       "from": "c",
+       "to": "s"
+      },
+      {
+       "from": "c",
+       "to": "l",
+       "label": "Dynamic route"
+      },
+      {
+       "from": "l",
+       "to": "d"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Request application",
+       "text": "One distribution handles both request types.",
+       "nodes": [
+        "c",
+        "u"
+       ],
+       "edges": [
+        "u-c"
+       ]
+      },
+      {
+       "title": "Static cache miss",
+       "text": "Fetch HTML or other static objects from S3.",
+       "nodes": [
+        "c",
+        "s"
+       ],
+       "edges": [
+        "c-s"
+       ]
+      },
+      {
+       "title": "Dynamic route",
+       "text": "The edge function handles the API request for the selected path.",
+       "nodes": [
+        "c",
+        "l"
+       ],
+       "edges": [
+        "c-l"
+       ]
+      },
+      {
+       "title": "Query application data",
+       "text": "Set cache behavior to match the freshness and privacy of the result.",
+       "nodes": [
+        "d",
+        "l"
+       ],
+       "edges": [
+        "l-d"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Route requests to different origins",
+     "slide": 389,
+     "caption": "A Lambda@Edge origin-request function can choose a Regional origin for the request.",
+     "w": 11.15,
+     "h": 7.94,
+     "groups": [
+      {
+       "kind": "region",
+       "label": "Region A",
+       "x": 8.9,
+       "y": 1.13,
+       "w": 1.7,
+       "h": 1.91
+      },
+      {
+       "kind": "region",
+       "label": "Region B",
+       "x": 8.9,
+       "y": 3.45,
+       "w": 1.7,
+       "h": 1.91
+      },
+      {
+       "kind": "region",
+       "label": "Region C",
+       "x": 8.9,
+       "y": 5.77,
+       "w": 1.7,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-CloudFront",
+       "label": "CloudFront",
+       "x": 3.75,
+       "y": 1.6
+      },
+      {
+       "id": "f",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Lambda@Edge",
+       "x": 6.5,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Origin A",
+       "x": 9.25,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Origin B",
+       "x": 9.25,
+       "y": 3.92
+      },
+      {
+       "id": "d",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Origin C",
+       "x": 9.25,
+       "y": 6.24
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "c"
+      },
+      {
+       "from": "c",
+       "to": "f"
+      },
+      {
+       "from": "f",
+       "to": "a"
+      },
+      {
+       "from": "f",
+       "to": "b",
+       "label": "Route to Region B"
+      },
+      {
+       "from": "f",
+       "to": "d",
+       "label": "Default origin",
+       "route": "vh"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Viewer request",
+       "text": "CloudFront uses a cache key compatible with the origin-selection criteria.",
+       "nodes": [
+        "c",
+        "u"
+       ],
+       "edges": [
+        "u-c"
+       ]
+      },
+      {
+       "title": "Run origin logic",
+       "text": "The function can select an origin when a request must be forwarded.",
+       "nodes": [
+        "c",
+        "f"
+       ],
+       "edges": [
+        "c-f"
+       ]
+      },
+      {
+       "title": "Route to Region A",
+       "text": "The matching geographic or application rule selects the first origin.",
+       "nodes": [
+        "a",
+        "f"
+       ],
+       "edges": [
+        "f-a"
+       ]
+      },
+      {
+       "title": "Route to Region B",
+       "text": "Another rule selects the second origin.",
+       "nodes": [
+        "b",
+        "f"
+       ],
+       "edges": [
+        "f-b"
+       ]
+      },
+      {
+       "title": "Default origin",
+       "text": "A fallback origin handles other requests.",
+       "nodes": [
+        "d",
+        "f"
+       ],
+       "edges": [
+        "f-d"
+       ]
+      }
+     ]
+    }
    ]
   },
   {
@@ -671,7 +1908,127 @@
      ]
     ]
    },
-   "exam": "Persistence, replicas, failover, sorted sets or backups: Redis OSS or Valkey. Simplest multi-threaded cache, no durability needed: Memcached. Needs to be the system of record: MemoryDB (see module 12)."
+   "exam": "Persistence, replicas, failover, sorted sets or backups: Redis OSS or Valkey. Simplest multi-threaded cache, no durability needed: Memcached. Needs to be the system of record: MemoryDB (see module 12).",
+   "arch": {
+    "title": "Cache replicas versus shards",
+    "slide": 393,
+    "caption": "Valkey or Redis OSS can replicate a shard, while node-based Memcached partitions the key space across cache nodes.",
+    "w": 9,
+    "h": 5.8,
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_Generic-Application",
+      "label": "Redis client",
+      "x": 1.0,
+      "y": 1.6
+     },
+     {
+      "id": "p",
+      "icon": "Amazon-ElastiCache",
+      "label": "Primary node",
+      "x": 4.05,
+      "y": 1.6
+     },
+     {
+      "id": "r",
+      "icon": "Amazon-ElastiCache",
+      "label": "Read replica",
+      "x": 7.1,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Res_Generic-Application",
+      "label": "Memcached client",
+      "x": 1.0,
+      "y": 3.53
+     },
+     {
+      "id": "x",
+      "icon": "Amazon-ElastiCache",
+      "label": "Shard A",
+      "x": 4.05,
+      "y": 4.1
+     },
+     {
+      "id": "y",
+      "icon": "Amazon-ElastiCache",
+      "label": "Shard B",
+      "x": 7.1,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "p",
+      "label": "Write key"
+     },
+     {
+      "from": "p",
+      "to": "r",
+      "dash": true
+     },
+     {
+      "from": "b",
+      "to": "x",
+      "label": "Route key A",
+      "route": "hv"
+     },
+     {
+      "from": "b",
+      "to": "y",
+      "route": "hv"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Write key",
+      "text": "The client sends writes to the primary node.",
+      "nodes": [
+       "a",
+       "p"
+      ],
+      "edges": [
+       "a-p"
+      ]
+     },
+     {
+      "title": "Replicate data",
+      "text": "A replica can serve reads and become primary during failover.",
+      "nodes": [
+       "p",
+       "r"
+      ],
+      "edges": [
+       "p-r"
+      ]
+     },
+     {
+      "title": "Route key A",
+      "text": "Client-side distribution selects a node for the key.",
+      "nodes": [
+       "b",
+       "x"
+      ],
+      "edges": [
+       "b-x"
+      ]
+     },
+     {
+      "title": "Route key B",
+      "text": "Another shard serves a different portion. Node-based Memcached does not copy state to a replica.",
+      "nodes": [
+       "b",
+       "y"
+      ],
+      "edges": [
+       "b-y"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Caching patterns and session stores",
@@ -683,30 +2040,196 @@
     "**Session store**: sessions go into ElastiCache so any instance can serve a user who logged in on another. This keeps the app tier stateless (see module 02).",
     "Cache hit goes straight back to the user; a miss reads RDS and writes the cache."
    ],
-   "diagram": {
-    "caption": "Lazy loading: the app tries the cache first and fills it from the database on a miss.",
-    "nodes": [
-     {
-      "icon": "Amazon-EC2",
-      "label": "Application",
-      "sub": "Reads cache first",
-      "edge": "Hit or miss"
-     },
-     {
-      "icon": "Amazon-ElastiCache",
-      "label": "ElastiCache",
-      "sub": "In-memory, microseconds",
-      "edge": "Miss: read"
-     },
-     {
-      "icon": "Amazon-RDS",
-      "label": "RDS",
-      "sub": "Source of truth",
-      "edge": "Write back"
-     }
-    ]
-   },
-   "exam": "Relieve a read-heavy RDS: lazy loading with a TTL. Never stale, tolerate extra write cost: write-through."
+   "exam": "Relieve a read-heavy RDS: lazy loading with a TTL. Never stale, tolerate extra write cost: write-through.",
+   "arch": [
+    {
+     "title": "Cache-aside with ElastiCache",
+     "slide": 391,
+     "caption": "Application code reads cache first and loads data from RDS only on a miss.",
+     "w": 9,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_Generic-Application",
+       "label": "Application",
+       "x": 1.0,
+       "y": 1.95
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-ElastiCache",
+       "label": "ElastiCache",
+       "x": 4.05,
+       "y": 2.52
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-RDS",
+       "label": "Amazon RDS",
+       "x": 7.1,
+       "y": 2.52
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "c",
+       "both": true
+      },
+      {
+       "from": "a",
+       "to": "d",
+       "both": true,
+       "route": "hv"
+      },
+      {
+       "from": "a",
+       "to": "c",
+       "id": "a-c-2"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Lookup cached key",
+       "text": "Return the cached value on a hit.",
+       "nodes": [
+        "a",
+        "c"
+       ],
+       "edges": [
+        "a-c"
+       ]
+      },
+      {
+       "title": "Read on miss",
+       "text": "When the cache has no current value, query RDS.",
+       "nodes": [
+        "a",
+        "d"
+       ],
+       "edges": [
+        "a-d"
+       ]
+      },
+      {
+       "title": "Populate cache",
+       "text": "Write the result with a suitable TTL or invalidation policy.",
+       "nodes": [
+        "a",
+        "c"
+       ],
+       "edges": [
+        "a-c-2"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Shared web sessions",
+     "slide": 392,
+     "caption": "Several application nodes use one external session store.",
+     "w": 9,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Web node A",
+       "x": 4.05,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-ElastiCache",
+       "label": "Session store",
+       "x": 7.1,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Web node B",
+       "x": 4.05,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "a"
+      },
+      {
+       "from": "a",
+       "to": "c"
+      },
+      {
+       "from": "u",
+       "to": "b",
+       "label": "Next request"
+      },
+      {
+       "from": "b",
+       "to": "c",
+       "label": "Read session",
+       "both": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Initial sign-in",
+       "text": "The first web node authenticates the user.",
+       "nodes": [
+        "a",
+        "u"
+       ],
+       "edges": [
+        "u-a"
+       ]
+      },
+      {
+       "title": "Store session",
+       "text": "Persist session state in ElastiCache instead of local host memory.",
+       "nodes": [
+        "a",
+        "c"
+       ],
+       "edges": [
+        "a-c"
+       ]
+      },
+      {
+       "title": "Next request",
+       "text": "A later request can land on a different instance.",
+       "nodes": [
+        "b",
+        "u"
+       ],
+       "edges": [
+        "u-b"
+       ]
+      },
+      {
+       "title": "Read session",
+       "text": "The second web node uses the session identifier to continue the conversation.",
+       "nodes": [
+        "b",
+        "c"
+       ],
+       "edges": [
+        "b-c"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "Handling extreme request rates across the stack",
@@ -790,7 +2313,198 @@
      ]
     ]
    },
-   "exam": "Order of defence: cache at the edge, buffer with a queue, scale compute out, protect the database last."
+   "exam": "Order of defence: cache at the edge, buffer with a queue, scale compute out, protect the database last.",
+   "arch": {
+    "title": "Scale the hot request path",
+    "slide": 394,
+    "caption": "A high-volume design uses different scaling mechanisms across the edge, compute and state layers.",
+    "w": 13.6,
+    "h": 7.94,
+    "nodes": [
+     {
+      "id": "u",
+      "icon": "Res_Users",
+      "label": "Users",
+      "x": 1.0,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Amazon-CloudFront",
+      "label": "CloudFront",
+      "x": 3.67,
+      "y": 1.6
+     },
+     {
+      "id": "l",
+      "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+      "label": "Application Load Balancer",
+      "x": 6.35,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Res_Amazon-EC2_Instances",
+      "label": "EC2 instances",
+      "x": 9.02,
+      "y": 1.6
+     },
+     {
+      "id": "a",
+      "icon": "Amazon-API-Gateway",
+      "label": "API Gateway",
+      "x": 3.67,
+      "y": 3.35
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-DynamoDB",
+      "label": "DynamoDB",
+      "x": 9.02,
+      "y": 3.92
+     },
+     {
+      "id": "f",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Lambda function",
+      "x": 11.7,
+      "y": 3.92
+     },
+     {
+      "id": "x",
+      "icon": "Amazon-ElastiCache",
+      "label": "ElastiCache",
+      "x": 6.35,
+      "y": 6.24
+     },
+     {
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "S3 bucket",
+      "x": 9.02,
+      "y": 6.24
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "c"
+     },
+     {
+      "from": "c",
+      "to": "l"
+     },
+     {
+      "from": "l",
+      "to": "e"
+     },
+     {
+      "from": "c",
+      "to": "a",
+      "label": "Serverless API"
+     },
+     {
+      "from": "a",
+      "to": "f",
+      "route": "hv"
+     },
+     {
+      "from": "f",
+      "to": "d"
+     },
+     {
+      "from": "e",
+      "to": "x",
+      "label": "Cache reads"
+     },
+     {
+      "from": "c",
+      "to": "b"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Use the edge",
+      "text": "Cache content and filter unnecessary trips to the Region.",
+      "nodes": [
+       "c",
+       "u"
+      ],
+      "edges": [
+       "u-c"
+      ]
+     },
+     {
+      "title": "Dynamic traffic",
+      "text": "Load balance work across a scalable backend fleet.",
+      "nodes": [
+       "c",
+       "l"
+      ],
+      "edges": [
+       "c-l"
+      ]
+     },
+     {
+      "title": "Scale targets",
+      "text": "Prepare for startup time if EC2 must add capacity.",
+      "nodes": [
+       "e",
+       "l"
+      ],
+      "edges": [
+       "l-e"
+      ]
+     },
+     {
+      "title": "Serverless API",
+      "text": "The edge can also use an API Gateway origin.",
+      "nodes": [
+       "a",
+       "c"
+      ],
+      "edges": [
+       "c-a"
+      ]
+     },
+     {
+      "title": "Invoke compute",
+      "text": "Manage reserved concurrency and downstream quotas.",
+      "nodes": [
+       "a",
+       "f"
+      ],
+      "edges": [
+       "a-f"
+      ]
+     },
+     {
+      "title": "Write state",
+      "text": "Design DynamoDB keys for distribution under load.",
+      "nodes": [
+       "d",
+       "f"
+      ],
+      "edges": [
+       "f-d"
+      ]
+     },
+     {
+      "title": "Cache reads",
+      "text": "ElastiCache reduces backend read pressure. S3 absorbs static asset requests without application servers.",
+      "nodes": [
+       "b",
+       "c",
+       "e",
+       "x"
+      ],
+      "edges": [
+       "e-x",
+       "c-b"
+      ]
+     }
+    ]
+   }
   }
  ],
  "flow": {

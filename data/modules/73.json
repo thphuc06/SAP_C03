@@ -101,35 +101,135 @@
     "**Rebuild** with CloudFormation or Elastic Beanstalk so the environment comes back from code, not from memory.",
     "RPO equals the snapshot interval; RTO equals the time to restore data and recreate everything."
    ],
-   "diagram": {
-    "caption": "Data flows into cheap storage; compute is rebuilt only after a disaster.",
+   "exam": "RTO of hours and lowest cost is backup and restore. The data tier of this strategy is nothing more than snapshots plus a template.",
+   "arch": {
+    "title": "Restore from backups",
+    "slide": 639,
+    "caption": "Backup and restore minimizes steady-state recovery capacity at the cost of more work during an outage.",
+    "w": 13.6,
+    "h": 6.67,
+    "groups": [
+     {
+      "kind": "onprem",
+      "label": "Primary site",
+      "x": 0.65,
+      "y": 2.49,
+      "w": 4.37,
+      "h": 1.91
+     },
+     {
+      "kind": "region",
+      "label": "Recovery Region",
+      "x": 6.0,
+      "y": 1.92,
+      "w": 7.05,
+      "h": 2.48
+     }
+    ],
     "nodes": [
      {
+      "id": "a",
+      "icon": "Res_Server",
+      "label": "On-premises data",
+      "x": 1.0,
+      "y": 2.96
+     },
+     {
+      "id": "g",
       "icon": "AWS-Storage-Gateway",
       "label": "Storage Gateway",
-      "sub": "on-premises to AWS",
-      "edge": "copy"
+      "x": 3.67,
+      "y": 2.96
      },
      {
-      "icon": "Amazon-Simple-Storage-Service",
-      "label": "S3",
-      "sub": "backups, snapshots",
-      "edge": "lifecycle"
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "Backup bucket",
+      "x": 6.35,
+      "y": 2.39
      },
      {
-      "icon": "Amazon-Simple-Storage-Service-Glacier",
-      "label": "Glacier",
-      "sub": "long-term retention",
-      "edge": "restore"
+      "id": "r",
+      "icon": "Res_Amazon-EC2_Instances",
+      "label": "Recovery fleet",
+      "x": 9.02,
+      "y": 2.96
      },
      {
-      "icon": "AWS-CloudFormation",
-      "label": "Rebuild stack",
-      "sub": "EC2, RDS from AMI"
+      "id": "d",
+      "icon": "Amazon-RDS",
+      "label": "Restored database",
+      "x": 11.7,
+      "y": 2.96
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "g"
+     },
+     {
+      "from": "g",
+      "to": "b",
+      "dash": true
+     },
+     {
+      "from": "b",
+      "to": "r"
+     },
+     {
+      "from": "b",
+      "to": "d",
+      "route": "hv"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Back up source",
+      "text": "A gateway or other approved transfer path ships data out of the primary site.",
+      "nodes": [
+       "a",
+       "g"
+      ],
+      "edges": [
+       "a-g"
+      ]
+     },
+     {
+      "title": "Retain backups",
+      "text": "Store backups in the destination Region and tier according to the plan.",
+      "nodes": [
+       "b",
+       "g"
+      ],
+      "edges": [
+       "g-b"
+      ]
+     },
+     {
+      "title": "Restore application",
+      "text": "Provision the recovery fleet using backups and infrastructure definitions.",
+      "nodes": [
+       "b",
+       "r"
+      ],
+      "edges": [
+       "b-r"
+      ]
+     },
+     {
+      "title": "Restore database",
+      "text": "Recover the database to the required point before restoring traffic.",
+      "nodes": [
+       "b",
+       "d"
+      ],
+      "edges": [
+       "b-d"
+      ]
      }
     ]
-   },
-   "exam": "RTO of hours and lowest cost is backup and restore. The data tier of this strategy is nothing more than snapshots plus a template."
+   }
   },
   {
    "heading": "Pilot light: the critical core is always on",
@@ -141,33 +241,137 @@
     "**Key limit**: it cannot serve any request until compute has been launched, so RTO is tens of minutes.",
     "Replication keeps RPO in seconds to minutes."
    ],
-   "diagram": {
-    "caption": "Pilot light: database live, servers waiting.",
+   "exam": "Data live, compute off, scale on failover: pilot light.",
+   "arch": {
+    "title": "Pilot light recovery",
+    "slide": 640,
+    "caption": "Keep a data replica running and launch the rest of the stack when recovering.",
+    "w": 11.15,
+    "h": 5.8,
+    "groups": [
+     {
+      "kind": "onprem",
+      "label": "Primary site",
+      "x": 0.65,
+      "y": 1.13,
+      "w": 4.45,
+      "h": 1.91
+     },
+     {
+      "kind": "region",
+      "label": "Recovery Region",
+      "x": 6.15,
+      "y": 1.13,
+      "w": 4.45,
+      "h": 4.41
+     }
+    ],
     "nodes": [
      {
-      "label": "Corporate data centre",
-      "sub": "primary site",
-      "edge": "replicate"
+      "id": "a",
+      "icon": "Res_Server",
+      "label": "Primary app",
+      "x": 1.0,
+      "y": 1.6
      },
      {
+      "id": "p",
+      "icon": "Res_Database",
+      "label": "Primary database",
+      "x": 3.75,
+      "y": 1.6
+     },
+     {
+      "id": "d",
       "icon": "Amazon-RDS",
-      "label": "RDS (running)",
-      "sub": "receives replication",
-      "edge": "promote"
+      "label": "Running replica",
+      "x": 6.5,
+      "y": 1.6
      },
      {
-      "icon": "Amazon-EC2",
-      "label": "EC2 (not running)",
-      "sub": "AMIs ready, scale up"
+      "id": "w",
+      "icon": "Res_Amazon-EC2_Instances",
+      "label": "Launch on recovery",
+      "x": 6.5,
+      "y": 4.1
      },
      {
+      "id": "r",
       "icon": "Amazon-Route-53",
       "label": "Route 53",
-      "sub": "flip DNS on failover"
+      "x": 9.25,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "p"
+     },
+     {
+      "from": "p",
+      "to": "d",
+      "dash": true
+     },
+     {
+      "from": "d",
+      "to": "w",
+      "label": "Activate application",
+      "dash": true
+     },
+     {
+      "from": "r",
+      "to": "w",
+      "dash": true
+     }
+    ],
+    "steps": [
+     {
+      "title": "Production access",
+      "text": "The workload still runs at the primary location.",
+      "nodes": [
+       "a",
+       "p"
+      ],
+      "edges": [
+       "a-p"
+      ]
+     },
+     {
+      "title": "Replicate data",
+      "text": "The recovery site continuously maintains a small critical data tier.",
+      "nodes": [
+       "d",
+       "p"
+      ],
+      "edges": [
+       "p-d"
+      ]
+     },
+     {
+      "title": "Activate application",
+      "text": "Launch compute when failover is required and connect it to the promoted database.",
+      "nodes": [
+       "d",
+       "w"
+      ],
+      "edges": [
+       "d-w"
+      ]
+     },
+     {
+      "title": "Redirect clients",
+      "text": "Update the routing policy after validating the replacement stack.",
+      "nodes": [
+       "r",
+       "w"
+      ],
+      "edges": [
+       "r-w"
+      ]
      }
     ]
-   },
-   "exam": "Data live, compute off, scale on failover: pilot light."
+   }
   },
   {
    "heading": "Warm standby: the whole system, but small",
@@ -212,35 +416,181 @@
      ]
     ]
    },
-   "diagram": {
-    "caption": "Warm standby: everything runs, just small.",
+   "exam": "Full stack at minimum size, can scale to production load: warm standby. If it must answer at once at reduced capacity, it is not pilot light.",
+   "arch": {
+    "title": "Warm standby recovery",
+    "slide": 641,
+    "caption": "The recovery site runs a smaller working stack that scales after failover.",
+    "w": 13.6,
+    "h": 6.67,
+    "groups": [
+     {
+      "kind": "onprem",
+      "label": "Primary site",
+      "x": 6.0,
+      "y": 4.5,
+      "w": 4.37,
+      "h": 1.91
+     },
+     {
+      "kind": "region",
+      "label": "Recovery Region",
+      "x": 6.0,
+      "y": 1.13,
+      "w": 7.05,
+      "h": 1.91
+     }
+    ],
     "nodes": [
      {
+      "id": "u",
+      "icon": "Res_Users",
+      "label": "Users",
+      "x": 1.0,
+      "y": 1.6
+     },
+     {
+      "id": "r",
       "icon": "Amazon-Route-53",
       "label": "Route 53",
-      "sub": "failover record",
-      "edge": "route"
+      "x": 3.67,
+      "y": 1.6
      },
      {
-      "icon": "Elastic-Load-Balancing",
-      "label": "Load balancer",
-      "sub": "always up",
-      "edge": "forward"
+      "id": "a",
+      "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+      "label": "Standby ALB",
+      "x": 6.35,
+      "y": 1.6
      },
      {
-      "icon": "Amazon-EC2-Auto-Scaling",
-      "label": "Auto Scaling",
-      "sub": "minimum capacity",
-      "edge": "read/write"
+      "id": "e",
+      "icon": "Res_Amazon-EC2_Instances",
+      "label": "Small running fleet",
+      "x": 9.02,
+      "y": 1.6
      },
      {
+      "id": "d",
       "icon": "Amazon-RDS",
-      "label": "DB replica",
-      "sub": "promoted on failover"
+      "label": "Standby database",
+      "x": 11.7,
+      "y": 1.6
+     },
+     {
+      "id": "p",
+      "icon": "Res_Server",
+      "label": "Primary application",
+      "x": 6.35,
+      "y": 4.97
+     },
+     {
+      "id": "q",
+      "icon": "Res_Database",
+      "label": "Primary database",
+      "x": 9.02,
+      "y": 4.97
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "r"
+     },
+     {
+      "from": "r",
+      "to": "p",
+      "label": "Primary route"
+     },
+     {
+      "from": "q",
+      "to": "d",
+      "label": "Replicate database",
+      "dash": true
+     },
+     {
+      "from": "r",
+      "to": "a",
+      "dash": true
+     },
+     {
+      "from": "a",
+      "to": "e"
+     },
+     {
+      "from": "e",
+      "to": "d"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Resolve application",
+      "text": "Users normally resolve the primary endpoint.",
+      "nodes": [
+       "r",
+       "u"
+      ],
+      "edges": [
+       "u-r"
+      ]
+     },
+     {
+      "title": "Primary route",
+      "text": "Production traffic uses the main site until failover.",
+      "nodes": [
+       "p",
+       "r"
+      ],
+      "edges": [
+       "r-p"
+      ]
+     },
+     {
+      "title": "Replicate database",
+      "text": "The standby datastore already receives ongoing changes.",
+      "nodes": [
+       "d",
+       "q"
+      ],
+      "edges": [
+       "q-d"
+      ]
+     },
+     {
+      "title": "Failover route",
+      "text": "A routing change directs clients to the recovery site.",
+      "nodes": [
+       "a",
+       "r"
+      ],
+      "edges": [
+       "r-a"
+      ]
+     },
+     {
+      "title": "Scale running fleet",
+      "text": "The standby application is already operational and scales up when needed.",
+      "nodes": [
+       "a",
+       "e"
+      ],
+      "edges": [
+       "a-e"
+      ]
+     },
+     {
+      "title": "Use recovered data",
+      "text": "The standby database must be writable for production operations.",
+      "nodes": [
+       "d",
+       "e"
+      ],
+      "edges": [
+       "e-d"
+      ]
      }
     ]
-   },
-   "exam": "Full stack at minimum size, can scale to production load: warm standby. If it must answer at once at reduced capacity, it is not pilot light."
+   }
   },
   {
    "heading": "Multi-site (hot site) and all-AWS multi-Region",
@@ -253,35 +603,342 @@
     "Cost is roughly double, plus replication and inter-Region data transfer. Use it only when the business case needs near-zero downtime.",
     "A hybrid hot site can run production-scale application tiers on premises and in AWS while replicating database changes. An all-AWS design can run both Regional application tiers and use Aurora Global Database for cross-Region database replication. In either case, the database topology determines whether its writer needs promotion."
    ],
-   "diagram": {
-    "caption": "All-AWS multi-Region: two live stacks, one global database.",
-    "nodes": [
-     {
-      "icon": "Amazon-Route-53",
-      "label": "Route 53",
-      "sub": "health-checked records",
-      "edge": "active"
-     },
-     {
-      "icon": "Elastic-Load-Balancing",
-      "label": "Region A stack",
-      "sub": "ELB plus ASG",
-      "edge": "writes"
-     },
-     {
-      "icon": "Amazon-Aurora",
-      "label": "Aurora Global",
-      "sub": "primary Region",
-      "edge": "replicate"
-     },
-     {
-      "icon": "Amazon-Aurora",
-      "label": "Aurora secondary",
-      "sub": "Region B, low lag"
-     }
-    ]
-   },
-   "exam": "Near-zero RTO and RPO, two Regions, money no object: multi-site or active-active. See module 37 for ARC and Global Accelerator."
+   "exam": "Near-zero RTO and RPO, two Regions, money no object: multi-site or active-active. See module 37 for ARC and Global Accelerator.",
+   "arch": [
+    {
+     "title": "Hybrid hot-site failover",
+     "slide": 642,
+     "caption": "Both the on-premises site and AWS run production-capable application tiers.",
+     "w": 13.6,
+     "h": 6.67,
+     "groups": [
+      {
+       "kind": "onprem",
+       "label": "Primary site",
+       "x": 6.0,
+       "y": 1.13,
+       "w": 4.37,
+       "h": 1.91
+      },
+      {
+       "kind": "region",
+       "label": "AWS recovery Region",
+       "x": 6.0,
+       "y": 4.5,
+       "w": 7.05,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Users",
+       "label": "Users",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "r",
+       "icon": "Amazon-Route-53",
+       "label": "Route 53",
+       "x": 3.67,
+       "y": 1.6
+      },
+      {
+       "id": "p",
+       "icon": "Res_Server",
+       "label": "Primary application",
+       "x": 6.35,
+       "y": 1.6
+      },
+      {
+       "id": "d",
+       "icon": "Res_Database",
+       "label": "Primary database",
+       "x": 9.02,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "Recovery ALB",
+       "x": 6.35,
+       "y": 4.97
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "Recovery fleet",
+       "x": 9.02,
+       "y": 4.97
+      },
+      {
+       "id": "ro",
+       "icon": "Amazon-RDS",
+       "label": "Database replica",
+       "x": 11.7,
+       "y": 4.97
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "r"
+      },
+      {
+       "from": "r",
+       "to": "p"
+      },
+      {
+       "from": "r",
+       "to": "a",
+       "label": "Alternate traffic"
+      },
+      {
+       "from": "a",
+       "to": "e"
+      },
+      {
+       "from": "d",
+       "to": "ro",
+       "label": "Replicate data",
+       "dash": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Resolve application",
+       "text": "The DNS policy can route to available sites.",
+       "nodes": [
+        "r",
+        "u"
+       ],
+       "edges": [
+        "u-r"
+       ]
+      },
+      {
+       "title": "Primary traffic",
+       "text": "The on-premises application tier operates at production capacity.",
+       "nodes": [
+        "p",
+        "r"
+       ],
+       "edges": [
+        "r-p"
+       ]
+      },
+      {
+       "title": "Alternate traffic",
+       "text": "A second site also has production-capable capacity.",
+       "nodes": [
+        "a",
+        "r"
+       ],
+       "edges": [
+        "r-a"
+       ]
+      },
+      {
+       "title": "Serve requests",
+       "text": "The load balancer sends work to the running recovery fleet.",
+       "nodes": [
+        "a",
+        "e"
+       ],
+       "edges": [
+        "a-e"
+       ]
+      },
+      {
+       "title": "Replicate data",
+       "text": "The database writer and recovery replica have their own failover procedure.",
+       "nodes": [
+        "d",
+        "ro"
+       ],
+       "edges": [
+        "d-ro"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "All-AWS multi-Region hot site",
+     "slide": 643,
+     "caption": "The application runs in both Regions while Aurora Global Database replicates storage.",
+     "w": 11.15,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "asg",
+       "label": "Auto Scaling A",
+       "x": 3.4,
+       "y": 1.13,
+       "w": 1.7,
+       "h": 1.91
+      },
+      {
+       "kind": "asg",
+       "label": "Auto Scaling B",
+       "x": 3.4,
+       "y": 3.63,
+       "w": 1.7,
+       "h": 1.91
+      },
+      {
+       "kind": "region",
+       "label": "Region A",
+       "x": 0.65,
+       "y": 0.62,
+       "w": 7.2,
+       "h": 2.99
+      },
+      {
+       "kind": "region",
+       "label": "Region B",
+       "x": 0.65,
+       "y": 3.12,
+       "w": 7.2,
+       "h": 2.57
+      }
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "ALB A",
+       "x": 1.0,
+       "y": 2.17
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "Production A",
+       "x": 3.75,
+       "y": 1.6
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-Aurora",
+       "label": "Aurora writer",
+       "x": 6.5,
+       "y": 1.6
+      },
+      {
+       "id": "r",
+       "icon": "Amazon-Route-53",
+       "label": "Route 53",
+       "x": 9.25,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "ALB B",
+       "x": 1.0,
+       "y": 4.1
+      },
+      {
+       "id": "f",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "Production B",
+       "x": 3.75,
+       "y": 4.1
+      },
+      {
+       "id": "s",
+       "icon": "Amazon-Aurora",
+       "label": "Aurora secondary",
+       "x": 6.5,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "r",
+       "to": "a",
+       "route": "vh"
+      },
+      {
+       "from": "r",
+       "to": "b",
+       "label": "Active routing",
+       "route": "vhv"
+      },
+      {
+       "from": "a",
+       "to": "e"
+      },
+      {
+       "from": "b",
+       "to": "f"
+      },
+      {
+       "from": "d",
+       "to": "s",
+       "dash": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Active routing",
+       "text": "Route 53 can send traffic to the first production fleet.",
+       "nodes": [
+        "a",
+        "r"
+       ],
+       "edges": [
+        "r-a"
+       ]
+      },
+      {
+       "title": "Active routing",
+       "text": "The second fleet also has production capacity.",
+       "nodes": [
+        "b",
+        "r"
+       ],
+       "edges": [
+        "r-b"
+       ]
+      },
+      {
+       "title": "Healthy targets",
+       "text": "The first application tier scales independently.",
+       "nodes": [
+        "a",
+        "e"
+       ],
+       "edges": [
+        "a-e"
+       ]
+      },
+      {
+       "title": "Healthy targets",
+       "text": "The second tier scales independently.",
+       "nodes": [
+        "b",
+        "f"
+       ],
+       "edges": [
+        "b-f"
+       ]
+      },
+      {
+       "title": "Replicate storage",
+       "text": "Aurora Global Database replicates changes with a distinct failover process for the writer.",
+       "nodes": [
+        "d",
+        "s"
+       ],
+       "edges": [
+        "d-s"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "Disaster recovery tips by theme",
@@ -326,34 +983,95 @@
     "**Stop conditions** are CloudWatch alarms: the experiment halts automatically if customers are hurt.",
     "Results flow to CloudWatch and EventBridge so you can see performance, observability and resilience gaps."
    ],
-   "diagram": {
-    "caption": "FIS runs a template, watches alarms and stops if they fire.",
+   "exam": "Prove a workload survives instance, AZ or dependency failure, with automatic abort: FIS with CloudWatch alarm stop conditions.",
+   "arch": {
+    "title": "Fault Injection Service experiment",
+    "slide": 645,
+    "caption": "Controlled experiments apply bounded faults and stop if an alarm crosses the limit.",
+    "w": 11.15,
+    "h": 5.8,
     "nodes": [
      {
-      "icon": "AWS-Fault-Injection-Service",
-      "label": "Experiment template",
-      "sub": "actions, targets, role",
-      "edge": "start"
+      "id": "u",
+      "icon": "Res_User",
+      "label": "Operator",
+      "x": 1.0,
+      "y": 2.52
      },
      {
-      "icon": "Amazon-EC2",
-      "label": "Target resources",
-      "sub": "EC2, ECS, EKS, RDS",
-      "edge": "metrics"
+      "id": "f",
+      "icon": "Res_Generic-Application",
+      "label": "AWS FIS experiment",
+      "x": 3.75,
+      "y": 1.95
      },
      {
-      "icon": "Amazon-CloudWatch",
+      "id": "t",
+      "icon": "Res_Amazon-EC2_Instances",
+      "label": "Selected targets",
+      "x": 6.5,
+      "y": 2.52
+     },
+     {
+      "id": "m",
+      "icon": "Res_Amazon-CloudWatch_Alarm",
       "label": "CloudWatch alarm",
-      "sub": "stop condition",
-      "edge": "stop or finish"
+      "x": 9.25,
+      "y": 2.52
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "f"
      },
      {
-      "label": "Results",
-      "sub": "gaps to fix"
+      "from": "f",
+      "to": "t"
+     },
+     {
+      "from": "m",
+      "to": "f",
+      "dash": true,
+      "route": "vh"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Start approved test",
+      "text": "Use a configured experiment template, permitted targets and guardrails.",
+      "nodes": [
+       "f",
+       "u"
+      ],
+      "edges": [
+       "u-f"
+      ]
+     },
+     {
+      "title": "Run experiment",
+      "text": "The experiment targets the specified resources and has bounded scope and duration.",
+      "nodes": [
+       "f",
+       "t"
+      ],
+      "edges": [
+       "f-t"
+      ]
+     },
+     {
+      "title": "Stop condition",
+      "text": "A CloudWatch alarm stops the experiment when a reliability threshold is reached.",
+      "nodes": [
+       "f",
+       "m"
+      ],
+      "edges": [
+       "m-f"
+      ]
      }
     ]
-   },
-   "exam": "Prove a workload survives instance, AZ or dependency failure, with automatic abort: FIS with CloudWatch alarm stop conditions."
+   }
   },
   {
    "heading": "On-premises strategy: which tool does which job",
@@ -451,32 +1169,6 @@
     "**Failback** returns workloads to the original site once it is repaired.",
     "Sources can be on-premises, other clouds, or AWS (Region to Region, AZ to AZ)."
    ],
-   "diagram": {
-    "caption": "DRS replicates continuously to a cheap staging area and launches full servers only on demand.",
-    "nodes": [
-     {
-      "label": "Source servers",
-      "sub": "data centre or any cloud",
-      "edge": "agent, seconds"
-     },
-     {
-      "icon": "AWS-Elastic-Disaster-Recovery",
-      "label": "Staging area",
-      "sub": "small servers, EBS",
-      "edge": "failover, minutes"
-     },
-     {
-      "icon": "Amazon-EC2",
-      "label": "Recovery instances",
-      "sub": "full-size EC2 and EBS",
-      "edge": "failback"
-     },
-     {
-      "label": "Original site",
-      "sub": "restored"
-     }
-    ]
-   },
    "table": {
     "head": [
      "",
@@ -506,7 +1198,128 @@
      ]
     ]
    },
-   "exam": "On-premises servers, RPO of seconds, RTO of minutes, low standing cost, and a way back: Elastic Disaster Recovery."
+   "exam": "On-premises servers, RPO of seconds, RTO of minutes, low standing cost, and a way back: Elastic Disaster Recovery.",
+   "arch": {
+    "title": "DRS failover and failback",
+    "slide": 649,
+    "caption": "DRS keeps copies in staging and launches recovery instances when needed.",
+    "w": 11.15,
+    "h": 5.8,
+    "groups": [
+     {
+      "kind": "onprem",
+      "label": "Protected site",
+      "x": 0.65,
+      "y": 2.05,
+      "w": 1.7,
+      "h": 1.91
+     },
+     {
+      "kind": "private",
+      "label": "Staging subnet",
+      "x": 3.4,
+      "y": 2.05,
+      "w": 4.45,
+      "h": 1.91
+     },
+     {
+      "kind": "private",
+      "label": "Recovery subnet",
+      "x": 8.265,
+      "y": 2.05,
+      "w": 2.335,
+      "h": 1.91
+     },
+     {
+      "kind": "vpc",
+      "label": "Recovery VPC",
+      "x": 3.22,
+      "y": 1.54,
+      "w": 7.56,
+      "h": 2.57
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_Server",
+      "label": "Protected servers",
+      "x": 1.0,
+      "y": 2.52
+     },
+     {
+      "id": "r",
+      "icon": "AWS-Elastic-Disaster-Recovery",
+      "label": "Replication servers",
+      "x": 3.75,
+      "y": 2.52
+     },
+     {
+      "id": "b",
+      "icon": "Amazon-Elastic-Block-Store",
+      "label": "Staging disks",
+      "x": 6.5,
+      "y": 2.52
+     },
+     {
+      "id": "d",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "Recovery instances",
+      "x": 9.25,
+      "y": 2.52
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "r",
+      "dash": true
+     },
+     {
+      "from": "r",
+      "to": "b"
+     },
+     {
+      "from": "b",
+      "to": "d"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Replicate changes",
+      "text": "The source agent continuously copies blocks to the low-cost recovery environment.",
+      "nodes": [
+       "a",
+       "r"
+      ],
+      "edges": [
+       "a-r"
+      ]
+     },
+     {
+      "title": "Write staging disks",
+      "text": "Replication stores recoverable data before you need full-size application instances.",
+      "nodes": [
+       "b",
+       "r"
+      ],
+      "edges": [
+       "r-b"
+      ]
+     },
+     {
+      "title": "Launch recovery",
+      "text": "Use a recovery point to start the EC2 workload during a drill or failover.",
+      "nodes": [
+       "b",
+       "d"
+      ],
+      "edges": [
+       "b-d"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "AWS Backup: one place to manage backups",
@@ -597,29 +1410,158 @@
     "Copies can be scheduled for **centralised backup accounts** under a delegated administrator.",
     "Restore a copy into the DR Region for backup-and-restore, or into a clean account after ransomware."
    ],
-   "diagram": {
-    "caption": "A copy rule moves recovery points out of the account and Region that could fail.",
+   "exam": "Backup must survive a Region outage: cross-Region copy. Must survive a compromised or deleted account: cross-account copy to a dedicated backup account.",
+   "arch": {
+    "title": "Central backup and cross-Region copy",
+    "slide": 654,
+    "caption": "A central backup plan writes recovery points to an approved vault and copies them for recovery.",
+    "w": 16,
+    "h": 7.84,
+    "groups": [
+     {
+      "kind": "region",
+      "label": "Primary Region",
+      "x": 0.65,
+      "y": 2.5,
+      "w": 12.18,
+      "h": 2.48
+     },
+     {
+      "kind": "region",
+      "label": "Recovery Region",
+      "x": 13.115,
+      "y": 3.07,
+      "w": 2.335,
+      "h": 1.91
+     }
+    ],
     "nodes": [
      {
-      "icon": "AWS-Backup",
-      "label": "Source vault",
-      "sub": "workload account, Region A",
-      "edge": "copy rule"
+      "id": "a",
+      "icon": "Res_Amazon-EC2_Instances",
+      "label": "Compute resources",
+      "x": 1.0,
+      "y": 2.97
      },
      {
-      "icon": "AWS-Key-Management-Service",
-      "label": "Customer key",
-      "sub": "shared with destination",
-      "edge": "allowed by policy"
+      "id": "d",
+      "icon": "Amazon-RDS",
+      "label": "Database resources",
+      "x": 3.62,
+      "y": 3.54
      },
      {
+      "id": "e",
+      "icon": "Amazon-EFS",
+      "label": "File resources",
+      "x": 6.24,
+      "y": 3.54
+     },
+     {
+      "id": "b",
       "icon": "AWS-Backup",
-      "label": "Destination vault",
-      "sub": "backup account, Region B"
+      "label": "AWS Backup",
+      "x": 8.86,
+      "y": 2.97
+     },
+     {
+      "id": "v",
+      "icon": "Res_AWS-Backup_Backup-Vault",
+      "label": "Primary vault",
+      "x": 11.48,
+      "y": 3.54
+     },
+     {
+      "id": "r",
+      "icon": "Res_AWS-Backup_Backup-Vault",
+      "label": "Recovery vault",
+      "x": 14.1,
+      "y": 3.54
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b"
+     },
+     {
+      "from": "d",
+      "to": "b",
+      "route": "vh"
+     },
+     {
+      "from": "e",
+      "to": "b"
+     },
+     {
+      "from": "b",
+      "to": "v",
+      "dash": true
+     },
+     {
+      "from": "v",
+      "to": "r",
+      "dash": true
+     }
+    ],
+    "steps": [
+     {
+      "title": "Select resources",
+      "text": "The backup plan includes compute resources by selection or tag.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Select databases",
+      "text": "The same plan can include supported database types.",
+      "nodes": [
+       "b",
+       "d"
+      ],
+      "edges": [
+       "d-b"
+      ]
+     },
+     {
+      "title": "Select file systems",
+      "text": "The plan includes file data where supported.",
+      "nodes": [
+       "b",
+       "e"
+      ],
+      "edges": [
+       "e-b"
+      ]
+     },
+     {
+      "title": "Store recovery points",
+      "text": "Backup jobs write recovery points to the selected vault.",
+      "nodes": [
+       "b",
+       "v"
+      ],
+      "edges": [
+       "b-v"
+      ]
+     },
+     {
+      "title": "Copy recovery points",
+      "text": "An optional copy action protects against Region or account loss.",
+      "nodes": [
+       "r",
+       "v"
+      ],
+      "edges": [
+       "v-r"
+      ]
      }
     ]
-   },
-   "exam": "Backup must survive a Region outage: cross-Region copy. Must survive a compromised or deleted account: cross-account copy to a dedicated backup account."
+   }
   },
   {
    "heading": "AWS Backup Vault Lock",
@@ -658,7 +1600,81 @@
     "The lock is on the **vault**, so it covers everything stored there. Existing recovery points are not affected by a maximum.",
     "Together with a cross-account copy it gives a backup an attacker with admin credentials cannot erase. See module 39 for logically air-gapped vaults and multi-party approval."
    ],
-   "exam": "Even the root user cannot delete backups for seven years: Backup Vault Lock in compliance mode with a minimum retention of seven years."
+   "exam": "Even the root user cannot delete backups for seven years: Backup Vault Lock in compliance mode with a minimum retention of seven years.",
+   "arch": {
+    "title": "Backup Vault Lock",
+    "slide": 655,
+    "caption": "Compliance-mode Vault Lock protects retained recovery points against premature deletion.",
+    "w": 9,
+    "h": 5.8,
+    "nodes": [
+     {
+      "id": "b",
+      "icon": "AWS-Backup",
+      "label": "AWS Backup",
+      "x": 1.0,
+      "y": 2.52
+     },
+     {
+      "id": "v",
+      "icon": "Res_AWS-Backup_Backup-Vault",
+      "label": "Backup vault",
+      "x": 4.05,
+      "y": 2.52
+     },
+     {
+      "id": "l",
+      "icon": "Res_AWS-Backup_Vault-Lock",
+      "label": "Compliance lock",
+      "x": 7.1,
+      "y": 2.52
+     }
+    ],
+    "edges": [
+     {
+      "from": "b",
+      "to": "v"
+     },
+     {
+      "from": "l",
+      "to": "v"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Architecture overview",
+      "text": "Compliance-mode Vault Lock protects retained recovery points against premature deletion.",
+      "nodes": [
+       "b",
+       "v",
+       "l"
+      ],
+      "edges": []
+     },
+     {
+      "title": "Write recovery point",
+      "text": "Backups are assigned a retention period when stored.",
+      "nodes": [
+       "b",
+       "v"
+      ],
+      "edges": [
+       "b-v"
+      ]
+     },
+     {
+      "title": "Enforce retention",
+      "text": "Compliance mode makes the rule immutable after its grace time.",
+      "nodes": [
+       "l",
+       "v"
+      ],
+      "edges": [
+       "l-v"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Reading the scenario",

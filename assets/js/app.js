@@ -263,7 +263,10 @@ function drawArch(el,a,color,uid){
   const rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const draw=()=>{const SW=st.clientWidth;if(!SW)return;const mob=innerWidth<860,p=mob?6:12;
     const maxH=$('.astory',el)?Math.min(innerHeight*(mob?.5:.56),mob?420:560):Math.min(innerHeight*.8,680);
-    const u0=Math.min((SW-p*2)/a.w,(maxH-p*2)/a.h),u=mob?Math.max(40,u0):u0,CW=Math.max(SW,Math.ceil(u*a.w+p*2)),ox=(CW-u*a.w)/2,oy=p,H=Math.ceil(u*a.h+p*2);
+    const bb=[a.w,a.h,0,0],ext=(x0,y0,x1,y1)=>{bb[0]=Math.min(bb[0],x0);bb[1]=Math.min(bb[1],y0);bb[2]=Math.max(bb[2],x1);bb[3]=Math.max(bb[3],y1)};
+    (a.groups||[]).forEach(g=>ext(g.x,g.y,g.x+g.w,g.y+g.h));(a.nodes||[]).forEach(n=>ext(n.x-.35,n.y-.05,n.x+1.35,n.y+(n.sub?1.45:1.25)));(a.notes||[]).forEach(n=>ext(n.x,n.y,n.x+(n.w||3),n.y+Math.max(.8,String(n.text).length/((n.w||3)*9))));
+    const bx0=Math.max(0,bb[0]-.15),by0=Math.max(0,bb[1]-.15),AW=Math.min(a.w,bb[2]+.15)-bx0,AH=Math.min(a.h,bb[3]+.15)-by0;
+    const u0=Math.min((SW-p*2)/AW,(maxH-p*2)/AH,mob?90:120),u=mob?Math.max(40,u0):u0,CW=Math.max(SW,Math.ceil(u*AW+p*2)),ox=(CW-u*AW)/2-bx0*u,oy=p-by0*u,H=Math.ceil(u*AH+p*2);
     st.style.height=H+'px';st.classList.toggle('pan',CW>SW+1);svg.setAttribute('viewBox',`0 0 ${CW} ${H}`);svg.setAttribute('height',H);svg.style.width=CW+'px';
     const X=v=>ox+v*u,Y=v=>oy+v*u,isz=Math.max(20,Math.min(48,u*.6)),fs=u<56?10:u<80?11:12,lh=fs+2;
     const maxc=Math.max(7,Math.floor(u*1.8/(fs*.56)));

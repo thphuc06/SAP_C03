@@ -219,34 +219,147 @@
      ]
     ]
    },
-   "diagram": {
-    "caption": "Two ways for an account A user to touch an S3 bucket in account B.",
-    "nodes": [
-     {
-      "icon": "AWS-Identity-and-Access-Management",
-      "label": "User, account A",
-      "sub": "starts with own rights",
-      "edge": "assume role"
-     },
-     {
-      "icon": "AWS-Identity-and-Access-Management",
-      "label": "Role, account B",
-      "sub": "only B's permissions",
-      "edge": "access"
-     },
-     {
-      "icon": "Amazon-Simple-Storage-Service",
-      "label": "S3 bucket",
-      "sub": "account B"
-     }
-    ]
-   },
    "points": [
     "Example for the resource-policy route: a user in account A scans a DynamoDB table **in account A** and writes the result to an S3 bucket **in account B**. If the user assumed a role in B, the permission to read the table in A would be lost mid-task. A **bucket policy** in B naming the user avoids that.",
     "Services that support resource-based policies include S3, SNS, SQS, Lambda, ECR, AWS Backup, EFS, Glacier vaults, Cloud9, AWS Artifact, Secrets Manager, ACM, KMS, CloudWatch Logs, API Gateway and EventBridge.",
     "See module 16 for who must allow what in same-account and cross-account requests."
    ],
-   "exam": "Needs both the caller's own resources and another account's in the same operation: resource-based policy, not a role switch."
+   "exam": "Needs both the caller's own resources and another account's in the same operation: resource-based policy, not a role switch.",
+   "arch": {
+    "title": "Role and bucket-policy access",
+    "slide": 14,
+    "caption": "A role session and a direct bucket grant provide two different cross-account access paths.",
+    "w": 9,
+    "h": 5.8,
+    "groups": [
+     {
+      "kind": "account",
+      "label": "Account A",
+      "x": 0.65,
+      "y": 1.13,
+      "w": 1.7,
+      "h": 4.41
+     },
+     {
+      "kind": "account",
+      "label": "Account B",
+      "x": 3.7,
+      "y": 1.13,
+      "w": 4.75,
+      "h": 4.41
+     }
+    ],
+    "nodes": [
+     {
+      "id": "ua",
+      "icon": "Res_User",
+      "label": "Caller A",
+      "x": 1.0,
+      "y": 1.6
+     },
+     {
+      "id": "r",
+      "icon": "Res_AWS-Identity-Access-Management_Role",
+      "label": "Role in B",
+      "x": 4.05,
+      "y": 1.6
+     },
+     {
+      "id": "ba",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "Bucket B",
+      "x": 7.1,
+      "y": 1.6
+     },
+     {
+      "id": "ub",
+      "icon": "Res_User",
+      "label": "Caller A",
+      "x": 1.0,
+      "y": 4.1
+     },
+     {
+      "id": "p",
+      "icon": "Res_AWS-Identity-Access-Management_Permissions",
+      "label": "Bucket policy",
+      "x": 4.05,
+      "y": 4.1
+     },
+     {
+      "id": "bb",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "Bucket B",
+      "x": 7.1,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "ua",
+      "to": "r",
+      "label": "AssumeRole"
+     },
+     {
+      "from": "r",
+      "to": "ba",
+      "label": "Access bucket"
+     },
+     {
+      "from": "ub",
+      "to": "p"
+     },
+     {
+      "from": "p",
+      "to": "bb"
+     }
+    ],
+    "steps": [
+     {
+      "title": "AssumeRole",
+      "text": "The caller in account A requests credentials for an IAM role trusted by account B.",
+      "nodes": [
+       "r",
+       "ua"
+      ],
+      "edges": [
+       "ua-r"
+      ]
+     },
+     {
+      "title": "Access bucket",
+      "text": "The assumed role's permissions govern its S3 requests.",
+      "nodes": [
+       "ba",
+       "r"
+      ],
+      "edges": [
+       "r-ba"
+      ]
+     },
+     {
+      "title": "Direct access",
+      "text": "A bucket policy can authorize the caller in account A directly.",
+      "nodes": [
+       "p",
+       "ub"
+      ],
+      "edges": [
+       "ub-p"
+      ]
+     },
+     {
+      "title": "Apply policy",
+      "text": "The bucket policy evaluates the request while the caller retains its original identity.",
+      "nodes": [
+       "bb",
+       "p"
+      ],
+      "edges": [
+       "p-bb"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Permissions boundaries",
@@ -319,7 +432,249 @@
      ]
     ]
    },
-   "exam": "'Find resources shared outside the organisation' or 'build a policy from CloudTrail activity' both point to Access Analyzer. See module 16 for the internal and unused-access analysers."
+   "exam": "'Find resources shared outside the organisation' or 'build a policy from CloudTrail activity' both point to Access Analyzer. See module 16 for the internal and unused-access analysers.",
+   "arch": [
+    {
+     "title": "Access Analyzer trust boundary",
+     "slide": 18,
+     "caption": "Identify policy grants that reach a principal outside the selected account or organization.",
+     "w": 9,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "account",
+       "label": "Zone of trust",
+       "x": 0.65,
+       "y": 3.63,
+       "w": 7.8,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "outside",
+       "icon": "Res_User",
+       "label": "External principal",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Res_AWS-Identity-Access-Management_IAM-Access-Analyzer",
+       "label": "IAM Access Analyzer",
+       "x": 7.1,
+       "y": 1.6
+      },
+      {
+       "id": "inside",
+       "icon": "Res_User",
+       "label": "Internal principal",
+       "x": 1.0,
+       "y": 4.1
+      },
+      {
+       "id": "bucket",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "S3 bucket",
+       "x": 4.05,
+       "y": 4.1
+      },
+      {
+       "id": "r",
+       "icon": "Res_AWS-Identity-Access-Management_Role",
+       "label": "IAM role",
+       "x": 7.1,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "inside",
+       "to": "bucket"
+      },
+      {
+       "from": "outside",
+       "to": "bucket",
+       "label": "External grant"
+      },
+      {
+       "from": "r",
+       "to": "a",
+       "label": "Analyze trust",
+       "dash": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Internal access",
+       "text": "The analyzer treats principals in the selected zone as trusted.",
+       "nodes": [
+        "bucket",
+        "inside"
+       ],
+       "edges": [
+        "inside-bucket"
+       ]
+      },
+      {
+       "title": "External grant",
+       "text": "A resource policy granting access outside the zone can produce a finding.",
+       "nodes": [
+        "bucket",
+        "outside"
+       ],
+       "edges": [
+        "outside-bucket"
+       ]
+      },
+      {
+       "title": "Analyze trust",
+       "text": "An external access analyzer also evaluates role trust and other supported resource policies.",
+       "nodes": [
+        "a",
+        "r"
+       ],
+       "edges": [
+        "r-a"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Generate a least-privilege policy",
+     "slide": 19,
+     "caption": "CloudTrail activity informs IAM Access Analyzer policy generation.",
+     "w": 11.15,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "f",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Lambda function",
+       "x": 1.0,
+       "y": 2.17
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "S3 bucket",
+       "x": 3.75,
+       "y": 1.6
+      },
+      {
+       "id": "k",
+       "icon": "Amazon-Kinesis-Data-Streams",
+       "label": "Kinesis Data Streams",
+       "x": 6.5,
+       "y": 1.6
+      },
+      {
+       "id": "t",
+       "icon": "AWS-CloudTrail",
+       "label": "AWS CloudTrail",
+       "x": 1.0,
+       "y": 4.1
+      },
+      {
+       "id": "a",
+       "icon": "Res_AWS-Identity-Access-Management_IAM-Access-Analyzer",
+       "label": "IAM Access Analyzer",
+       "x": 6.5,
+       "y": 4.1
+      },
+      {
+       "id": "p",
+       "icon": "Res_AWS-Identity-Access-Management_Permissions",
+       "label": "Generated policy",
+       "x": 9.25,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "f",
+       "to": "b"
+      },
+      {
+       "from": "f",
+       "to": "k",
+       "route": "hv"
+      },
+      {
+       "from": "f",
+       "to": "t",
+       "dash": true
+      },
+      {
+       "from": "t",
+       "to": "a",
+       "label": "Review activity",
+       "dash": true
+      },
+      {
+       "from": "a",
+       "to": "p"
+      }
+     ],
+     "steps": [
+      {
+       "title": "API calls",
+       "text": "The workload makes S3 requests for its legitimate work.",
+       "nodes": [
+        "b",
+        "f"
+       ],
+       "edges": [
+        "f-b"
+       ]
+      },
+      {
+       "title": "API calls",
+       "text": "The same workload writes data to Data Streams.",
+       "nodes": [
+        "f",
+        "k"
+       ],
+       "edges": [
+        "f-k"
+       ]
+      },
+      {
+       "title": "Record requests",
+       "text": "CloudTrail records supported activity used in policy generation.",
+       "nodes": [
+        "f",
+        "t"
+       ],
+       "edges": [
+        "f-t"
+       ]
+      },
+      {
+       "title": "Review activity",
+       "text": "IAM Access Analyzer examines the selected CloudTrail events.",
+       "nodes": [
+        "a",
+        "t"
+       ],
+       "edges": [
+        "t-a"
+       ]
+      },
+      {
+       "title": "Generate policy",
+       "text": "Review and refine the generated policy before attaching it to the role.",
+       "nodes": [
+        "a",
+        "p"
+       ],
+       "edges": [
+        "a-p"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "Assuming a role with STS",
@@ -333,39 +688,100 @@
     "Every assumption appears in **CloudTrail**, which gives auditing and a clean least-privilege story.",
     "**Revoking sessions**: the console action 'revoke active sessions' attaches the AWSRevokeOlderSessions policy, a Deny based on aws:TokenIssueTime, so credentials issued before that moment stop working; new assumptions still work."
    ],
-   "exam": "Short-lived and revocable access: a role plus STS. Credentials leaked from a role: revoke active sessions."
+   "exam": "Short-lived and revocable access: a role plus STS. Credentials leaked from a role: revoke active sessions.",
+   "arch": {
+    "title": "AssumeRole and temporary credentials",
+    "slide": 20,
+    "caption": "AWS STS exchanges an authorized AssumeRole request for role credentials.",
+    "w": 9,
+    "h": 5.8,
+    "nodes": [
+     {
+      "id": "u",
+      "icon": "Res_User",
+      "label": "IAM caller",
+      "x": 1.0,
+      "y": 1.6
+     },
+     {
+      "id": "s",
+      "icon": "Res_AWS-Identity-Access-Management_AWS-STS",
+      "label": "AWS STS",
+      "x": 4.05,
+      "y": 1.6
+     },
+     {
+      "id": "r",
+      "icon": "Res_AWS-Identity-Access-Management_Role",
+      "label": "IAM role",
+      "x": 7.1,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Res_AWS-Identity-Access-Management_Temporary-Security-Credential",
+      "label": "Session credentials",
+      "x": 4.05,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "s",
+      "label": "AssumeRole"
+     },
+     {
+      "from": "s",
+      "to": "r",
+      "label": "Evaluate trust"
+     },
+     {
+      "from": "s",
+      "to": "c",
+      "label": "Issue credentials"
+     }
+    ],
+    "steps": [
+     {
+      "title": "AssumeRole",
+      "text": "The caller requests a session for the selected role.",
+      "nodes": [
+       "s",
+       "u"
+      ],
+      "edges": [
+       "u-s"
+      ]
+     },
+     {
+      "title": "Evaluate trust",
+      "text": "STS evaluates whether the requesting principal can assume the role.",
+      "nodes": [
+       "r",
+       "s"
+      ],
+      "edges": [
+       "s-r"
+      ]
+     },
+     {
+      "title": "Issue credentials",
+      "text": "The result includes an access key, secret key and session token with a limited lifetime.",
+      "nodes": [
+       "c",
+       "s"
+      ],
+      "edges": [
+       "s-c"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Cross-account access with a role",
    "body": "The classic pattern: a role in the **resource account** trusts the **user account**, and the user account allows its people to assume it. Nothing needs to be created per user in the target account.",
-   "diagram": {
-    "caption": "Developers in a development account update a bucket in the production account.",
-    "nodes": [
-     {
-      "icon": "AWS-Identity-and-Access-Management",
-      "label": "Prod admin",
-      "sub": "creates UpdateApp role",
-      "edge": "trusts dev account"
-     },
-     {
-      "icon": "AWS-Identity-and-Access-Management",
-      "label": "Dev group",
-      "sub": "allowed to assume role",
-      "edge": "AssumeRole"
-     },
-     {
-      "icon": "AWS-Identity-and-Access-Management",
-      "label": "STS",
-      "sub": "returns role credentials",
-      "edge": "temp credentials"
-     },
-     {
-      "icon": "Amazon-Simple-Storage-Service",
-      "label": "Prod bucket",
-      "sub": "read/write by role"
-     }
-    ]
-   },
    "points": [
     "**Step 1**: in the production account, create a role granting read/write on the bucket, with a trust policy naming the development account.",
     "**Step 2**: in the development account, grant the Developers group permission to assume that role (sts:AssumeRole on the role ARN).",
@@ -373,7 +789,255 @@
     "The same mechanism covers roles in another account that **you own**, switching roles from the console, the CLI or the API.",
     "Benefits: explicit grant, active switch, optional MFA, least privilege, CloudTrail audit."
    ],
-   "exam": "Both accounts must agree: trust in the role, permission to assume in the caller's account."
+   "exam": "Both accounts must agree: trust in the role, permission to assume in the caller's account.",
+   "arch": [
+    {
+     "title": "Operate EC2 through a role",
+     "slide": 22,
+     "caption": "An IAM user switches to a role granting the required EC2 operation.",
+     "w": 9,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "account",
+       "label": "Account A",
+       "x": 0.65,
+       "y": 2.05,
+       "w": 1.7,
+       "h": 1.91
+      },
+      {
+       "kind": "account",
+       "label": "Role account",
+       "x": 3.7,
+       "y": 2.05,
+       "w": 4.75,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_User",
+       "label": "IAM user",
+       "x": 1.0,
+       "y": 2.52
+      },
+      {
+       "id": "r",
+       "icon": "Res_AWS-Identity-Access-Management_Role",
+       "label": "Operations role",
+       "x": 4.05,
+       "y": 2.52
+      },
+      {
+       "id": "x",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 instance",
+       "x": 7.1,
+       "y": 2.52
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "r"
+      },
+      {
+       "from": "r",
+       "to": "x"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Architecture overview",
+       "text": "An IAM user switches to a role granting the required EC2 operation.",
+       "nodes": [
+        "u",
+        "r",
+        "x"
+       ],
+       "edges": []
+      },
+      {
+       "title": "Switch role",
+       "text": "The user explicitly switches to the role. The role trust can require MFA.",
+       "nodes": [
+        "r",
+        "u"
+       ],
+       "edges": [
+        "u-r"
+       ]
+      },
+      {
+       "title": "TerminateInstances",
+       "text": "The role grants a narrowly scoped EC2 action. CloudTrail records the management event.",
+       "nodes": [
+        "r",
+        "x"
+       ],
+       "edges": [
+        "r-x"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Update production from development",
+     "slide": 23,
+     "caption": "A developer assumes UpdateApp to read and update a production S3 bucket.",
+     "w": 11.15,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "account",
+       "label": "Development",
+       "x": 0.65,
+       "y": 1.13,
+       "w": 4.45,
+       "h": 4.41
+      },
+      {
+       "kind": "account",
+       "label": "Production",
+       "x": 8.9,
+       "y": 1.13,
+       "w": 1.7,
+       "h": 4.41
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Users",
+       "label": "Developers",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "s",
+       "icon": "Res_AWS-Identity-Access-Management_AWS-STS",
+       "label": "AWS STS",
+       "x": 3.75,
+       "y": 1.6
+      },
+      {
+       "id": "r",
+       "icon": "Res_AWS-Identity-Access-Management_Role",
+       "label": "UpdateApp",
+       "x": 9.25,
+       "y": 1.6
+      },
+      {
+       "id": "t",
+       "icon": "Res_Users",
+       "label": "Testers",
+       "x": 1.0,
+       "y": 4.1
+      },
+      {
+       "id": "p",
+       "icon": "AWS-Identity-and-Access-Management",
+       "label": "Dev permissions",
+       "x": 3.75,
+       "y": 4.1
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Production bucket",
+       "x": 9.25,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "r",
+       "to": "b",
+       "n": "1",
+       "dash": true
+      },
+      {
+       "from": "p",
+       "to": "u",
+       "label": "Grant AssumeRole",
+       "n": "2",
+       "dash": true
+      },
+      {
+       "from": "u",
+       "to": "s",
+       "n": "3"
+      },
+      {
+       "from": "s",
+       "to": "u"
+      },
+      {
+       "from": "u",
+       "to": "b"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Grant bucket access",
+       "text": "**Step 1.** An administrator in production gives UpdateApp the required S3 actions.",
+       "nodes": [
+        "b",
+        "r"
+       ],
+       "edges": [
+        "r-b"
+       ]
+      },
+      {
+       "title": "Grant AssumeRole",
+       "text": "**Step 2.** The development administrator grants this operation to the Developers group.",
+       "nodes": [
+        "p",
+        "u"
+       ],
+       "edges": [
+        "p-u"
+       ]
+      },
+      {
+       "title": "Request role",
+       "text": "**Step 3.** A developer requests the UpdateApp role from STS.",
+       "nodes": [
+        "s",
+        "u"
+       ],
+       "edges": [
+        "u-s"
+       ]
+      },
+      {
+       "title": "Role credentials",
+       "text": "**Step 4.** STS returns credentials for the permitted role session.",
+       "nodes": [
+        "s",
+        "u"
+       ],
+       "edges": [
+        "s-u"
+       ]
+      },
+      {
+       "title": "Access with session",
+       "text": "**Step 5.** The developer uses those temporary credentials for the production S3 requests.",
+       "nodes": [
+        "b",
+        "u"
+       ],
+       "edges": [
+        "u-b"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "Third parties: external ID and the confused deputy",
@@ -384,34 +1048,6 @@
     "The external ID is not a password for a person; it is a **correlation** value that ties a role to one specific customer relationship.",
     "Use Access Analyzer to see which resources are reachable by outside principals."
    ],
-   "diagram": {
-    "caption": "Why the external ID makes the vendor safe to trust.",
-    "nodes": [
-     {
-      "icon": "AWS-Identity-and-Access-Management",
-      "label": "Customer role",
-      "sub": "trusts vendor + ExternalId",
-      "edge": "trust"
-     },
-     {
-      "icon": "AWS-Identity-and-Access-Management",
-      "label": "Vendor account",
-      "sub": "one ID per customer",
-      "edge": "AssumeRole + ID"
-     },
-     {
-      "icon": "AWS-Identity-and-Access-Management",
-      "label": "STS",
-      "sub": "checks the ID matches",
-      "edge": "credentials"
-     },
-     {
-      "icon": "AWS-Identity-and-Access-Management",
-      "label": "Customer data",
-      "sub": "only that customer"
-     }
-    ]
-   },
    "table": {
     "head": [
      "",
@@ -431,7 +1067,128 @@
      ]
     ]
    },
-   "exam": "Vendor needs access to many customers' accounts safely: IAM role with the vendor's account ID and a unique external ID."
+   "exam": "Vendor needs access to many customers' accounts safely: IAM role with the vendor's account ID and a unique external ID.",
+   "arch": {
+    "title": "External ID for a deputy",
+    "slide": 25,
+    "caption": "The trust condition ties a vendor role session to the right customer relationship.",
+    "w": 9,
+    "h": 5.8,
+    "groups": [
+     {
+      "kind": "account",
+      "label": "Customer A resources",
+      "x": 5.4,
+      "y": 1.13,
+      "w": 3.05,
+      "h": 4.41
+     }
+    ],
+    "nodes": [
+     {
+      "id": "c",
+      "icon": "Res_AWS-Organizations_Account",
+      "label": "Customer A",
+      "x": 1.0,
+      "y": 1.6
+     },
+     {
+      "id": "v",
+      "icon": "Res_Generic-Application",
+      "label": "Vendor",
+      "x": 4.05,
+      "y": 1.6
+     },
+     {
+      "id": "r",
+      "icon": "Res_AWS-Identity-Access-Management_Role",
+      "label": "Customer role",
+      "x": 7.1,
+      "y": 1.6
+     },
+     {
+      "id": "x",
+      "icon": "Res_AWS-Organizations_Account",
+      "label": "Customer B",
+      "x": 1.0,
+      "y": 4.1
+     },
+     {
+      "id": "p",
+      "icon": "Res_AWS-Identity-Access-Management_Permissions",
+      "label": "External ID condition",
+      "x": 7.1,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "c",
+      "to": "v"
+     },
+     {
+      "from": "v",
+      "to": "r",
+      "label": "AssumeRole"
+     },
+     {
+      "from": "x",
+      "to": "v",
+      "label": "Other request"
+     },
+     {
+      "from": "p",
+      "to": "r",
+      "label": "Check sts:ExternalId"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Request service",
+      "text": "The vendor authenticates the customer and selects the ID assigned to that customer.",
+      "nodes": [
+       "c",
+       "v"
+      ],
+      "edges": [
+       "c-v"
+      ]
+     },
+     {
+      "title": "AssumeRole",
+      "text": "The vendor submits its assigned external ID with the customer's role ARN.",
+      "nodes": [
+       "r",
+       "v"
+      ],
+      "edges": [
+       "v-r"
+      ]
+     },
+     {
+      "title": "Other request",
+      "text": "A different customer has a separate assigned ID.",
+      "nodes": [
+       "v",
+       "x"
+      ],
+      "edges": [
+       "x-v"
+      ]
+     },
+     {
+      "title": "Check sts:ExternalId",
+      "text": "A request carrying the other customer's ID fails the trust condition.",
+      "nodes": [
+       "p",
+       "r"
+      ],
+      "edges": [
+       "p-r"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Session tags and the STS API family",
@@ -475,7 +1232,93 @@
      ]
     ]
    },
-   "exam": "MFA for CLI calls with a user's own keys: GetSessionToken. A broker issuing credentials to federated users: GetFederationToken (or AssumeRole)."
+   "exam": "MFA for CLI calls with a user's own keys: GetSessionToken. A broker issuing credentials to federated users: GetFederationToken (or AssumeRole).",
+   "arch": {
+    "title": "Session tags restrict access",
+    "slide": 26,
+    "caption": "AWS STS carries the department attribute into the role session so S3 can enforce it.",
+    "w": 11.15,
+    "h": 5.8,
+    "nodes": [
+     {
+      "id": "u",
+      "icon": "Res_User",
+      "label": "Employee",
+      "x": 1.0,
+      "y": 2.52
+     },
+     {
+      "id": "s",
+      "icon": "Res_AWS-Identity-Access-Management_AWS-STS",
+      "label": "AWS STS",
+      "x": 3.75,
+      "y": 2.52
+     },
+     {
+      "id": "c",
+      "icon": "Res_AWS-Identity-Access-Management_Temporary-Security-Credential",
+      "label": "Session credentials",
+      "x": 6.5,
+      "y": 2.52
+     },
+     {
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "HR documents",
+      "x": 9.25,
+      "y": 2.52
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "s"
+     },
+     {
+      "from": "s",
+      "to": "c"
+     },
+     {
+      "from": "c",
+      "to": "b"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Pass session tag",
+      "text": "The caller requests the role with the authorized Department=HR session tag.",
+      "nodes": [
+       "s",
+       "u"
+      ],
+      "edges": [
+       "u-s"
+      ]
+     },
+     {
+      "title": "Issue credentials",
+      "text": "The role trust must permit sts:TagSession for session tags to be passed.",
+      "nodes": [
+       "c",
+       "s"
+      ],
+      "edges": [
+       "s-c"
+      ]
+     },
+     {
+      "title": "Evaluate tag",
+      "text": "Use aws:PrincipalTag/Department in policy evaluation to constrain access to HR resources.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "c-b"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "SAML 2.0 federation and AD FS",
@@ -489,39 +1332,457 @@
     "**AD FS** is the Active Directory component that offers single sign-on to third-party apps (AWS, Office 365, Dropbox) using SAML; the flow is the same as above.",
     "SAML federation is the older, per-account way; **IAM Identity Center** is the newer managed and simpler route (module 14 and module 54)."
    ],
-   "diagram": {
-    "caption": "SAML federation to the AWS console.",
-    "nodes": [
-     {
-      "label": "User",
-      "sub": "logs into corporate portal",
-      "edge": "authenticate"
-     },
-     {
-      "label": "IdP (AD FS)",
-      "sub": "checks the identity store",
-      "edge": "SAML assertion"
-     },
-     {
-      "icon": "AWS-Identity-and-Access-Management",
-      "label": "AWS sign-in",
-      "sub": "signin.aws.amazon.com/saml",
-      "edge": "credentials"
-     },
-     {
-      "icon": "AWS-Identity-and-Access-Management",
-      "label": "STS and role",
-      "sub": "AssumeRoleWithSAML",
-      "edge": "redirect"
-     },
-     {
-      "icon": "AWS-Identity-and-Access-Management",
-      "label": "Console",
-      "sub": "federated session"
-     }
-    ]
-   },
-   "exam": "Existing corporate IdP with SAML 2.0 and no new IAM users: SAML federation or IAM Identity Center. AssumeRoleWithSAML is the API."
+   "exam": "Existing corporate IdP with SAML 2.0 and no new IAM users: SAML federation or IAM Identity Center. AssumeRoleWithSAML is the API.",
+   "arch": [
+    {
+     "title": "Federated users and AWS",
+     "slide": 28,
+     "caption": "External identities authenticate with their identity provider before accessing AWS resources.",
+     "w": 11.15,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_User",
+       "label": "User",
+       "x": 1.0,
+       "y": 2.52
+      },
+      {
+       "id": "i",
+       "icon": "Res_Server",
+       "label": "Identity provider",
+       "x": 3.75,
+       "y": 2.52
+      },
+      {
+       "id": "st",
+       "icon": "Res_AWS-Identity-Access-Management_AWS-STS",
+       "label": "AWS STS",
+       "x": 6.5,
+       "y": 2.52
+      },
+      {
+       "id": "a",
+       "icon": "Res_Generic-Application",
+       "label": "AWS resources",
+       "x": 9.25,
+       "y": 2.52
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "i",
+       "label": "Sign in"
+      },
+      {
+       "from": "i",
+       "to": "st"
+      },
+      {
+       "from": "st",
+       "to": "a"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Sign in",
+       "text": "The user signs in using the existing identity system.",
+       "nodes": [
+        "i",
+        "u"
+       ],
+       "edges": [
+        "u-i"
+       ]
+      },
+      {
+       "title": "Trusted identity",
+       "text": "The federation arrangement lets AWS accept verified identity claims.",
+       "nodes": [
+        "i",
+        "st"
+       ],
+       "edges": [
+        "i-st"
+       ]
+      },
+      {
+       "title": "Scoped access",
+       "text": "Temporary role credentials grant access to the AWS resources allowed for the session.",
+       "nodes": [
+        "a",
+        "st"
+       ],
+       "edges": [
+        "st-a"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "SAML AWS API session",
+     "slide": 30,
+     "caption": "A SAML assertion can be exchanged directly for temporary AWS API credentials.",
+     "w": 11.15,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "onprem",
+       "label": "Corporate identity",
+       "x": 0.65,
+       "y": 1.13,
+       "w": 4.45,
+       "h": 1.91
+      },
+      {
+       "kind": "cloud",
+       "label": "AWS Cloud",
+       "x": 8.9,
+       "y": 1.13,
+       "w": 1.7,
+       "h": 4.41
+      }
+     ],
+     "nodes": [
+      {
+       "id": "d",
+       "icon": "Res_Server",
+       "label": "LDAP directory",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "i",
+       "icon": "Res_Server",
+       "label": "SAML provider",
+       "x": 3.75,
+       "y": 1.6
+      },
+      {
+       "id": "u",
+       "icon": "Res_User",
+       "label": "User",
+       "x": 6.5,
+       "y": 1.6
+      },
+      {
+       "id": "s",
+       "icon": "Res_AWS-Identity-Access-Management_AWS-STS",
+       "label": "AWS STS",
+       "x": 9.25,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "S3 bucket",
+       "x": 9.25,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "i",
+       "n": "1"
+      },
+      {
+       "from": "i",
+       "to": "d",
+       "n": "2"
+      },
+      {
+       "from": "i",
+       "to": "u"
+      },
+      {
+       "from": "u",
+       "to": "s",
+       "n": "4"
+      },
+      {
+       "from": "s",
+       "to": "u"
+      },
+      {
+       "from": "u",
+       "to": "b",
+       "label": "Use AWS API",
+       "n": "6"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Sign in",
+       "text": "**Step 1.** The application sends the user to the corporate sign-in portal.",
+       "nodes": [
+        "i",
+        "u"
+       ],
+       "edges": [
+        "u-i"
+       ]
+      },
+      {
+       "title": "Authenticate",
+       "text": "**Step 2.** The identity provider checks the user's corporate identity.",
+       "nodes": [
+        "d",
+        "i"
+       ],
+       "edges": [
+        "i-d"
+       ]
+      },
+      {
+       "title": "SAML assertion",
+       "text": "**Step 3.** The portal returns a signed SAML assertion for the configured role.",
+       "nodes": [
+        "i",
+        "u"
+       ],
+       "edges": [
+        "i-u"
+       ]
+      },
+      {
+       "title": "AssumeRoleWithSAML",
+       "text": "**Step 4.** The client submits the signed assertion to AWS STS.",
+       "nodes": [
+        "s",
+        "u"
+       ],
+       "edges": [
+        "u-s"
+       ]
+      },
+      {
+       "title": "Temporary credentials",
+       "text": "**Step 5.** STS returns credentials for the role session.",
+       "nodes": [
+        "s",
+        "u"
+       ],
+       "edges": [
+        "s-u"
+       ]
+      },
+      {
+       "title": "Use AWS API",
+       "text": "**Step 6.** The client signs its S3 API requests with the temporary credentials.",
+       "nodes": [
+        "b",
+        "u"
+       ],
+       "edges": [
+        "u-b"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "SAML console sign-in",
+     "slide": 31,
+     "caption": "AWS turns a federated browser sign-in into a console session.",
+     "w": 13.6,
+     "h": 6.67,
+     "groups": [
+      {
+       "kind": "onprem",
+       "label": "Corporate identity",
+       "x": 0.65,
+       "y": 1.13,
+       "w": 4.37,
+       "h": 1.91
+      },
+      {
+       "kind": "cloud",
+       "label": "AWS Cloud",
+       "x": 8.67,
+       "y": 1.13,
+       "w": 4.38,
+       "h": 5.28
+      }
+     ],
+     "nodes": [
+      {
+       "id": "d",
+       "icon": "Res_Server",
+       "label": "LDAP directory",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "i",
+       "icon": "Res_Server",
+       "label": "SAML IdP",
+       "x": 3.67,
+       "y": 1.6
+      },
+      {
+       "id": "u",
+       "icon": "Res_Client",
+       "label": "Browser",
+       "x": 6.35,
+       "y": 1.6
+      },
+      {
+       "id": "w",
+       "icon": "AWS-Identity-and-Access-Management",
+       "label": "AWS sign-in",
+       "x": 9.02,
+       "y": 1.6
+      },
+      {
+       "id": "s",
+       "icon": "Res_AWS-Identity-Access-Management_AWS-STS",
+       "label": "AWS STS",
+       "x": 11.7,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "Res_Generic-Application",
+       "label": "AWS Console",
+       "x": 9.02,
+       "y": 4.97
+      },
+      {
+       "id": "r",
+       "icon": "Res_AWS-Identity-Access-Management_Role",
+       "label": "IAM role",
+       "x": 11.7,
+       "y": 4.97
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "i",
+       "n": "1"
+      },
+      {
+       "from": "i",
+       "to": "d",
+       "n": "2"
+      },
+      {
+       "from": "i",
+       "to": "u"
+      },
+      {
+       "from": "u",
+       "to": "w",
+       "n": "4"
+      },
+      {
+       "from": "w",
+       "to": "s",
+       "n": "5"
+      },
+      {
+       "from": "s",
+       "to": "w"
+      },
+      {
+       "from": "w",
+       "to": "c",
+       "label": "Redirect",
+       "n": "7"
+      },
+      {
+       "from": "r",
+       "to": "s",
+       "label": "Role trust",
+       "dash": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Portal login",
+       "text": "**Step 1.** The user opens the corporate identity provider portal.",
+       "nodes": [
+        "i",
+        "u"
+       ],
+       "edges": [
+        "u-i"
+       ]
+      },
+      {
+       "title": "Authenticate",
+       "text": "**Step 2.** The identity provider checks the user's account.",
+       "nodes": [
+        "d",
+        "i"
+       ],
+       "edges": [
+        "i-d"
+       ]
+      },
+      {
+       "title": "SAML assertion",
+       "text": "**Step 3.** The browser receives a signed assertion.",
+       "nodes": [
+        "i",
+        "u"
+       ],
+       "edges": [
+        "i-u"
+       ]
+      },
+      {
+       "title": "POST assertion",
+       "text": "**Step 4.** The browser posts to signin.aws.amazon.com/saml.",
+       "nodes": [
+        "u",
+        "w"
+       ],
+       "edges": [
+        "u-w"
+       ]
+      },
+      {
+       "title": "Request session",
+       "text": "**Step 5.** AWS obtains temporary credentials for the IAM role named in the assertion.",
+       "nodes": [
+        "s",
+        "w"
+       ],
+       "edges": [
+        "w-s"
+       ]
+      },
+      {
+       "title": "Session result",
+       "text": "**Step 6.** The sign-in service uses the session to generate a console URL.",
+       "nodes": [
+        "s",
+        "w"
+       ],
+       "edges": [
+        "s-w"
+       ]
+      },
+      {
+       "title": "Redirect",
+       "text": "**Step 7.** The browser opens the console with the federated role's permissions. Microsoft AD FS is one implementation of the IdP. It issues the assertion with the roles AWS has been configured to trust.",
+       "nodes": [
+        "c",
+        "r",
+        "s",
+        "w"
+       ],
+       "edges": [
+        "w-c",
+        "r-s"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "Custom identity broker and web identity federation",
@@ -566,39 +1827,459 @@
     "The Cognito flow: the user logs in with the third-party IdP, receives an ID token, hands it to Cognito, gets a Cognito token, and Cognito obtains STS credentials for the mapped role. See module 15 for user pools versus identity pools.",
     "After web federation, the IAM policy can identify the caller with a variable: **cognito-identity.amazonaws.com:sub**, **www.amazon.com:user_id**, **graph.facebook.com:id**, **accounts.google.com:sub**."
    ],
-   "diagram": {
-    "caption": "Web identity federation through Amazon Cognito.",
-    "nodes": [
-     {
-      "label": "App user",
-      "sub": "web or mobile client",
-      "edge": "login"
-     },
-     {
-      "label": "OIDC IdP",
-      "sub": "Google, Facebook, Amazon",
-      "edge": "ID token"
-     },
-     {
-      "icon": "Amazon-Cognito",
-      "label": "Cognito identity pool",
-      "sub": "validates, maps role",
-      "edge": "requests"
-     },
-     {
-      "icon": "AWS-Identity-and-Access-Management",
-      "label": "STS",
-      "sub": "issues temp credentials",
-      "edge": "access"
-     },
-     {
-      "icon": "Amazon-Simple-Storage-Service",
-      "label": "AWS services",
-      "sub": "scoped by policy variable"
-     }
-    ]
-   },
-   "exam": "Non-SAML corporate IdP: custom identity broker with GetFederationToken or AssumeRole. Mobile app with social login: Cognito, not direct AssumeRoleWithWebIdentity."
+   "exam": "Non-SAML corporate IdP: custom identity broker with GetFederationToken or AssumeRole. Mobile app with social login: Cognito, not direct AssumeRoleWithWebIdentity.",
+   "arch": [
+    {
+     "title": "Custom identity broker",
+     "slide": 33,
+     "caption": "A broker authenticates to a non-SAML directory and chooses an AWS role for the user.",
+     "w": 13.6,
+     "h": 6.67,
+     "groups": [
+      {
+       "kind": "onprem",
+       "label": "Corporate identity",
+       "x": 0.65,
+       "y": 1.13,
+       "w": 4.37,
+       "h": 1.91
+      },
+      {
+       "kind": "cloud",
+       "label": "AWS Cloud",
+       "x": 8.67,
+       "y": 1.13,
+       "w": 4.38,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "d",
+       "icon": "Res_Server",
+       "label": "LDAP directory",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "Res_Generic-Application",
+       "label": "Identity broker",
+       "x": 3.67,
+       "y": 1.6
+      },
+      {
+       "id": "s",
+       "icon": "Res_AWS-Identity-Access-Management_AWS-STS",
+       "label": "AWS STS",
+       "x": 9.02,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Res_Generic-Application",
+       "label": "AWS resources",
+       "x": 11.7,
+       "y": 1.6
+      },
+      {
+       "id": "u",
+       "icon": "Res_User",
+       "label": "User",
+       "x": 6.35,
+       "y": 4.97
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "b",
+       "label": "Portal request",
+       "n": "1"
+      },
+      {
+       "from": "b",
+       "to": "d",
+       "n": "2"
+      },
+      {
+       "from": "b",
+       "to": "s",
+       "label": "Request session",
+       "n": "3",
+       "both": true
+      },
+      {
+       "from": "b",
+       "to": "u",
+       "route": "hv"
+      },
+      {
+       "from": "u",
+       "to": "a",
+       "label": "Use AWS services",
+       "n": "5"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Portal request",
+       "text": "**Step 1.** The user opens the broker's application.",
+       "nodes": [
+        "b",
+        "u"
+       ],
+       "edges": [
+        "u-b"
+       ]
+      },
+      {
+       "title": "Authenticate",
+       "text": "**Step 2.** The broker authenticates the user with the corporate directory.",
+       "nodes": [
+        "b",
+        "d"
+       ],
+       "edges": [
+        "b-d"
+       ]
+      },
+      {
+       "title": "Request session",
+       "text": "**Step 3.** The broker selects a role and exchanges its authorized request for credentials using AssumeRole or GetFederationToken.",
+       "nodes": [
+        "b",
+        "s"
+       ],
+       "edges": [
+        "b-s"
+       ]
+      },
+      {
+       "title": "Credentials or URL",
+       "text": "**Step 4.** The broker returns session credentials or a browser sign-in URL.",
+       "nodes": [
+        "b",
+        "u"
+       ],
+       "edges": [
+        "b-u"
+       ]
+      },
+      {
+       "title": "Use AWS services",
+       "text": "**Step 5.** The user calls AWS with the temporary permissions or follows the console redirection.",
+       "nodes": [
+        "a",
+        "u"
+       ],
+       "edges": [
+        "u-a"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Direct OIDC federation",
+     "slide": 34,
+     "caption": "An application can exchange its identity provider token directly with AWS STS.",
+     "w": 9,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "cloud",
+       "label": "AWS Cloud",
+       "x": 6.75,
+       "y": 1.13,
+       "w": 1.7,
+       "h": 4.41
+      }
+     ],
+     "nodes": [
+      {
+       "id": "i",
+       "icon": "Res_Server",
+       "label": "OIDC provider",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 4.05,
+       "y": 1.6
+      },
+      {
+       "id": "s",
+       "icon": "Res_AWS-Identity-Access-Management_AWS-STS",
+       "label": "AWS STS",
+       "x": 7.1,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Res_Generic-Application",
+       "label": "AWS resources",
+       "x": 7.1,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "c",
+       "to": "i",
+       "label": "Log in",
+       "n": "1"
+      },
+      {
+       "from": "i",
+       "to": "c"
+      },
+      {
+       "from": "c",
+       "to": "s",
+       "n": "3"
+      },
+      {
+       "from": "s",
+       "to": "c"
+      },
+      {
+       "from": "c",
+       "to": "a",
+       "label": "Use AWS services",
+       "n": "5"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Log in",
+       "text": "**Step 1.** The client starts sign-in with its OIDC provider.",
+       "nodes": [
+        "c",
+        "i"
+       ],
+       "edges": [
+        "c-i"
+       ]
+      },
+      {
+       "title": "Identity token",
+       "text": "**Step 2.** The provider returns a valid identity token.",
+       "nodes": [
+        "c",
+        "i"
+       ],
+       "edges": [
+        "i-c"
+       ]
+      },
+      {
+       "title": "AssumeRoleWithWebIdentity",
+       "text": "**Step 3.** The client presents the token to STS for a role that trusts the identity provider.",
+       "nodes": [
+        "c",
+        "s"
+       ],
+       "edges": [
+        "c-s"
+       ]
+      },
+      {
+       "title": "Temporary credentials",
+       "text": "**Step 4.** STS issues credentials scoped to the assumed role.",
+       "nodes": [
+        "c",
+        "s"
+       ],
+       "edges": [
+        "s-c"
+       ]
+      },
+      {
+       "title": "Use AWS services",
+       "text": "**Step 5.** The application signs its AWS requests with the temporary credentials.",
+       "nodes": [
+        "a",
+        "c"
+       ],
+       "edges": [
+        "c-a"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "OIDC through Cognito",
+     "slide": 35,
+     "caption": "A Cognito identity pool maps external identities to scoped AWS role sessions.",
+     "w": 11.15,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "cloud",
+       "label": "AWS Cloud",
+       "x": 6.15,
+       "y": 1.13,
+       "w": 4.45,
+       "h": 4.41
+      }
+     ],
+     "nodes": [
+      {
+       "id": "i",
+       "icon": "Res_Server",
+       "label": "OIDC provider",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 3.75,
+       "y": 1.6
+      },
+      {
+       "id": "g",
+       "icon": "Amazon-Cognito",
+       "label": "Identity pool",
+       "x": 6.5,
+       "y": 1.6
+      },
+      {
+       "id": "s",
+       "icon": "Res_AWS-Identity-Access-Management_AWS-STS",
+       "label": "AWS STS",
+       "x": 6.5,
+       "y": 4.1
+      },
+      {
+       "id": "a",
+       "icon": "Res_Generic-Application",
+       "label": "AWS resources",
+       "x": 9.25,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "c",
+       "to": "i",
+       "n": "1"
+      },
+      {
+       "from": "i",
+       "to": "c"
+      },
+      {
+       "from": "c",
+       "to": "g",
+       "n": "3"
+      },
+      {
+       "from": "g",
+       "to": "c"
+      },
+      {
+       "from": "c",
+       "to": "s",
+       "label": "Cognito token",
+       "n": "5"
+      },
+      {
+       "from": "s",
+       "to": "c",
+       "route": "hv"
+      },
+      {
+       "from": "c",
+       "to": "a",
+       "n": "7"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Log in",
+       "text": "**Step 1.** The application signs in with the external identity provider.",
+       "nodes": [
+        "c",
+        "i"
+       ],
+       "edges": [
+        "c-i"
+       ]
+      },
+      {
+       "title": "ID token",
+       "text": "**Step 2.** The provider returns proof of the user's identity.",
+       "nodes": [
+        "c",
+        "i"
+       ],
+       "edges": [
+        "i-c"
+       ]
+      },
+      {
+       "title": "ID token",
+       "text": "**Step 3.** The client presents the token to the Cognito identity pool.",
+       "nodes": [
+        "c",
+        "g"
+       ],
+       "edges": [
+        "c-g"
+       ]
+      },
+      {
+       "title": "Cognito token",
+       "text": "**Step 4.** In the basic flow, Cognito issues a token for the federated identity.",
+       "nodes": [
+        "c",
+        "g"
+       ],
+       "edges": [
+        "g-c"
+       ]
+      },
+      {
+       "title": "Cognito token",
+       "text": "**Step 5.** The client presents the identity-pool token to STS.",
+       "nodes": [
+        "c",
+        "s"
+       ],
+       "edges": [
+        "c-s"
+       ]
+      },
+      {
+       "title": "Temporary credentials",
+       "text": "**Step 6.** STS issues credentials for the permitted role.",
+       "nodes": [
+        "c",
+        "s"
+       ],
+       "edges": [
+        "s-c"
+       ]
+      },
+      {
+       "title": "Use AWS services",
+       "text": "**Step 7.** The application uses the role's permissions. Cognito's enhanced flow handles the STS exchange for the client.",
+       "nodes": [
+        "a",
+        "c"
+       ],
+       "edges": [
+        "c-a"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "Active Directory and AWS Directory Service options",
@@ -663,7 +2344,610 @@
     "**Simple AD**: supports joining EC2 instances and managing users and groups, but no MFA, no trust, no RDS SQL Server and no IAM Identity Center.",
     "**AWS Managed Microsoft AD** deploys domain controllers in two Availability Zones. You can add domain controllers and share the directory with other accounts, including for seamless EC2 domain join from supported VPCs. Integrations include Amazon WorkSpaces, AWS Quick Sight and RDS for SQL Server."
    ],
-   "exam": "Keep users on-premises with no data in AWS: AD Connector. Need trust, RDS SQL Server or domain-joined EC2 at scale: AWS Managed Microsoft AD. Cheap basic AD: Simple AD, which is now closed to new customers."
+   "exam": "Keep users on-premises with no data in AWS: AD Connector. Need trust, RDS SQL Server or domain-joined EC2 at scale: AWS Managed Microsoft AD. Cheap basic AD: Simple AD, which is now closed to new customers.",
+   "arch": [
+    {
+     "title": "Active Directory domain",
+     "slide": 37,
+     "caption": "A domain controller provides centralized identity and policy to domain members.",
+     "w": 9.93,
+     "h": 7.94,
+     "nodes": [
+      {
+       "id": "d",
+       "icon": "Res_Server",
+       "label": "Domain controller",
+       "x": 4.46,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Res_Client",
+       "label": "Client computer",
+       "x": 4.46,
+       "y": 3.92
+      },
+      {
+       "id": "b",
+       "icon": "Res_Client",
+       "label": "Client computer",
+       "x": 3.91,
+       "y": 6.24
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "d",
+       "label": "Domain authentication"
+      },
+      {
+       "from": "b",
+       "to": "d",
+       "route": "vh"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Architecture overview",
+       "text": "A domain controller provides centralized identity and policy to domain members.",
+       "nodes": [
+        "d",
+        "a",
+        "b"
+       ],
+       "edges": []
+      },
+      {
+       "title": "Domain authentication",
+       "text": "Domain members contact Active Directory Domain Services to authenticate.",
+       "nodes": [
+        "a",
+        "d"
+       ],
+       "edges": [
+        "a-d"
+       ]
+      },
+      {
+       "title": "Directory access",
+       "text": "Users, computers and groups are centrally managed in the domain.",
+       "nodes": [
+        "b",
+        "d"
+       ],
+       "edges": [
+        "b-d"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "AWS directory deployment choices",
+     "slide": 39,
+     "caption": "Managed Microsoft AD can establish trust, AD Connector proxies requests, and Simple AD is standalone.",
+     "w": 9,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "o",
+       "icon": "Res_Server",
+       "label": "On-premises AD",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Res_AWS-Directory-Service_AWS-Managed-Microsoft-AD",
+       "label": "Managed Microsoft AD",
+       "x": 4.05,
+       "y": 1.6
+      },
+      {
+       "id": "u",
+       "icon": "Res_Users",
+       "label": "Users",
+       "x": 7.1,
+       "y": 1.6
+      },
+      {
+       "id": "d",
+       "icon": "Res_Server",
+       "label": "On-premises AD",
+       "x": 1.0,
+       "y": 4.1
+      },
+      {
+       "id": "c",
+       "icon": "Res_AWS-Directory-Service_AD-Connector",
+       "label": "AD Connector",
+       "x": 4.05,
+       "y": 4.1
+      },
+      {
+       "id": "s",
+       "icon": "Res_AWS-Directory-Service_Simple-AD",
+       "label": "Simple AD",
+       "x": 7.1,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "o",
+       "to": "a",
+       "both": true
+      },
+      {
+       "from": "c",
+       "to": "d",
+       "both": true
+      },
+      {
+       "from": "u",
+       "to": "s",
+       "label": "Standalone logins"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Forest trust",
+       "text": "Managed Microsoft AD can trust an on-premises forest.",
+       "nodes": [
+        "a",
+        "o"
+       ],
+       "edges": [
+        "o-a"
+       ]
+      },
+      {
+       "title": "Proxy directory queries",
+       "text": "AD Connector forwards requests without maintaining a separate directory.",
+       "nodes": [
+        "c",
+        "d"
+       ],
+       "edges": [
+        "c-d"
+       ]
+      },
+      {
+       "title": "Standalone logins",
+       "text": "Simple AD serves existing standalone deployments and cannot join an on-premises trust.",
+       "nodes": [
+        "s",
+        "u"
+       ],
+       "edges": [
+        "u-s"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Managed AD across two AZs",
+     "slide": 40,
+     "caption": "AWS deploys domain controllers across Availability Zones for redundancy.",
+     "w": 9,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "az",
+       "label": "Availability Zone A",
+       "x": 0.65,
+       "y": 1.13,
+       "w": 7.8,
+       "h": 1.91
+      },
+      {
+       "kind": "az",
+       "label": "Availability Zone B",
+       "x": 0.65,
+       "y": 3.63,
+       "w": 7.8,
+       "h": 1.91
+      },
+      {
+       "kind": "vpc",
+       "label": "Directory VPC",
+       "x": 0.47,
+       "y": 0.62,
+       "w": 8.16,
+       "h": 5.07
+      }
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Windows workload",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "d",
+       "icon": "Res_AWS-Directory-Service_AWS-Managed-Microsoft-AD",
+       "label": "Domain controller",
+       "x": 7.1,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Windows workload",
+       "x": 1.0,
+       "y": 4.1
+      },
+      {
+       "id": "e",
+       "icon": "Res_AWS-Directory-Service_AWS-Managed-Microsoft-AD",
+       "label": "Domain controller",
+       "x": 7.1,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "d",
+       "label": "Directory lookup"
+      },
+      {
+       "from": "b",
+       "to": "e",
+       "label": "Directory lookup"
+      },
+      {
+       "from": "d",
+       "to": "e",
+       "label": "Replicate directory",
+       "both": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Directory lookup",
+       "text": "Domain-joined applications query Managed Microsoft AD.",
+       "nodes": [
+        "a",
+        "d"
+       ],
+       "edges": [
+        "a-d"
+       ]
+      },
+      {
+       "title": "Directory lookup",
+       "text": "Instances in another AZ can use a controller in their own AZ.",
+       "nodes": [
+        "b",
+        "e"
+       ],
+       "edges": [
+        "b-e"
+       ]
+      },
+      {
+       "title": "Replicate directory",
+       "text": "Domain controllers synchronize directory data and provide redundancy.",
+       "nodes": [
+        "d",
+        "e"
+       ],
+       "edges": [
+        "d-e"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Managed AD integrations",
+     "slide": 41,
+     "caption": "AWS applications and domain-joined workloads can use the managed directory.",
+     "w": 9,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 Windows",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "w",
+       "icon": "Amazon-WorkSpaces",
+       "label": "Amazon WorkSpaces",
+       "x": 4.05,
+       "y": 1.6
+      },
+      {
+       "id": "r",
+       "icon": "Amazon-RDS",
+       "label": "SQL Server",
+       "x": 7.1,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "Res_AWS-Directory-Service_AWS-Managed-Microsoft-AD",
+       "label": "Managed Microsoft AD",
+       "x": 1.0,
+       "y": 4.1
+      },
+      {
+       "id": "q",
+       "icon": "Amazon-Quick",
+       "label": "AWS Quick Sight",
+       "x": 7.1,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "c",
+       "label": "Join domain"
+      },
+      {
+       "from": "w",
+       "to": "c"
+      },
+      {
+       "from": "r",
+       "to": "c",
+       "label": "Join domain"
+      },
+      {
+       "from": "q",
+       "to": "c",
+       "label": "Identity integration"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Join domain",
+       "text": "Windows instances can join the domain for Active Directory authentication.",
+       "nodes": [
+        "a",
+        "c"
+       ],
+       "edges": [
+        "a-c"
+       ]
+      },
+      {
+       "title": "Authenticate users",
+       "text": "WorkSpaces can use the directory for desktop access.",
+       "nodes": [
+        "c",
+        "w"
+       ],
+       "edges": [
+        "w-c"
+       ]
+      },
+      {
+       "title": "Join domain",
+       "text": "RDS for SQL Server can take advantage of supported Active Directory integration.",
+       "nodes": [
+        "c",
+        "r"
+       ],
+       "edges": [
+        "r-c"
+       ]
+      },
+      {
+       "title": "Identity integration",
+       "text": "Supported applications such as AWS Quick Sight can use the directory.",
+       "nodes": [
+        "c",
+        "q"
+       ],
+       "edges": [
+        "q-c"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Sign in through AD Connector",
+     "slide": 44,
+     "caption": "AD Connector proxies authentication requests across the hybrid connection.",
+     "w": 11.15,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "onprem",
+       "label": "Corporate office",
+       "x": 0.65,
+       "y": 1.13,
+       "w": 1.7,
+       "h": 1.91
+      },
+      {
+       "kind": "az",
+       "label": "AZ A",
+       "x": 3.4,
+       "y": 1.13,
+       "w": 1.7,
+       "h": 1.91
+      },
+      {
+       "kind": "az",
+       "label": "AZ B",
+       "x": 3.4,
+       "y": 3.63,
+       "w": 1.7,
+       "h": 1.91
+      },
+      {
+       "kind": "region",
+       "label": "AWS Region",
+       "x": 3.22,
+       "y": 0.62,
+       "w": 7.38,
+       "h": 5.07
+      }
+     ],
+     "nodes": [
+      {
+       "id": "d",
+       "icon": "Res_Server",
+       "label": "On-premises AD",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Res_AWS-Directory-Service_AD-Connector",
+       "label": "AD Connector",
+       "x": 3.75,
+       "y": 1.6
+      },
+      {
+       "id": "i",
+       "icon": "AWS-Identity-and-Access-Management",
+       "label": "AWS sign-in",
+       "x": 6.5,
+       "y": 1.6
+      },
+      {
+       "id": "u",
+       "icon": "Res_User",
+       "label": "User",
+       "x": 9.25,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "Res_AWS-Directory-Service_AD-Connector",
+       "label": "AD Connector",
+       "x": 3.75,
+       "y": 4.1
+      },
+      {
+       "id": "s",
+       "icon": "Res_AWS-Identity-Access-Management_AWS-STS",
+       "label": "AWS STS",
+       "x": 6.5,
+       "y": 4.1
+      },
+      {
+       "id": "c",
+       "icon": "Res_AWS-Identity-Access-Management_Temporary-Security-Credential",
+       "label": "Session credentials",
+       "x": 9.25,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "i",
+       "n": "1"
+      },
+      {
+       "from": "i",
+       "to": "a",
+       "n": "2"
+      },
+      {
+       "from": "a",
+       "to": "d",
+       "n": "3",
+       "both": true
+      },
+      {
+       "from": "b",
+       "to": "d",
+       "label": "Redundant proxy",
+       "both": true
+      },
+      {
+       "from": "i",
+       "to": "s",
+       "label": "AssumeRole",
+       "n": "4"
+      },
+      {
+       "from": "s",
+       "to": "c",
+       "n": "5"
+      }
+     ],
+     "steps": [
+      {
+       "title": "HTTPS sign-in",
+       "text": "**Step 1.** The user sends credentials over TLS to the AWS sign-in workflow.",
+       "nodes": [
+        "i",
+        "u"
+       ],
+       "edges": [
+        "u-i"
+       ]
+      },
+      {
+       "title": "Validate login",
+       "text": "**Step 2.** The service passes the authentication request to AD Connector.",
+       "nodes": [
+        "a",
+        "i"
+       ],
+       "edges": [
+        "i-a"
+       ]
+      },
+      {
+       "title": "LDAP query",
+       "text": "**Step 3.** The connector forwards the query over the hybrid link to the on-premises directory.",
+       "nodes": [
+        "a",
+        "d"
+       ],
+       "edges": [
+        "a-d"
+       ]
+      },
+      {
+       "title": "Redundant proxy",
+       "text": "The second Availability Zone provides another connector path.",
+       "nodes": [
+        "b",
+        "d"
+       ],
+       "edges": [
+        "b-d"
+       ]
+      },
+      {
+       "title": "AssumeRole",
+       "text": "**Step 4.** After successful authentication, AWS requests the role session.",
+       "nodes": [
+        "i",
+        "s"
+       ],
+       "edges": [
+        "i-s"
+       ]
+      },
+      {
+       "title": "Temporary credentials",
+       "text": "**Step 5.** STS issues credentials for the chosen AWS role.",
+       "nodes": [
+        "c",
+        "s"
+       ],
+       "edges": [
+        "s-c"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "Managed AD with on-premises AD: trust and replication",
@@ -675,34 +2959,230 @@
     "**Replica pattern**: if latency matters, or you must keep working when the Direct Connect or VPN is down, run a **self-managed AD replica on EC2** that replicates the on-premises domain, and establish a trust between it and AWS Managed Microsoft AD.",
     "In the exam, AD Connector is the answer when nothing may live in AWS; Managed AD with trust is the answer when AWS apps need a real directory."
    ],
-   "diagram": {
-    "caption": "AWS Managed Microsoft AD trusting the on-premises forest.",
-    "nodes": [
-     {
-      "label": "On-premises AD",
-      "sub": "corporate domain",
-      "edge": "VPN or DX"
-     },
-     {
-      "icon": "AWS-Direct-Connect",
-      "label": "Private link",
-      "sub": "required for trust",
-      "edge": "forest trust"
-     },
-     {
-      "icon": "AWS-Directory-Service",
-      "label": "Managed AD",
-      "sub": "2 AZs in the VPC",
-      "edge": "domain join"
-     },
-     {
-      "icon": "Amazon-EC2",
-      "label": "EC2 Windows",
-      "sub": "SQL Server, SharePoint"
-     }
-    ]
-   },
-   "exam": "Trust, not sync. A trust can be one-way or two-way; the direction decides who can access whom."
+   "exam": "Trust, not sync. A trust can be one-way or two-way; the direction decides who can access whom.",
+   "arch": [
+    {
+     "title": "Hybrid Active Directory trust",
+     "slide": 42,
+     "caption": "Hybrid connectivity supports a forest trust between an on-premises domain and Managed Microsoft AD.",
+     "w": 13.6,
+     "h": 6.67,
+     "groups": [
+      {
+       "kind": "onprem",
+       "label": "Corporate data center",
+       "x": 0.65,
+       "y": 2.49,
+       "w": 1.7,
+       "h": 1.91
+      },
+      {
+       "kind": "vpc",
+       "label": "Directory VPC",
+       "x": 6.0,
+       "y": 2.49,
+       "w": 7.05,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "o",
+       "icon": "Res_Server",
+       "label": "On-premises DC",
+       "x": 1.0,
+       "y": 2.96
+      },
+      {
+       "id": "l",
+       "icon": "Res_Amazon-VPC_VPN-Connection",
+       "label": "VPN or DX",
+       "x": 3.67,
+       "y": 2.96
+      },
+      {
+       "id": "a",
+       "icon": "Res_AWS-Directory-Service_AWS-Managed-Microsoft-AD",
+       "label": "Managed AD DC",
+       "x": 6.35,
+       "y": 2.96
+      },
+      {
+       "id": "i",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Domain-joined EC2",
+       "x": 9.02,
+       "y": 2.96
+      },
+      {
+       "id": "w",
+       "icon": "Res_Generic-Application",
+       "label": "AD application",
+       "x": 11.7,
+       "y": 2.96
+      }
+     ],
+     "edges": [
+      {
+       "from": "o",
+       "to": "l"
+      },
+      {
+       "from": "l",
+       "to": "a",
+       "both": true
+      },
+      {
+       "from": "i",
+       "to": "a"
+      },
+      {
+       "from": "w",
+       "to": "i"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Private connectivity",
+       "text": "Connect the data center to the VPC through Site-to-Site VPN or Direct Connect.",
+       "nodes": [
+        "l",
+        "o"
+       ],
+       "edges": [
+        "o-l"
+       ]
+      },
+      {
+       "title": "Forest trust",
+       "text": "Configure the appropriate one-way or two-way forest trust across the connection.",
+       "nodes": [
+        "a",
+        "l"
+       ],
+       "edges": [
+        "l-a"
+       ]
+      },
+      {
+       "title": "Domain join",
+       "text": "EC2 instances join the domain through the managed directory.",
+       "nodes": [
+        "a",
+        "i"
+       ],
+       "edges": [
+        "i-a"
+       ]
+      },
+      {
+       "title": "Run application",
+       "text": "The Windows EC2 instance runs the traditional AD application.",
+       "nodes": [
+        "i",
+        "w"
+       ],
+       "edges": [
+        "w-i"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Replicate a domain into AWS",
+     "slide": 43,
+     "caption": "A self-managed domain controller on EC2 gives Managed Microsoft AD a nearby trusted peer.",
+     "w": 9,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "onprem",
+       "label": "Corporate domain",
+       "x": 0.65,
+       "y": 2.05,
+       "w": 1.7,
+       "h": 1.91
+      },
+      {
+       "kind": "vpc",
+       "label": "AWS VPC",
+       "x": 3.7,
+       "y": 2.05,
+       "w": 4.75,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "o",
+       "icon": "Res_Server",
+       "label": "On-premises DC",
+       "x": 1.0,
+       "y": 2.52
+      },
+      {
+       "id": "r",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Replica domain controller",
+       "x": 4.05,
+       "y": 2.52
+      },
+      {
+       "id": "m",
+       "icon": "Res_AWS-Directory-Service_AWS-Managed-Microsoft-AD",
+       "label": "Managed AD DC",
+       "x": 7.1,
+       "y": 2.52
+      }
+     ],
+     "edges": [
+      {
+       "from": "o",
+       "to": "r",
+       "both": true
+      },
+      {
+       "from": "r",
+       "to": "m",
+       "both": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Architecture overview",
+       "text": "A self-managed domain controller on EC2 gives Managed Microsoft AD a nearby trusted peer.",
+       "nodes": [
+        "o",
+        "r",
+        "m"
+       ],
+       "edges": []
+      },
+      {
+       "title": "Replicate directory",
+       "text": "Extend the existing AD domain by operating a replica on EC2.",
+       "nodes": [
+        "o",
+        "r"
+       ],
+       "edges": [
+        "o-r"
+       ]
+      },
+      {
+       "title": "Forest trust",
+       "text": "Set up trust between the local replica's forest and Managed Microsoft AD.",
+       "nodes": [
+        "m",
+        "r"
+       ],
+       "edges": [
+        "r-m"
+       ]
+      }
+     ]
+    }
+   ]
   },
   {
    "heading": "Reading the scenario",
