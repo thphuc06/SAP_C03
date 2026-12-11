@@ -7,15 +7,15 @@
    "q": "An online retailer publishes order events. Three teams consume them independently: fraud scoring, analytics and fulfilment.\nAfter a bug, the analytics team must be able to reprocess the previous seven days of events without affecting the other teams.\nWhich service should carry the events?",
    "qVi": "Một nhà bán lẻ online phát sự kiện đơn hàng. Ba team (chống gian lận, phân tích, fulfilment) tiêu thụ độc lập. Sau một lỗi, team phân tích phải xử lý lại 7 ngày sự kiện gần nhất mà không ảnh hưởng team khác. Nên dùng dịch vụ nào để vận chuyển sự kiện?",
    "options": [
-    "Amazon Kinesis Data Streams with retention extended to seven days",
-    "An SQS FIFO queue shared by all three teams",
-    "An SNS topic with an SQS queue per team",
-    "EventBridge with a rule per team"
+    "Use Kinesis Data Streams with seven-day retention and a separate consumer per team",
+    "Send orders to one SQS FIFO queue with a message group per order and let each team poll it",
+    "Fan out from a standard SNS topic to team-specific SQS queues with seven-day retention",
+    "Deliver events through EventBridge rules to each team and archive three days of matching orders"
    ],
    "answer": [
     0
    ],
-   "explain": "Đúng: A. Kinesis Data Streams cho phép nhiều consumer đọc độc lập, mỗi consumer có thể replay lịch sử trong thời gian retention (kéo lên 7 ngày). Sai: B (SQS FIFO dùng chung) là một nhóm worker chung, message bị xoá sau khi xử lý nên không replay và các team tranh nhau message. C (SNS + SQS mỗi team) fan-out được nhưng message đã xoá thì không replay lại được. D (EventBridge rule) chỉ định tuyến sự kiện, không có replay 7 ngày riêng cho từng consumer.",
+   "explain": "A đúng vì ba consumer có thể đọc độc lập và một nhóm đọc lại đủ bảy ngày. B một lượt xử lý có thể xóa message trước khi đội khác đọc. C retention không giữ message đã xóa. D archive quá ngắn.",
    "signal": "Nhiều consumer độc lập cộng với nhu cầu replay: dùng stream (Kinesis Data Streams).",
    "module": "0701"
   },
@@ -24,15 +24,15 @@
    "q": "A lender's loan workflow calls a credit bureau, then waits for an underwriter to approve. Approval can take up to five days, and the step must escalate if nobody responds in 48 hours.\nThe team wants the least custom code.\nWhat should the solutions architect use?",
    "qVi": "Workflow vay của một ngân hàng gọi credit bureau rồi chờ underwriter duyệt. Việc duyệt có thể mất tới 5 ngày và bước này phải escalate nếu không ai phản hồi sau 48 giờ. Team muốn ít code tuỳ chỉnh nhất. Nên dùng gì?",
    "options": [
-    "A Lambda function that polls a DynamoDB table for the approval",
-    "Step Functions Express workflow with a Wait state",
-    "Step Functions Standard workflow with a task token, a timeout and a Catch that escalates",
-    "An SQS delay queue that re-checks every 15 minutes"
+    "Use Lambda with EventBridge Scheduler to query DynamoDB approval status and escalate after 48 hours",
+    "Use a Step Functions Express workflow with a Wait and a branch that opens an escalation case",
+    "Use Step Functions Standard with a task token and a timeout Catch that triggers escalation",
+    "Use SQS delay queues and a Lambda worker to poll approval state and calculate the escalation deadline"
    ],
    "answer": [
     2
    ],
-   "explain": "Đúng: C. Step Functions Standard hỗ trợ chạy tới 1 năm, dùng task token để chờ callback từ con người, timeout kết hợp Catch để escalate - gần như không cần code. Sai: A (Lambda poll DynamoDB) phải tự viết polling và quản lý state. B (Express + Wait) Express chỉ chạy tối đa 5 phút và không hỗ trợ callback chờ người. D (SQS delay queue kiểm tra mỗi 15 phút) là vòng lặp kiểm tra tự viết.",
+   "explain": "C đúng vì callback và Catch quản lý chờ, timeout và nhánh chuyển cấp trong workflow. A tự lưu trạng thái và kiểm hạn. B Express không thể chờ nhiều ngày. D phải viết vòng lặp polling và quản lý trạng thái.",
    "signal": "Chờ nhiều ngày một người phê duyệt: Step Functions Standard với task token.",
    "module": "0701"
   },
@@ -41,15 +41,15 @@
    "q": "A media company runs EKS with 14 managed node groups, one per instance type. Pods wait several minutes for capacity during spikes, and nodes are often half empty.\nThe platform team wants faster scale-out and better packing, with as little node management as possible.\nWhat should the solutions architect recommend?",
    "qVi": "Một công ty media chạy EKS với 14 managed node group (mỗi group một loại instance). Pod phải chờ vài phút để có capacity khi tải tăng, và node thường trống một nửa. Team muốn scale-out nhanh hơn, đóng gói tốt hơn, ít quản lý node nhất có thể. Nên đề xuất gì?",
    "options": [
-    "Add more node groups with larger instance types",
-    "EKS Auto Mode, which manages Karpenter-based provisioning for the cluster",
-    "Increase the Cluster Autoscaler scan interval",
-    "Move all workloads to Fargate profiles"
+    "Add managed node groups and pick larger instance sizes so the Cluster Autoscaler can place more pods",
+    "Use EKS Auto Mode with managed compute provisioning and consolidation of underutilized nodes",
+    "Run Cluster Autoscaler on the existing node groups and tune its scan interval for faster scale-out",
+    "Install Karpenter on EKS and take ownership of its controller upgrades, NodePools, and node images"
    ],
    "answer": [
     1
    ],
-   "explain": "Đúng: B. EKS Auto Mode do AWS quản lý, dựa trên Karpenter: tạo node đúng cỡ nhanh, bin-packing tốt, AWS lo việc provisioning. Sai: A (thêm node group) chỉ làm sprawl nhiều hơn, scale-out vẫn chậm. C (tăng scan interval của Cluster Autoscaler) tinh chỉnh không giải quyết được bin-packing theo node group. D (Fargate) bỏ được node nhưng mất DaemonSet, GPU và một số tính năng.",
+   "explain": "B đúng vì Auto Mode quản lý cấp phát và hợp nhất node. A tăng cỡ nhưng vẫn phải quản lý nhiều nhóm. C chỉnh tần suất phát hiện mà không cải thiện cách đóng gói node. D cải thiện cấp phát nhưng đội vẫn vận hành controller và node.",
    "signal": "Scale-out chậm, đóng gói kém, nhiều node group: Karpenter, hoặc EKS Auto Mode nếu muốn AWS quản lý.",
    "module": "0302"
   },
@@ -58,15 +58,15 @@
    "q": "A payments API runs behind an Application Load Balancer that uses path-based routing. A bank partner will only connect to two fixed IP addresses on its firewall allow-list.\nThe ALB's routing rules must stay as they are.\nWhat should the solutions architect add?",
    "qVi": "API thanh toán chạy sau Application Load Balancer dùng path-based routing. Ngân hàng đối tác chỉ cho kết nối tới hai địa chỉ IP cố định trong allow-list firewall. Rule định tuyến của ALB phải giữ nguyên. Nên thêm gì?",
    "options": [
-    "Replace the ALB with a Network Load Balancer",
-    "Elastic IP addresses attached to the ALB",
-    "A CloudFront distribution in front of the ALB",
-    "AWS Global Accelerator with the ALB as its endpoint"
+    "Replace the ALB with an internet-facing NLB using Elastic IP addresses in two enabled AZs",
+    "Put EC2 reverse proxies with Elastic IPs in front of the ALB and add a DNS record for both nodes",
+    "Put CloudFront in front of the ALB and use a CloudFront-provided Anycast static IP list",
+    "Create a Global Accelerator standard accelerator with the existing ALB as its regional endpoint"
    ],
    "answer": [
     3
    ],
-   "explain": "Đúng: D. AWS Global Accelerator cấp 2 static anycast IP và đặt ALB làm endpoint, ALB giữ nguyên. Sai: A (thay bằng NLB) mất path-based routing của ALB. B (gắn Elastic IP vào ALB) ALB không hỗ trợ Elastic IP. C (CloudFront) địa chỉ IP của CloudFront thay đổi, không cố định.",
+   "explain": "D đúng vì cung cấp cặp IPv4 tĩnh và giữ rule ALB. A thay ALB nên mất route theo path. B DNS trả hai proxy nhưng failover một proxy làm một địa chỉ không phục vụ và thiết kế còn cần vận hành proxy. C danh sách IP do CloudFront cấp lớn hơn hai địa chỉ.",
    "signal": "Cần IP cố định mà vẫn giữ ALB: đặt Global Accelerator phía trước.",
    "module": "0303"
   },
@@ -75,15 +75,15 @@
    "q": "A SaaS provider stores every tenant's documents in one S3 bucket under tenant prefixes. A large tenant requires the ability to revoke the provider's access to its data at any time, immediately.\nOther tenants have no such requirement.\nWhat should the solutions architect design for that tenant?",
    "qVi": "Một nhà cung cấp SaaS lưu tài liệu của mọi tenant trong một bucket S3 theo prefix từng tenant. Một tenant lớn yêu cầu có thể thu hồi quyền truy cập của nhà cung cấp vào dữ liệu của họ bất cứ lúc nào, ngay lập tức. Các tenant khác không có yêu cầu này. Nên thiết kế gì cho tenant đó?",
    "options": [
-    "A separate prefix with a stricter bucket policy",
-    "SSE-S3 encryption with versioning",
-    "Encrypt that tenant's objects with a KMS key owned by the tenant's account, which the tenant can disable",
-    "A separate IAM role for the tenant's data"
+    "Put the tenant's documents in a separate prefix and let SaaS administrators manage its bucket policy",
+    "Encrypt the tenant's prefix under a provider-owned KMS key and expose a provider revocation workflow",
+    "Encrypt the tenant's objects with its account's KMS key. Disable S3 Bucket Keys for those objects.",
+    "Scope a dedicated IAM role to the tenant prefix and have the provider own its trust and permissions"
    ],
    "answer": [
     2
    ],
-   "explain": "Đúng: C. Mã hoá object của tenant bằng KMS key thuộc tài khoản của tenant; khi tenant disable key, dữ liệu không đọc được ngay lập tức. Sai: A (prefix với bucket policy chặt hơn) do nhà cung cấp kiểm soát policy nên họ vẫn có thể đổi. B (SSE-S3) key do AWS quản lý, tenant không kiểm soát gì. D (IAM role riêng) vẫn do nhà cung cấp kiểm soát role.",
+   "explain": "C cho tenant quyền dừng giải mã thông qua khóa do mình sở hữu. Tắt S3 Bucket Keys để không dựa vào khóa bucket đã cache. KMS thay đổi theo eventual consistency. A, B và D để quyền thu hồi cuối cùng trong tài khoản nhà cung cấp.",
    "signal": "Tenant phải tự thu hồi được quyền truy cập: cần key do chính tenant kiểm soát.",
    "module": "0502"
   },
@@ -92,15 +92,15 @@
    "q": "A European insurer uses Amazon Bedrock in eu-central-1. Peak traffic now exceeds the Region's on-demand throughput for its model.\nRegulation requires that prompts and responses are processed only within the EU.\nWhat should the solutions architect configure?",
    "qVi": "Một công ty bảo hiểm châu Âu dùng Amazon Bedrock ở eu-central-1. Lưu lượng cao điểm vượt throughput on-demand của Region cho model. Quy định yêu cầu prompt và response chỉ được xử lý trong EU. Nên cấu hình gì?",
    "options": [
-    "A geographic cross-Region inference profile for the EU",
-    "A global cross-Region inference profile",
-    "Call the model in us-east-1 when eu-central-1 throttles",
-    "Purchase Provisioned Throughput in us-west-2"
+    "Use a geographic EU cross-Region inference profile for the model invoked from eu-central-1",
+    "Use a global cross-Region inference profile and invoke it from the eu-central-1 API endpoint",
+    "Overflow the model's requests from eu-central-1 to a supported on-demand endpoint in us-east-1",
+    "Purchase Provisioned Throughput for the model in a supported US Region and send burst traffic there"
    ],
    "answer": [
     0
    ],
-   "explain": "Đúng: A. Geographic cross-Region inference profile cho EU phân tải qua các Region trong EU, dữ liệu không rời EU. Sai: B (global profile) có thể định tuyến ra ngoài EU. C (gọi model ở us-east-1 khi bị throttle) xử lý dữ liệu ở Mỹ. D (Provisioned Throughput ở us-west-2) cũng xử lý ở Mỹ.",
+   "explain": "A đúng vì yêu cầu có thể xử lý trong các đích EU được duyệt của profile. B endpoint nguồn không giới hạn đích của profile global. C và D đều xử lý prompt ở ngoài EU.",
    "signal": "Data residency cộng với cần thêm throughput: geographic cross-Region inference profile.",
    "module": "1502"
   },
@@ -109,15 +109,15 @@
    "q": "A publisher wants retrieval-augmented generation over 60 million archived articles. Queries are rare, a few hundred a day, and a second of latency is acceptable.\nStorage cost for the vectors must be as low as possible, with a managed Bedrock knowledge base.\nWhich vector store should the knowledge base use?",
    "qVi": "Một nhà xuất bản muốn làm RAG trên 60 triệu bài báo lưu trữ. Truy vấn hiếm (vài trăm mỗi ngày), chấp nhận độ trễ khoảng 1 giây. Chi phí lưu vector phải thấp nhất có thể, dùng Bedrock knowledge base được quản lý. Knowledge base nên dùng vector store nào?",
    "options": [
-    "Amazon OpenSearch Serverless",
-    "Aurora PostgreSQL with pgvector",
-    "Amazon Neptune Analytics",
-    "Amazon S3 Vectors"
+    "Use an Amazon OpenSearch Serverless vector collection as the Bedrock Knowledge Bases index",
+    "Store embeddings in a Bedrock Knowledge Bases integration with Aurora PostgreSQL and pgvector",
+    "Store embeddings in a Neptune Analytics graph configured as the Bedrock Knowledge Bases vector store",
+    "Use an S3 Vectors index as the vector store for the managed Bedrock knowledge base"
    ],
    "answer": [
     3
    ],
-   "explain": "Đúng: D. Amazon S3 Vectors là nơi lưu vector rẻ nhất cho tập rất lớn, ít truy vấn. Sai: A (OpenSearch Serverless) nhanh và hợp tải bận, nhưng tốn kém khi dữ liệu lạnh, quy mô lớn. B (Aurora pgvector) là database phải định cỡ và vận hành dù truy vấn hiếm. C (Neptune Analytics) là graph analytics, không phải lựa chọn tối ưu chi phí.",
+   "explain": "D phù hợp vì lưu quy mô lớn, truy vấn thưa và chấp nhận độ trễ cao hơn. A duy trì dung lượng tìm kiếm, B duy trì công suất Aurora và C duy trì công suất graph. Các chi phí đó phù hợp hơn khi cần truy vấn dày hoặc chức năng tương ứng.",
    "signal": "Vector rất nhiều và hiếm truy vấn: S3 Vectors. Bận và tương tác thời gian thực: OpenSearch.",
    "module": "1502"
   },
@@ -126,15 +126,15 @@
    "q": "A manufacturer must connect its data centre to AWS within one week for a migration pilot. Within three months it will need a steady 5 Gbps with predictable latency.\nConnectivity must survive the failure of either path.\nWhat should the solutions architect plan?",
    "qVi": "Một nhà sản xuất phải kết nối data center với AWS trong vòng một tuần cho dự án pilot di chuyển. Trong ba tháng tới sẽ cần 5 Gbps ổn định với độ trễ dự đoán được. Kết nối phải chịu được lỗi của một trong hai đường. Nên lên kế hoạch gì?",
    "options": [
-    "Order Direct Connect now and wait for it before starting the pilot",
-    "Site-to-Site VPN now; add Direct Connect later and keep the VPN as backup",
-    "Two Site-to-Site VPN connections as the permanent design",
-    "A single 10 Gbps Direct Connect connection with no backup"
+    "Order two Direct Connect paths with independent circuits and start the pilot after both are provisioned",
+    "Start with Site-to-Site VPN, add Direct Connect for sustained traffic, and retain VPN as a backup",
+    "Run the pilot and steady workload over two internet-based Site-to-Site VPN paths with ECMP",
+    "Start the pilot over VPN and replace both VPN tunnels with one 10 Gbps Direct Connect circuit"
    ],
    "answer": [
     1
    ],
-   "explain": "Đúng: B. Dùng Site-to-Site VPN ngay để kịp một tuần, sau đó thêm Direct Connect và giữ VPN làm đường dự phòng. Sai: A (chờ Direct Connect) lỡ hạn một tuần. C (chỉ 2 VPN) không có độ trễ dự đoán được và VPN tunnel bị giới hạn throughput. D (một Direct Connect 10 Gbps không dự phòng) chỉ một đường, không đạt yêu cầu chịu lỗi.",
+   "explain": "B đúng vì VPN mở đường cho pilot, Direct Connect cho băng thông và độ trễ ổn định, và VPN giữ đường thứ hai. A chờ cấp circuit có thể trễ hạn pilot. C Internet VPN không bảo đảm độ trễ dự đoán được. D bỏ đường dự phòng.",
    "signal": "Cần trong tuần này: VPN. Cần bền vững, dự đoán được: Direct Connect. Đa số đáp án đúng dùng cả hai.",
    "module": "1402"
   },
@@ -143,15 +143,15 @@
    "q": "Applications in a corporate data centre must resolve names in a Route 53 private hosted zone associated with a shared-services VPC. The data centre is connected by Direct Connect.\nOn-premises DNS servers run Windows Server.\nWhat should the solutions architect configure?",
    "qVi": "Ứng dụng trong data center công ty cần phân giải tên trong Route 53 private hosted zone gắn với VPC shared-services. Data center kết nối bằng Direct Connect. DNS server on-premises chạy Windows Server. Nên cấu hình gì?",
    "options": [
-    "A Route 53 VPC Resolver inbound endpoint, with on-premises conditional forwarders pointing to it",
-    "A Route 53 VPC Resolver outbound endpoint with a forwarding rule",
-    "Make the hosted zone public",
-    "Copy the records into on-premises DNS each night"
+    "Deploy a Route 53 Resolver inbound endpoint and point Windows DNS conditional forwarders to its private IPs",
+    "Deploy a Route 53 Resolver outbound endpoint with a rule forwarding the domain to Windows Server DNS",
+    "Republish the private records in a Route 53 public hosted zone and point Windows resolvers to public DNS",
+    "Duplicate the private zone on Windows DNS and schedule synchronization from Route 53 every evening"
    ],
    "answer": [
     0
    ],
-   "explain": "Đúng: A. Inbound endpoint của Route 53 VPC Resolver nhận truy vấn từ on-premises; DNS on-premises cấu hình conditional forwarder trỏ tới endpoint này. Sai: B (outbound endpoint) dùng cho chiều AWS phân giải tên on-premises. C (public hosted zone) lộ tên nội bộ. D (copy record mỗi đêm) dữ liệu cũ và thủ công.",
+   "explain": "A đúng vì Resolver inbound trả bản ghi từ private zone trong VPC qua Direct Connect. B dùng chiều từ VPC ra DNS tại chỗ. C làm công khai dữ liệu DNS vốn cần riêng tư. D bản sao có thể trễ so với zone gốc.",
    "signal": "Ai là bên hỏi quyết định loại endpoint: on-premises hỏi AWS thì dùng inbound.",
    "module": "0305"
   },
@@ -160,15 +160,15 @@
    "q": "A logistics group operates in 12 AWS Regions. Every Region needs the same three network segments, production, development and shared services, with production isolated from development.\nThe network team wants one policy document to define the global network, not separate route tables per Region.\nWhat should the solutions architect use?",
    "qVi": "Một tập đoàn logistics hoạt động ở 12 AWS Region. Mỗi Region cần cùng ba segment mạng (production, development, shared services), production cách ly khỏi development. Team mạng muốn một policy document định nghĩa toàn bộ mạng toàn cầu thay vì route table riêng từng Region. Nên dùng gì?",
    "options": [
-    "A Transit Gateway in each Region with peering and per-Region route tables",
-    "VPC peering between every pair of VPCs",
-    "AWS Cloud WAN with a core network policy defining the segments",
-    "A single Transit Gateway in one Region"
+    "Peer Transit Gateways across Regions and configure production and development route tables on each gateway",
+    "Peer the regional VPCs and configure per-VPC route tables to reject routes into the other environment",
+    "Define production, development, and shared-services segments in one AWS Cloud WAN core network policy",
+    "Create one Transit Gateway per Region and distribute local segment route configurations via StackSets"
    ],
    "answer": [
     2
    ],
-   "explain": "Đúng: C. AWS Cloud WAN với core network policy định nghĩa segment cho mọi Region trong một policy. Sai: A (Transit Gateway mỗi Region + peering) chạy được nhưng phải quản lý segment và route table thủ công từng Region. B (VPC peering full-mesh) không thể quản lý ở quy mô này. D (một Transit Gateway) Transit Gateway là dịch vụ theo Region.",
+   "explain": "C đúng vì core network policy chung định nghĩa và cách ly segment nhiều Region. A, B và D vẫn phải duy trì cấu hình định tuyến phân tán trên các gateway hay VPC theo Region.",
    "signal": "Nhiều Region, cùng segment, một policy: Cloud WAN.",
    "module": "1401"
   },
@@ -177,15 +177,15 @@
    "q": "A bank must inspect all traffic between VPCs and to the internet using a specific third-party firewall product. It already owns licences for that product.\nThe design must scale the appliances horizontally and keep flows symmetric.\nWhat should the solutions architect use?",
    "qVi": "Một ngân hàng phải kiểm tra toàn bộ traffic giữa các VPC và ra internet bằng một sản phẩm firewall bên thứ ba cụ thể (đã có licence). Thiết kế phải scale appliance theo chiều ngang và giữ flow đối xứng. Nên dùng gì?",
    "options": [
-    "AWS Network Firewall in a central inspection",
-    "Security groups and network ACLs only",
-    "AWS WAF on every load balancer",
-    "A Gateway Load Balancer in front of the third-party appliances in an inspection VPC"
+    "Route all traffic through AWS Network Firewall endpoints deployed in a central Transit Gateway inspection VPC",
+    "Run the licensed firewall on EC2 instances as static subnet route targets and scale by splitting routes",
+    "Place the licensed EC2 firewalls behind a Network Load Balancer with flow hashing for inspected sessions",
+    "Use Gateway Load Balancer with the licensed firewall appliances and endpoints in an inspection VPC"
    ],
    "answer": [
     3
    ],
-   "explain": "Đúng: D. Gateway Load Balancer đặt trước các appliance bên thứ ba trong inspection VPC: scale ngang, giữ flow đối xứng. Sai: A (AWS Network Firewall) là dịch vụ managed nhưng không phải sản phẩm bên thứ ba đã chỉ định. B (security group và NACL) không có deep inspection. C (WAF) chỉ cho web request, không phải mọi traffic.",
+   "explain": "D đúng vì GWLB phân phối luồng qua appliance và duy trì luồng đối xứng. A thay sản phẩm đã được cấp phép. B target route tĩnh không tự chia tải khi thêm appliance. C NLB không chèn kiểm tra trong suốt cho toàn bộ lưu lượng giữa VPC và internet.",
    "signal": "Firewall bên thứ ba chỉ định hoặc đã có licence: Gateway Load Balancer.",
    "module": "1402"
   },
@@ -194,15 +194,15 @@
    "q": "A trading platform writes account balances in two Regions. If a Region fails, no committed write may be lost, and a read in either Region must return the latest balance.\nThe team already uses DynamoDB.\nWhat should the solutions architect configure?",
    "qVi": "Một nền tảng giao dịch ghi số dư tài khoản ở hai Region. Nếu một Region hỏng, không được mất write đã commit, và đọc ở Region nào cũng phải trả về số dư mới nhất. Team đã dùng DynamoDB. Nên cấu hình gì?",
    "options": [
-    "DynamoDB global tables with eventual consistency",
-    "DynamoDB global tables with multi-Region strong consistency",
-    "A single-Region table with cross-Region backups",
-    "DynamoDB Streams replicating to a second table by Lambda"
+    "Use eventual-consistency global tables in both active Regions and request strongly consistent reads locally",
+    "Use an MRSC DynamoDB global table with two replicas, a third-Region witness, and strong reads",
+    "Write to a Regional DynamoDB table and copy scheduled backups into the designated recovery Region",
+    "Replicate asynchronously with DynamoDB Streams and Lambda to a writable table in the second Region"
    ],
    "answer": [
     1
    ],
-   "explain": "Đúng: B. DynamoDB global tables với multi-Region strong consistency (MRSC): RPO bằng 0, đọc được giá trị mới nhất ở mọi nơi. Sai: A (global tables eventual consistency) có thể mất write gần nhất và đọc bị cũ. C (backup cross-Region) RPO bằng khoảng thời gian backup. D (Streams + Lambda) bất đồng bộ, tự viết, có thể mất dữ liệu.",
+   "explain": "B đúng vì MRSC xác nhận ghi qua quorum và strong reads đọc dữ liệu mới đã commit. A strong read cục bộ không loại bỏ độ trễ sao chép giữa Region. C bản sao lưu có thể cũ hơn lần ghi cuối. D Streams có thể chưa chuyển lần ghi đã xác nhận.",
    "signal": "RPO bằng 0 và đọc thấy write mới nhất ở mọi Region: MRSC (chọn khi tạo global table).",
    "module": "0603"
   },
@@ -211,15 +211,15 @@
    "q": "A retailer's data lake holds customer orders as Parquet files in S3. Under GDPR, it must delete individual customers' rows within days of a request, and nightly jobs upsert changed orders.\nThe data team does not want to run compaction or snapshot clean-up jobs.\nWhat should the solutions architect recommend?",
    "qVi": "Data lake của một nhà bán lẻ lưu đơn hàng dạng Parquet trên S3. Theo GDPR phải xoá dòng dữ liệu của từng khách trong vài ngày kể từ yêu cầu, và job hàng đêm upsert đơn hàng thay đổi. Team data không muốn chạy job compaction hay dọn snapshot. Nên đề xuất gì?",
    "options": [
-    "Rewrite whole Parquet partitions for every deletion",
-    "Move the lake into Amazon Redshift",
-    "Store the tables as Apache Iceberg in Amazon S3 Tables",
-    "Self-managed Apache Iceberg tables with scheduled maintenance jobs"
+    "Keep S3 Parquet and run Glue jobs to rewrite all affected partitions for customer deletes and nightly upserts",
+    "Load the orders into Redshift managed storage and implement delete and merge operations in warehouse SQL",
+    "Move the lake tables to Apache Iceberg in Amazon S3 Tables and use managed table maintenance",
+    "Use Iceberg on general-purpose S3 and schedule your own snapshot expiry and data file compaction jobs"
    ],
    "answer": [
     2
    ],
-   "explain": "Đúng: C. Lưu bảng dạng Apache Iceberg trong Amazon S3 Tables: hỗ trợ xoá và upsert mức dòng, phần bảo trì (compaction, dọn snapshot) do dịch vụ lo. Sai: A (ghi lại cả partition Parquet) chậm, dễ lỗi, xung đột với writer. B (chuyển sang Redshift) thay đổi lớn cho một vấn đề về table format. D (Iceberg tự quản lý) hoạt động nhưng vẫn phải chạy job bảo trì mà team muốn tránh.",
+   "explain": "C đúng vì hỗ trợ thay đổi mức dòng và duy trì bảng tự động. A phải vận hành job viết lại partition. B di chuyển dữ liệu khỏi data lake S3. D phải lên lịch bảo trì bảng. Cần cấu hình thời hạn snapshot phù hợp thời hạn xóa và xác minh bản sao theo chính sách dữ liệu.",
    "signal": "Xoá hoặc upsert mức dòng trên data lake: Iceberg. Không muốn tự bảo trì: S3 Tables.",
    "module": "0802"
   },
@@ -228,15 +228,15 @@
    "q": "A healthcare company's services run on EC2, ECS and Lambda across 25 VPCs in eight accounts. Some VPCs have overlapping CIDR ranges.\nEach service-to-service call must be authorised with IAM, and teams want to avoid managing routing between VPCs.\nWhat should the solutions architect recommend?",
    "qVi": "Dịch vụ của một công ty y tế chạy trên EC2, ECS và Lambda trải rộng 25 VPC ở 8 tài khoản. Một số VPC có CIDR chồng lấn. Mỗi lời gọi service-to-service phải được xác thực bằng IAM, và các team muốn tránh quản lý routing giữa các VPC. Nên đề xuất gì?",
    "options": [
-    "Amazon VPC Lattice service networks shared with AWS RAM, with IAM auth policies",
-    "Transit Gateway with re-addressed VPCs",
-    "ECS Service Connect across all services",
-    "A PrivateLink endpoint service for every service"
+    "Share VPC Lattice service networks through AWS RAM and apply IAM policies to service calls",
+    "Route through Transit Gateway after renumbering VPCs and authenticate requests with SigV4 in each service",
+    "Connect via ECS Service Connect after moving the EC2 and Lambda workloads onto ECS services",
+    "Use PrivateLink endpoint services for all backends and authenticate callers using service TLS certificates"
    ],
    "answer": [
     0
    ],
-   "explain": "Đúng: A. VPC Lattice service network chia sẻ qua AWS RAM, dùng IAM auth policy: hỗ trợ compute hỗn hợp, CIDR chồng lấn, IAM cho từng request. Sai: B (Transit Gateway) phải đánh địa chỉ lại VPC và không có IAM theo từng request. C (ECS Service Connect) chỉ dành cho ECS. D (PrivateLink cho từng service) hàng trăm endpoint, không có mô hình auth chung.",
+   "explain": "A đúng vì Lattice cung cấp kết nối dịch vụ qua VPC trùng địa chỉ và xác thực IAM. B cần quản lý định tuyến và đổi CIDR. C đòi di chuyển workload ngoài ECS. D chứng chỉ xác thực TLS chứ không cấp quyền IAM từng lệnh ứng dụng.",
    "signal": "Compute hỗn hợp, nhiều VPC, hoặc cần IAM authorisation theo từng request: VPC Lattice.",
    "module": "0303"
   },
@@ -245,15 +245,15 @@
    "q": "A subscription service processes renewals with Lambda functions reading from an SQS FIFO queue with content-based deduplication. Occasionally a function charges a card and then times out, and the message is processed again.\nSome customers have been charged twice.\nWhat should the solutions architect change?",
    "qVi": "Dịch vụ subscription xử lý gia hạn bằng Lambda đọc từ SQS FIFO queue có content-based deduplication. Đôi khi một function trừ thẻ rồi timeout, message bị xử lý lại, vài khách bị trừ tiền hai lần. Nên thay đổi gì?",
    "options": [
-    "Increase the deduplication interval",
-    "Make the charge idempotent by recording a renewal ID with a conditional write before charging, and checking it on retry",
-    "Switch to a standard SQS queue",
-    "Set the maximum receive count to one"
+    "Extend SQS FIFO visibility timeout to cover typical charge latency and leave the Lambda charge handler unchanged",
+    "Reserve the renewal ID with a conditional DynamoDB write and reuse it as the payment idempotency key",
+    "Move renewals to standard SQS and tune Lambda concurrency while keeping the existing charge handler",
+    "Configure a FIFO redrive policy with one attempt and use the dead-letter queue for investigation"
    ],
    "answer": [
     1
    ],
-   "explain": "Đúng: B. Làm bước trừ tiền idempotent: ghi renewal ID bằng conditional write trước khi trừ, và kiểm tra khi retry để bỏ qua nếu đã có. Sai: A (tăng deduplication interval) khoảng này cố định và chỉ chặn gửi trùng, không chặn xử lý trùng. C (queue standard) còn gây thêm duplicate. D (maximum receive count = 1) lỗi sẽ đẩy vào dead-letter queue, mất gia hạn.",
+   "explain": "B đúng vì một mã gắn với lần gia hạn và cổng thanh toán nhận diện retry kể cả khi đã trừ tiền trước timeout. A vẫn có thể giao lại sau timeout. C không bảo đảm xử lý đúng một lần. D bỏ retry tự động cần thiết thay vì làm charge an toàn.",
    "signal": "Dedup ở broker chỉ chặn gửi trùng; chỉ có idempotent consumer mới chặn được tác động trùng.",
    "module": "0701"
   },
@@ -262,15 +262,15 @@
    "q": "A simulation partitions hundreds of independent render frames. A worker can disappear without losing other workers' progress, but some capacity must remain available when Spot supply tightens. Which Auto Scaling design fits?",
    "qVi": "Mỗi worker kết xuất các khung hình độc lập. Việc mất worker không ảnh hưởng worker khác, nhưng vẫn phải giữ một phần công suất khi Spot khan hiếm. Nên thiết kế Auto Scaling thế nào?",
    "options": [
-    "Dedicated Hosts for the full fleet",
-    "Scheduled scaling of a single On-Demand type",
-    "Mixed instances policy with On-Demand base capacity and diversified Spot overrides",
-    "Spot only in one instance type and AZ"
+    "Run the render fleet on EC2 Dedicated Hosts and size host reservations for the highest concurrent frame count",
+    "Run the baseline on On-Demand EC2 and add Spot capacity from one instance type in one Availability Zone",
+    "Use a mixed instances policy with an On-Demand base and diversify the Spot overrides across types and AZs",
+    "Run a diversified EC2 Spot fleet across compatible instances with a capacity-optimized allocation strategy"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì dành máy vật lý tăng chi phí mà workload không cần. B sai vì giữ công suất nhưng bỏ cơ hội tiết kiệm bằng Spot. C đúng vì on-Demand giữ công suất nền, còn nhiều lựa chọn Spot giảm phụ thuộc vào một pool. D sai vì một pool có thể hết công suất và không có công suất nền.",
+   "explain": "C đúng vì giữ công suất nền On-Demand và phân tán Spot. A duy trì cả đỉnh tải trên host riêng tốn chi phí. B burst vẫn tập trung vào một pool Spot. D không có công suất nền On-Demand.",
    "signal": "Giữ công suất nền và dùng Spot cho việc có thể thử lại.",
    "module": "0301"
   },
@@ -279,15 +279,15 @@
    "q": "A research cluster performs tightly coupled MPI simulations. Workers repeatedly exchange small messages, and benchmarks show network communication dominates runtime. Which EC2 placement should the team test?",
    "qVi": "Cụm nghiên cứu chạy mô phỏng MPI liên kết chặt. Các worker liên tục trao đổi thông điệp nhỏ và phép đo cho thấy mạng chiếm phần lớn thời gian. Nên thử cách bố trí EC2 nào?",
    "options": [
-    "Spread placement group across Availability Zones",
-    "Use an internet-facing NLB between MPI ranks",
-    "Partition placement group for all workers",
-    "Supported EC2 instances with EFA in a cluster placement group"
+    "Use a spread placement group across Availability Zones with each MPI rank pinned to a separate instance",
+    "Run MPI on EFA-capable EC2 instances but attach standard ENA network interfaces for inter-rank traffic",
+    "Use an EC2 partition placement group and separate MPI ranks across partitions for hardware isolation",
+    "Run MPI ranks on EFA-enabled EC2 instances within a cluster placement group"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì tăng cách ly lỗi nhưng tăng khoảng cách trao đổi. B sai vì đưa cân bằng tải vào đường giao tiếp và không cung cấp lợi ích EFA. C sai vì tách lỗi phần cứng, hữu ích hơn với xử lý phân tán độc lập. D đúng vì eFA hỗ trợ giao tiếp HPC và nhóm cluster đặt các máy gần nhau.",
+   "explain": "D đúng vì đặt gần nhau và dùng đường EFA cho trao đổi độ trễ thấp. A cách ly qua AZ tăng độ trễ. B không dùng đường truyền EFA. C ưu tiên tách phần cứng hơn đặt gần nhau.",
    "signal": "MPI liên kết chặt cần độ trễ giữa các node thấp.",
    "module": "0301"
   },
@@ -296,15 +296,15 @@
    "q": "A document service uses EC2 and a load balancer. Some instances serve stale content due to a stuck process while the EC2 status checks remain healthy. How should the group replace affected instances automatically?",
    "qVi": "Dịch vụ tài liệu chạy trên EC2 sau bộ cân bằng tải. Một tiến trình bị treo khiến vài máy phục vụ nội dung cũ dù EC2 status check vẫn tốt. Làm sao để nhóm tự thay các máy lỗi?",
    "options": [
-    "Use an application health endpoint and enable ELB health checks on the Auto Scaling group",
-    "Use EC2 status checks with a shorter grace period",
-    "Increase the target CPU utilization threshold",
-    "Enable instance scale-in protection"
+    "Expose an application health endpoint and enable Elastic Load Balancing health checks on the Auto Scaling group",
+    "Configure the load balancer to detect stale responses and keep the Auto Scaling group on EC2 health checks",
+    "Enable Auto Scaling ELB health checks and use a static web server response as the target health endpoint",
+    "Use the EC2 system health check with shorter grace and run a process restart on each scheduled scale-in"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì eLB kiểm tra sức khỏe ứng dụng và Auto Scaling thay target lỗi. B sai vì kiểm tra hạ tầng không phát hiện tiến trình treo. C sai vì ngưỡng CPU không báo lỗi phục vụ nội dung. D sai vì bảo vệ khi giảm quy mô, không kích hoạt thay máy lỗi ứng dụng.",
+   "explain": "A đúng vì ASG nhận tín hiệu sức khỏe ứng dụng và thay instance có nội dung lỗi. B load balancer ngừng gửi request nhưng ASG vẫn thấy instance khỏe. C endpoint tĩnh không nhận ra process kẹt. D kiểm máy chủ không phát hiện nội dung cũ.",
    "signal": "Ứng dụng hỏng trong khi EC2 status check vẫn đạt.",
    "module": "0301"
   },
@@ -313,17 +313,17 @@
    "q": "A support portal is moving from one EC2 server to a multi-AZ Auto Scaling group. Instances must be replaceable and a user's login session must survive replacement. Which two measures support that design? (Choose two.)",
    "qVi": "Cổng hỗ trợ chuyển từ một EC2 sang Auto Scaling group đa AZ. Phải thay máy được mà vẫn giữ phiên đăng nhập của người dùng. Hai biện pháp nào phù hợp? (Chọn hai.)",
    "options": [
-    "Use ALB stickiness as the only session mechanism",
-    "Save sessions in each instance's local EBS volume",
-    "Externalize session state to a shared ElastiCache cluster",
-    "Use instance store for session records",
-    "Bootstrap instances from a versioned launch template"
+    "Use ALB target stickiness and store the session in the selected web instance's memory",
+    "Persist sessions on each EC2 root volume and let replacements start with new root volumes",
+    "Store sessions in a shared ElastiCache cluster reachable from instances in all app AZs",
+    "Write session files to each EC2 instance store to avoid a dependency on the network",
+    "Use a versioned EC2 launch template to bootstrap every replacement with the same app setup"
    ],
    "answer": [
     2,
     4
    ],
-   "explain": "A sai vì cookie bám máy không cứu được phiên khi target mất. B sai vì máy mới không tự nhận state phiên từ máy cũ ở AZ khác. C đúng vì mọi instance truy cập cùng dữ liệu phiên. D sai vì dữ liệu mất khi máy bị thay. E đúng vì máy mới có thể tái tạo nhất quán.",
+   "explain": "C và E giúp tách trạng thái rồi dựng instance thay thế nhất quán. A cookie không bảo toàn phiên khi target mất. B volume mới không có phiên cũ. D instance store mất cùng instance.",
    "signal": "Phiên dùng chung và máy ứng dụng có thể thay thế.",
    "module": "0301"
   },
@@ -332,15 +332,15 @@
    "q": "A manufacturer publishes a telemetry endpoint for scanners that require a TCP protocol. Partner firewalls allow only preapproved public IPs, and targets must scale independently. Which ingress design fits?",
    "qVi": "Nhà máy cung cấp cổng ghi dữ liệu cho máy quét dùng giao thức TCP. Tường lửa đối tác chỉ cho phép IP công cộng đã duyệt, còn target phải mở rộng độc lập. Nên chọn ingress nào?",
    "options": [
-    "CloudFront with an EC2 origin",
-    "An internet-facing Network Load Balancer with Elastic IP addresses for its enabled AZs",
-    "API Gateway HTTP API with a custom domain",
-    "An Application Load Balancer with host-based rules"
+    "Use CloudFront with dedicated static IPs and route viewer connections to the EC2 telemetry origin",
+    "Use an internet-facing NLB with Elastic IP allocations in its enabled Availability Zones",
+    "Use an internet-facing NLB with addresses allocated by AWS and give partners its DNS hostname",
+    "Use an ALB with target groups for the scanner fleet and preserve the TCP listener port externally"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì cloudFront phân phối HTTP(S), không cung cấp cổng TCP cho máy quét. B đúng vì nLB cân bằng TCP và hỗ trợ EIP theo subnet. C sai vì hTTP API không nhận giao thức TCP của máy quét. D sai vì aLB định tuyến HTTP chứ không chuyển tiếp TCP tùy ý.",
+   "explain": "B đúng vì NLB nhận TCP và giữ IP công khai đã duyệt mà không gắn IP vào target. A CloudFront yêu cầu giao thức web. C không dùng EIP do đội kiểm soát. D ALB không nhận raw TCP.",
    "signal": "TCP và IP công cộng đã duyệt.",
    "module": "0304"
   },
@@ -349,15 +349,15 @@
    "q": "A reporting API serves human clients and a separate upload path. All requests use HTTPS and each path should go to its own container target group while sharing one hostname. Which solution adds the least ingress infrastructure?",
    "qVi": "API báo cáo có luồng người dùng và đường tải lên riêng. Các yêu cầu dùng HTTPS, mỗi đường dẫn vào target group riêng nhưng dùng chung hostname. Giải pháp nào cần ít hạ tầng ingress nhất?",
    "options": [
-    "Use Route 53 weighted records for the same hostname",
-    "Deploy separate internet gateways for each target group",
-    "Configure ALB listener rules that forward paths to separate target groups",
-    "Attach multiple target groups to an NLB TCP listener and match paths"
+    "Use Route 53 weighted aliases to separate load balancers under the shared API hostname",
+    "Deploy an NLB and route HTTPS traffic through a separate reverse proxy tier to each container group",
+    "Add ALB HTTPS listener path rules that forward the report and upload paths to separate target groups",
+    "Give each target group its own ALB and require clients to use the matching hostnames"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì dNS không biết đường dẫn URL. B sai vì internet gateway không phân phối yêu cầu theo đường dẫn. C đúng vì aLB có định tuyến theo path trên cùng listener. D sai vì listener TCP không đọc đường dẫn HTTP.",
+   "explain": "C đúng vì một ALB phân tuyến theo path không cần thêm tầng. A DNS không xem đường dẫn HTTP. B cần vận hành thêm tier proxy. D thay đổi hostname phía khách hàng.",
    "signal": "Chung hostname, phân tuyến theo đường dẫn HTTP.",
    "module": "0304"
   },
@@ -366,15 +366,15 @@
    "q": "A field service app needs equipment lists and work orders in one GraphQL request. The backend has Lambda business logic and DynamoDB, and updates to work orders should reach subscribed clients. Which managed entry point suits this interface?",
    "qVi": "Ứng dụng hiện trường cần danh sách thiết bị và phiếu việc trong một yêu cầu GraphQL. Backend có logic Lambda và DynamoDB, còn cập nhật cần đến máy khách đã đăng ký. Nên dùng điểm vào được quản lý nào?",
    "options": [
-    "An NLB connected to DynamoDB through PrivateLink",
-    "API Gateway REST API with usage plans",
-    "An ALB with Lambda targets",
-    "AWS AppSync with resolvers and GraphQL subscriptions"
+    "Use an ALB with Lambda targets for a self-managed GraphQL resolver and WebSocket subscription service",
+    "Create API Gateway REST methods for equipment and work orders with DynamoDB service integrations",
+    "Use AppSync Lambda resolvers to return equipment and work orders and poll the query for updates",
+    "Configure AWS AppSync GraphQL resolvers and subscriptions for changes to work orders"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì nLB không cung cấp lớp truy vấn GraphQL. B sai vì rEST và usage plan không tự cung cấp schema GraphQL hay subscription. C sai vì aLB chuyển tiếp HTTP nhưng nhóm phải tự chạy GraphQL. D đúng vì resolver tích hợp các nguồn và subscription hỗ trợ cập nhật cho client.",
+   "explain": "D đúng vì AppSync quản lý cả GraphQL query và subscription. A phải tự vận hành subscription. B không có GraphQL query chung. C polling thay vì đẩy sự kiện đến subscriber.",
    "signal": "GraphQL lấy dữ liệu nhiều nguồn và gửi cập nhật qua subscription.",
    "module": "0304"
   },
@@ -383,17 +383,17 @@
    "q": "A dispatch service needs to push assignment changes over persistent connections. The backend must send to selected connected drivers after unrelated queue events, and the team cannot run socket servers. Which two components fit? (Choose two.)",
    "qVi": "Hệ thống điều phối cần đẩy cập nhật qua kết nối dài. Backend phải gửi cho tài xế đang kết nối sau các sự kiện hàng đợi, và nhóm không muốn chạy máy chủ socket. Hai thành phần nào phù hợp? (Chọn hai.)",
    "options": [
-    "CloudFront invalidation for the driver page",
-    "An HTTP API JWT authorizer on its own",
-    "SNS email subscriptions for connected clients",
-    "An API Gateway WebSocket API with connection routes",
-    "A connection registry and a worker calling the API Gateway Management API"
+    "Run an ECS Fargate service with a WebSocket server and a DynamoDB table of driver sessions",
+    "Use API Gateway HTTP API with JWT authorization and a Lambda route that polls pending assignments",
+    "Use a WebSocket API with an SNS fan-out worker that sends each assignment update to all live connections",
+    "Create an API Gateway WebSocket API with connection and disconnection routes",
+    "Store driver connection IDs and post updates to selected connections using the Management API"
    ],
    "answer": [
     3,
     4
    ],
-   "explain": "A sai vì xóa cache không đẩy thông điệp qua socket. B sai vì xác thực không quản lý kết nối hai chiều. C sai vì email không gửi qua kết nối ứng dụng đang mở. D đúng vì aPI Gateway quản lý kết nối và các route vòng đời. E đúng vì worker tra ID rồi gửi bằng PostToConnection.",
+   "explain": "D và E tạo kết nối lâu dài được quản lý và gửi đến đúng tài xế khi worker nhận sự kiện. A phải vận hành socket server. B cần client polling. C không nhắm đúng người nhận.",
    "signal": "API quản lý WebSocket và gửi theo connection ID.",
    "module": "0304"
   },
@@ -402,15 +402,15 @@
    "q": "A build farm runs Linux workers across AZs. All workers need POSIX file access with a shared namespace and the team must avoid managing storage servers. Which architecture satisfies the requirement?",
    "qVi": "Trang trại build chạy Linux trên nhiều AZ. Tất cả worker cần truy cập tệp POSIX dùng chung và nhóm không muốn quản lý máy chủ lưu trữ. Kiến trúc nào phù hợp?",
    "options": [
-    "Regional Amazon EFS with mount targets in the relevant AZs",
-    "One gp3 EBS volume attached to the entire fleet",
-    "An S3 bucket mounted through an object adapter",
-    "FSx for Windows File Server"
+    "Use Regional Amazon EFS with mount targets in each worker AZ and mount the same file system",
+    "Use EBS io2 Multi-Attach with a cluster-aware file system and attach all workers in the volume's AZ",
+    "Mount a shared S3 bucket from every worker with Mountpoint for Amazon S3 and assign access using IAM",
+    "Join the Linux workers to the directory and mount a common SMB share on FSx for Windows File Server"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì eFS cung cấp NFS dùng chung và mount target cho các AZ. B sai vì gp3 không gắn đồng thời cho cả nhóm nhiều AZ. C sai vì s3 cung cấp API đối tượng, không thay thế ngữ nghĩa POSIX đầy đủ. D sai vì sMB hướng đến Windows, không đáp ứng yêu cầu NFS POSIX.",
+   "explain": "A đúng vì EFS chia namespace qua AZ bằng NFS hỗ trợ POSIX. B EBS Multi-Attach giới hạn trong một AZ. C Mountpoint không triển khai đầy đủ POSIX. D Windows File Server cung cấp SMB với ngữ nghĩa Windows.",
    "signal": "Linux nhiều AZ cần NFS dùng chung.",
    "module": "0401"
   },
@@ -419,15 +419,15 @@
    "q": "A studio renders against massive temporary datasets stored in S3. Workers need a parallel file system with higher throughput than the existing shared NFS service, and outputs must return to the bucket. What should the studio deploy?",
    "qVi": "Studio kết xuất dữ liệu tạm khối lượng lớn lưu trong S3. Worker cần hệ thống tệp song song có thông lượng cao hơn NFS hiện tại và kết quả phải quay về bucket. Nên triển khai gì?",
    "options": [
-    "FSx for Windows with a self-managed S3 copy job",
-    "FSx for Lustre linked to the S3 data repository",
-    "EBS snapshots attached independently to each worker",
-    "EFS with lifecycle management"
+    "Mount FSx for Windows File Server on the workers and schedule copies to and from S3 with DataSync",
+    "Deploy FSx for Lustre with a data repository association to import and export objects in S3",
+    "Stage the dataset onto independently provisioned EBS volumes on each worker and export outputs to S3",
+    "Increase EFS throughput and use scheduled DataSync tasks to return results to the source bucket"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì sMB và công việc sao chép riêng tăng vận hành. B đúng vì lustre cung cấp truy cập song song và hỗ trợ trao đổi dữ liệu với bucket. C sai vì tạo bản sao rời rạc, không có tập tệp kết quả chung. D sai vì chuyển lớp lưu trữ giúp chi phí, không cung cấp mô hình Lustre song song.",
+   "explain": "B đúng vì Lustre cung cấp hệ thống file song song và liên kết với dữ liệu S3. A dùng SMB truyền thống. C không cung cấp namespace song song chung. D vẫn dùng hệ thống NFS cần thay.",
    "signal": "Hệ thống tệp song song cho HPC có liên kết với S3.",
    "module": "0401"
   },
@@ -436,15 +436,15 @@
    "q": "A legal team is moving an SMB share into AWS. It needs to preserve existing Windows ACLs and schedule incremental copies before cutover. Which option minimizes ongoing transfer work?",
    "qVi": "Nhóm pháp lý chuyển một SMB share vào AWS. Họ cần giữ ACL Windows và có lịch sao chép tăng dần trước ngày chuyển đổi. Giải pháp nào giảm thao tác chuyển dữ liệu?",
    "options": [
-    "Copy each file via an S3 lifecycle rule",
-    "Take EBS snapshots of the on-premises file server",
-    "Use AWS DataSync from the SMB share to domain-joined FSx for Windows File Server with security descriptor copying",
-    "Use Transfer Family SFTP with S3 as the target"
+    "Run DataSync incrementally from SMB into S3 and retrieve the files there at the time of cutover",
+    "Schedule DataSync tasks from SMB to domain-joined FSx for Windows and select owner-only security descriptor copying",
+    "Schedule incremental DataSync from SMB to domain-joined FSx for Windows with ACL and owner copying",
+    "Transfer files into an FSx for Windows share via ECS containers that copy files and apply the source ACLs"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì lifecycle chỉ quản lý đối tượng trong S3. B sai vì eBS snapshot không chụp trực tiếp máy chủ tại chỗ. C đúng vì dataSync hỗ trợ sao chép tăng dần và giữ ACL khi cấu hình đúng. D sai vì sFTP và S3 không giữ nguyên ACL hay share SMB.",
+   "explain": "C đúng vì giữ Windows ACL và dùng lịch DataSync quản lý. A S3 không mang ACL Windows của file. B lưu owner nhưng không giữ DACL. D có thể giữ ACL nhưng phải vận hành bộ chuyển riêng.",
    "signal": "Di chuyển SMB sang SMB và giữ ACL Windows.",
    "module": "0401"
   },
@@ -453,17 +453,17 @@
    "q": "Suppliers deliver settlement files using SFTP clients they cannot change. The company wants each supplier confined to its own landing location and existing processing starts when a file lands in S3. Which two steps meet the requirements? (Choose two.)",
    "qVi": "Nhà cung cấp gửi tệp đối soát bằng client SFTP không thể đổi. Mỗi bên chỉ được truy cập vùng của mình và xử lý hiện tại bắt đầu khi tệp vào S3. Cần hai bước nào? (Chọn hai.)",
    "options": [
-    "Move processing to S3 Transfer Acceleration and require HTTPS uploads",
-    "Provision a Transfer Family SFTP server backed by S3",
-    "Scope each user's logical directory mapping and IAM permissions to its prefix",
-    "Expose bucket website endpoints to each supplier",
-    "Create a public NAT gateway for each supplier"
+    "Enable S3 Transfer Acceleration and issue prefix-scoped HTTPS upload URLs to the suppliers",
+    "Create an AWS Transfer Family SFTP server that stores incoming transfers in the S3 bucket",
+    "Map each SFTP user's logical directory to its S3 prefix and scope its IAM role to the same prefix",
+    "Run Transfer Family over SFTP with an EFS file system as the storage backend",
+    "Use logical directory roots per SFTP user while mapping them to the same shared prefix in S3"
    ],
    "answer": [
     1,
     2
    ],
-   "explain": "A sai vì đổi giao thức, vi phạm ràng buộc client. B đúng vì dịch vụ nhận SFTP rồi lưu đối tượng vào bucket. C đúng vì giới hạn cả thư mục hiển thị lẫn quyền truy cập thực. D sai vì website endpoint không hỗ trợ SFTP hay tải lên phù hợp. E sai vì nAT không xác thực SFTP hay ánh xạ thư mục.",
+   "explain": "B và C giữ giao thức và trigger S3, đồng thời cách ly vùng nhận. A đổi client sang HTTPS. D file vào EFS nên trigger S3 không chạy. E các user vẫn dùng chung vùng lưu.",
    "signal": "Giữ SFTP, cô lập prefix và lưu trực tiếp vào S3.",
    "module": "0401"
   },
@@ -472,15 +472,15 @@
    "q": "A claims service sometimes overwrites the wrong document key during concurrent edits. Operators need to restore the prior revision without restoring the entire bucket, and older revisions can expire by policy. Which approach fits?",
    "qVi": "Dịch vụ hồ sơ đôi lúc ghi đè nhầm khóa khi chỉnh sửa đồng thời. Vận hành cần phục hồi riêng phiên bản trước đó, còn phiên bản cũ có thể hết hạn theo chính sách. Nên chọn cách nào?",
    "options": [
-    "Enable S3 Transfer Acceleration",
-    "Use storage class transitions only",
-    "Enable default SSE-KMS encryption only",
-    "Enable S3 Versioning and configure noncurrent version expiration"
+    "Schedule AWS Backup recovery points for the bucket and restore the affected objects from those snapshots",
+    "Transition current objects into S3 Standard-IA under a lifecycle policy based on time since upload",
+    "Record a new S3 object tag for each application revision and use S3 Inventory to locate older tags",
+    "Enable S3 Versioning and apply a lifecycle policy to expire noncurrent versions"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì tăng tốc truyền tệp mà không giữ lịch sử. B sai vì đổi lớp không giữ bản đã bị ghi đè. C sai vì mã hóa không lưu phiên bản cũ. D đúng vì versioning giữ bản trước, còn Lifecycle xóa bản không hiện hành theo chính sách.",
+   "explain": "D đúng vì mỗi lần ghi đè để lại version có thể khôi phục riêng và hết hạn theo chính sách. A snapshot theo lịch có thể bỏ qua bản ngay trước ghi đè. B đổi lớp lưu chứ không giữ phiên bản. C đổi tag nhưng không lưu byte của bản cũ.",
    "signal": "Khôi phục phiên bản riêng của từng S3 object.",
    "module": "0402"
   },
@@ -489,15 +489,15 @@
    "q": "A newsroom wants a remote bucket to receive new objects continuously and also copy an existing archive. The archive was loaded before replication was enabled and must be copied without new application writes. Which approach meets both requirements?",
    "qVi": "Tòa soạn muốn bucket từ xa liên tục nhận object mới và sao chép cả kho đã có. Kho được tải trước khi bật replication và không được yêu cầu ứng dụng ghi lại. Chọn cách nào?",
    "options": [
-    "Configure S3 Replication and start S3 Batch Replication for eligible existing objects",
-    "Use S3 Inventory as the only action",
-    "Configure a replication rule and wait for all existing objects to appear",
-    "Apply S3 Lifecycle expiration to force replication"
+    "Configure ongoing S3 Replication and use S3 Batch Replication for eligible existing archive objects",
+    "Use S3 Inventory to supply a manifest and run a one-time S3 Batch Operations copy to the remote bucket",
+    "Set up a replication rule to the remote bucket and filter it to the prefix that contains the archive",
+    "Schedule periodic DataSync jobs for the archive and the new objects in the source bucket"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì rule xử lý object mới, Batch Replication xử lý backlog. B sai vì inventory liệt kê dữ liệu chứ không sao chép. C sai vì rule thông thường không tự sao chép toàn bộ dữ liệu cũ. D sai vì xóa theo vòng đời không tạo bản sao dữ liệu.",
+   "explain": "A đúng vì rule xử lý object mới và Batch Replication xử lý object đã có. B không có sao chép liên tục cho object mới. C rule thường không áp hồi tố. D job theo lịch thay vì tự động liên tục.",
    "signal": "Replication cho object mới và Batch Replication cho dữ liệu đã tồn tại.",
    "module": "0402"
   },
@@ -506,15 +506,15 @@
    "q": "A lab ingests measurements into a shared bucket from several AWS accounts. Bucket owners must own the incoming objects and operators want consistent authorization through IAM and bucket policies rather than handling per-object grants. What should they configure?",
    "qVi": "Phòng thí nghiệm nạp kết quả vào bucket dùng chung từ nhiều tài khoản AWS. Chủ bucket phải sở hữu object và quản lý quyền nhất quán qua IAM cùng bucket policy, tránh cấp quyền từng object. Nên cấu hình gì?",
    "options": [
-    "Access logging with a separate destination bucket",
-    "S3 Object Ownership with Bucket owner enforced and policy-based grants",
-    "Bucket owner preferred and require users to manage object ACLs manually",
-    "Versioning with MFA Delete only"
+    "Use Object writer ownership and have source account roles grant the bucket owner access through object ACLs",
+    "Set S3 Object Ownership to Bucket owner enforced and grant access using IAM and bucket policies",
+    "Set Bucket owner preferred and require uploaders to send the bucket-owner-full-control object ACL",
+    "Leave ACL handling enabled and have every source upload include an object grant for the bucket owner"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì log ghi hoạt động, không quyết định quyền sở hữu. B đúng vì chủ bucket sở hữu object và quyền do policy quản lý khi ACL tắt. C sai vì vẫn phụ thuộc ACL và không đáp ứng cách quản lý mong muốn. D sai vì bảo vệ phiên bản khỏi xóa nhưng không đổi mô hình sở hữu.",
+   "explain": "B đúng vì chủ bucket tự sở hữu object và ACL bị tắt. A object vẫn thuộc nguồn. C cần ACL để chuyển quyền sở hữu. D ACL cho quyền truy cập nhưng vẫn giữ cơ chế cấp quyền từng object.",
    "signal": "Chủ bucket sở hữu object và ACL bị tắt.",
    "module": "0402"
   },
@@ -523,17 +523,17 @@
    "q": "A mobile app sends large field recordings over unreliable links. Restarting an upload from the beginning is expensive, and incomplete uploads cannot accumulate indefinitely. Which two changes address these problems? (Choose two.)",
    "qVi": "Ứng dụng di động gửi bản ghi lớn qua đường truyền không ổn định. Tải lại từ đầu tốn kém và không thể để upload dở tích tụ. Hai thay đổi nào giải quyết vấn đề? (Chọn hai.)",
    "options": [
-    "Upload recordings using S3 multipart upload",
-    "Use CloudFront signed cookies for downloads",
-    "Move finished recordings to Standard-IA immediately",
-    "Add an AbortIncompleteMultipartUpload lifecycle action",
-    "Create a replica in a second Region for every finished recording"
+    "Split large recordings into parts and use S3 multipart uploads with retry by part number",
+    "Use Transfer Acceleration for single PUT uploads and retry the full upload after connection loss",
+    "Apply an expiration policy to the current objects in the recordings prefix after seven days",
+    "Use the S3 AbortIncompleteMultipartUpload lifecycle action to remove stale upload parts",
+    "Add a lifecycle policy for noncurrent object versions to limit storage left by older uploads"
    ],
    "answer": [
     0,
     3
    ],
-   "explain": "A đúng vì có thể tải lại riêng part bị lỗi. B sai vì cookie kiểm soát người đọc, không hỗ trợ upload từng phần. C sai vì chuyển lớp object hoàn chỉnh không dọn upload dở. D đúng vì dọn các part của phiên upload dở sau thời gian đặt trước. E sai vì bản sao tăng độ bền nhưng không sửa lỗi truyền từng phần.",
+   "explain": "A và D giảm lượng dữ liệu phải gửi lại và dọn part chưa hoàn tất. B phải gửi lại cả ghi âm. C chỉ dọn object đã hoàn tất. E part chưa ghép không phải noncurrent version.",
    "signal": "Multipart retry theo part và Lifecycle dọn upload dở.",
    "module": "0402"
   },
@@ -542,15 +542,15 @@
    "q": "An e-learning site serves private videos split into many segments. Enrolled users should get temporary access to the whole set without the app rewriting every segment URL. What fits the delivery model?",
    "qVi": "Trang học trực tuyến phục vụ video riêng tách thành nhiều segment. Học viên phải được truy cập tạm thời vào cả tập mà ứng dụng không đổi từng URL. Nên chọn gì?",
    "options": [
-    "Make the S3 viewing prefix public behind CloudFront",
-    "Generate one S3 presigned URL for the manifest only",
-    "Use CloudFront signed cookies with a policy covering the required path",
-    "Use an S3 bucket policy granting all public readers with a referral header"
+    "Expose the video path through CloudFront and allow all viewers to fetch segments from its private S3 origin",
+    "Generate a short-lived presigned URL for each segment and replace the links in the HLS manifest",
+    "Issue CloudFront signed cookies with a policy granting temporary access to the private segment path",
+    "Sign the CloudFront URL for the HLS manifest and leave its referenced segment URLs unsigned"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì cho phép bỏ qua kiểm tra quyền. B sai vì uRL manifest không cấp quyền tải các segment riêng. C đúng vì cookie ký cho phép cả nhóm segment trong phạm vi và thời hạn. D sai vì header do client tự gửi không xác thực đăng ký.",
+   "explain": "C đúng vì một cookie dùng cho nhiều URL trong phạm vi. A không phân quyền người đã đăng ký. B phải viết lại từng URL. D quyền trên manifest không truyền sang request segment.",
    "signal": "Một quyền tạm cho nhiều tệp dưới đường dẫn video.",
    "module": "0501"
   },
@@ -559,15 +559,15 @@
    "q": "A parts catalogue adds a tracking parameter to every image request. The image bytes are identical across parameter values, but CloudFront cache efficiency fell after the release. Which change preserves analytics while improving cache reuse?",
    "qVi": "Danh mục phụ tùng gắn tham số theo dõi vào mọi yêu cầu ảnh. Nội dung ảnh giống nhau nhưng hiệu quả cache CloudFront giảm sau khi phát hành. Thay đổi nào giữ đo lường và tăng tái sử dụng cache?",
    "options": [
-    "Include all query strings and lower the TTL",
-    "Disable compression for the image behavior",
-    "Turn off caching and use S3 access logs for tracking",
-    "Exclude the tracking parameter from the cache key and collect it through viewer-side telemetry"
+    "Include all query strings in the CloudFront cache key and increase the TTL for the image cache behavior",
+    "Remove the tracking parameter from both CloudFront requests and the client analytics events",
+    "Record viewer tracking values in a separate analytics stream and disable caching on the image behavior",
+    "Exclude the tracking parameter from the cache key and capture it through viewer-side analytics"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì vẫn tạo nhiều biến thể và giảm thời gian tái sử dụng. B sai vì nén không quyết định phân vùng cache theo tham số. C sai vì vẫn đo được một phần nhưng mọi lượt tải phải về origin. D đúng vì ảnh dùng chung bản cache và telemetry vẫn ghi mục đích theo dõi.",
+   "explain": "D đúng vì cache dùng chung cho cùng byte ảnh mà analytics vẫn giữ giá trị. A mỗi giá trị vẫn tạo cache key riêng. B mất tín hiệu theo dõi. C giữ analytics nhưng mọi lượt tải vẫn đến origin.",
    "signal": "Loại tham số không ảnh hưởng nội dung khỏi cache key.",
    "module": "0501"
   },
@@ -576,15 +576,15 @@
    "q": "A catalogue service reads popular product descriptions from Aurora. Editors accept brief staleness, but a campaign should not drive every repeated request to the database. Which strategy minimizes database work?",
    "qVi": "Dịch vụ danh mục đọc mô tả phổ biến từ Aurora. Biên tập viên chấp nhận dữ liệu cũ trong thời gian ngắn, nhưng chiến dịch không được khiến mọi lượt đọc lặp tới cơ sở dữ liệu. Chiến lược nào phù hợp?",
    "options": [
-    "Use ElastiCache with cache-aside reads and a bounded TTL",
-    "Use DAX as a transparent Aurora accelerator",
-    "Move all Aurora data into node-based Memcached",
-    "Increase Aurora automated backup retention"
+    "Cache popular items in ElastiCache using cache-aside reads and a bounded expiration time",
+    "Send popular-description reads to Aurora reader instances through the cluster reader endpoint",
+    "Use RDS Proxy to reuse database sessions while issuing a SQL query for every description request",
+    "Use ElastiCache cache-aside with a fixed one-day TTL and leave descriptions unchanged until expiry"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì lượt đọc lặp dùng cache, Aurora vẫn lưu dữ liệu chính. B sai vì dAX chỉ dành cho DynamoDB. C sai vì memcached không giữ vai trò kho dữ liệu bền vững quan hệ. D sai vì backup không giảm số lần đọc.",
+   "explain": "A đúng vì giảm truy vấn lặp và giới hạn thời gian thấy dữ liệu cũ. B chuyển việc sang replica nhưng vẫn query mỗi lượt. C tái dùng kết nối nhưng không giảm lượng SQL. D có thể phục vụ nội dung cũ cả ngày thay vì trễ ngắn.",
    "signal": "Hot read trên Aurora và có thể chấp nhận TTL.",
    "module": "0501"
   },
@@ -593,15 +593,15 @@
    "q": "A retailer partitions inventory events by warehouse. One national warehouse overwhelms a single key during imports while other partitions remain idle, and import workers can share writes across buckets. Which design addresses the bottleneck?",
    "qVi": "Nhà bán lẻ phân vùng sự kiện tồn kho theo kho hàng. Một kho lớn làm quá tải một khóa lúc nhập dữ liệu, còn các phân vùng khác rảnh và worker có thể chia nhóm ghi. Nên thiết kế thế nào?",
    "options": [
-    "Add a global secondary index using the same hot partition key",
-    "Add a write shard suffix to the hot warehouse key and aggregate reads across those shards",
-    "Add DAX and retain the same write partition key",
-    "Enable PITR on the DynamoDB table"
+    "Add a DynamoDB index sharded by warehouse and keep the table's existing warehouse partition key",
+    "Shard the hot warehouse key using a write suffix and aggregate query results across the shards",
+    "Place DAX in front of the table to offload reads and continue writing under the same warehouse key",
+    "Batch requests from all import workers into a queue and write the results under the same warehouse key"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì index không sửa khóa ghi trên bảng và có thể tạo điểm nóng khác. B đúng vì các ghi phân tán và đường đọc có thể hợp nhất kết quả. C sai vì dAX tối ưu lượt đọc, không phân tán ghi. D sai vì pITR phục hồi dữ liệu, không đổi phân vùng.",
+   "explain": "B đúng vì phân tán ghi sang nhiều khóa. A chia tải ở index nhưng bảng gốc vẫn nóng. C cache đọc không đổi phân vùng ghi. D hấp thụ burst vào queue nhưng không tăng thông lượng khóa nóng.",
    "signal": "Hot partition do phân bố ghi lệch.",
    "module": "0601"
   },
@@ -610,15 +610,15 @@
    "q": "An orders table uses order ID as its partition key. The team must list recent orders for a customer without table scans, and eventual consistency is acceptable. Which change avoids a second application-maintained table?",
    "qVi": "Bảng đơn hàng dùng ID đơn làm khóa phân vùng. Nhóm phải liệt kê đơn mới theo khách hàng mà không scan bảng, và chấp nhận nhất quán cuối cùng. Thay đổi nào tránh việc tự vận hành bảng phụ?",
    "options": [
-    "Use a table export to S3 for every API request",
-    "Add an LSI with a different partition key",
-    "Add a GSI with customer ID as partition key and order time as sort key",
-    "Set a TTL on the orders"
+    "Export orders to S3 and use an Athena query with a customer filter whenever the service lists recent orders",
+    "Add an LSI on order time and query it under each existing order-ID partition for the customer",
+    "Add a GSI partitioned by customer ID with order time as the sort key and query it for recent orders",
+    "Store a customer-to-order mapping in a separate DynamoDB table updated by a Streams consumer"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì độ trễ và vận hành không phù hợp API trực tuyến. B sai vì lSI phải giữ partition key của bảng chính. C đúng vì gSI đáp ứng Query theo khách và sắp xếp theo thời gian. D sai vì tTL hết hạn dữ liệu nhưng không tạo đường truy vấn.",
+   "explain": "C đúng vì query theo khách và khoảng thời gian trên index do DynamoDB duy trì. A phải quét dữ liệu xuất. B LSI vẫn cần order ID làm khóa phân vùng. D tạo thêm bảng phải đồng bộ.",
    "signal": "Mẫu truy cập mới dùng khóa customer và sắp theo thời gian.",
    "module": "0601"
   },
@@ -627,15 +627,15 @@
    "q": "A catalogue stores item details by SKU. Editors require full-text matching and relevance ranking without turning search indexes into the authoritative record. Which architecture supports the new search experience?",
    "qVi": "Danh mục lưu chi tiết theo SKU. Biên tập viên cần khớp toàn văn và xếp hạng liên quan nhưng index không được trở thành dữ liệu gốc. Kiến trúc nào phù hợp?",
    "options": [
-    "Use only S3 Inventory",
-    "Add DAX and search every cached item",
-    "Use a DynamoDB GSI keyed on the full description",
-    "Keep DynamoDB as the primary store and feed changes to OpenSearch"
+    "Index catalogue items in OpenSearch and move product edits to the documents in that index",
+    "Cache SKU lookups with DAX and run text matching and ranking in the application across the cached records",
+    "Project descriptions into a DynamoDB GSI and query a normalized exact-match search key",
+    "Keep DynamoDB authoritative and replicate catalogue changes to a full-text OpenSearch index"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì inventory liệt kê object và không phục vụ truy vấn danh mục. B sai vì dAX là cache cho API DynamoDB, không là search index. C sai vì truy vấn khóa không hỗ trợ phân tích toàn văn hay độ liên quan. D đúng vì kho khóa giữ dữ liệu chính, còn OpenSearch lập index toàn văn từ thay đổi.",
+   "explain": "D đúng vì OpenSearch phân tích văn bản, xếp hạng và lưu bản dẫn xuất. A biến index thành nguồn gốc. B cần đọc hàng loạt để tìm kiếm. C exact match không có tìm kiếm toàn văn theo độ liên quan.",
    "signal": "DynamoDB lưu dữ liệu chuẩn, OpenSearch phục vụ tìm kiếm.",
    "module": "0601"
   },
@@ -644,15 +644,15 @@
    "q": "A subscription database runs on Aurora PostgreSQL. Reporting can use a slightly lagging read path, but the transactional writer is busy and the team wants a stable connection endpoint for readers. Which design fits?",
    "qVi": "Cơ sở dữ liệu thuê bao chạy Aurora PostgreSQL. Báo cáo chấp nhận đường đọc trễ nhẹ, còn writer đang bận và cần endpoint ổn định cho tải đọc. Nên chọn gì?",
    "options": [
-    "Add Aurora Replicas and connect reporting to the reader endpoint",
-    "Send report queries to the cluster writer endpoint",
-    "Add a second monitor to query the writer with a different user",
-    "Put RDS Proxy in front of the writer and keep report routing unchanged"
+    "Add Aurora Replicas and send reporting connections to the stable cluster reader endpoint",
+    "Send reports to the Aurora cluster writer endpoint through a dedicated reporting connection pool",
+    "Add named Aurora Replicas and connect directly to one reader's instance endpoint for all reports",
+    "Put RDS Proxy in front of the Aurora writer and keep both report queries and transactions on it"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì reader endpoint phân phối kết nối tới replicas khi có. B sai vì vẫn đặt tải lên writer. C sai vì đổi user không tách tài nguyên. D sai vì pool kết nối không tạo thêm năng lực đọc.",
+   "explain": "A đúng vì endpoint đọc tách tải và phân phối kết nối đến reader hiện có. B và D vẫn dùng writer cho báo cáo. C ghim vào một instance thay vì endpoint đọc ổn định qua thay đổi replica.",
    "signal": "Tách tải đọc Aurora qua reader endpoint.",
    "module": "0602"
   },
@@ -661,15 +661,15 @@
    "q": "Serverless checkout functions open bursts of short-lived database connections. SQL execution is fast, but the RDS instance exhausts connections during sales, and the team wants to keep the SQL endpoint interface. Which change fits?",
    "qVi": "Hàm checkout serverless mở nhiều kết nối DB ngắn theo đợt. SQL chạy nhanh nhưng RDS cạn kết nối lúc giảm giá, và nhóm muốn giữ giao diện SQL. Nên đổi gì?",
    "options": [
-    "Add an S3 gateway endpoint to the VPC",
-    "Route supported database connections through Amazon RDS Proxy",
-    "Store database credentials in Secrets Manager without changing connections",
-    "Increase Lambda concurrency to process connection requests faster"
+    "Increase the RDS instance class for more connections and keep each Lambda invocation opening a session",
+    "Route the Lambda SQL clients through Amazon RDS Proxy for managed database connection pooling",
+    "Retrieve database credentials from Secrets Manager and open a new RDS connection per invocation",
+    "Queue checkout calls and cap database sessions by keeping SQL connections on a self-managed worker tier"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì route S3 không ảnh hưởng số kết nối RDS. B đúng vì proxy dùng lại kết nối cơ sở dữ liệu và giảm áp lực mở kết nối. C sai vì quản lý bí mật tốt hơn nhưng không tạo pool. D sai vì tăng đồng thời có thể làm DB cạn kết nối nhanh hơn.",
+   "explain": "B đúng vì pool giảm lượng kết nối DB trong đợt tăng tải mà vẫn giữ SQL. A tăng trần nhưng không xử lý kiểu kết nối dồn dập. C đổi cách lấy secret, không tái sử dụng kết nối. D chuyển truy cập SQL của function sang tầng worker thêm.",
    "signal": "Cạn kết nối do Lambda tăng đồng thời, cần pool được quản lý.",
    "module": "0602"
   },
@@ -678,15 +678,15 @@
    "q": "A finance service uses a managed database with a fixed commercial engine requirement. Its current single instance must recover automatically from an AZ outage and the application must keep its relational design. Which change meets the need?",
    "qVi": "Dịch vụ tài chính dùng cơ sở dữ liệu quản lý và bắt buộc giữ engine thương mại hiện tại. Một instance phải tự phục hồi sau sự cố AZ và ứng dụng phải giữ mô hình quan hệ. Nên thay đổi gì?",
    "options": [
-    "Switch to Aurora PostgreSQL",
-    "Keep single-AZ and enable automated snapshots only",
-    "Use a supported RDS Multi-AZ DB instance deployment",
-    "Use DynamoDB global tables"
+    "Migrate the relational schema to Aurora PostgreSQL and use its cross-AZ storage and failover",
+    "Keep the commercial RDS engine in Single-AZ and restore from automated backups if its AZ fails",
+    "Use a supported RDS Multi-AZ DB instance with automatic failover to a standby",
+    "Keep the commercial engine and promote an asynchronous same-engine read replica after an outage"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì vi phạm yêu cầu giữ engine thương mại. B sai vì có thể phục hồi từ backup nhưng không tự failover. C đúng vì standby đồng bộ ở AZ khác và failover tự động khi được hỗ trợ. D sai vì đòi đổi engine và mô hình dữ liệu.",
+   "explain": "C đúng vì giữ engine và tự failover giữa AZ. A thay engine đã được yêu cầu. B cần phục hồi thay vì tự failover. D cần promote replica qua thao tác điều hành.",
    "signal": "Giữ engine, yêu cầu failover cùng Region.",
    "module": "0602"
   }

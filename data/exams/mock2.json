@@ -7,15 +7,15 @@
    "q": "A company must prevent non-approved principals from creating restricted infrastructure through any supported AWS API path. Some teams deploy stacks and others use SDK calls directly. Which guardrail should the company enforce across member accounts?",
    "qVi": "Công ty phải chặn principal chưa được duyệt tạo hạ tầng hạn chế qua mọi đường AWS API hỗ trợ. Một số đội dùng stack, số khác gọi SDK trực tiếp. Cần kiểm soát nào trên tài khoản thành viên?",
    "options": [
-    "Use a scoped SCP deny with planned exceptions for approved principals and test required actions",
-    "Use a CloudWatch dashboard to spot unauthorized resources",
-    "Use a CloudFormation Hook as the only control",
-    "Use a CDK Aspect on the default construct tree only"
+    "Attach an SCP to workload OUs denying the creation APIs except for approved principal ARNs",
+    "Apply an IAM boundary denying the creation APIs to developer roles created by the role factory",
+    "Register CloudFormation Hooks in the member accounts to reject affected stack resources before provisioning",
+    "Deny the creation APIs for unapproved principal ARNs in the member accounts' VPC endpoint policies"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì đặt trần quyền thành viên ở API, bao phủ đường trực tiếp. B sai vì phát hiện sau thao tác và không chặn. C sai vì sDK trực tiếp có thể không đi qua CloudFormation. D sai vì không kiểm mã ngoài app CDK.",
+   "explain": "A đúng vì SCP giới hạn quyền của principal thuộc tài khoản thành viên ở cấp API. B bỏ sót principal không gắn boundary. C bỏ sót lệnh SDK gọi thẳng API dịch vụ. D bỏ sót yêu cầu không qua endpoint đó.",
    "signal": "SCP deny tác động lên quyền principal dù gọi SDK hay qua pipeline.",
    "module": "1002"
   },
@@ -24,15 +24,15 @@
    "q": "A team needs a TLS certificate for a public CloudFront viewer domain. It can prove ownership through DNS, and renewal should require little operator work. Which configuration fits?",
    "qVi": "Đội cần chứng chỉ TLS cho miền viewer công cộng của CloudFront. Họ chứng minh sở hữu bằng DNS và muốn ít công gia hạn. Cấu hình nào phù hợp?",
    "options": [
-    "Request an ACM public certificate in us-east-1 and retain its DNS validation records",
-    "Request the certificate only in the origin's Region outside us-east-1",
-    "Put a private self-signed certificate on the distribution for public browsers",
-    "Use an IAM role instead of a certificate"
+    "Request a public ACM certificate in us-east-1 and keep its DNS validation CNAMEs",
+    "Request a public ACM certificate in the ALB origin Region and keep the DNS validation CNAMEs",
+    "Import a DNS-validated public certificate into ACM in us-east-1 and attach it to the distribution",
+    "Attach the CloudFront-managed certificate and create a Route 53 alias for the custom viewer domain"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì cloudFront nhận chứng chỉ viewer từ Region này và bản ghi hỗ trợ gia hạn quản lý. B sai vì region origin không quyết định nơi đặt chứng chỉ viewer. C sai vì trình duyệt công cộng không mặc định tin chứng chỉ đó. D sai vì iAM role không xác thực miền trong TLS.",
+   "explain": "A đúng vì ACM gia hạn chứng chỉ đủ điều kiện và CloudFront lấy chứng chỉ viewer từ us-east-1. B sai khi origin ở Region khác. C chứng chỉ nhập cần tự gia hạn. D không bao phủ tên miền riêng.",
    "signal": "CloudFront viewer certificate phải ở us-east-1 và dùng xác minh DNS.",
    "module": "0201"
   },
@@ -41,15 +41,15 @@
    "q": "An internal facilities assistant answers policy questions from frequently amended manuals. Operators need document citations and publish revisions without releasing a new model. Which design fits?",
    "qVi": "Trợ lý cơ sở vật chất trả lời từ sổ tay thường xuyên sửa đổi. Vận hành cần trích dẫn tài liệu và có thể cập nhật nội dung không phát hành lại model. Thiết kế nào phù hợp?",
    "options": [
-    "Enable a Guardrail with denied topics only",
-    "Fine-tune the model on each version of all manuals",
-    "Use Bedrock Knowledge Bases, sync the manuals and use RetrieveAndGenerate",
-    "Use prompt caching as the only mechanism for fresh answers"
+    "Use Bedrock RetrieveAndGenerate against a knowledge base pinned to one release of the manuals",
+    "Fine-tune a Bedrock model per manual release and include source labels in the training examples",
+    "Sync the manuals with Bedrock Knowledge Bases and call RetrieveAndGenerate",
+    "Sync with Bedrock Knowledge Bases and return the generated text without its citations field"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì lọc chủ đề không truy xuất sổ tay. B sai vì phải huấn luyện lại và không tự cung cấp nguồn trích dẫn. C đúng vì đồng bộ tài liệu giúp cập nhật nguồn và trả trích dẫn khi có. D sai vì cache không lập chỉ mục hay đảm bảo bản tài liệu mới.",
+   "explain": "C đúng vì đồng bộ bản mới và trả trích dẫn không cần phát hành model. A truy xuất bản cũ sau sửa đổi. B phải phát hành model để cập nhật nội dung. D bỏ nguồn trước khi trả kết quả.",
    "signal": "Tri thức thay đổi, cần truy xuất tài liệu và trích dẫn.",
    "module": "1502"
   },
@@ -58,15 +58,15 @@
    "q": "An order history table is read rarely after an initial active period. Item access patterns stay the same and the company wishes to keep online retrieval instead of introducing restore jobs. Which cost lever fits?",
    "qVi": "Bảng lịch sử đơn hiếm khi đọc sau giai đoạn đầu. Mẫu truy cập không đổi và công ty vẫn cần lấy dữ liệu trực tuyến không restore job. Nên dùng đòn bẩy chi phí nào?",
    "options": [
-    "Add provisioned write capacity to lower storage price",
-    "Export everything to Deep Archive and delete the table",
-    "Add a DAX cluster solely to reduce storage charges",
-    "Compare Standard-IA economics and select it when lower storage outweighs higher request prices"
+    "Keep the DynamoDB Standard table and use provisioned capacity with auto scaling for requests",
+    "Export old DynamoDB records to S3 Glacier Deep Archive and use the export as the history store",
+    "Keep the DynamoDB Standard table and cache infrequent primary-key reads with a DAX cluster",
+    "Compare DynamoDB table classes and switch to Standard-IA if storage savings exceed added request costs"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì công suất ghi không đổi giá lưu mỗi GB. B sai vì cần restore trước khi đọc và bỏ API hiện có. C sai vì dAX thêm chi phí node và không hạ giá lưu bảng. D đúng vì giữ API trực tuyến nhưng thay tỷ trọng chi phí lưu và đọc ghi.",
+   "explain": "D đúng vì vẫn đọc trực tuyến và giảm giá lưu trữ. A giữ giá lưu mỗi GB không đổi. B cần khôi phục bản lưu trước khi đọc. C vẫn trả giá lưu trữ Standard và thêm chi phí DAX.",
    "signal": "DynamoDB Standard-IA khi chi phí lưu trữ chiếm ưu thế.",
    "module": "0601"
   },
@@ -75,15 +75,15 @@
    "q": "A company suspects ransomware corrupted the latest production volumes. It has protected earlier recovery points and wants to verify clean data before restoring connectivity to production users. Which combined approach meets the requirements?",
    "qVi": "Công ty nghi ransomware làm hỏng volume production mới nhất. Có điểm khôi phục cũ đã bảo vệ và cần xác minh sạch trước khi nối lại người dùng. Nên chọn phương án kết hợp nào?",
    "options": [
-    "Restore a candidate point in an isolated recovery environment and scan and validate application data and dependencies before promotion",
-    "Automatically promote the newest backup without examination",
-    "Allow the compromised role to approve the recovery",
-    "Restore over the original volumes before investigation"
+    "Restore a recovery point in isolation. Scan and validate application data before promotion.",
+    "Restore the newest protected recovery point in isolation and promote it after the restore job succeeds",
+    "Restore an earlier recovery point into the production network, then validate the recovered application data",
+    "Validate the selected recovery point after attaching its restored volumes to the live application instances"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì cô lập dữ liệu và giữ nguyên môi trường sản xuất để điều tra. Ngoài ra, đánh giá điểm phục hồi có sạch và phục vụ đúng. B sai vì bản mới có thể chứa dữ liệu nhiễm. C sai vì không cách ly quyền của tài khoản bị ảnh hưởng. D sai vì có thể ghi đè bằng chứng và phát tán lỗi.",
+   "explain": "A đúng vì kiểm tra sạch trước khi khôi phục kết nối sản xuất. B nhầm hoàn thành job với dữ liệu sạch. C mở mạng sản xuất trước kiểm tra. D nối volume chưa xác thực với ứng dụng đang chạy.",
    "signal": "Restore cô lập và kiểm tra điểm sạch trước khi mở traffic.",
    "module": "1302"
   },
@@ -92,15 +92,15 @@
    "q": "A platform owner needs a standard CDK check that visits all constructs and rejects an insecure property during synthesis. A separate control must detect actual state violations after deployment. Which combined approach meets the requirements?",
    "qVi": "Chủ nền tảng cần check CDK đi qua construct và từ chối thuộc tính không an toàn lúc synth. Kiểm soát khác phải phát hiện dữ liệu đang chạy vi phạm sau deploy. Nên chọn phương án kết hợp nào?",
    "options": [
-    "Use only a CloudFormation outputs section",
-    "Use a CDK Aspect to validate targeted construct properties and use an AWS Config rule to monitor the deployed configuration",
-    "Use AWS Backup to prevent all insecure creates",
-    "Use only a resource tag to enforce the configuration"
+    "Validate synthesized CDK templates in the deployment pipeline and assess live resources with AWS Config",
+    "Reject invalid construct properties with a CDK Aspect and assess deployed resources with AWS Config",
+    "Use a CDK Aspect to reject invalid constructs and run CloudFormation Hooks during later stack updates",
+    "Assess live resources with AWS Config and reject invalid resources at provisioning with CloudFormation Hooks"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì output công bố giá trị, không cưỡng chế kiểm soát. B đúng vì kiểm các construct trước khi tạo template cuối. Ngoài ra, đánh giá resource thực dù thay đổi ngoài CDK. C sai vì backup không kiểm thuộc tính lúc tạo. D sai vì tag không kiểm giá trị thuộc tính.",
+   "explain": "B đúng vì Aspect kiểm khi synth và Config xét cấu hình thực tế. A kiểm template sau khi synth. C bỏ sót thay đổi ngoài stack sau triển khai. D không chặn tại bước synth.",
    "signal": "CDK Aspect cho synth, Config rule cho trạng thái thực.",
    "module": "1002"
   },
@@ -109,15 +109,15 @@
    "q": "A reporting SaaS shares an API and table across tenants. Support staff choose an active tenant and must see only its rows even if a request parameter names a different tenant. Which design enforces this boundary?",
    "qVi": "SaaS báo cáo dùng chung API và bảng. Nhân viên chọn tenant đang làm việc và chỉ được thấy dòng của tenant đó kể cả khi tham số yêu cầu nêu tenant khác. Thiết kế nào thực thi ranh giới này?",
    "options": [
-    "Segregate cached pages by language only",
-    "Trust the tenant ID query parameter after login",
-    "Validate membership from identity context and scope all data access to tenant keys",
-    "Add a tenant header at CloudFront and bypass checks at the backend"
+    "Authorize the active tenant in the API and key cached DynamoDB query results by report ID across tenants",
+    "Validate the user's tenant membership at login and use the requested tenant ID as the DynamoDB partition key",
+    "Validate membership for the active tenant and scope every DynamoDB operation to its authorized tenant key",
+    "Build the DynamoDB tenant key from a CloudFront viewer request header after authenticating the user"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì ngôn ngữ không cô lập dữ liệu theo tenant. B sai vì người dùng có thể sửa tham số để truy cập tenant khác. C đúng vì chỉ tenant đã xác minh được đưa vào phạm vi truy vấn và quyền. D sai vì header không thay thế xác nhận thành viên và quyền dữ liệu.",
+   "explain": "C đúng vì kiểm quyền và truy vấn theo khóa đã cấp. A có thể trả kết quả cache của tenant khác. B không đối chiếu tenant trong request với quyền đã xác thực. D xác thực người gọi nhưng chưa xác thực quyền với tenant trong header.",
    "signal": "Tenant lấy từ danh tính đáng tin và áp dụng đến tầng dữ liệu.",
    "module": "0502"
   },
@@ -126,15 +126,15 @@
    "q": "A regulator requires exclusive control of HSM users and a supported PKCS#11 interface for an existing application. The team can operate an HSM client and must keep the application interface. Which option fits?",
    "qVi": "Cơ quan quản lý yêu cầu kiểm soát độc quyền user HSM và giao diện PKCS#11 cho ứng dụng hiện có. Đội chấp nhận vận hành HSM client và phải giữ giao diện. Chọn gì?",
    "options": [
-    "Put key material in Secrets Manager and read it into every container",
-    "Use an AWS managed KMS key through a PKCS#11 client",
-    "Deploy an AWS CloudHSM cluster and use its supported PKCS#11 library",
-    "Use ACM to store unrelated application signing keys"
+    "Run a PKCS#11 software token on EC2 with its encrypted token data kept on an EBS volume",
+    "Use a customer managed AWS KMS key and call the KMS cryptographic API from the application",
+    "Deploy AWS CloudHSM, create application crypto users, and configure its PKCS#11 library",
+    "Back a KMS external key store with the company HSM and call KMS from the application"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì không còn thao tác khóa trong HSM theo yêu cầu. B sai vì kMS API quản lý khóa không thay trực tiếp giao diện này. C đúng vì đội quản lý người dùng HSM và giữ API ứng dụng. D sai vì quản lý chứng chỉ không cung cấp HSM client PKCS#11.",
+   "explain": "C đúng vì đội quản trị người dùng HSM và giữ PKCS#11. A dùng token phần mềm. B cần đổi sang API KMS. D giữ HSM bên ngoài nhưng cũng đòi ứng dụng gọi API KMS.",
    "signal": "CloudHSM cho user HSM và client PKCS#11.",
    "module": "0201"
   },
@@ -143,15 +143,15 @@
    "q": "A service desk ingests free-text customer messages in supported languages. It needs managed entity extraction and redaction of personal information before the text enters analytics. Which combined approach meets the requirements?",
    "qVi": "Bộ phận dịch vụ nhận tin nhắn văn bản ở các ngôn ngữ được hỗ trợ. Họ cần nhận diện thực thể và che thông tin cá nhân trước khi đưa văn bản vào phân tích. Nên chọn phương án kết hợp nào?",
    "options": [
-    "Use Amazon Transcribe to decode every message as audio",
-    "Rely on SSE-S3 as the only redaction mechanism",
-    "Use Polly to change the voice of the messages",
-    "Use Amazon Comprehend entity detection on the approved analytics text and use Comprehend PII detection with a controlled redaction step before publishing downstream"
+    "Use Comprehend entity detection to redact PERSON entities before publishing text and entities to analytics",
+    "Extract entities with Comprehend and encrypt the raw text and entities with a customer managed KMS key",
+    "Send original messages to analytics and apply Comprehend PII redaction when building analyst-facing reports",
+    "Redact Comprehend PII matches before analytics, then extract entities from the sanitized text"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì nguồn đã là văn bản. B sai vì mã hóa khi lưu không xóa PII khỏi văn bản người dùng được phép đọc. C sai vì tạo âm thanh không che PII trong tài liệu phân tích. D đúng vì nhận diện thực thể từ văn bản mà không huấn luyện mô hình riêng. Ngoài ra, vị trí PII giúp che dữ liệu trước khi đưa vào hệ phân tích.",
+   "explain": "D đúng vì che PII trước ranh giới phân tích và trích xuất thực thể. A bỏ sót PII ngoài tên người. B dữ liệu sau giải mã vẫn chứa PII. C che sau khi bản gốc đã vào hệ phân tích.",
    "signal": "Phân tích entity và chỉ xuất bản bản đã xử lý PII.",
    "module": "1501"
   },
@@ -160,15 +160,15 @@
    "q": "A platform team's supported S3 resources must reject internal callers that use unapproved network paths. Access for approved AWS service integrations must continue and application roles should remain least privilege. Which combined approach meets the requirements?",
    "qVi": "Bucket S3 phải từ chối caller nội bộ đi theo đường mạng chưa duyệt. Các tích hợp dịch vụ AWS đã duyệt phải tiếp tục và role ứng dụng giữ quyền tối thiểu. Nên chọn phương án kết hợp nào?",
    "options": [
-    "Grant all member roles s3:* as soon as an endpoint exists",
-    "Use an endpoint policy to control requests that bypass the endpoint",
-    "Use a supported resource-side deny based on approved endpoint context with carefully scoped service exceptions and keep IAM and bucket grants scoped to the necessary operations and principals",
-    "Use only aws:ResourceOrgID to prove the request used the endpoint"
+    "Deny S3 access outside approved endpoint IDs in bucket policies and limit IAM grants to application actions",
+    "Limit IAM grants to application actions and restrict access through approved endpoints with S3 endpoint policies",
+    "Deny S3 calls outside approved endpoints with scoped service exceptions. Keep IAM grants scoped.",
+    "Limit IAM grants to application actions and use aws:PrincipalOrgID in bucket policies to restrict callers"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì mất quyền tối thiểu dù có biên mạng. B sai vì policy endpoint chỉ tác động yêu cầu qua chính endpoint đó. C đúng vì chặn đường không duyệt và giữ tích hợp dịch vụ hợp lệ. Ngoài ra, biên mạng không tự cấp quyền tài nguyên. D sai vì tổ chức sở hữu object không cho biết tuyến mạng.",
+   "explain": "C đúng vì bucket policy chặn cả đường đi vòng endpoint và giữ ngoại lệ cho tích hợp. A thiếu ngoại lệ cho tích hợp. B không chi phối yêu cầu đi vòng. D kiểm tổ chức của principal thay cho đường mạng.",
    "signal": "Deny theo nguồn mạng, kèm ngoại lệ chủ động và quyền IAM.",
    "module": "0103"
   },
@@ -177,15 +177,15 @@
    "q": "A role already has broad read permissions. For each export job the orchestration service must create narrower temporary credentials without changing the role's base policy for concurrent jobs. Which approach meets that requirement?",
    "qVi": "Role đã có quyền đọc rộng. Với mỗi job xuất, công cụ điều phối phải tạo credential tạm hẹp hơn mà không sửa policy role dùng chung cho các job đồng thời. Chọn cách nào?",
    "options": [
-    "Use an SCP on the source account to model each individual export",
-    "Attach and detach role policies around each job",
-    "Pass a scoped session policy when assuming the role for each export",
-    "Increase the role session duration"
+    "Apply an SCP to the workload OU for the export window to cap the actions the export role can use",
+    "Attach an inline export policy to the shared role and remove it when the export completes",
+    "Pass an STS session policy scoped to each job's required export actions and resources",
+    "Issue export credentials from the existing role with a shorter STS session duration per job"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì không phải phạm vi theo phiên job. B sai vì có trạng thái dùng chung và rủi ro đồng thời. C đúng vì quyền phiên là giao với quyền đã có theo ngữ cảnh phù hợp. D sai vì tăng thời gian hiệu lực nhưng không giảm quyền.",
+   "explain": "C đúng vì policy giới hạn từng phiên độc lập. A áp cho OU thay vì từng phiên. B thay quyền role dùng chung. D giảm thời hạn nhưng giữ phạm vi quyền.",
    "signal": "Session policy giới hạn riêng từng phiên AssumeRole.",
    "module": "0101"
   },
@@ -194,17 +194,17 @@
    "q": "A team approved access to a bucket for a new role in a second AWS account. The bucket uses a customer managed KMS key, and the team wants the role to read only the records approved for it. Which two controls must be configured? (Choose two.)",
    "qVi": "Đội đã duyệt quyền bucket cho role mới ở tài khoản AWS khác. Bucket dùng KMS key do khách hàng quản lý và role chỉ được đọc hồ sơ đã duyệt. Cần cấu hình hai kiểm soát nào? (Chọn hai.)",
    "options": [
-    "Authorize approved S3 reads through the relevant identity and bucket policies",
-    "Grant KMS Encrypt only",
-    "Grant only a broad role session duration",
-    "Enable S3 Inventory delivery to a public bucket",
-    "Authorize KMS decryption through applicable key policy and external IAM permissions"
+    "Allow s3:GetObject for approved keys in the bucket policy and the external role's IAM policy",
+    "Allow kms:GenerateDataKey for the bucket's key through its key policy and the external role's IAM policy",
+    "Allow s3:ListBucket for the approved prefix in the bucket policy and the external role's IAM policy",
+    "Allow s3:GetObject for the full bucket in both the bucket policy and the external role's IAM policy",
+    "Allow kms:Decrypt through the bucket key's policy and the external role's IAM policy"
    ],
    "answer": [
     0,
     4
    ],
-   "explain": "A đúng vì cả hai bên cho phép đọc đúng phạm vi object. B sai vì encrypt không thay Decrypt khi đọc. C sai vì thời lượng không tạo quyền đọc hay giải mã. D sai vì inventory không cấp quyền dữ liệu được duyệt. E đúng vì đọc SSE-KMS cũng cần quyền dùng khóa.",
+   "explain": "A và E cấp quyền đọc đối tượng đã duyệt và giải mã SSE-KMS. B cho sinh khóa dữ liệu thay vì giải mã. C cho liệt kê tên nhưng không đọc nội dung. D cấp quyền đọc ngoài phạm vi đã duyệt.",
    "signal": "Đọc S3 cross-account có quyền ở hai lớp S3 và KMS.",
    "module": "0101"
   },
@@ -213,15 +213,15 @@
    "q": "A factory appliance signs AWS requests from a local data center. It has a company-issued X.509 certificate and cannot host permanent AWS access keys. Which design grants the appliance temporary AWS access with its existing identity?",
    "qVi": "Thiết bị nhà máy ký yêu cầu AWS từ trung tâm dữ liệu nội bộ. Nó có chứng chỉ X.509 do công ty cấp và không được lưu khóa AWS dài hạn. Thiết kế nào tận dụng danh tính hiện tại để cấp quyền tạm thời?",
    "options": [
-    "Use an EC2 instance profile assigned directly to the appliance",
-    "Register the issuing CA as an IAM Roles Anywhere trust anchor and use a scoped profile and role",
-    "Use a Cognito user pool and treat the certificate as a password",
-    "Embed a public ACM certificate's private key as an IAM access key"
+    "Attach an IAM instance profile to an EC2 replacement for the appliance and obtain credentials via IMDSv2",
+    "Register the company CA as a Roles Anywhere trust anchor and configure a scoped role and profile",
+    "Configure an IAM OIDC provider and exchange a signed web identity token for temporary STS credentials",
+    "Create an IAM SAML provider and submit a SAML assertion to STS for temporary role credentials"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì instance profile không gắn trực tiếp máy ngoài EC2. B đúng vì đổi bằng chứng chứng chỉ lấy credential AWS tạm thời. C sai vì không tận dụng mô hình trust chứng chỉ của workload. D sai vì private key TLS không phải credential IAM.",
+   "explain": "B đúng vì Roles Anywhere dùng chứng chỉ X.509 hiện có ngoài AWS. A cần thiết bị thay thế chạy trên EC2. C cần token OIDC. D cần assertion SAML.",
    "signal": "Danh tính X.509 ngoài AWS dùng Roles Anywhere.",
    "module": "0103"
   },
@@ -230,15 +230,15 @@
    "q": "A backup vault must keep financial records longer than ordinary development data. Both belong to one organization and teams want the backup service to apply appropriate retention without copying developer archives into the expensive compliance tier. What design fits?",
    "qVi": "Vault phải giữ hồ sơ tài chính lâu hơn dữ liệu dev thường. Cả hai cùng tổ chức và muốn AWS Backup tự áp đúng retention mà không chép backup dev vào tầng tuân thủ tốn phí. Nên chọn gì?",
    "options": [
-    "Use developers' local snapshots as the only compliance mechanism",
-    "Apply S3 object expiration directly to AWS Backup vault recovery points",
-    "Configure one indefinite retention policy for all backups",
-    "Use scoped organization backup policies and separate plans or vaults with retention appropriate to each class"
+    "Use a shared AWS Backup plan with tag selections and give both classes the finance retention period",
+    "Set short retention in both plans and transition eligible finance backups to cold storage before expiry",
+    "Set short primary retention and copy recovery points of both classes to a long-retention vault",
+    "Scope Organizations backup policies by workload class and assign separate retention schedules"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì không bảo đảm quản trị tập trung hoặc tính bất biến. B sai vì s3 Lifecycle không quản lý đối tượng AWS Backup theo cách này. C sai vì tốn lưu trữ và bỏ khác biệt nghiệp vụ. D đúng vì đúng yêu cầu từng loại và tránh giữ dev quá lâu.",
+   "explain": "D đúng vì áp lịch lưu giữ theo loại qua chính sách tập trung. A giữ bản dev theo lịch dài của tài chính. B đổi tầng nhưng xóa bản tài chính quá sớm. C đưa cả bản dev vào vault lưu dài hạn.",
    "signal": "Phân loại tài nguyên và tách plan, vault theo yêu cầu lưu.",
    "module": "1302"
   },
@@ -247,15 +247,15 @@
    "q": "A container platform fails because its cluster control plane and application configurations share one regional failure boundary. Helm charts are reproducible and outputs live in a database with tested cross-Region recovery. Which architecture best supports regional continuity?",
    "qVi": "Nền tảng container lỗi do control plane và cấu hình ứng dụng cùng nằm trong một biên Region. Helm chart tái tạo được và data ở DB đã thử phục hồi cross-Region. Kiến trúc nào hỗ trợ liên tục tốt nhất?",
    "options": [
-    "Use a separately provisioned standby cluster with published artifacts and proven data failover",
-    "Take only screenshots of the running workloads",
-    "Add worker nodes only to the failed Region's cluster",
-    "Use Gateway Load Balancer to copy the cluster state"
+    "Provision a standby cluster in another Region and deploy published charts against the recovered database",
+    "Keep a standby cluster with the same Helm releases in a separate AZ in the primary Region",
+    "Run replicas across node groups in the primary Region and route traffic with Global Accelerator",
+    "Build a standby cluster in another Region and fetch artifacts from the primary Region during failover"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì loại phụ thuộc vào control plane Region chính. B sai vì không tái tạo được cấu hình hay dữ liệu. C sai vì vẫn chung biên lỗi Region. D sai vì thiết bị mạng không sao chép trạng thái cluster.",
+   "explain": "A đúng vì cluster, artifact và dữ liệu có đường phục hồi ngoài Region chính. B đổi AZ nhưng không thoát lỗi Region. C đổi đường vào nhưng compute vẫn trong Region lỗi. D còn phụ thuộc kho artifact của Region lỗi.",
    "signal": "Cluster dự phòng độc lập với artifact và dữ liệu phục hồi đã thử.",
    "module": "1302"
   },
@@ -264,15 +264,15 @@
    "q": "A backup platform must share a recovery capability with a dedicated account during incident drills. Operators need to restore from a supported logically air-gapped vault without signing in to the source workload account. Which design meets the goal?",
    "qVi": "Nền tảng backup phải chia quyền phục hồi cho tài khoản chuyên trách khi diễn tập. Vận hành cần restore từ logically air-gapped vault được hỗ trợ mà không đăng nhập tài khoản workload nguồn. Chọn thiết kế nào?",
    "options": [
-    "Share the source account root credentials with the response team",
-    "Share the vault with the recovery account through AWS RAM and grant scoped restore permissions there",
-    "Use only a CloudWatch dashboard listing backup jobs",
-    "Give the recovery team a vault name without an access share"
+    "Use a restore role in the source workload account that the response team assumes for each drill",
+    "Share the logically air-gapped vault with the recovery account in AWS RAM and authorize restore there",
+    "Copy eligible recovery points to a standard backup vault in the recovery account and restore from it",
+    "Share the logically air-gapped vault with the workload OU and delegate restore to operators in that OU"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì mất cách ly và bắt đăng nhập nguồn. B đúng vì tài khoản đích có thể khởi chạy phục hồi theo quyền được cấp. C sai vì không tạo đường truy cập restore. D sai vì tên vault không cấp quyền.",
+   "explain": "B đúng vì đội khôi phục dùng vault qua RAM với quyền tại tài khoản phục hồi. A vẫn khôi phục bằng quyền ở tài khoản nguồn. C khôi phục từ vault chuẩn thay vì vault cách ly. D share cho OU workload thay vì tài khoản phục hồi.",
    "signal": "Chia sẻ vault bằng RAM rồi restore trong tài khoản phục hồi.",
    "module": "1302"
   },
@@ -281,15 +281,15 @@
    "q": "A call center stores recorded support calls. Analysts want searchable text with speaker turns, while a separate workflow handles sentiment later. Which service should create the transcripts?",
    "qVi": "Tổng đài lưu âm thanh các cuộc hỗ trợ. Nhóm phân tích cần văn bản tìm kiếm được và lượt nói theo người, còn luồng khác sẽ tính cảm xúc sau. Dùng dịch vụ nào tạo bản chép lời?",
    "options": [
-    "Amazon Transcribe with speaker diarization enabled",
-    "Amazon Translate with batch jobs",
-    "Amazon Rekognition Video with label detection",
-    "Amazon Polly using neural speech"
+    "Run Amazon Transcribe batch jobs with speaker partitioning enabled for the recorded calls",
+    "Run Amazon Transcribe batch jobs with word timestamps and speaker partitioning disabled",
+    "Extract call summaries with Amazon Transcribe Call Analytics and index the summaries for search",
+    "Run Amazon Transcribe streaming with timestamps and persist the partial transcript segments"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì tạo bản chép lời và phân nhóm lượt nói khi bật diarization. B sai vì dịch văn bản, không tự nhận dạng âm thanh. C sai vì phát hiện nhãn hình ảnh, không chép lời cuộc gọi. D sai vì đọc văn bản thành âm thanh, ngược chiều xử lý.",
+   "explain": "A đúng vì có bản chép lời đầy đủ kèm nhãn người nói. B thiếu phân vai người nói. C không thể tìm toàn bộ lời thoại trong bản tóm tắt. D lưu kết quả tạm thay vì bản chép lời hoàn tất.",
    "signal": "Âm thanh thành văn bản kèm nhận diện lượt người nói.",
    "module": "1501"
   },
@@ -298,15 +298,15 @@
    "q": "An auditor wants to prove every promoted package came from an approved build job. Deployments occur across accounts, and the team needs a check that fails if the package bytes change after signing. Which design fits?",
    "qVi": "Kiểm toán muốn chứng minh gói được promote xuất phát từ build đã duyệt. Déploy qua nhiều tài khoản và cần fail nếu byte gói đổi sau ký. Nên chọn thiết kế nào?",
    "options": [
-    "Rely on the storage class as an integrity marker",
-    "Encrypt files in transit only and skip provenance checks",
-    "Record only the artifact file name in an email",
-    "Sign an immutable artifact with approved signing authority and verify signature and identity at promotion"
+    "Check S3 Object Lock retention and object version IDs across accounts before deploying the retained version",
+    "Distribute the binary with an unsigned checksum and validate it in each deployment account before release",
+    "Sign with an approved AWS Signer profile and verify the signature in the build account before transfer",
+    "Sign the artifact under the approved build identity and verify its signature and signer at promotion"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì lớp lưu không xác thực chữ ký. B sai vì bảo vệ kênh không xác minh người tạo artifact. C sai vì tên không chứng minh nguồn hoặc toàn vẹn. D đúng vì ràng buộc nội dung với người ký tin cậy.",
+   "explain": "D đúng vì xác thực nguồn build và kiểm toàn vẹn đúng gói phát hành. A giữ version nhưng không xác thực job tạo gói. B checksum không xác thực nguồn build. C bỏ sót sửa đổi xảy ra sau kiểm tra tại nguồn.",
    "signal": "Ký artifact ở build tin cậy và xác minh chữ ký khi promote.",
    "module": "1601"
   },
@@ -315,15 +315,15 @@
    "q": "A Config rule reports a resource as noncompliant. The team wants automatic correction but resources may change between assessment and execution. Which practice prevents mistaken remediation?",
    "qVi": "Config rule báo resource không tuân thủ. Đội muốn tự sửa nhưng trạng thái có thể đã đổi giữa lúc đánh giá và lúc chạy. Cách nào tránh sửa nhầm?",
    "options": [
-    "Treat all compliance snapshots as current indefinitely",
-    "Suppress Config recording during remediation",
-    "Have the runbook re-read target state and exit safely if already compliant",
-    "Give the remediation role access to every environment"
+    "Start a Systems Manager Automation runbook using the noncompliant state captured by the Config evaluation",
+    "Re-evaluate the Config rule after the Automation runbook applies the desired settings to the resource",
+    "Read live state in the Systems Manager runbook and skip changes if the resource is compliant",
+    "Require runbook approval based on the Config snapshot before applying the approved change"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì có thể sửa tài nguyên đã tuân thủ. B sai vì mất bằng chứng và không giảm sai lệch đánh giá. C đúng vì tránh áp thay đổi dựa vào đánh giá cũ và an toàn khi lặp. D sai vì tăng ảnh hưởng mà không xử lý dữ liệu cũ.",
+   "explain": "C đúng vì kiểm trạng thái hiện tại trước khi sửa. A snapshot có thể đã cũ. B kiểm sau khi đã sửa. D duyệt cùng snapshot nên không phát hiện trạng thái đổi trong lúc chờ.",
    "signal": "Kiểm tra trạng thái hiện tại trước khi tự sửa.",
    "module": "1002"
   },
@@ -332,15 +332,15 @@
    "q": "An organization promotes a web service from one source branch to multiple AWS Regions. The same tested deployment artifact must reach each Region without depending on S3 reads from a different Region at action execution. Which pipeline configuration fits?",
    "qVi": "Tổ chức đẩy web service từ một nhánh sang nhiều Region AWS. Cùng artifact đã thử phải đến mỗi Region và action không phụ thuộc đọc S3 từ Region khác lúc chạy. Nên cấu hình gì?",
    "options": [
-    "Add cross-account trust only with no regional artifact stores",
-    "Build a fresh binary independently in every production Region",
-    "Configure regional artifact stores for cross-Region actions and let the pipeline copy artifacts",
-    "Upload pipeline logs into one Region and use them as deployments"
+    "Use a central CodePipeline artifact bucket with cross-account read grants for each deployment action role",
+    "Run the same CodeBuild build in each target Region and store each binary in that Region's artifact bucket",
+    "Configure CodePipeline artifact stores in action Regions and let the pipeline copy the tested artifact",
+    "Run deployment through a central build job that fetches the release bundle from the source Region at execution"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì trust không thay yêu cầu lưu artifact tại Region action. B sai vì không giữ đúng artifact đã thử. C đúng vì action dùng artifact tại Region đích thay vì tự build lại. D sai vì log không phải hiện vật triển khai.",
+   "explain": "C đúng vì sao chép đúng artifact đã thử đến kho trong Region của action. A cấp quyền nhưng thiếu kho theo Region. B dựng binary riêng. D lấy gói từ Region khác lúc chạy.",
    "signal": "Cross-Region CodePipeline action dùng artifact store tại từng Region cần thiết.",
    "module": "1601"
   },
@@ -349,15 +349,15 @@
    "q": "A Spark cluster for month-end analytics sits idle between runs. No service depends on it staying online and outputs already persist in S3. Which design can reduce idle cost without changing the program's data model?",
    "qVi": "Cụm Spark phân tích cuối tháng rảnh giữa hai lần chạy. Không có dịch vụ phụ thuộc cụm luôn online và đầu ra lưu S3. Thiết kế nào giảm phí chờ mà không đổi mô hình dữ liệu?",
    "options": [
-    "Use Amazon EMR Serverless for compatible Spark jobs and cap capacity appropriately",
-    "Double the size of the persistent cluster",
-    "Put the same always-on cluster behind an API Gateway cache",
-    "Move job outputs onto attached volumes so the cluster stays up"
+    "Submit Spark jobs to EMR Serverless without pre-initialized workers and set an application capacity cap",
+    "Keep an EMR on EC2 cluster with managed scaling and reserve capacity for its primary instance",
+    "Schedule Spark on a long-lived EMR on EC2 cluster and purchase Savings Plans for baseline workers",
+    "Configure pre-initialized workers on EMR Serverless and disable application auto-stop between runs"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì chạy job mà không giữ cụm cố định rảnh. B sai vì tăng chi phí chờ. C sai vì cache API không dừng node Spark. D sai vì tăng phụ thuộc cụm, trái mục tiêu giảm phí.",
+   "explain": "A đúng vì worker theo job không cần dung lượng nền. B giữ instance chính giữa đợt. C giảm đơn giá nhưng vẫn trả worker nền khi rảnh. D giữ worker cấp sẵn dù không có job.",
    "signal": "Spark chạy theo đợt, dùng tài nguyên khi có job.",
    "module": "0802"
   },
@@ -366,15 +366,15 @@
    "q": "An Aurora application has predictable high I/O charges relative to its total cluster bill. It must retain the same engine and usage pattern, and Finance wants a simpler model to evaluate against measured cost. Which choice should it compare?",
    "qVi": "Ứng dụng Aurora có phí I/O cao so với tổng hóa đơn cluster. Cần giữ engine và mẫu sử dụng, còn tài chính muốn so mô hình giá khác với chi phí hiện tại. Nên so gì?",
    "options": [
-    "Compare Aurora I/O-Optimized with Standard for instance, storage and I/O costs",
-    "Change to a backup-only deployment",
-    "Enable additional cross-Region replicas solely for cheaper I/O",
-    "Use DAX in front of Aurora to eliminate I/O charges"
+    "Compare Aurora Standard and I/O-Optimized using measured compute, storage, and request I/O costs",
+    "Keep Aurora Standard and compare one- and three-year Reserved DB Instance purchase terms",
+    "Compare Aurora Standard costs after moving part of the read load onto a same-Region Aurora reader",
+    "Model Aurora Standard after adding ElastiCache and changing the application to serve repeated queries from cache"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì chọn theo tổng chi phí đo được thay vì phí I/O riêng. B sai vì không còn DB hoạt động. C sai vì thêm chi phí replication và compute không xử lý mô hình giá. D sai vì dAX không làm cache cho Aurora.",
+   "explain": "A đúng vì so hai mô hình giá gồm I/O với cùng tải. B đổi giá compute nhưng giữ cách tính I/O. C thay cách cấp phát tải đọc thay vì định giá thiết kế hiện tại. D đổi mẫu truy cập bằng cache.",
    "signal": "I/O-Optimized bỏ phí I/O theo request, cần so tổng thực tế.",
    "module": "0602"
   },
@@ -383,15 +383,15 @@
    "q": "Staff must access an internal application from approved laptops. Security requires continuous identity and posture checks on application access and wants to avoid exposing general VPC connectivity to users. Which service should protect the application?",
    "qVi": "Nhân viên chỉ vào ứng dụng nội bộ từ laptop được duyệt. Bảo mật yêu cầu kiểm danh tính và trạng thái thiết bị khi truy cập ứng dụng, không mở kết nối VPC chung. Nên dùng dịch vụ nào?",
    "options": [
-    "AWS Verified Access with an identity provider, device trust provider and endpoint policy",
-    "Client VPN with a route to every private subnet and no device test",
-    "Transit Gateway with a shared VPC route",
-    "Public ALB secured only by broad source-IP allow lists"
+    "Protect the application with Verified Access using identity and device trust providers in endpoint policy",
+    "Use AWS Client VPN with certificate authentication, app subnet routes, and group authorization rules",
+    "Use an internet-facing ALB with authenticate-oidc and restrict access to corporate egress addresses",
+    "Use Verified Access with an identity policy and apply device posture checks at initial device enrollment"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì áp dụng điều kiện danh tính và thiết bị khi truy cập app. B sai vì mở kết nối mạng rộng và thiếu kiểm tra posture theo yêu cầu. C sai vì kết nối mạng không quyết định truy cập theo người và thiết bị. D sai vì iP không đại diện danh tính hay trạng thái thiết bị.",
+   "explain": "A đúng vì đánh giá danh tính và tư thế từng lần truy cập ứng dụng. B cấp kết nối mạng tới subnet. C dùng IP nguồn thay cho tư thế thiết bị. D kiểm tư thế lúc đăng ký thay cho lúc truy cập.",
    "signal": "Verified Access đánh giá yêu cầu ứng dụng với dữ liệu trust.",
    "module": "0103"
   },
@@ -400,15 +400,15 @@
    "q": "A provisioning platform needs Aurora with unpredictable tenant onboarding load. Traffic falls to very low levels between bursts, and the team wants resource adjustments without scheduling instance replacements. Which architecture fits?",
    "qVi": "Nền tảng cấp phát cần Aurora cho tải thêm tenant khó đoán. Lưu lượng giảm rất thấp giữa các đợt và nhóm muốn thay đổi tài nguyên mà không lên lịch thay máy. Kiến trúc nào phù hợp?",
    "options": [
-    "Use provisioned instances sized permanently for the observed peak",
-    "Use Aurora Serverless v2 with suitable minimum and maximum ACUs",
-    "Use RDS Reserved Instances to change capacity dynamically",
-    "Use read replicas only to absorb unpredictable write bursts"
+    "Run Aurora provisioned instances sized for the peak and use reader auto scaling during bursts",
+    "Configure Aurora Serverless v2 with minimum and maximum ACUs for variable onboarding load",
+    "Schedule a Lambda function to resize the provisioned Aurora writer before known onboarding windows",
+    "Add provisioned Aurora readers with a target tracking policy and keep the existing writer size"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì đáp ứng đỉnh nhưng lãng phí ngoài đợt tải. B đúng vì aurora điều chỉnh công suất trong khoảng cấu hình. C sai vì giảm đơn giá cam kết nhưng không tự điều chỉnh công suất. D sai vì replica đọc không tăng công suất writer.",
+   "explain": "B đúng vì writer điều chỉnh ACU theo tải mà không cần lịch đổi instance. A giữ writer cố định ở đỉnh. C cần lịch đổi writer. D co giãn reader nhưng không co giãn writer.",
    "signal": "Tải Aurora khó đoán, cần tự chỉnh công suất.",
    "module": "0602"
   },
@@ -417,15 +417,15 @@
    "q": "A financial auditor asks for AWS-issued controls reports and proof that one production bucket remained compliant. The team must distinguish service-provider evidence from evidence about its own configuration. Which combination satisfies the request?",
    "qVi": "Kiểm toán tài chính cần báo cáo kiểm soát do AWS cấp và bằng chứng một bucket production tuân thủ. Đội phải phân biệt bằng chứng nhà cung cấp với bằng chứng cấu hình của mình. Kết hợp nào đáp ứng?",
    "options": [
-    "Retrieve the relevant AWS Artifact report and supply AWS Config history and evaluations for the bucket",
-    "Use Inspector package findings as an AWS control attestation",
-    "Use only the bucket inventory as proof of AWS-wide controls",
-    "Use only the AWS Artifact report for proof about the individual bucket"
+    "Pair the AWS Artifact controls report with AWS Config evaluation and configuration history for the bucket",
+    "Pair the AWS Artifact controls report with production bucket settings captured at audit time",
+    "Pair AWS Config history for the bucket with a Security Hub assessment of the workload account",
+    "Pair the AWS Artifact controls report with S3 Inventory exports for the production bucket"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì hai nguồn mô tả đúng hệ thống AWS và cấu hình tài nguyên của công ty. B sai vì finding phần mềm không thay bằng chứng được yêu cầu. C sai vì inventory object không phải báo cáo kiểm soát của AWS. D sai vì báo cáo AWS không chứng minh trạng thái của bucket cụ thể.",
+   "explain": "A đúng vì Artifact cấp báo cáo AWS và Config cung cấp chứng cứ cấu hình theo thời gian. B ảnh chụp một lần không chứng minh liên tục. C thiếu báo cáo do AWS phát hành. D Inventory không có lịch sử đánh giá cấu hình.",
    "signal": "Artifact cho báo cáo của AWS, Config cho tài nguyên khách hàng.",
    "module": "0204"
   },
@@ -434,15 +434,15 @@
    "q": "An image worker must run a containerized job lasting several hours for each queued map tile package. Jobs vary in size, require unmodified binaries, and the team prefers to avoid maintaining EC2 worker hosts. Which design fits?",
    "qVi": "Worker ảnh chạy job container kéo dài vài giờ cho mỗi gói bản đồ trong hàng đợi. Job có kích cỡ khác nhau, phải giữ binary và nhóm không muốn quản lý host EC2. Nên chọn gì?",
    "options": [
-    "Use an S3 event as the only worker",
-    "Use AWS Batch with a Fargate compute environment for supported job sizes",
-    "Run a manually maintained ECS cluster on fixed EC2 capacity",
-    "Run every job in a single Lambda invocation"
+    "Use an ECS Fargate queue consumer after splitting the image job into checkpointed units of work",
+    "Submit containers to AWS Batch with Fargate and choose supported CPU and memory per job size",
+    "Submit the container to AWS Batch using an unmanaged EC2 compute environment sized for the queue",
+    "Use a Lambda container image to run the unchanged binary for each queue entry in one invocation"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì event chỉ báo sự kiện và không chạy binary. B đúng vì batch lập lịch và Fargate quản lý host thay nhóm. C sai vì chạy được binary nhưng vi phạm mục tiêu tránh vận hành host. D sai vì job kéo dài vài giờ vượt thời lượng một lần thực thi Lambda.",
+   "explain": "B đúng vì chạy container nhiều giờ không vận hành host. A cần sửa cách chạy binary để checkpoint. C phải vận hành EC2 host. D một lượt gọi Lambda không đủ thời lượng.",
    "signal": "Job container dài, chạy theo lô và không quản lý host.",
    "module": "0302"
   },
@@ -451,15 +451,15 @@
    "q": "A GenAI release changes both a system prompt and retrieval settings. The team needs regression evidence on curated tasks before rollout, and latency alone cannot indicate answer quality. Which evaluation design fits?",
    "qVi": "Release GenAI đổi cả system prompt và cấu hình truy xuất. Cần bằng chứng regression trên tác vụ đã chọn trước rollout, còn latency không đo được chất lượng câu trả lời. Nên đánh giá thế nào?",
    "options": [
-    "Approve deployment whenever the prompt is shorter",
-    "Run comparable Bedrock evaluations or an approved evaluation harness on baseline and candidate outputs before promotion",
-    "Increase provisioned throughput and skip tests",
-    "Check only invocation p95 latency"
+    "Evaluate curated tasks against the candidate with Bedrock and compare against an unrelated model's results",
+    "Run the same curated Bedrock evaluation on baseline and candidate outputs before approving promotion",
+    "Compare baseline and candidate answer quality by evaluating responses from the first production canary",
+    "Use Bedrock model evaluation before release with generic benchmark prompts and identical metrics for both versions"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì độ dài không đại diện chất lượng. B đúng vì phân biệt hồi quy nội dung trên cùng bộ test. C sai vì công suất không chứng minh chất lượng. D sai vì không phát hiện sai nội dung hoặc thiếu căn cứ.",
+   "explain": "B đúng vì so chất lượng trên cùng bộ tác vụ đã chọn trước rollout. A baseline không đại diện bản đang chạy. C lấy bằng chứng sau khi rollout bắt đầu. D thay ca đã tuyển chọn bằng benchmark chung.",
    "signal": "Chạy bộ đánh giá cố định và gate theo chất lượng, không chỉ hiệu năng.",
    "module": "1601"
   },
@@ -468,17 +468,17 @@
    "q": "An organization investigates who changed protected bucket policies and who read selected sensitive objects. It needs both types of audit events delivered to a separate log account. Which two configurations address this? (Choose two.)",
    "qVi": "Tổ chức điều tra ai đổi bucket policy và ai đọc một số object nhạy cảm. Hai loại sự kiện phải chuyển về tài khoản log riêng. Cần hai cấu hình nào? (Chọn hai.)",
    "options": [
-    "Collect only VPC Flow Logs",
-    "Rely on Config compliance findings alone",
-    "Collect relevant CloudTrail management events in an organization trail",
-    "Enable scoped CloudTrail S3 data events for the sensitive object access",
-    "Enable CloudWatch CPU metrics in all accounts"
+    "Collect CloudTrail Insights events from the organization trail and deliver them centrally",
+    "Collect CloudTrail bucket-policy management events in trails that deliver to each workload account",
+    "Enable management write events on the organization trail delivering to the central log account",
+    "Add S3 object read data events for sensitive keys to the trail feeding the log account",
+    "Enable CloudTrail S3 object write data events for sensitive keys in the central audit trail"
    ],
    "answer": [
     2,
     3
    ],
-   "explain": "A sai vì flow log không ghi API identity và đối tượng S3. B sai vì không cung cấp lịch sử truy cập từng object. C đúng vì ghi thay đổi quản trị được hỗ trợ như cập nhật policy. D đúng vì ghi thao tác object trong phạm vi đã chọn. E sai vì không gắn với truy cập hoặc bucket policy.",
+   "explain": "C và D đúng vì đổi bucket policy là management write, còn đọc đối tượng là data read. A Insights không ghi đầy đủ từng thao tác. B ghi đúng loại nhưng sai tài khoản log. E ghi thao tác ghi đối tượng thay cho đọc.",
    "signal": "CloudTrail management events cho chính sách và data events cho object API.",
    "module": "0201"
   },
@@ -487,17 +487,17 @@
    "q": "A portal serves static assets from S3 and the security team has disabled public access to the bucket. An existing distribution points to the S3 website endpoint and now fails. Which two changes keep asset links working through CloudFront while keeping the bucket private? (Choose two.)",
    "qVi": "Cổng web lấy tệp tĩnh từ S3 và đội bảo mật đã chặn truy cập công khai. Distribution đang trỏ vào website endpoint nên bị lỗi. Hai thay đổi nào giúp tiếp tục dùng CloudFront với bucket riêng tư? (Chọn hai.)",
    "options": [
-    "Attach an IAM user access key to viewer requests",
-    "Change the origin to the S3 REST endpoint and configure Origin Access Control",
-    "Enable a public website policy for CloudFront edge IPs",
-    "Grant the CloudFront service principal access conditioned on the distribution ARN",
-    "Use an origin request policy that forwards every viewer cookie"
+    "Restrict the S3 bucket policy to a CloudFront service principal without narrowing the grant to the distribution",
+    "Replace the website origin with the S3 REST origin and enable signing with Origin Access Control",
+    "Point the origin at the website endpoint and restrict website reads to a maintained list of CloudFront IP ranges",
+    "Allow the CloudFront service principal to read assets with an AWS:SourceArn condition for this distribution",
+    "Keep the website origin, require CloudFront signed viewer URLs, and leave bucket-level public access blocked"
    ],
    "answer": [
     1,
     3
    ],
-   "explain": "A sai vì làm lộ credential và không cần cho OAC. B đúng vì rEST endpoint hỗ trợ yêu cầu ký bằng OAC. C sai vì mở đường tới website endpoint và không xác thực distribution. D đúng vì chỉ distribution đã chọn có quyền lấy object. E sai vì cookie không cấp quyền đọc bucket.",
+   "explain": "B và D đúng vì REST origin hỗ trợ ký yêu cầu OAC và bucket policy cấp quyền đúng distribution. A cấp quyền rộng hơn distribution cần dùng. C website cần truy cập công khai. E URL ký kiểm quyền viewer nhưng không cấp quyền CloudFront đọc S3.",
    "signal": "OAC cần S3 REST origin và bucket policy giới hạn distribution.",
    "module": "0501"
   },
@@ -506,15 +506,15 @@
    "q": "A genomics team runs restartable simulations that checkpoint frequently. Jobs tolerate interruption but use specific instance shapes, and the group wants to reduce reliance on any one constrained Spot pool. Which strategy fits?",
    "qVi": "Đội hệ gen chạy mô phỏng có checkpoint thường xuyên. Job chịu được gián đoạn nhưng yêu cầu dạng máy nhất định, nhóm muốn giảm phụ thuộc vào một Spot pool. Nên chọn chiến lược nào?",
    "options": [
-    "Choose an instance family that fails memory requirements solely due to price",
-    "Use one cheapest Spot pool for every execution",
-    "Use placement on one Dedicated Host",
-    "Allow multiple compatible instance types and AZs using price-capacity-optimized Spot allocation"
+    "Include a broad set of instance families in the EC2 Fleet override list without filtering by job memory needs",
+    "Use the lowest-price strategy with one instance type specified in the EC2 Fleet overrides",
+    "Offer several compatible EC2 instance types in one AZ and place jobs in a cluster placement group",
+    "Allow compatible instance types across AZs and select price-capacity-optimized Spot allocation"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì tiết kiệm đơn giá nhưng job không chạy đúng. B sai vì tập trung rủi ro bị thu hồi và hết công suất. C sai vì chi phí nền cao và tập trung lỗi. D đúng vì có nhiều pool và ưu tiên cân bằng giá với khả năng cấp phát.",
+   "explain": "D đúng vì đa dạng pool mà vẫn đủ tài nguyên và ưu tiên độ sẵn có. A có thể nhận cấu hình không đủ bộ nhớ. B chiến lược giá thấp với ít loại tập trung rủi ro vào pool rẻ nhất. C giới hạn đa dạng pool theo AZ.",
    "signal": "Nhiều pool Spot phù hợp với price-capacity-optimized.",
    "module": "0301"
   },
@@ -523,15 +523,15 @@
    "q": "A production ECS service requires connection draining while new tasks warm up. The team wants control over health from the load balancer and needs automatic rollback on failure during a rolling deployment. Which change fits?",
    "qVi": "Dịch vụ ECS production cần rút kết nối khỏi task cũ trong khi task mới khởi động. Nhóm muốn dùng health check của load balancer và rollback tự động khi rolling deployment thất bại. Nên đổi gì?",
    "options": [
-    "Start both versions manually on EC2 without target health checks",
-    "Use an NLB IP target without any deployment failure policy",
-    "Publish both container tags to ECR and wait for traffic to migrate",
-    "Use an ECS rolling deployment with deployment circuit breaker and rollback enabled behind an ALB"
+    "Configure an ECS rolling deployment with ALB health checks and draining, and leave rollback disabled",
+    "Enable ECS rolling deployment rollback and use container health checks with no load balancer target checks",
+    "Configure ECS blue/green deployment with ALB health checks, target draining, and deployment rollback",
+    "Enable the ECS rolling deployment circuit breaker with rollback and configure ALB health checks and draining"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì không tự kiểm tra hay rollback. B sai vì load balancer không chọn bản task để rollback. C sai vì tag ảnh không tự tạo rollout hay kiểm tra health. D đúng vì aLB hỗ trợ health và draining, circuit breaker rollback khi triển khai lỗi.",
+   "explain": "D đúng vì dùng rolling update có kiểm tra target và tự rollback. A thiếu rollback tự động. B thiếu khả năng dùng sức khỏe target từ load balancer. C chuyển sang blue/green thay vì rolling.",
    "signal": "Rolling deployment ECS với health check và circuit breaker.",
    "module": "0302"
   },
@@ -540,15 +540,15 @@
    "q": "A digital twin groups telemetry by event time and must update rolling aggregates even when readings arrive out of order. The operators want checkpoints without running their own streaming cluster. Which service configuration fits?",
    "qVi": "Digital twin nhóm số đo theo thời gian sự kiện và phải cập nhật tổng hợp khi dữ liệu đến lệch thứ tự. Đội vận hành cần checkpoint mà không chạy cụm streaming riêng. Chọn cấu hình nào?",
    "options": [
-    "Use Glue Data Catalog to group records by arrival time",
-    "Use Lambda invocations with only in-memory state per container",
-    "Use Managed Service for Apache Flink with event-time windows, watermarks and checkpoints",
-    "Send every record to S3 with Firehose and compute only daily totals"
+    "Use managed Flink with processing-time windows and checkpoints written to its managed state backend",
+    "Use managed Flink with event-time tumbling windows and watermarks and disable checkpointing for the job",
+    "Use Managed Service for Apache Flink with event-time windows, watermarks, and checkpoints enabled",
+    "Buffer the stream in Amazon Data Firehose and run a daily AWS Glue job to recompute event-time totals in S3"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì catalog quản lý metadata, không xử lý cửa sổ event time. B sai vì container không chia sẻ state ổn định hoặc khôi phục checkpoint. C đúng vì flink hỗ trợ xử lý có trạng thái theo event time và phục hồi qua checkpoint. D sai vì giao file theo lô không tạo rolling aggregate thời gian thực.",
+   "explain": "C đúng vì cửa sổ theo timestamp sự kiện, watermark xử lý dữ liệu đến lệch thứ tự và checkpoint giữ state. A dùng thời điểm xử lý. B không khôi phục state qua checkpoint. D cập nhật cuối ngày thay vì aggregate trên luồng.",
    "signal": "Xử lý có state, event-time watermark và checkpoint.",
    "module": "0801"
   },
@@ -557,15 +557,15 @@
    "q": "A Node.js app caches query results in a managed Valkey cluster. Many keys expire at once every hour, and the resulting database load forces expensive scaling. Which combined approach meets the requirements?",
    "qVi": "Ứng dụng Node.js cache kết quả truy vấn bằng Valkey quản lý. Nhiều khóa hết hạn cùng lúc mỗi giờ khiến DB phải mở rộng đắt đỏ. Nên chọn phương án kết hợp nào?",
    "options": [
-    "Add jitter to the expiration of different keys and coalesce concurrent refreshes for a hot key",
-    "Remove expiration and ignore data freshness",
-    "Add CloudFront invalidations on every DB write",
-    "Disable caching for the hot queries"
+    "Jitter Valkey TTLs across keys and coalesce concurrent refreshes of each hot key into a single database read",
+    "Jitter Valkey TTLs across keys and let each request refill the cache independently when its key expires",
+    "Keep identical hourly TTLs in Valkey and coalesce concurrent requests for the same key during refresh",
+    "Stagger Valkey TTLs but invalidate the full result cache at the start of every reporting hour"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì giãn hết hạn để tải không dồn đợt. Ngoài ra, tránh nhiều worker chạy cùng truy vấn đắt ngay khi key hết hạn. B sai vì vi phạm yêu cầu phục vụ cập nhật. C sai vì không tác động cache truy vấn Valkey và gây thêm xử lý. D sai vì tăng tải DB đều đặn.",
+   "explain": "A đúng vì giảm cả hết hạn cùng lúc và nhiều yêu cầu làm mới một khóa. B vẫn có stampede trên một khóa. C vẫn dồn refresh của nhiều khóa cùng lúc. D lần xóa đồng loạt làm mất tác dụng rải thời điểm hết hạn.",
    "signal": "Giãn TTL và hợp nhất cache misses đồng thời.",
    "module": "0501"
   },
@@ -574,15 +574,15 @@
    "q": "An analytics team wants business units to query selected columns from a central S3 data lake. The base files should remain centrally owned, and the company wants to avoid copying each permitted subset. Which governance pattern fits?",
    "qVi": "Các đơn vị cần truy vấn một số cột từ data lake S3 trung tâm. Tệp gốc vẫn do trung tâm sở hữu và nhóm muốn tránh sao chép từng bộ dữ liệu được phép. Mẫu nào phù hợp?",
    "options": [
-    "Use Athena workgroups without restricting access to data",
-    "Use Lake Formation permissions and cross-account sharing for the catalog tables",
-    "Copy the whole data lake to every account",
-    "Use bucket ACLs to grant read access only to selected Parquet columns"
+    "Use Athena workgroups for each business unit and grant S3 read access to the tables' original Parquet prefixes",
+    "Grant column-scoped Lake Formation permissions and share the catalog tables across accounts",
+    "Publish each permitted column subset as a separate S3 dataset and register its Glue tables in the recipient account",
+    "Share full Glue tables via Lake Formation and rely on each business unit's Athena SQL to select permitted columns"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì workgroup tách truy vấn và chi phí nhưng không phân quyền theo cột. B đúng vì lake Formation cấp quyền chi tiết với dữ liệu vẫn do bên trung tâm quản lý. C sai vì nhân bản dữ liệu và lộ cột ngoài phạm vi. D sai vì aCL cấp quyền object, không lọc cột bên trong.",
+   "explain": "B đúng vì quyền cấp cột áp trực tiếp lên bảng chia sẻ, dữ liệu giữ nguyên tại trung tâm. A quyền S3 cho đọc mọi cột. C cần tạo bản sao cho mỗi tập con. D truy vấn tự chọn cột không thực thi giới hạn quyền.",
    "signal": "Chia sẻ bảng có quyền theo cột, dữ liệu gốc không nhân bản.",
    "module": "0802"
   },
@@ -591,15 +591,15 @@
    "q": "An infrastructure team wants to catch missing encryption properties before CloudFormation provisions resources. The policy is declarative and all relevant deployments use CloudFormation. Which control fits at provisioning time?",
    "qVi": "Đội hạ tầng cần bắt trường mã hóa thiếu trước khi CloudFormation provision. Policy khai báo và mọi triển khai liên quan dùng CloudFormation. Dùng kiểm soát nào đúng thời điểm?",
    "options": [
-    "Enable VPC Flow Logs on all private subnets",
-    "Use a Cost Category to classify unencrypted resources",
-    "Activate a CloudFormation Guard Hook for the scoped resources and use failure mode to block violations",
-    "Rely solely on Config notifications after creation"
+    "Activate a CloudFormation Guard Hook for affected resources with warning behavior for failed encryption checks",
+    "Run cfn-guard on pull requests in the main repository before publishing shared CloudFormation templates",
+    "Activate a CloudFormation Guard Hook scoped to affected resources and fail provisioning on violations",
+    "Deploy AWS Config managed encryption rules and invoke Systems Manager remediation when a resource is flagged"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì không phát hiện thuộc tính template. B sai vì không kiểm hoặc chặn cấu hình. C đúng vì kiểm thuộc tính trước provision và chặn sai chuẩn. D sai vì phát hiện sau khi resource đã tạo.",
+   "explain": "C đúng vì Hook chặn provisioning vi phạm. A cảnh báo nhưng vẫn tạo tài nguyên. B không áp kiểm tra ở thời điểm provisioning. D kiểm tra sau khi tài nguyên đã được tạo.",
    "signal": "Guard Hook ở đường CloudFormation với failure mode chặn.",
    "module": "1002"
   },
@@ -608,17 +608,17 @@
    "q": "Athena repeatedly reads years of raw JSON to report on recent events. Analysts can accept a daily preparation job and will filter by event date. Which two design changes reduce scan costs? (Choose two.)",
    "qVi": "Athena thường quét nhiều năm JSON thô để báo cáo sự kiện gần đây. Đội chấp nhận job chuẩn bị hằng ngày và lọc theo ngày. Hai thay đổi nào giảm chi phí quét? (Chọn hai.)",
    "options": [
-    "Enable S3 Transfer Acceleration on the raw bucket",
-    "Convert query-ready data to compressed Parquet",
-    "Copy the same JSON into a second bucket and scan both",
-    "Partition data by event date and query with matching filters",
-    "Remove date filters from all queries"
+    "Enable S3 Transfer Acceleration on the raw bucket and keep the JSON table and query layout",
+    "Convert the query-ready dataset to compressed Parquet and point Athena at the converted data",
+    "Compact the raw records into larger uncompressed JSON files while keeping the same record layout",
+    "Partition query-ready data by event date and use matching predicates in Athena queries",
+    "Register a new Athena view with the report columns over the same unpartitioned raw JSON files"
    ],
    "answer": [
     1,
     3
    ],
-   "explain": "A sai vì không giảm byte được Athena quét. B đúng vì athena có thể chỉ đọc cột cần thiết với dữ liệu nén. C sai vì tăng dữ liệu phải quét. D đúng vì chỉ đọc partition thuộc thời gian báo cáo. E sai vì làm giảm khả năng pruning.",
+   "explain": "B và D giảm byte đọc nhờ lưu dạng cột nén và loại phân vùng ngoài ngày cần thiết. A đổi đường truyền thay vì lượng quét. C gộp file không bỏ byte JSON phải quét. E view không thể loại byte theo cột trong JSON dạng dòng.",
    "signal": "Parquet giảm cột đọc, partition theo ngày giảm file đọc.",
    "module": "0802"
   },
@@ -627,15 +627,15 @@
    "q": "A disaster scenario retires the current write Region while its replicas may lag. Developers ask for immediate promotion based only on DNS health. The company values consistency and wants explicit responsibility for the last writes. Which runbook step matters most?",
    "qVi": "Kịch bản thảm họa làm mất Region ghi trong khi replica có thể trễ. Dev muốn promote ngay dựa vào DNS health. Công ty coi trọng nhất quán và cần quản lý các ghi cuối. Bước nào quan trọng nhất?",
    "options": [
-    "Fence the old writer where possible and determine target recovery state before allowing new writes",
-    "Use lower TTL as proof the last writes replicated",
-    "Delete backup metadata to clear stale Region references",
-    "Start writing to both replicas without coordination"
+    "Fence the old writer where possible and confirm target recovery state before authorizing new writes",
+    "Confirm the replica replay position and redirect clients via Route 53 before disabling the old writer",
+    "Fence the old writer and promote as soon as the secondary endpoint passes application health checks",
+    "Wait for Route 53 health checks to remove the primary and accept writes from both Region endpoints until DNS converges"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì giảm split-brain và cho phép xác định mất dữ liệu chấp nhận được. B sai vì tTL chỉ quyết định cache DNS. C sai vì mất khả năng đối chiếu điểm phục hồi. D sai vì gây xung đột và mất nguồn dữ liệu chuẩn.",
+   "explain": "A đúng vì tránh ghi phân kỳ và xác nhận dữ liệu phục hồi. B mở ghi mới trước khi chặn writer cũ. C health check không chứng minh các lần ghi cuối đã đến đích. D cho phép hai writer hoạt động đồng thời không bảo đảm nhất quán.",
    "signal": "Xác minh trạng thái replication, ngăn hai writer và ghi nhận RPO.",
    "module": "1301"
   },
@@ -644,15 +644,15 @@
    "q": "An organization deploys the same CloudFormation baseline into accounts enrolled in selected OUs. New eligible accounts should receive stacks automatically without per-account deployment credentials. Which approach fits?",
    "qVi": "Tổ chức triển khai baseline CloudFormation vào các tài khoản trong OU đã chọn. Tài khoản mới đủ điều kiện phải tự nhận stack mà không có credential triển khai riêng. Nên dùng gì?",
    "options": [
-    "Use a private VPC endpoint instead of a StackSet",
-    "Give one IAM user credentials across all accounts",
-    "Create one change set only in the management account",
-    "Use service-managed CloudFormation StackSets and enable automatic deployment into target OUs"
+    "Create self-managed StackSets and provision execution roles in each eligible account through onboarding",
+    "Deploy baseline stacks to current OU accounts using a service-managed StackSet with automatic deployment disabled",
+    "Create service-managed StackSets with auto-deployment and target the entire organization root",
+    "Use service-managed CloudFormation StackSets with automatic deployment enabled for the selected OUs"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì endpoint không tạo stack ở tài khoản khác. B sai vì tăng rủi ro và không tự enroll. C sai vì không triển khai vào tài khoản mới. D đúng vì tích hợp Organizations triển khai baseline cho thành viên phạm vi.",
+   "explain": "D đúng vì StackSets tự tạo stack cho tài khoản mới trong OU đích qua quyền quản lý dịch vụ. A cần role triển khai ở từng tài khoản. B bỏ tài khoản mới khỏi triển khai tự động. C mở phạm vi sang tài khoản ngoài các OU đã chọn.",
    "signal": "Service-managed StackSets với auto deployment theo OU.",
    "module": "1001"
   },
@@ -661,15 +661,15 @@
    "q": "An event table includes temporary deduplication records that are irrelevant after a business-defined expiry. The application already handles delayed physical deletion. Which feature removes direct write consumption from cleaning up original-region records?",
    "qVi": "Bảng sự kiện chứa bản chống trùng không còn giá trị sau thời hạn nghiệp vụ. Ứng dụng chấp nhận xóa vật lý trễ. Tính năng nào tránh dùng write capacity trực tiếp để dọn bảng gốc?",
    "options": [
-    "Run a full-table scan and DeleteItem each night",
-    "Set DynamoDB TTL with a per-item expiry timestamp",
-    "Increase global secondary index projection to ALL",
-    "Turn on PITR and restore daily into a clean table"
+    "Schedule EventBridge to run a Lambda scan and batch delete expired item keys from the table",
+    "Enable DynamoDB TTL and assign each temporary record a Unix epoch expiry timestamp",
+    "Query an expiry-index partition on a schedule and remove returned keys with DynamoDB BatchWriteItem",
+    "Process DynamoDB stream updates and call DeleteItem from a worker when the record expires"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì tốn đọc và ghi để dọn. B đúng vì dynamoDB dọn mục hết hạn ở bảng nguồn mà không tốn write throughput dọn riêng. C sai vì tăng dung lượng lưu chứ không dọn TTL. D sai vì sai mục đích và phát sinh vận hành cùng chi phí.",
+   "explain": "B đúng vì TTL không tính công suất ghi cho thao tác xóa ban đầu ở Region nguồn. A, C và D đều dùng API ghi được tính công suất để xóa, dù cách tìm mục hết hạn khác nhau.",
    "signal": "TTL xóa tự động ở Region nguồn và không đảm bảo đúng thời điểm.",
    "module": "0601"
   },
@@ -678,15 +678,15 @@
    "q": "A call-recording API serves offices on several continents using a custom TCP protocol. The client configuration can accept only a small static list of public addresses and regions must fail over quickly. Which front door fits?",
    "qVi": "API ghi âm phục vụ văn phòng nhiều châu lục bằng TCP riêng. Client chỉ cấu hình được danh sách IP công cộng cố định và phải failover giữa Region nhanh. Chọn điểm vào nào?",
    "options": [
-    "AWS Global Accelerator with healthy regional load balancer endpoints",
-    "Regional NAT gateways as public ingress",
-    "CloudFront with an S3 origin",
-    "Route 53 failover with changing regional hostnames only"
+    "Use AWS Global Accelerator with TCP listeners and healthy regional load balancer endpoints",
+    "Attach static EIPs to each regional NLB and configure the client with the full list of regional addresses",
+    "Configure Route 53 latency and failover aliases to regional NLBs and distribute the DNS name to clients",
+    "Use a regional NLB with static IPs and send cross-Region failover traffic through client-side endpoint updates"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì anycast IP tĩnh định tuyến TCP đến endpoint khỏe. B sai vì nAT gateway không nhận kết nối công khai khởi tạo từ client. C sai vì cloudFront phục vụ HTTP(S) chứ không hỗ trợ giao thức TCP bất kỳ. D sai vì cấu hình client dùng IP, không dùng được DNS failover.",
+   "explain": "A đúng vì IP anycast cố định và chuyển tới endpoint TCP khỏe mạnh. B danh sách địa chỉ tăng theo số Region. C yêu cầu client dùng DNS thay vì danh sách IP. D cần đổi cấu hình client để chuyển Region.",
    "signal": "IP tĩnh toàn cầu, TCP và định tuyến theo sức khỏe endpoint.",
    "module": "0305"
   },
@@ -695,15 +695,15 @@
    "q": "A company wants to keep regulated model prompts in approved Regions. It uses Bedrock inference profiles and must validate where inference can actually run, not only where the application endpoint is called. What should it do?",
    "qVi": "Công ty phải giữ prompt được quản lý trong các Region đã duyệt. Họ dùng inference profile Bedrock và phải xác minh nơi thực thi suy luận, ngoài endpoint ứng dụng gọi. Đội nên làm gì?",
    "options": [
-    "Enable invocation logging and assume it prevents routing abroad",
-    "Choose an allowed profile or single-Region model path after checking all processing destinations",
-    "Select any global profile because request signing uses the local Region",
-    "Use a bigger context window to keep inference local"
+    "Choose a geographic Bedrock inference profile based on the application Region and audit invocation logs afterward",
+    "Verify all destination Regions of the inference profile, or invoke an approved single-Region model endpoint",
+    "Use a global Bedrock inference profile through a regional VPC interface endpoint for private connectivity",
+    "Restrict the IAM role's application invocation endpoint to approved source Regions and keep its global inference profile"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì log cung cấp bằng chứng, không ngăn định tuyến. B đúng vì xác định nơi suy luận thực tế phù hợp chính sách. C sai vì region ký yêu cầu không cố định Region chạy model. D sai vì kích cỡ context không xác định nơi xử lý.",
+   "explain": "B đúng vì kiểm các Region xử lý thực tế. A xem log sau khi yêu cầu đã có thể ra ngoài phạm vi. C endpoint riêng điều khiển đường vào, không giới hạn đích inference. D giới hạn Region đầu vào nhưng không xác minh đích xử lý của profile.",
    "signal": "Kiểm danh sách Region đích của profile và áp biên cho tất cả đích.",
    "module": "0204"
   },
@@ -712,15 +712,15 @@
    "q": "A data pipeline must encrypt messages locally and send only ciphertext into a shared store. It handles payloads larger than a single KMS Encrypt call can accept and must avoid reusing a plaintext key across unrelated jobs. Which design is appropriate?",
    "qVi": "Pipeline phải mã hóa message tại chỗ và chỉ gửi ciphertext tới kho dùng chung. Payload lớn hơn một lệnh KMS Encrypt và không được dùng lại plaintext key giữa các job không liên quan. Thiết kế nào phù hợp?",
    "options": [
-    "Store the plaintext data key with the encrypted message",
-    "Use envelope encryption with KMS-generated data keys and retain the encrypted data key with ciphertext",
-    "Use the KMS key ARN as the local encryption key",
-    "Base64-encode every payload and store it privately"
+    "Encrypt each job locally with one shared data key and store its KMS-encrypted copy next to ciphertext",
+    "Generate a KMS data key per job, encrypt locally, and store its encrypted copy with the ciphertext",
+    "Split the messages into records and upload them to an S3 bucket that applies SSE-KMS on ingestion",
+    "Generate a fresh data key with KMS per job and store its plaintext copy in the same object as the ciphertext"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì ai đọc object có thể tự giải mã. B đúng vì data key mã hóa payload, KMS bảo vệ bản key cần để giải mã. C sai vì aRN là định danh công khai, không phải vật liệu khóa. D sai vì base64 không mã hóa.",
+   "explain": "B đúng vì xử lý payload lớn cục bộ bằng data key riêng, chỉ lưu bản key đã bọc. A tái sử dụng khóa giữa các job. C đưa plaintext qua ranh giới kho. D lưu cả khóa plaintext nên đối tượng không chỉ chứa ciphertext và dữ liệu bọc.",
    "signal": "Envelope encryption bằng data key riêng, lưu bản key đã bọc.",
    "module": "0201"
   },
@@ -729,17 +729,17 @@
    "q": "A regulated application tests loss of one dependency using AWS FIS. Operators require the experiment to end when business alarms breach limits. Which two configurations should be part of the experiment? (Choose two.)",
    "qVi": "Ứng dụng có kiểm soát dùng AWS FIS thử mất một phụ thuộc. Vận hành yêu cầu dừng thử khi alarm nghiệp vụ vượt giới hạn. Cần hai cấu hình nào? (Chọn hai.)",
    "options": [
-    "Apply the fault to every organization account",
-    "Delete the monitoring stack after the experiment begins",
-    "Scope targets and execution permissions to approved test resources",
-    "Disable the alarms for the experiment duration",
-    "Set applicable CloudWatch alarms as FIS stop conditions"
+    "Select all running EC2 instances in the workload VPC with an all-instances FIS target",
+    "Use an elapsed-time limit as the end of the experiment and report business alarms in CloudWatch",
+    "Select approved targets by ARN or tags and scope the FIS execution role to those test resources",
+    "Connect business alarms to an SNS alert so the operations team can investigate breaches",
+    "Configure the business CloudWatch alarms as stop conditions in the FIS experiment template"
    ],
    "answer": [
     2,
     4
    ],
-   "explain": "A sai vì phạm vi không được phê duyệt. B sai vì mất quan sát và tăng rủi ro. C đúng vì giảm blast radius và chỉ đủ quyền để thử nghiệm. D sai vì không còn tín hiệu dừng. E đúng vì điều kiện dừng dựa vào ngưỡng theo yêu cầu.",
+   "explain": "C và E giới hạn tài nguyên thử và để FIS dừng khi alarm báo vi phạm. A có thể tác động tài nguyên chưa phê duyệt. B hết giờ không phản ứng theo chỉ số nghiệp vụ. D báo vi phạm nhưng không gắn với việc FIS tự dừng.",
    "signal": "FIS target có phạm vi và stop conditions với CloudWatch alarms.",
    "module": "1301"
   },
@@ -748,15 +748,15 @@
    "q": "An agent can propose vendor refunds but any payment must be approved by an authorized human. The agent is allowed to summarize the issue, yet a generated answer must never by itself move money. Which design fits?",
    "qVi": "Agent có thể đề xuất hoàn tiền nhưng mọi thanh toán phải do người có thẩm quyền duyệt. Agent được tóm tắt sự cố, còn kết quả tạo sinh không được tự chuyển tiền. Chọn thiết kế nào?",
    "options": [
-    "Use a system prompt asking the model to be careful",
-    "Allow the agent unrestricted payment API access and review logs later",
-    "Put the payment action behind a Step Functions approval callback with scoped execution permissions",
-    "Use Compute Optimizer to prioritize only small refunds"
+    "Route proposed refunds through an approval workflow but give the agent an IAM role with direct payment permissions",
+    "Gate the refund API on a supervisor's authorization for payments above the service's configured threshold",
+    "Put the payment action behind an authorized Step Functions approval callback and restrict execution permissions",
+    "Have Step Functions invoke the refund API first and create an approval task for retrospective review"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì chỉ dẫn không cưỡng chế phê duyệt. B sai vì kiểm tra sau khi đã chuyển tiền. C đúng vì chờ quyết định của người được phân quyền rồi mới thực hiện. D sai vì công cụ sizing không kiểm duyệt giao dịch.",
+   "explain": "C đúng vì chỉ role thực thi của workflow có thể trả tiền sau phê duyệt. A còn đường gọi trực tiếp. B bỏ duyệt các khoản dưới ngưỡng. D duyệt sau khi tiền đã được chuyển.",
    "signal": "Bước phê duyệt tách khỏi agent, trước hành động có hậu quả.",
    "module": "1503"
   },
@@ -765,17 +765,17 @@
    "q": "Compliance needs to record configuration changes and standardize assessment rules across member accounts. The security team wants a central view but checks must be deployed in the target accounts and Regions first. Which two actions fit? (Choose two.)",
    "qVi": "Tuân thủ cần ghi thay đổi cấu hình và chuẩn hóa luật đánh giá cho các tài khoản thành viên. Đội bảo mật muốn xem tập trung nhưng kiểm tra phải được triển khai ở các tài khoản và Region đích. Chọn hai hành động nào? (Chọn hai.)",
    "options": [
-    "Enable required recording and deploy organization conformance packs to the target scope",
-    "Use Cost Explorer reports as the sole compliance record",
-    "Use Artifact reports as live resource configuration telemetry",
-    "Use a central aggregator as the only Config deployment",
-    "Configure a multi-account AWS Config aggregator"
+    "Enable AWS Config recording in scope and deploy organization conformance packs to target accounts and Regions",
+    "Enable AWS Config recorders throughout the organization and send configuration snapshots to a central S3 bucket",
+    "Deploy separate Config rules chosen by each account and export the results to a central S3 bucket",
+    "Configure a Config aggregator and expect its views to supply evaluation results in accounts without deployed rules",
+    "Configure a multi-account, multi-Region AWS Config aggregator for the central security account"
    ],
    "answer": [
     0,
     4
    ],
-   "explain": "A đúng vì ghi resource và đánh giá theo nhóm quy tắc chuẩn. B sai vì dữ liệu chi phí không đánh giá cấu hình theo quy tắc. C sai vì artifact cung cấp tài liệu kiểm toán AWS, không ghi resource. D sai vì aggregator không bật recorder và rule ở tài khoản nguồn. E đúng vì tập hợp trạng thái từ các bản triển khai được phép.",
+   "explain": "A và E cung cấp cả đánh giá tại chỗ lẫn chế độ xem tập trung. B ghi thay đổi nhưng không triển khai bộ quy tắc chuẩn. C quy tắc tùy từng tài khoản không chuẩn hóa đánh giá. D aggregator không tạo rule tại nguồn.",
    "signal": "Config conformance pack để triển khai, aggregator để xem tập trung.",
    "module": "0204"
   },
@@ -784,15 +784,15 @@
    "q": "A media company must review uploaded clips for potentially inappropriate visual content. Human reviewers should see candidates and timestamps instead of watching every clip, and training data is unavailable. Which design fits?",
    "qVi": "Công ty truyền thông cần rà soát clip tải lên để tìm nội dung hình ảnh có thể không phù hợp. Người duyệt chỉ xem đoạn nghi vấn có mốc thời gian và không có dữ liệu huấn luyện. Chọn thiết kế nào?",
    "options": [
-    "Run Amazon Comprehend sentiment detection on video objects",
-    "Use CloudWatch Logs Insights to infer video topics",
-    "Use Amazon Rekognition Video content moderation and send findings for review",
-    "Read subtitles with Textract and treat results as full visual review"
+    "Run Amazon Rekognition Video label detection and send general scene labels and timestamps to reviewers",
+    "Sample frames from each uploaded clip and send them to Amazon Rekognition Custom Labels trained on labeled footage",
+    "Run Amazon Rekognition Video content moderation and route timestamped findings to human reviewers",
+    "Run automatic moderation on the first seconds of each clip and report those candidates with timestamps"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì comprehend xử lý văn bản, không kiểm duyệt khung hình. B sai vì phân tích log không đọc khung hình. C đúng vì aPI kiểm duyệt video trả nhãn và thời điểm để người duyệt xử lý. D sai vì chữ phụ đề không phát hiện nội dung hình ảnh.",
+   "explain": "C đúng vì bộ phát hiện chuẩn dùng được ngay và trả vị trí cần xem. A nhãn cảnh không phải phân loại nội dung phản cảm. B cần dữ liệu huấn luyện. D bỏ sót nội dung xuất hiện ngoài đoạn đầu.",
    "signal": "Mô hình có sẵn gắn nhãn kiểm duyệt trong video.",
    "module": "1501"
   },
@@ -801,17 +801,17 @@
    "q": "A helpdesk assistant must mask sensitive information in responses and block specific unsupported topics. Product teams use compatible Bedrock models and want the same controls on each inference path. Which two measures fit? (Choose two.)",
    "qVi": "Trợ lý cần che thông tin nhạy cảm trong câu trả lời và chặn một số chủ đề. Các đội dùng model Bedrock tương thích và muốn cùng bộ kiểm soát trên mọi luồng suy luận. Hai biện pháp nào phù hợp? (Chọn hai.)",
    "options": [
-    "Create one very long system prompt with exclusions and omit Guardrails",
-    "Move prompts to S3 Standard-IA",
-    "Enable CloudWatch logging as the only protection",
-    "Configure sensitive information filters and denied topics in Bedrock Guardrails",
-    "Require the approved guardrail and version in supported inference calls"
+    "Use one Guardrails topic filter and rely on model prompts to mask sensitive strings in the response",
+    "Use the approved guardrail on one production endpoint and keep direct model invocation enabled for clients",
+    "Attach Guardrails using the development DRAFT version in each inference path as it is edited",
+    "Configure sensitive information filters and denied topics in an approved Bedrock guardrail",
+    "Require the approved Bedrock guardrail version on every supported inference path"
    ],
    "answer": [
     3,
     4
    ],
-   "explain": "A sai vì chỉ dẫn không phải kiểm soát cưỡng chế tương đương. B sai vì lớp lưu trữ không lọc kết quả. C sai vì log không chặn hoặc che đầu ra. D đúng vì guardrails xử lý nhóm thông tin hoặc chủ đề theo cấu hình. E đúng vì áp dụng nhất quán tại đường gọi model.",
+   "explain": "D và E vừa cấu hình hai bộ lọc vừa áp dụng cùng bản đã duyệt. A không buộc che dữ liệu nhạy cảm bằng kiểm soát đã quản lý. B còn đường inference không qua guardrail. C bản nháp có thể thay đổi ngoài quy trình phê duyệt.",
    "signal": "Guardrails có chính sách dữ liệu và chủ đề, được áp khi gọi model.",
    "module": "1503"
   },
@@ -820,15 +820,15 @@
    "q": "A private analytics VPC sends S3 requests through a gateway endpoint. A compliance control must prevent those requests from writing to buckets owned outside the organization even if the caller has permissions. What should change?",
    "qVi": "VPC phân tích riêng gọi S3 qua gateway endpoint. Tuân thủ yêu cầu chặn ghi tới bucket ngoài tổ chức trên tuyến này kể cả khi caller có quyền. Nên đổi gì?",
    "options": [
-    "Use aws:PrincipalOrgID alone to identify bucket ownership",
-    "Limit the endpoint subnet CIDR without any authorization policy",
-    "Attach a bucket policy to one organization bucket only",
-    "Apply an endpoint policy restricting applicable S3 writes using aws:ResourceOrgID with necessary exceptions"
+    "Restrict the endpoint policy's write actions by aws:PrincipalOrgID for the internal calling roles",
+    "Allow app-role writes through the S3 endpoint and deny external principals on organization bucket policies",
+    "Set an SCP to deny external-resource S3 writes for one workload OU while leaving the shared endpoint policy open",
+    "Deny applicable writes to buckets outside aws:ResourceOrgID in the S3 endpoint policy, with needed exceptions"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì khóa này mô tả principal, không phải tài nguyên. B sai vì route không xác định ai sở hữu bucket. C sai vì không bảo vệ khỏi ghi sang bucket bên ngoài. D đúng vì policy lọc cuộc gọi qua endpoint theo tổ chức sở hữu bucket.",
+   "explain": "D đúng vì endpoint xét tổ chức sở hữu bucket đích. A xét danh tính người gọi. B bảo vệ bucket nội bộ thay vì ngăn ghi ra bucket ngoài. C kiểm principal thuộc OU đó, bỏ sót principal khác cùng dùng endpoint.",
    "signal": "Endpoint policy giới hạn quyền theo chủ tài nguyên.",
    "module": "0103"
   },
@@ -837,15 +837,15 @@
    "q": "A payments team already uses Kafka-compatible clients and Kafka consumer groups. It needs the applications to keep their protocol and wants AWS to manage broker infrastructure. Which service should the team adopt?",
    "qVi": "Đội thanh toán đang dùng client tương thích Kafka và consumer group Kafka. Ứng dụng phải giữ giao thức hiện tại và AWS quản lý hạ tầng broker. Nên chọn dịch vụ nào?",
    "options": [
-    "Amazon EventBridge event bus",
-    "Amazon Managed Streaming for Apache Kafka",
-    "Amazon MQ for RabbitMQ",
-    "Amazon Kinesis Data Streams"
+    "Send payment events to EventBridge rules and configure dedicated delivery targets for consumer groups",
+    "Deploy Amazon MSK and connect the existing applications to its managed Kafka brokers",
+    "Deploy Amazon MQ for RabbitMQ and configure AMQP exchanges, queues, and durable consumers",
+    "Use Kinesis Data Streams with registered enhanced fan-out consumers and durable checkpoints"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì định tuyến event, không mô phỏng topic và consumer group Kafka. B đúng vì cung cấp Kafka được quản lý với giao thức phù hợp. C sai vì quản lý broker nhưng giao thức khác Kafka. D sai vì có stream nhưng dùng API và consumer riêng.",
+   "explain": "B đúng vì MSK quản lý broker và giữ Kafka protocol lẫn consumer groups. A cần đổi sang API EventBridge. C broker dùng AMQP. D dùng API và mô hình consumer riêng của Kinesis.",
    "signal": "Phải giữ Kafka API và consumer group.",
    "module": "0801"
   },
@@ -854,15 +854,15 @@
    "q": "A build system keeps EC2 workers running overnight although the queue is empty during a known window. The fleet must be warm by the start of the next shift and build jobs can drain cleanly first. Which change reduces idle spend?",
    "qVi": "Hệ build để worker EC2 chạy qua đêm dù hàng đợi trống vào giờ đã biết. Fleet phải sẵn sàng trước ca mới và job có thể hoàn thành trước khi giảm máy. Đổi gì để giảm chi phí nhàn rỗi?",
    "options": [
-    "Use a larger EBS volume per worker",
-    "Use scheduled Auto Scaling capacity changes with appropriate drain and startup time",
-    "Buy Reserved Instances for an unchanged high idle count",
-    "Keep all workers at peak size with no scaling policy"
+    "Use queue-depth target tracking and keep a full shift's EC2 worker capacity set as the ASG minimum",
+    "Schedule ASG capacity down after draining and scale up early enough for workers to warm before the shift",
+    "Schedule overnight scale-in after jobs drain and scale-out at the start of the next shift",
+    "Keep the same fleet desired capacity overnight and apply a Compute Savings Plan to reduce its hourly rate"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì tăng chi phí lưu mà không giảm số máy. B đúng vì giảm máy đêm và tăng trước ca theo thời gian khởi động. C sai vì có thể giảm đơn giá nhưng vẫn trả công suất không cần. D sai vì không loại phí nhàn rỗi.",
+   "explain": "B đúng vì giảm capacity lúc rảnh nhưng chuẩn bị worker đúng giờ. A minimum giữ cả đội chạy đêm. C khởi động khi ca bắt đầu nên chưa sẵn sàng. D giảm đơn giá chứ không giảm mức chạy nhàn rỗi.",
    "signal": "Lịch tải cố định phù hợp scheduled scaling trước ca.",
    "module": "0301"
   },
@@ -871,15 +871,15 @@
    "q": "A security analytics team needs to place event records in S3 for Athena. It wants managed buffering and Parquet conversion using a defined schema, and analysts accept delayed delivery. Which approach minimizes custom code?",
    "qVi": "Nhóm phân tích cần đưa sự kiện vào S3 cho Athena. Họ muốn gom dữ liệu và chuyển Parquet bằng schema có sẵn, và chấp nhận giao chậm. Giải pháp nào ít code tùy chỉnh nhất?",
    "options": [
-    "Use Amazon Data Firehose with format conversion and a Glue schema",
-    "Use EventBridge rules to partition Parquet objects",
-    "Deploy an MSK cluster without a connector",
-    "Use Kinesis Data Streams alone without a delivery consumer"
+    "Configure Amazon Data Firehose S3 delivery with Parquet conversion using a Glue Data Catalog schema",
+    "Send events through Data Firehose to S3 and run a scheduled custom Glue ETL script for Parquet",
+    "Use Data Firehose with a Glue schema and configure delivery to land buffered records in JSON format",
+    "Stream through Kinesis Data Streams and write a Lambda consumer to buffer and produce Parquet files"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì firehose gom, chuyển dạng hỗ trợ và giao vào S3. B sai vì quy tắc định tuyến sự kiện không thực hiện chuyển đổi cột. C sai vì kafka không tự sinh dữ liệu Parquet trong S3. D sai vì stream không tự chuyển và ghi S3.",
+   "explain": "A đúng vì Firehose cung cấp cả đệm lẫn chuyển định dạng theo schema. B phải duy trì script chuyển đổi riêng. C S3 nhận JSON thay vì Parquet. D tự triển khai đệm và chuyển đổi.",
    "signal": "Giao S3 theo lô và chuyển định dạng được quản lý.",
    "module": "0801"
   },
@@ -888,15 +888,15 @@
    "q": "A new backup strategy meets the retention policy on paper. Management needs evidence it can rebuild applications in the target account and reports must quantify both recovery time and the usable point. What should operations implement?",
    "qVi": "Chiến lược backup mới đạt quy định giữ theo thiết kế. Lãnh đạo cần bằng chứng dựng lại được ứng dụng ở tài khoản đích và báo cáo phải định lượng thời gian cùng điểm dữ liệu dùng được. Vận hành nên làm gì?",
    "options": [
-    "Store copy-job invoices as evidence of recovery",
-    "Report number of successful backup jobs only",
-    "Schedule restore tests with validation, report elapsed recovery time and check the recovered data timestamp",
-    "Delete old recovery points just before each drill"
+    "Run scheduled AWS Backup restore tests in the target account and export elapsed times for completed restore jobs",
+    "Report the timestamp of each recovery point and its copy duration to the destination AWS Backup vault",
+    "Schedule restore tests with validation in the target account and report elapsed recovery time and recovered data timestamps",
+    "Restore samples in the source account, validate the recovered data, and report recovery time and usable timestamps"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì chi phí không xác nhận chức năng. B sai vì không chứng minh restore hay dữ liệu dùng được. C đúng vì kiểm cả khả năng phục hồi ứng dụng lẫn tuổi dữ liệu. D sai vì giảm lựa chọn kiểm thử và có thể vi phạm retention.",
+   "explain": "C đúng vì đo quy trình khôi phục đã kiểm chứng ở đích và mốc dữ liệu thực tế. A thiếu xác nhận dữ liệu dùng được và mốc phục hồi. B đo thời gian sao chép thay cho RTO. D kiểm ở tài khoản nguồn thay vì nơi phải khôi phục.",
    "signal": "Restore testing kèm kiểm nghiệp vụ và đo RTO/RPO.",
    "module": "1302"
   },
@@ -905,15 +905,15 @@
    "q": "A regional application rotates its RDS credentials. It needs versions and managed coordination with the database, and deployment must avoid restarting all task definitions every time. Which approach fits?",
    "qVi": "Ứng dụng khu vực xoay vòng thông tin RDS. Cần phiên bản, phối hợp cập nhật database và không khởi động lại mọi task definition mỗi lần xoay. Nên chọn gì?",
    "options": [
-    "Store the value in an image and publish it periodically",
-    "Enable KMS automatic rotation on the encryption key only",
-    "Use an ACM public certificate to rotate the RDS password",
-    "Use Secrets Manager rotation for the supported RDS secret and fetch valid secrets at runtime"
+    "Rotate the RDS secret in Secrets Manager and inject it into ECS tasks as an environment variable at startup",
+    "Rotate the KMS key material used by Secrets Manager and have tasks retrieve the existing RDS password at runtime",
+    "Store versioned credentials in Secrets Manager and coordinate each password update in a separate deployment script",
+    "Enable Secrets Manager rotation for the supported RDS secret and retrieve current credentials at runtime"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì lộ bí mật trong image và phụ thuộc triển khai lại. B sai vì đổi vật liệu khóa mã hóa không đổi mật khẩu DB. C sai vì aCM quản lý chứng chỉ, không xoay mật khẩu. D đúng vì rotation cập nhật bí mật và DB, ứng dụng lấy phiên bản phù hợp khi chạy.",
+   "explain": "D đúng vì Secrets Manager phối hợp đổi mật khẩu với RDS, ứng dụng đọc bản hiện hành. A task không nhận giá trị mới nếu chưa chạy lại. B đổi khóa mã hóa chứ không đổi mật khẩu. C đội tự vận hành phối hợp với DB.",
    "signal": "Quản lý vòng đời credential tích hợp với DB và lấy động.",
    "module": "0201"
   },
@@ -922,17 +922,17 @@
    "q": "A load-tested active-passive service has data and compute in both Regions. Automatic failover must avoid routing to a healthy ALB whose application cannot reach its database, and operators want control over failback. Which two measures fit? (Choose two.)",
    "qVi": "Active-passive đã thử tải với dữ liệu và compute ở hai Region. Failover không được chuyển sang ALB khỏe nhưng app mất DB, và vận hành cần kiểm soát failback. Hai biện pháp nào phù hợp? (Chọn hai.)",
    "options": [
-    "Publish both endpoints with no health logic",
-    "Always force the old primary to accept writes on reconnect",
-    "Use an application readiness check that verifies required dependencies",
-    "Manage failback through a tested runbook that checks data state",
-    "Check only that port 443 accepts TCP connections"
+    "Configure Route 53 failover with HTTPS checks that verify a static response generated by each ALB",
+    "Configure Route 53 to resume routing to the original primary whenever its health check first passes",
+    "Check application readiness through an endpoint that verifies the database and other required dependencies",
+    "Gate failback on a tested runbook that checks data state before switching the write and traffic paths",
+    "Use TCP health checks on the ALB listener ports and require operators to approve failback"
    ],
    "answer": [
     2,
     3
    ],
-   "explain": "A sai vì có thể gửi tới stack chưa sẵn sàng. B sai vì có thể sinh hai writer khi failback. C đúng vì loại trạng thái ALB healthy giả với ứng dụng không phục vụ được. D đúng vì tránh hướng tải về nguồn chưa đồng bộ. E sai vì không kiểm database hay transaction.",
+   "explain": "C và D đúng vì kiểm cả ứng dụng lẫn dependency khi chuyển vùng và kiểm trạng thái dữ liệu trước khi quay lại. A phản hồi tĩnh không xác minh DB. B tự quay lại trước khi kiểm dữ liệu. E kết nối TCP thành công không chứng minh app dùng được DB.",
    "signal": "Health check theo giao dịch phụ thuộc, failback có điều phối.",
    "module": "1301"
   },
@@ -941,15 +941,15 @@
    "q": "A fleet in private subnets can start outbound IPv6 connections to a public vendor API. The vendor must not initiate connections to the fleet, and the company wants neither IPv4 translation nor instance proxies. Which VPC routing change fits?",
    "qVi": "Fleet trong subnet riêng cần khởi tạo kết nối IPv6 ra API nhà cung cấp. Nhà cung cấp không được khởi tạo kết nối vào fleet, và công ty không muốn dịch IPv4 hay chạy proxy. Nên đổi route VPC thế nào?",
    "options": [
-    "Point the IPv6 default route to an egress-only internet gateway",
-    "Route the vendor DNS name to an S3 gateway endpoint",
-    "Use a public NAT gateway with DNS64 for the native IPv6 destination",
-    "Attach a classic internet gateway and leave all inbound ports open"
+    "Route the private subnets' IPv6 default route through a VPC egress-only internet gateway",
+    "Route native IPv6 through a fleet of EC2 egress proxies deployed in public subnets",
+    "Route IPv6 through DNS64 and a public NAT gateway to a vendor IPv4 endpoint",
+    "Route IPv6 through a standard internet gateway and permit inbound vendor traffic in security groups"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì gateway cho phép khởi tạo IPv6 từ VPC và lưu lượng phản hồi. B sai vì s3 endpoint không định tuyến tới API công cộng tùy ý. C sai vì nAT64 phù hợp đích IPv4, không cần cho lưu lượng IPv6 gốc. D sai vì mở inbound vi phạm ràng buộc.",
+   "explain": "A đúng vì cho phép kết nối IPv6 chiều ra và chặn kết nối mới chiều vào không qua proxy. B cần instance proxy. C cần chuyển đổi sang IPv4. D cho phép vendor khởi tạo kết nối vào fleet.",
    "signal": "IPv6 outbound trực tiếp và chặn kết nối inbound chủ động.",
    "module": "1401"
   },
@@ -958,15 +958,15 @@
    "q": "A file distribution site sends stable installers through an ALB. A new version is published under a new filename and download bursts drive origin bandwidth up. What change reduces repeated origin transfers while preserving byte-for-byte versions?",
    "qVi": "Site phân phối bộ cài ổn định qua ALB. Phiên bản mới mang tên tệp mới và đợt tải làm tăng băng thông origin. Thay đổi nào giảm truyền lặp mà vẫn giữ đúng phiên bản?",
    "options": [
-    "Place CloudFront in front and use long cache lifetimes for versioned asset URLs",
-    "Use a NAT gateway in front of the ALB",
-    "Invalidate installer paths after every individual download",
-    "Set short cache TTLs and remove the version from filenames"
+    "Place CloudFront in front of the ALB and use long cache lifetimes on versioned installer URLs",
+    "Put CloudFront in front of the ALB, preserve the versioned URLs, and apply a caching-disabled policy",
+    "Put CloudFront in front of the ALB and invalidate versioned installer URLs each time a download completes",
+    "Cache installers under an unversioned download URL with a long CloudFront TTL and overwrite the source object"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì mỗi URL phiên bản được cache độc lập và ít tải lại từ origin. B sai vì nAT không cache nội dung phân phối. C sai vì làm mất tái sử dụng cache. D sai vì tăng miss và khó bảo đảm đúng phiên bản.",
+   "explain": "A đúng vì phiên bản mới có cache key riêng và bản cũ tái sử dụng cache. B luôn lấy bản từ origin. C hủy cache giữa lượt tải làm lặp lại tải từ origin. D URL chung có thể trả byte của phiên bản cũ khi đã phát hành phiên bản mới.",
    "signal": "Tên file bất biến cho phép TTL dài qua CDN.",
    "module": "0501"
   },
@@ -975,15 +975,15 @@
    "q": "A platform team exposes a private TCP service to partner VPCs. Their CIDR ranges overlap, and partners must not receive any general route into the provider network. Which approach fits?",
    "qVi": "Đội nền tảng đưa một dịch vụ TCP riêng tư cho VPC đối tác. Dải CIDR chồng lấn và đối tác không được nhận route chung vào mạng cung cấp. Cách nào phù hợp?",
    "options": [
-    "Attach all VPCs to one unrestricted transit gateway route table",
-    "Establish VPC peering between every producer and consumer",
-    "Publish the service publicly and share a DNS name privately",
-    "Expose the service as a PrivateLink endpoint service backed by an NLB"
+    "Connect partners by VPC peering after renumbering their networks and restrict app access with security groups",
+    "Attach partners to a transit gateway after NAT and exchange routes into the shared provider subnets",
+    "Expose the NLB through an internet-facing listener and authorize partner addresses in its security group",
+    "Publish an NLB-backed PrivateLink endpoint service and authorize interface endpoint connections from partners"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì mở kết nối rộng và chồng lấn địa chỉ vẫn gây vấn đề. B sai vì peering không hỗ trợ CIDR chồng lấn. C sai vì dNS riêng không làm endpoint công khai thành kết nối riêng. D đúng vì consumer kết nối qua interface endpoint, không cần route mạng hai bên.",
+   "explain": "D đúng vì PrivateLink không cần route chung và dùng được khi CIDR trùng. A đòi đổi địa chỉ để hết trùng. B quảng bá đường tới subnet nhà cung cấp. C dịch vụ có điểm vào công khai thay vì chỉ từ VPC đối tác.",
    "signal": "Chỉ kết nối dịch vụ dù CIDR chồng lấn.",
    "module": "1401"
   },
@@ -992,15 +992,15 @@
    "q": "An operations team uses CDK for new infrastructure, but existing resources can still change through APIs outside the pipeline. Security needs to detect those changes and remediate supported cases. What should it add?",
    "qVi": "Đội dùng CDK cho hạ tầng mới nhưng tài nguyên cũ vẫn có thể đổi qua API ngoài pipeline. Bảo mật cần phát hiện thay đổi và tự sửa trường hợp hỗ trợ. Bổ sung gì?",
    "options": [
-    "Attach a CodeArtifact repository policy",
-    "Deploy AWS Config rules with carefully scoped Systems Manager Automation remediations",
-    "Add a CDK Aspect only",
-    "Use CloudFormation change set review only"
+    "Deploy AWS Config rules for existing resources and send noncompliance events to a security review queue",
+    "Deploy AWS Config rules for live resources and attach scoped Systems Manager Automation remediations",
+    "Run CDK Aspects at synthesis and use CloudFormation Hooks for supported stack provisioning checks",
+    "Use AWS Config with Systems Manager remediation and scope rule evaluation to resources tagged by the CDK pipeline"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì không kiểm tài nguyên runtime. B đúng vì phát hiện thay đổi sau triển khai và chạy sửa có giới hạn. C sai vì aspect chạy khi synth, không giám sát API ngoài pipeline. D sai vì chỉ xem thay đổi qua CloudFormation.",
+   "explain": "B đúng vì phát hiện cấu hình thực tế và sửa trường hợp được hỗ trợ. A báo sự cố nhưng không thực hiện remediation. C bỏ sót API trực tiếp. D có thể bỏ sót tài nguyên cũ nằm ngoài pipeline.",
    "signal": "Config kiểm cấu hình đang chạy, có Automation remediation.",
    "module": "1002"
   },
@@ -1009,17 +1009,17 @@
    "q": "A pipeline should refuse to promote vulnerable images. It pushes to ECR and needs an explicit quality gate before production rather than a finding sent after release. Which two actions fit? (Choose two.)",
    "qVi": "Pipeline phải từ chối đưa image có lỗ hổng lên production. Nó push tới ECR và cần gate rõ trước khi phát hành thay vì tìm lỗi sau. Hai việc nào phù hợp? (Chọn hai.)",
    "options": [
-    "Enable appropriate ECR image scanning for application images",
-    "Wait for applicable scan results and fail promotion on policy violations",
-    "Only send findings to a dashboard after deployment",
-    "Disable scans on images with reusable tags",
-    "Approve deployment based solely on image size"
+    "Enable ECR image scanning for application repositories that receive promotion candidates",
+    "Wait for scan results on the candidate digest and block promotion for policy violations",
+    "Publish ECR scan results to a security topic and allow the release action to proceed pending review",
+    "Enable scans for the base images in a shared repository and reuse their findings for derived images",
+    "Gate promotion on an ECR image signature without checking the candidate's scan status"
    ],
    "answer": [
     0,
     1
    ],
-   "explain": "A đúng vì có dữ liệu lỗ hổng được hỗ trợ theo image. B đúng vì biến kết quả kiểm thành gate trước release. C sai vì không chặn phát hành. D sai vì tạo đường bỏ qua chính sách. E sai vì kích thước không đại diện mức lỗ hổng.",
+   "explain": "A và B cung cấp kết quả cho đúng ứng viên và kiểm trước khi phát hành. C cảnh báo nhưng không chặn release. D không xét package thêm vào ảnh dẫn xuất. E xác thực nguồn gốc ảnh thay vì kiểm lỗ hổng.",
    "signal": "Lấy kết quả scan và cưỡng chế ngưỡng ở pipeline.",
    "module": "1601"
   },
@@ -1028,15 +1028,15 @@
    "q": "A fleet already uses Systems Manager managed nodes across several OUs. Administrators need different approved patch windows for test and production while minimizing duplicate configuration. Which deployment model fits?",
    "qVi": "Fleet dùng managed node của Systems Manager ở nhiều OU. Quản trị viên cần lịch vá đã duyệt riêng cho test và production và giảm cấu hình lặp. Chọn mô hình nào?",
    "options": [
-    "Share a Systems Manager document without any schedules or targets",
-    "Use Inspector as the patch installation scheduler",
-    "Add a Config aggregator and wait for patches to install",
-    "Create Quick Setup patch policies for the intended OUs with separate schedules and baselines as needed"
+    "Enable Systems Manager Quick Setup patching at the organization root with the same schedule for both environments",
+    "Use Systems Manager Maintenance Windows with individually configured targets, schedules, and tasks in every account",
+    "Attach a common Patch Manager baseline to the fleet and use a shared organization-wide installation schedule",
+    "Deploy Quick Setup patch policies scoped to test and production OUs with separate schedules and suitable baselines"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì chia sẻ runbook không tự gán lịch hay chạy. B sai vì inspector phát hiện lỗ hổng chứ không cài bản vá. C sai vì aggregator tổng hợp trạng thái, không thực thi cài đặt. D đúng vì cấu hình theo phạm vi tổ chức mà không lặp từng máy.",
+   "explain": "D đúng vì cấu hình theo OU và áp lịch riêng tập trung. A dùng chung lịch cho test và prod. B lặp cấu hình ở từng tài khoản. C chọn bản vá bằng baseline nhưng không tạo lịch riêng.",
    "signal": "Quick Setup patch policies theo OU và lịch riêng.",
    "module": "0204"
   },
@@ -1045,15 +1045,15 @@
    "q": "A meter platform needs streaming consumers to process each device's readings in order while unrelated devices proceed in parallel. The producer can provide a stable device identifier, and the replay window must be configurable. Which design fits?",
    "qVi": "Nền tảng đồng hồ cần xử lý theo thứ tự từng thiết bị, còn thiết bị khác chạy song song. Producer có ID thiết bị ổn định và cần chỉnh thời gian replay. Chọn thiết kế nào?",
    "options": [
-    "Store readings in S3 and list them without tracking order",
-    "Use Firehose directly to S3 with no stream consumer",
-    "Use SNS standard fanout by device without a queue",
-    "Use Kinesis Data Streams with a device-based partition key and order-aware publishing"
+    "Publish to Kinesis Data Streams with a random partition key and configure retention for consumer replay",
+    "Use a single-device-key Kinesis stream partition for all records and configure retention for consumer replay",
+    "Publish to Kinesis Data Streams by device ID and issue concurrent unordered writes for each device",
+    "Use Kinesis Data Streams, partition by device, configure retention, and publish in device order"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì aPI liệt kê không đảm bảo thứ tự sự kiện nguồn. B sai vì firehose giao theo đợt, không cung cấp replay kiểu consumer trên stream. C sai vì standard fanout không giữ thứ tự hay replay cho consumer. D đúng vì cùng thiết bị có thể vào cùng shard và consumer đọc trong thời hạn lưu.",
+   "explain": "D đúng vì giữ thứ tự từng thiết bị trên shard và vẫn chia tải giữa thiết bị. A có thể đưa một thiết bị qua nhiều shard. B dồn tất cả vào một partition key. C key ổn định không khôi phục thứ tự nếu producer ghi không theo thứ tự.",
    "signal": "Thứ tự trong shard và replay theo retention.",
    "module": "0801"
   },
@@ -1062,15 +1062,15 @@
    "q": "A central pipeline deploys CloudFormation into a production account. Production must control its own role trust and access to encrypted artifacts while the tooling account orchestrates release. Which design fits?",
    "qVi": "Pipeline trung tâm triển khai CloudFormation vào tài khoản production. Production phải kiểm trust role và truy cập artifact mã hóa, còn tools điều phối phát hành. Nên chọn thiết kế nào?",
    "options": [
-    "Use a scoped deployment role trusted by the pipeline and authorize artifact and KMS access to required roles",
-    "Allow only the tools account to use the encryption key, excluding production roles",
-    "Make artifacts and their contents publicly downloadable",
-    "Share the production root access key with CodePipeline"
+    "Trust the scoped tooling role from a production deployment role and grant the action roles artifact and KMS access",
+    "Trust the tooling pipeline from a production deployment role and grant production S3 access without KMS decrypt",
+    "Put the production deployment role trust under the tooling account and add encrypted artifact access for its sessions",
+    "Give the pipeline production role access through S3 and KMS and make it trust the entire tooling account"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì tách quyền điều phối khỏi quyền triển khai, vẫn giải mã được artifact. B sai vì đường triển khai cross-account không đọc được artifact cần thiết. C sai vì mở dữ liệu và bỏ kiểm soát truy cập. D sai vì vi phạm phân quyền tối thiểu và bảo mật khóa.",
+   "explain": "A đúng vì role thuộc production, trust có phạm vi và quyền đọc artifact bao gồm giải mã. B không giải mã được artifact. C production không giữ quyền quản lý trust của role. D trust toàn tài khoản rộng hơn vai trò pipeline điều phối được chỉ định.",
    "signal": "Cross-account role có trust riêng và quyền S3/KMS cho artifact.",
    "module": "1601"
   },
@@ -1079,15 +1079,15 @@
    "q": "An investigation finds a stack-owned setting changed manually. Operators want to compare explicitly declared properties to actual state before updating the source template or reverting the resource. Which tool fits this comparison?",
    "qVi": "Điều tra thấy thuộc tính trong stack bị sửa thủ công. Vận hành muốn so giá trị khai báo rõ với thực tế trước khi sửa template hoặc hoàn nguyên. Dùng công cụ nào?",
    "options": [
-    "Use CloudWatch RUM to compare stack parameters",
-    "Use a change set without looking at actual state",
-    "Check which contributors increased account spending",
-    "Run CloudFormation drift detection on the affected stack and inspect reported property differences"
+    "Generate a standard change set for the desired template and review its proposed stack updates",
+    "Use AWS Config resource timelines to identify settings that changed since the deployment",
+    "Compare the parameter values of the deployed stack with parameter values in source control",
+    "Run CloudFormation drift detection and inspect actual versus expected properties of drifted resources"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì rUM đo trải nghiệm ứng dụng. B sai vì preview triển khai không thay phép so drift đã yêu cầu. C sai vì chi phí không cho biết property đã đổi. D đúng vì so trạng thái hỗ trợ với thuộc tính đã khai báo.",
+   "explain": "D đúng vì so các thuộc tính khai báo có hỗ trợ với giá trị hiện tại. A change set chuẩn mô tả thay đổi dự kiến thay vì trực tiếp so drift. B lịch sử thay đổi không đối chiếu giá trị template. C chỉ so đầu vào chứ không đọc thuộc tính thực tế.",
    "signal": "CloudFormation drift detection cho resource và property được hỗ trợ.",
    "module": "1002"
   },
@@ -1096,17 +1096,17 @@
    "q": "Two warehouse workers can attempt to reserve the same inventory item. They must prevent overselling and avoid retrying a successful reservation as a new operation after a timeout. Which two features address the risks? (Choose two.)",
    "qVi": "Hai worker có thể thử giữ cùng một đơn vị hàng. Họ phải ngăn bán vượt tồn kho và tránh biến một yêu cầu đã thành công thành yêu cầu mới sau timeout. Hai tính năng nào phù hợp? (Chọn hai.)",
    "options": [
-    "Use a condition expression on the stock decrement in a transaction",
-    "Reuse the same ClientRequestToken for retries of the same TransactWriteItems request within its idempotency window",
-    "Increase provisioned write capacity",
-    "Read a cached quantity from DAX and write without a condition",
-    "Use asynchronous DynamoDB Streams consumers to prevent the original update"
+    "Use a condition expression on the stock decrement inside the DynamoDB transaction",
+    "Reuse the same ClientRequestToken on retry of the same TransactWriteItems request within its idempotency window",
+    "Retry the same conditional transaction with a newly generated ClientRequestToken following a timeout",
+    "Read the quantity with a strongly consistent GetItem before submitting an unconditional transactional decrement",
+    "Use a DynamoDB Streams consumer to reconcile negative inventory after successful transactional writes"
    ],
    "answer": [
     0,
     1
    ],
-   "explain": "A đúng vì thao tác chỉ giảm kho nếu dữ liệu hiện tại đủ. B đúng vì yêu cầu giống nhau dùng cùng token được xử lý idempotent trong cửa sổ hỗ trợ. C sai vì thêm thông lượng không đảm bảo tính đúng của thao tác. D sai vì đọc cache có thể cũ và không khóa cuộc đua. E sai vì stream thấy thay đổi sau khi ghi và không chặn ghi ban đầu.",
+   "explain": "A và B đúng vì điều kiện xét khi ghi và token nhận diện retry của cùng yêu cầu. C token mới biến retry thành thao tác mới. D phép đọc không khóa số lượng tới khi ghi. E phát hiện sau khi đã bán quá số lượng.",
    "signal": "Điều kiện tồn kho và idempotency cho lần thử lại.",
    "module": "0601"
   },
@@ -1115,15 +1115,15 @@
    "q": "A batch processing service can restart jobs after disaster, but the company must know what data could be lost. It uses asynchronous snapshots and operators have previously reported target outage duration as the loss estimate. What metric should be used?",
    "qVi": "Dịch vụ batch có thể khởi động lại khi thảm họa nhưng phải biết lượng dữ liệu có thể mất. Dùng snapshot bất đồng bộ và vận hành từng báo thời lượng outage làm ước tính mất dữ liệu. Nên dùng chỉ số nào?",
    "options": [
-    "Measure DNS failover time",
-    "Measure the data gap from the newest usable restore point to the failure boundary",
-    "Count the number of healthy application subnets",
-    "Measure warm-up time of recovery compute"
+    "Record the time Route 53 takes to send traffic to the secondary endpoint after failure",
+    "Measure the gap from the latest usable recovery point to the recorded failure time",
+    "Use the timestamp on the most recent scheduled snapshot request whether it completed or not",
+    "Record elapsed time from failover initiation until the batch service can accept new work"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì độ trễ chuyển route thuộc tiến độ khôi phục, không đo data loss. B đúng vì đo thay đổi chưa nằm trong điểm có thể phục hồi. C sai vì không xác định tuổi dữ liệu phục hồi. D sai vì liên quan RTO.",
+   "explain": "B đúng vì đo khoảng dữ liệu có thể mất. A đo chuyển lưu lượng. C snapshot chưa hoàn tất chưa chắc dùng được. D đo thời gian ngừng phục vụ thay vì mốc dữ liệu bị mất.",
    "signal": "RPO đo độ cũ điểm dữ liệu phục hồi so với lúc xảy ra sự cố.",
    "module": "1301"
   },
@@ -1132,15 +1132,15 @@
    "q": "An AI assistant uses external tools that act on behalf of individual employees. Tool calls must use the employee's authorization and the organization wants to avoid giving each agent one shared privileged token. Which design meets the requirement?",
    "qVi": "Trợ lý dùng công cụ ngoài để thao tác thay nhân viên. Mỗi lần gọi phải theo quyền của nhân viên và tổ chức muốn tránh một token đặc quyền dùng chung. Thiết kế nào phù hợp?",
    "options": [
-    "Store one tool administrator token in a shared prompt",
-    "Use a shared runtime role as proof of individual consent",
-    "Record tool results in CloudWatch and accept all tool calls",
-    "Use AgentCore Identity with an appropriate user-delegated OAuth flow for supported tools"
+    "Configure AgentCore Identity with a service OAuth client-credentials grant shared by all agent sessions",
+    "Give the AgentCore runtime an IAM role with access to a Secrets Manager token issued to the platform team",
+    "Record employee identity in AgentCore tool-call logs and invoke the tool with a service account token",
+    "Use AgentCore Identity with a user-delegated OAuth flow for tools that support employee authorization"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì mở quá quyền và làm lộ bí mật. B sai vì role runtime không mang quyền và đồng ý riêng của user đối với API ngoài. C sai vì log không thay xác thực và phân quyền lúc gọi. D đúng vì credential đại diện người dùng giúp áp phạm vi quyền riêng từng người.",
+   "explain": "D đúng vì token của công cụ mang quyền ủy quyền theo từng nhân viên. A cấp quyền ứng dụng dùng chung. B secret thuộc đội nền tảng. C log nhận diện người dùng nhưng API vẫn nhận quyền của tài khoản dịch vụ.",
    "signal": "Danh tính và credential outbound theo người dùng thay vì token chung.",
    "module": "1503"
   },
@@ -1149,15 +1149,15 @@
    "q": "A new DynamoDB table receives traffic from a small pilot and unpredictable bursts during customer onboarding. The team cannot estimate a capacity commitment and wants to avoid paying for large idle provisioning. Which capacity mode fits?",
    "qVi": "Bảng DynamoDB mới có tải thử nghiệm nhỏ và đợt tăng không đoán được khi onboarding. Đội chưa ước tính được mức cam kết và muốn tránh trả cho công suất dự phòng lớn. Nên dùng chế độ nào?",
    "options": [
-    "Use a GSI to make all requests free",
-    "Provision for the worst possible peak and never adjust",
-    "Use on-demand mode and monitor its workload and cost as usage stabilizes",
-    "Buy reserved capacity before collecting workload history"
+    "Use provisioned mode and raise capacity before onboarding windows using a scheduled scaling action",
+    "Provision capacity for the largest projected spike and cover the baseline with a capacity reservation",
+    "Use DynamoDB on-demand mode and measure utilization and cost as the workload stabilizes",
+    "Use provisioned mode with target tracking and set the minimum capacity near the forecast peak"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì gSI thêm lưu trữ và thao tác có tính phí. B sai vì trả cho lượng dư ngoài đợt. C đúng vì trả theo yêu cầu mà không lên kế hoạch provision cho đỉnh giả định. D sai vì cam kết khi chưa biết mẫu tải.",
+   "explain": "C đúng vì trả phí theo yêu cầu và không cần cam kết capacity ban đầu. A cần dự báo lịch burst để cấp trước. B đặt công suất lớn và cam kết khi chưa có số đo. D giữ công suất nền gần đỉnh ngay cả lúc ít dùng.",
    "signal": "On-demand cho tải chưa dự báo được.",
    "module": "0601"
   },
@@ -1166,15 +1166,15 @@
    "q": "A securities firm must retain immutable financial recovery points. Before the retention lock becomes permanent, the deployment team needs a trial window to test and correct its configuration. Which configuration fits?",
    "qVi": "Công ty chứng khoán phải giữ các điểm khôi phục tài chính bất biến. Trước khi khóa lưu giữ có hiệu lực vĩnh viễn, đội triển khai cần thời gian thử và sửa cấu hình. Nên chọn cấu hình nào?",
    "options": [
-    "Enable backup plan notifications only",
-    "Use an IAM user not associated with the backup account to store credentials",
-    "Keep governance mode and let all admins remove the lock forever",
-    "Configure AWS Backup Vault Lock in compliance mode with a supported changeable period and test retention before it ends"
+    "Configure AWS Backup Vault Lock in compliance mode and deploy the settings directly to the production vault",
+    "Use a separate test vault to validate retention and leave production Vault Lock in governance mode",
+    "Configure governance-mode Vault Lock and permit an audited administrator role to remove the lock",
+    "Configure compliance-mode Vault Lock with a supported changeable period and verify retention before it expires"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì cảnh báo không khóa retention. B sai vì không tạo kiểm soát retention bất biến. C sai vì không đáp ứng bất biến cuối cùng. D đúng vì có thời gian sửa, sau đó khóa theo chế độ tuân thủ.",
+   "explain": "D đúng vì có khoảng thử và sau đó khóa không thể gỡ. A không dành khoảng thử cho đội sửa cấu hình trước khi khóa vĩnh viễn. B và C giữ khả năng gỡ khóa bằng quyền quản trị sau giai đoạn thử.",
    "signal": "Vault Lock compliance mode có grace period trước hiệu lực cuối.",
    "module": "1302"
   },
@@ -1183,15 +1183,15 @@
    "q": "The company intends a bucket policy to allow service delivery only from approved workloads in its organization. Some calls are made directly by AWS service principals rather than by workload roles. Which policy condition strategy should the team consider?",
    "qVi": "Bucket chỉ được nhận dữ liệu do dịch vụ gửi thay workload trong tổ chức. Một số yêu cầu do service principal AWS gửi trực tiếp. Đội nên xét điều kiện nào?",
    "options": [
-    "Trust every AWS service principal for all writing actions",
-    "Require only aws:PrincipalOrgID to equal the company's ID for every direct AWS service call",
-    "Use supported source context such as aws:SourceOrgID on the approved service delivery path",
-    "Require aws:ResourceOrgID to differ from the organization"
+    "Permit the delivery service principal and use aws:SourceAccount to authorize accounts from an approved partner",
+    "Require aws:PrincipalOrgID on the delivery grant for both workload roles and direct AWS service calls",
+    "Constrain the AWS service delivery grant using supported source context such as aws:SourceOrgID",
+    "Require that the destination bucket belongs to the organization and grant writes to the delivery service principal"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì mở đường confused deputy quá rộng. B sai vì service principal không phải IAM principal của tổ chức doanh nghiệp. C đúng vì ràng buộc tài nguyên nguồn do dịch vụ đại diện khi integration hỗ trợ. D sai vì sai biên sở hữu và không nhận diện nguồn gửi.",
+   "explain": "C đúng vì dùng tổ chức của tài nguyên nguồn khi dịch vụ gọi thay mặt workload. A cấp quyền phía đối tác thay vì nguồn thuộc tổ chức. B kiểm principal dịch vụ thay vì nguồn mà dịch vụ đại diện. D kiểm chủ bucket đích, không kiểm nguồn delivery.",
    "signal": "Phân biệt tổ chức của principal với tổ chức của tài nguyên nguồn.",
    "module": "0103"
   },
@@ -1200,17 +1200,17 @@
    "q": "A deployment pipeline depends on private build subnets and can no longer reach ECR after removing NAT. Security requires the build to remain private, including image layer downloads. Which two checks address the data path? (Choose two.)",
    "qVi": "Pipeline dùng subnet build riêng và không truy cập ECR sau khi bỏ NAT. Bảo mật yêu cầu đường build, kể cả tải layer image, vẫn riêng tư. Hai kiểm tra nào xử lý đường dữ liệu? (Chọn hai.)",
    "options": [
-    "Provide the required ECR API and Docker interface endpoints with appropriate DNS and security groups",
-    "Add only a public IP to the build container",
-    "Provide an approved private S3 path for ECR image layers",
-    "Use a DynamoDB gateway endpoint for Docker traffic",
-    "Disable artifact signature checks to restore connectivity"
+    "Provide ECR API and Docker interface endpoints with appropriate private DNS and security groups",
+    "Route the CodeBuild project through a NAT gateway and use ECR's public API and registry endpoints",
+    "Provide approved private S3 connectivity and allow access to the backing ECR image-layer bucket",
+    "Add an S3 gateway endpoint policy granting reads to the company's artifact bucket but excluding ECR layer objects",
+    "Restrict ECR interface endpoint security groups to inbound TCP 443 from the office network rather than the build subnets"
    ],
    "answer": [
     0,
     2
    ],
-   "explain": "A đúng vì đường xác thực và gọi registry riêng tư. B sai vì vi phạm đường riêng và phụ thuộc egress công cộng. C đúng vì eCR lưu layer bằng S3 và build vẫn cần tải được. D sai vì sai dịch vụ đích. E sai vì không mở route và giảm bảo mật phát hành.",
+   "explain": "A và C đúng vì registry và API dùng interface endpoint, còn lớp ảnh dùng S3. B dùng đường public qua NAT. D không cho tải lớp ảnh từ bucket ECR. E chặn kết nối từ build.",
    "signal": "ECR interface endpoints và đường S3 cho image layer.",
    "module": "1601"
   },
@@ -1219,15 +1219,15 @@
    "q": "A company distributes reusable deployment packages to several AWS accounts. It wants consumers to install approved versions from one package repository and builds must not fall back silently to unreviewed sources. Which pattern fits?",
    "qVi": "Công ty phân phối gói triển khai tái sử dụng tới nhiều tài khoản AWS. Họ muốn cài bản được duyệt từ một package repository và build không âm thầm lấy nguồn chưa kiểm. Mẫu nào phù hợp?",
    "options": [
-    "Use a scoped CodeArtifact repository, govern allowed upstream sources and pin approved versions",
-    "Place package names in a Lambda environment variable only",
-    "Use an EBS snapshot as a package version index",
-    "Fetch latest dependencies from arbitrary public registries at every build"
+    "Use a scoped CodeArtifact repository, control package origins and upstreams, and pin approved versions",
+    "Use a shared CodeArtifact repository with a public upstream and resolve all package versions dynamically",
+    "Publish approved packages to CodeArtifact and configure a public registry as the fallback package source",
+    "Publish approved versions to separate CodeArtifact repositories owned by each consumer account"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì tạo đường phát hành tập trung và bản build tái tạo được. B sai vì chỉ cấu hình tên, không kiểm nơi lấy và phiên bản. C sai vì không cấp API quản lý gói hoặc quyền truy cập phù hợp. D sai vì nguồn và phiên bản có thể đổi không kiểm.",
+   "explain": "A đúng vì một repo có kiểm nguồn và pin bản đã duyệt. B chọn bản động ngoài danh sách duyệt. C có đường fallback chưa duyệt. D tạo nhiều repo thay vì một nguồn chung.",
    "signal": "CodeArtifact với nguồn kiểm soát và version được pin.",
    "module": "1601"
   },
@@ -1236,15 +1236,15 @@
    "q": "A report database has a steady, well-measured year-round RDS footprint. The company expects to retain its supported engine, Region and deployment class, and wants to discount the known baseline. Which purchase best matches the requirement?",
    "qVi": "Cơ sở dữ liệu báo cáo có nhu cầu RDS ổn định và đã đo cả năm. Công ty sẽ giữ engine, Region và kiểu triển khai được hỗ trợ, muốn chiết khấu phần nền. Nên mua gì?",
    "options": [
-    "Increase Aurora snapshot retention",
-    "Use EC2 Spot for the managed database instance",
-    "Buy matching RDS Reserved DB Instances for the steady baseline",
-    "Buy a Compute Savings Plan for the database"
+    "Buy Aurora Reserved DB Instances for a planned engine migration and apply the discount to the current RDS footprint",
+    "Purchase matching Reserved DB Instances in the secondary Region to cover the current primary Region's baseline",
+    "Purchase matching RDS Reserved DB Instances for the measured steady baseline in its current Region",
+    "Purchase an EC2 Instance Savings Plan for the instance family with the same name as the RDS instance class"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì tăng khả năng giữ dữ liệu và không giảm phí compute RDS. B sai vì rDS không chạy dưới cấu hình Spot của người dùng. C đúng vì cam kết phù hợp giảm đơn giá thành phần DB đủ điều kiện. D sai vì compute Savings Plans không áp cho RDS instance charges.",
+   "explain": "C đúng vì đặt trước phù hợp footprint RDS ổn định. A không khớp engine hiện tại. B reservation không chuyển sang Region chính. D Savings Plan đó áp cho EC2 thay vì lớp DB quản lý.",
    "signal": "RDS Reserved DB Instance cho công suất DB nền đã biết.",
    "module": "0602"
   },
@@ -1253,15 +1253,15 @@
    "q": "A platform team ships immutable container images from a tools account. Production must receive the exact image tested in staging and a tag can be reassigned by an authorized developer. Which practice meets the requirement?",
    "qVi": "Đội nền tảng phát hành image container từ tài khoản tools. Production phải nhận đúng image đã thử ở staging, còn tag có thể bị trỏ lại bởi developer có quyền. Nên dùng cách nào?",
    "options": [
-    "Use the latest tag alone in both environments",
-    "Promote the tested image by digest and verify its release evidence before deploying",
-    "Copy only the Dockerfile to production and build with floating dependencies",
-    "Push a fresh rebuild from the same branch directly to production"
+    "Deploy the same ECR tag in staging and production and keep current permissions for retagging releases",
+    "Promote the tested image digest and verify its release evidence before deploying in production",
+    "Build from the same Dockerfile and commit in production, with current versions of base images and dependencies",
+    "Rebuild from the source revision in production and verify the new image's signature before deployment"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì tag có thể trỏ sang byte khác. B đúng vì digest ràng buộc đúng nội dung bất kể tag đổi. C sai vì phụ thuộc có thể đổi và không giữ hiện vật gốc. D sai vì build mới không nhất thiết giống đã thử.",
+   "explain": "B đúng vì digest cố định đúng byte đã thử và chứng cứ ràng buộc với ảnh. A tag có thể trỏ sang ảnh khác. C có thể kéo dependency khác. D xác thực chữ ký ảnh mới không chứng minh ảnh đó là bản đã thử.",
    "signal": "Promote theo digest bất biến và kiểm bằng chứng kiểm thử.",
    "module": "1601"
   },
@@ -1270,15 +1270,15 @@
    "q": "A vendor portal accepts image scans of invoices. Accounting needs fields and line items with confidence values and does not have time to train an OCR model. Which design is most appropriate?",
    "qVi": "Cổng nhà cung cấp nhận ảnh hóa đơn. Kế toán cần trường và dòng chi tiết kèm độ tin cậy, đồng thời không có thời gian huấn luyện OCR. Thiết kế nào phù hợp nhất?",
    "options": [
-    "Use Comprehend directly against the unprocessed images",
-    "Use SageMaker Ground Truth alone for every invoice",
-    "Use Amazon Polly to normalize the input",
-    "Use Amazon Textract AnalyzeExpense and route low-confidence results to review"
+    "Run Textract DetectDocumentText and send the extracted lines and OCR confidence to the accounting reviewer",
+    "Run Textract AnalyzeDocument for form key-value pairs and leave invoice line-item fields to reviewer transcription",
+    "Train a custom invoice parser with SageMaker AI using labeled copies of historical invoice line items",
+    "Run Amazon Textract AnalyzeExpense and route low-confidence invoice fields and line items to review"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì phân tích văn bản không thay thế OCR ảnh. B sai vì gán nhãn kết hợp người phù hợp tạo dữ liệu huấn luyện, không là API trích xuất có sẵn. C sai vì polly tạo âm thanh từ văn bản. D đúng vì aPI phân tích hóa đơn và cung cấp độ tin cậy để xử lý ngoại lệ.",
+   "explain": "D đúng vì API nhận diện trường và dòng hóa đơn, trả confidence mà không cần train. A trả chữ thay vì trường và dòng hàng có cấu trúc. B vẫn yêu cầu nhập tay dòng hàng. C cần huấn luyện model.",
    "signal": "Hóa đơn cần trích xuất trường và dòng bằng API quản lý.",
    "module": "1501"
   },
@@ -1287,15 +1287,15 @@
    "q": "A compromised workload account must not control the final copy of its backups. The central team already manages AWS Organizations and wants member accounts to continue scheduled backups. What design fits?",
    "qVi": "Tài khoản workload bị xâm nhập không được kiểm soát bản backup cuối cùng. Đội trung tâm quản lý Organizations và muốn thành viên vẫn sao lưu theo lịch. Chọn thiết kế nào?",
    "options": [
-    "Store backup identifiers in a member account dashboard only",
-    "Rely on an EC2 instance tag to deny vault deletion",
-    "Copy eligible recovery points into a separate backup account and scope destination vault access",
-    "Keep all recovery points in a vault administered by workload administrators"
+    "Copy recovery points into a second vault in the workload account and keep their existing backup administrators",
+    "Copy recovery points to a separate backup account and grant workload administrators full destination vault access",
+    "Copy eligible recovery points to a separate backup account and scope access to the destination vault",
+    "Copy recovery points cross-Region into a locked vault still owned by workload administrators"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì định danh không phải bản sao phục hồi. B sai vì tag máy không tạo quyền hay cách ly vault. C đúng vì bản sao do tài khoản độc lập quản lý, lịch nguồn vẫn hoạt động. D sai vì kẻ đã chiếm tài khoản vẫn có quyền trên bản cuối.",
+   "explain": "C đúng vì lịch nguồn vẫn chạy nhưng bản cuối do tài khoản sao lưu riêng quản lý. A giữ quyền ở tài khoản workload. B đổi tài khoản nhưng trả quyền quản trị đích cho cùng nhóm. D đổi Region mà không tách quyền tài khoản.",
    "signal": "Copy cross-account vào vault do đội riêng quản lý.",
    "module": "1302"
   }

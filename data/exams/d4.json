@@ -7,15 +7,15 @@
    "q": "A defence supplier is planning a migration from a site with no internet access. No software agents may be installed on its servers.\nIt needs server inventory, utilisation and dependency data to plan waves.\nWhat should the solutions architect recommend?",
    "qVi": "Một nhà thầu quốc phòng lên kế hoạch di chuyển từ một site không có internet. Không được cài agent phần mềm nào trên server. Cần dữ liệu inventory, mức sử dụng và dependency của server để lập kế hoạch wave. Nên đề xuất gì?",
    "options": [
-    "Install Application Discovery Service agents on each server",
-    "Use AWS Migration Hub network visualisation",
-    "Deploy the AWS Transform discovery appliance on premises, then upload its exported data",
-    "Interview application owners and build a spreadsheet"
+    "Collect server usage and connection history with AWS Application Discovery Service agents on the source servers",
+    "Export the local vCenter inventory and use its historical utilization metrics to size the migration",
+    "Run the AWS Transform discovery appliance offline and import its inventory, utilization, and connection export",
+    "Import an owner-maintained server inventory into AWS Transform and group waves by each application's recorded tier"
    ],
    "answer": [
     2
    ],
-   "explain": "Đúng: C. Triển khai AWS Transform discovery appliance on-premises rồi upload dữ liệu đã export: không cần agent, chạy offline, upload sau. Sai: A (Application Discovery Service agent) agent bị cấm và dịch vụ đã đóng với khách mới. B (Migration Hub network visualisation) đã đóng với khách mới. D (phỏng vấn chủ ứng dụng, lập spreadsheet) không có dữ liệu utilisation và dependency.",
+   "explain": "C đúng vì appliance thu dữ liệu offline và xuất cả kết nối mà không cài collector trên từng server. A cần agent trên server. B thiếu bản đồ kết nối giữa workload. D inventory theo tier không thay thế số liệu sử dụng và phụ thuộc đo được.",
    "signal": "Không cho phép agent, site air-gapped: triển khai discovery appliance on-premises và upload dữ liệu export.",
    "module": "1201"
   },
@@ -24,15 +24,15 @@
    "q": "During wave planning, a dependency map shows that an order application and a pricing service make thousands of synchronous calls per transaction to each other.\nThe network link to AWS adds 15 milliseconds of latency.\nHow should the solutions architect plan the migration?",
    "qVi": "Trong lúc lập kế hoạch wave, dependency map cho thấy ứng dụng order và dịch vụ pricing gọi đồng bộ nhau hàng nghìn lần mỗi giao dịch. Đường mạng tới AWS thêm 15 ms độ trễ. Kiến trúc sư nên lập kế hoạch di chuyển thế nào?",
    "options": [
-    "Move both in the same wave",
-    "Move the order application first, then pricing a month later",
-    "Move pricing first to test the network",
-    "Rewrite both before migrating"
+    "Migrate the order and pricing services together and validate their shared call path in the target wave",
+    "Move the order service first and leave synchronous pricing calls on the Direct Connect path until the next wave",
+    "Move pricing first and keep the order service calling it over the existing link for the pilot wave",
+    "Split the applications across waves and increase private link bandwidth for the synchronous request traffic"
    ],
    "answer": [
     0
    ],
-   "explain": "Đúng: A. Chuyển cả hai trong cùng một wave: các dependency chatty phải ở cùng một phía. Sai: B (chuyển order trước, pricing sau một tháng) hàng nghìn lời gọi băng qua link mỗi giao dịch. C (chuyển pricing trước để thử mạng) cùng vấn đề độ trễ nhưng ngược chiều. D (viết lại trước khi di chuyển) không cần thiết để migrate.",
+   "explain": "A đúng vì không kéo dài giai đoạn hàng nghìn lần gọi xuyên đường 15 ms. B và C chuyển một bên trước, thêm RTT cho mỗi lượt gọi. D tăng bandwidth không loại bỏ RTT.",
    "signal": "Các dependency gọi nhau dày đặc: di chuyển cùng nhau trong một wave.",
    "module": "1201"
   },
@@ -41,15 +41,15 @@
    "q": "A hospital is rehosting 400 VMware virtual machines to EC2. Its change board forbids installing any new software inside the guest operating systems.\nReplication must be continuous so that cutover takes minutes.\nWhat should the solutions architect use?",
    "qVi": "Một bệnh viện rehost 400 máy ảo VMware sang EC2. Ban thay đổi cấm cài bất kỳ phần mềm mới nào trong guest OS. Replication phải liên tục để cutover chỉ mất vài phút. Nên dùng gì?",
    "options": [
-    "AWS Transform MGN with the replication agent on each VM",
-    "VM Import/Export of nightly snapshots",
-    "Rebuild each server from scratch on EC2",
-    "AWS Transform MGN with agentless replication through the vCenter appliance"
+    "Install the AWS Transform MGN replication agent on each VM and continuously stream changed blocks",
+    "Export nightly VMware snapshots and import their images into EC2 with VM Import/Export",
+    "Use AWS Backup of the VMware VMs and run a final scheduled backup and AWS-side recovery at cutover",
+    "Use AWS Transform MGN agentless replication through the vCenter client with periodic incremental snapshots"
    ],
    "answer": [
     3
    ],
-   "explain": "Đúng: D. AWS Transform MGN với agentless replication qua vCenter appliance: replication liên tục, không cài gì trong guest. Sai: A (MGN với agent trên mỗi VM) cài phần mềm trong mọi guest. B (VM Import/Export snapshot hàng đêm) không liên tục, cutover lâu. C (dựng lại từng server) mất nhiều tháng, không phải rehost.",
+   "explain": "D đúng vì không cài phần mềm guest và đồng bộ lặp theo snapshot để giảm dữ liệu cuối. A vi phạm điều kiện guest. B chỉ có mỗi bản đêm, thiếu đồng bộ gia tăng trước cutover. C cutover phải tạo bản sao lưu và khôi phục mới, không giữ một đích MGN sẵn chuyển đổi.",
    "signal": "Không cho cài phần mềm trong VMware guest: agentless replication qua vCenter appliance.",
    "module": "1201"
   },
@@ -58,15 +58,15 @@
    "q": "A retailer must leave its data centre within eight weeks because the lease ends. It runs 900 VMs on VMware Cloud Foundation and holds VCF licences.\nOperations staff must keep their existing VMware tools and processes for now.\nWhat should the solutions architect recommend?",
    "qVi": "Một nhà bán lẻ phải rời data center trong 8 tuần vì hết hạn thuê. Công ty chạy 900 VM trên VMware Cloud Foundation và có licence VCF. Nhân viên vận hành phải giữ công cụ và quy trình VMware hiện tại trong thời gian này. Nên đề xuất gì?",
    "options": [
-    "Rehost all 900 VMs to EC2 with AWS Transform MGN",
-    "Relocate to Amazon Elastic VMware Service",
-    "Refactor the applications to containers",
-    "Replatform onto Amazon RDS and Fargate"
+    "Rehost the 900 VMs as EC2 instances with AWS Transform MGN and use EC2 operations after cutover",
+    "Relocate the VCF environment and its existing management tooling to Amazon Elastic VMware Service",
+    "Migrate the VMs to EC2 and progressively transition application management to ECS container services",
+    "Relocate the existing VMs into a self-managed VCF environment on supported bare-metal EC2 capacity"
    ],
    "answer": [
     1
    ],
-   "explain": "Đúng: B. Relocate sang Amazon Elastic VMware Service (EVS): cùng stack và công cụ VMware, dùng licence của bạn, nhanh. Sai: A (rehost 900 VM sang EC2 bằng MGN) thay đổi cách vận hành, quá nhiều cho 8 tuần. C (refactor sang container) mất quá lâu. D (replatform sang RDS và Fargate) mất quá lâu và đổi cách vận hành.",
+   "explain": "B đúng vì giữ VCF và công cụ vận hành trong đường relocate quản lý. A đổi sang vận hành EC2. C đổi runtime và vận hành. D đội phải dựng, kiểm thử stack VMware tự quản trong hạn tám tuần.",
    "signal": "Rời nhanh, không đổi gì trong vận hành, giữ licence VCF: relocate sang Amazon EVS.",
    "module": "1201"
   },
@@ -75,15 +75,15 @@
    "q": "A company is moving a 6 TB Oracle database to Aurora PostgreSQL. It uses PL/SQL stored procedures heavily.\nDowntime at cutover must be under 15 minutes.\nWhat should the solutions architect do?",
    "qVi": "Một công ty chuyển database Oracle 6 TB sang Aurora PostgreSQL, dùng nhiều stored procedure PL/SQL. Downtime lúc cutover phải dưới 15 phút. Nên làm gì?",
    "options": [
-    "Export with Data Pump and import into Aurora",
-    "Use AWS DMS full load only during a weekend outage",
-    "Use Aurora zero-ETL integration",
-    "Convert the schema and code with DMS Schema Conversion, then use DMS full load plus ongoing replication and cut over"
+    "Convert PL/SQL to PostgreSQL and load an Oracle export into Aurora during the cutover window",
+    "Use AWS DMS full load and CDC to move table data while keeping the Oracle stored program code unchanged",
+    "Convert the schema and procedures first, then perform a DMS full load while the source is offline",
+    "Convert and remediate schema and code with DMS Schema Conversion, then run DMS full load and CDC"
    ],
    "answer": [
     3
    ],
-   "explain": "Đúng: D. Chuyển schema và code bằng DMS Schema Conversion, sau đó dùng DMS full load cộng ongoing replication (CDC) rồi cutover. Sai: A (Data Pump export/import) công cụ chỉ cho Oracle, ngừng hệ thống lâu. B (DMS full load only cuối tuần) hàng giờ downtime cho 6 TB. C (Aurora zero-ETL) phục vụ analytics, không phải migration.",
+   "explain": "D đúng vì đổi engine và đưa phần load lớn ra khỏi downtime. A và C tải khối lượng lớn trong cửa sổ dừng. B đồng bộ dữ liệu nhưng không chuyển code PL/SQL sang PostgreSQL.",
    "signal": "Đổi engine thì thêm bước chuyển đổi trước khi di chuyển dữ liệu.",
    "module": "1201"
   },
@@ -92,15 +92,15 @@
    "q": "A research institute must copy 500 TB from on-premises NFS servers to S3 within two weeks. It has an unused 10 Gbps Direct Connect connection.\nTransfers must be verified and must not saturate the link during working hours.\nWhat should the solutions architect use?",
    "qVi": "Một viện nghiên cứu phải sao chép 500 TB từ NFS server on-premises lên S3 trong hai tuần. Họ có sẵn kết nối Direct Connect 10 Gbps chưa dùng. Việc truyền phải được xác minh và không được làm nghẽn đường truyền trong giờ làm việc. Nên dùng gì?",
    "options": [
-    "Order Snowball Edge devices",
-    "A Python script using the S3 API",
-    "AWS DataSync over Direct Connect, with a bandwidth limit schedule and verification",
-    "S3 File Gateway"
+    "Migrate the NFS dataset using Snowball Edge import jobs and verify delivery after shipping and ingestion",
+    "Use AWS CLI multipart S3 copies across Direct Connect with a fixed throughput cap for the full transfer",
+    "Run DataSync from NFS over Direct Connect with scheduled bandwidth limits and data verification",
+    "Present a new NFS share from S3 File Gateway and copy the archive using network file copy jobs"
    ],
    "answer": [
     2
    ],
-   "explain": "Đúng: C. AWS DataSync qua Direct Connect, với lịch giới hạn băng thông và verification: xong trong khoảng sáu ngày ở tốc độ đường truyền, có throttle và kiểm tra. Sai: A (Snowball Edge) đã đóng với khách mới và chậm hơn trong tình huống này. B (script Python dùng S3 API) không có verification hay throttling sẵn. D (S3 File Gateway) dành cho truy cập file liên tục, không phải copy hàng loạt.",
+   "explain": "C đúng vì dùng link sẵn có, điều tiết theo giờ và xác minh dữ liệu. A đưa phần lớn thời gian vào logistics thay vì dùng link tốc độ cao. B giới hạn cố định không tận dụng dung lượng ngoài giờ và thiếu xác minh task nguồn-đích. D chịu vận hành job sao chép và xác minh ngoài gateway.",
    "signal": "Truyền hàng loạt online, có xác minh và lập lịch: DataSync.",
    "module": "1201"
   },
@@ -109,15 +109,15 @@
    "q": "A company runs MySQL on self-managed EC2 instances. The DBA team spends days each month on patching, backups and failover testing.\nThe application team cannot change more than connection strings.\nWhich migration strategy should the solutions architect recommend?",
    "qVi": "Một công ty chạy MySQL trên EC2 tự quản. Team DBA mất nhiều ngày mỗi tháng cho vá lỗi, backup và thử failover. Team ứng dụng không được đổi gì hơn connection string. Nên khuyến nghị chiến lược di chuyển nào?",
    "options": [
-    "Refactor the application to DynamoDB",
-    "Replatform to Amazon Aurora MySQL",
-    "Rehost onto larger EC2 instances",
-    "Retire the database"
+    "Convert MySQL tables to DynamoDB and replace the application's SQL queries with DynamoDB access patterns",
+    "Replatform to Aurora MySQL and update connection settings after validating engine compatibility",
+    "Rehost MySQL on larger EC2 instances and retain the existing host maintenance procedures",
+    "Move the database onto Aurora PostgreSQL and adapt its SQL dialect and client connector"
    ],
    "answer": [
     1
    ],
-   "explain": "Đúng: B. Replatform sang Amazon Aurora MySQL: vá lỗi, backup, failover do AWS lo, vẫn cùng engine MySQL. Sai: A (refactor sang DynamoDB) đổi code lớn. C (rehost lên EC2 lớn hơn) cùng khối lượng vận hành. D (retire database) dữ liệu vẫn cần.",
+   "explain": "B đúng vì giữ giao diện tương thích MySQL và giao patch, backup, failover cho dịch vụ quản lý. A và D cần sửa ứng dụng ngoài connection string. C vẫn tự quản host và database.",
    "signal": "Giảm vận hành, ít sửa code: replatform. Cần năng lực mới: refactor.",
    "module": "1202"
   },
@@ -126,15 +126,15 @@
    "q": "A bank's core system runs as 4 million lines of COBOL on a mainframe. It wants to keep the business logic exactly as it behaves today, but run it as Java on AWS.\nThe bank wants to automate as much of the conversion as possible.\nWhat should the solutions architect recommend?",
    "qVi": "Hệ thống lõi của một ngân hàng gồm 4 triệu dòng COBOL trên mainframe. Ngân hàng muốn giữ nguyên logic nghiệp vụ như hiện tại nhưng chạy dưới dạng Java trên AWS, và muốn tự động hoá việc chuyển đổi tối đa. Nên đề xuất gì?",
    "options": [
-    "AWS Transform for mainframe, using its refactor path to convert COBOL to Java",
-    "Rewrite the system from scratch as microservices",
-    "Rehost the mainframe on EC2 with an emulator",
-    "The Mainframe Modernization managed runtime environment"
+    "Use the AWS Transform mainframe refactor workflow to convert COBOL to Java and validate behavioral equivalence",
+    "Rewrite the COBOL workloads as Java microservices using a clean-sheet design and new integration contracts",
+    "Rehost the mainframe application in an EC2 emulator and run the existing COBOL workloads unchanged",
+    "Run the existing COBOL in the AWS Mainframe Modernization managed runtime using a replatform approach"
    ],
    "answer": [
     0
    ],
-   "explain": "Đúng: A. AWS Transform for mainframe với đường refactor, chuyển COBOL sang Java: chuyển đổi tự động, cùng logic, ngôn ngữ mới. Sai: B (viết lại từ đầu thành microservices) thay đổi thiết kế, mất nhiều năm. C (rehost bằng emulator trên EC2) vẫn giữ COBOL. D (managed runtime của Mainframe Modernization) đã đóng với khách mới.",
+   "explain": "A đúng vì tự động chuyển mã sang Java và cho kiểm thử hành vi. B làm lại thủ công và thay contract. C và D giữ COBOL thay vì sinh Java.",
    "signal": "Giữ cách nó chạy, đổi ngôn ngữ: refactor. Giữ điều nó quyết định, đổi cách làm: reimagine.",
    "module": "1202"
   },
@@ -143,15 +143,15 @@
    "q": "A logistics firm wants disaster recovery for 300 servers in another Region. It needs an RPO of seconds and an RTO under 30 minutes.\nWhile idle, the recovery site must cost as little as possible.\nWhat should the solutions architect use?",
    "qVi": "Một công ty logistics muốn DR cho 300 server ở Region khác. Cần RPO tính bằng giây và RTO dưới 30 phút. Khi nhàn rỗi, site khôi phục phải tốn ít nhất có thể. Nên dùng gì?",
    "options": [
-    "Daily AWS Backup copies to the second Region",
-    "A full active-active deployment",
-    "AWS Elastic Disaster Recovery, replicating to a low-cost staging area",
-    "Warm standby with every server running at half size"
+    "Copy daily AWS Backup recovery points to the recovery Region and restore EC2 during an incident",
+    "Keep all recovery servers active in both Regions and replicate business data between the running environments",
+    "Use AWS Elastic Disaster Recovery to replicate server disks into a low-cost staging area",
+    "Keep a half-size standby fleet running in the recovery Region and scale it on declaration"
    ],
    "answer": [
     2
    ],
-   "explain": "Đúng: C. AWS Elastic Disaster Recovery, replicate sang vùng staging chi phí thấp: replication liên tục, chỉ launch khi failover. Sai: A (AWS Backup hàng ngày) RPO một ngày. B (active-active đầy đủ) đắt nhất. D (warm standby nửa kích thước) trả tiền cho 300 server chạy liên tục.",
+   "explain": "C đúng vì sao chép liên tục và chỉ dựng recovery server khi cần. A có thể mất cả ngày ghi. B và D duy trì compute ở đích, tăng chi phí nhàn rỗi.",
    "signal": "RPO giây, RTO phút, chi phí nhàn rỗi tối thiểu, nhiều server: Elastic Disaster Recovery.",
    "module": "1301"
   },
@@ -160,15 +160,15 @@
    "q": "A payments platform fails over between Regions by promoting an Aurora global database, scaling up ECS services and shifting Route 53 records. Today an engineer follows a 40-step document.\nThe company wants one orchestrated, approved plan that runs from the recovery Region, with progress visible to executives.\nWhat should the solutions architect implement?",
    "qVi": "Một nền tảng thanh toán failover giữa các Region bằng cách promote Aurora global database, scale up ECS service và chuyển record Route 53. Hiện một kỹ sư làm theo tài liệu 40 bước. Công ty muốn một kế hoạch điều phối, có phê duyệt, chạy từ Region khôi phục, tiến độ hiển thị cho lãnh đạo. Nên triển khai gì?",
    "options": [
-    "A Lambda function that runs the steps",
-    "Route 53 health checks with failover records",
-    "AWS Fault Injection Service",
-    "An Amazon Application Recovery Controller Region switch plan"
+    "Write a Lambda failover handler invoked in the recovery Region and rely on execution logs for approval and progress",
+    "Configure Route 53 failover records with health checks against the application load balancers in both Regions",
+    "Use an AWS FIS experiment template to exercise Aurora and ECS failure scenarios in the recovery Region",
+    "Build an ARC Region switch plan for database, service, and traffic steps with approval and progress tracking"
    ],
    "answer": [
     3
    ],
-   "explain": "Đúng: D. Amazon Application Recovery Controller (ARC) Region switch plan điều phối các bước database, scaling và traffic. Sai: A (Lambda function chạy các bước) là điều phối tự viết, chưa được kiểm thử. B (Route 53 health check + failover) chỉ chuyển DNS. C (Fault Injection Service) dùng để thử lỗi, không chạy việc khôi phục.",
+   "explain": "D đúng vì orchestration có workflow, approval và trạng thái bước. A log không thi hành approval hay hiển thị tiến độ theo plan. B đổi DNS nhưng không điều phối database và ECS. C tạo lỗi thử nghiệm thay vì thực thi kế hoạch chuyển vùng.",
    "signal": "Nhiều bước khôi phục qua nhiều dịch vụ, một kế hoạch được phê duyệt: ARC Region switch.",
    "module": "1301"
   },
@@ -177,15 +177,15 @@
    "q": "A streaming company wants to prove its service survives losing a dependency, such as a database failover, during business hours in production.\nExperiments must stop automatically if customer-facing errors exceed a threshold.\nWhat should the solutions architect use?",
    "qVi": "Một công ty streaming muốn chứng minh dịch vụ vẫn sống sót khi mất một dependency (ví dụ database failover) trong giờ làm việc, trên production. Thử nghiệm phải tự dừng nếu lỗi hướng khách hàng vượt ngưỡng. Nên dùng gì?",
    "options": [
-    "A script that reboots random instances",
-    "AWS Fault Injection Service experiments with CloudWatch alarm stop conditions",
-    "AWS Resilience Hub assessments",
-    "A tabletop exercise"
+    "Use a Systems Manager Automation runbook to initiate failover at a scheduled time and review alarms afterward",
+    "Use AWS FIS to inject the dependency fault and configure a CloudWatch alarm as an automatic stop condition",
+    "Evaluate AWS Resilience Hub recommendations against the dependency topology without executing a live fault",
+    "Run the production dependency test with AWS FIS and use alarm notifications for operator-led cancellation"
    ],
    "answer": [
     1
    ],
-   "explain": "Đúng: B. AWS Fault Injection Service (FIS) với CloudWatch alarm làm stop condition: gây lỗi có kiểm soát, tự dừng khi alarm kêu. Sai: A (script reboot ngẫu nhiên) không nhắm mục tiêu, không có stop condition. C (Resilience Hub assessment) đánh giá, không inject lỗi. D (tabletop exercise) không kiểm tra hành vi thật.",
+   "explain": "B đúng vì thí nghiệm thật có stop condition tự động. A không dừng theo alarm. C chỉ đánh giá. D để người vận hành dừng thay vì hệ thống.",
    "signal": "Inject lỗi trên production một cách an toàn: FIS với stop condition.",
    "module": "1301"
   },
@@ -194,15 +194,15 @@
    "q": "A bank must show that each of its 40 applications can meet its stated RTO and RPO. It must also catch changes that weaken resilience before they reach production.\nIt wants recommendations, not only a pass or fail.\nWhat should the solutions architect use?",
    "qVi": "Một ngân hàng phải chứng minh mỗi ứng dụng trong 40 ứng dụng đạt RTO và RPO đã nêu, đồng thời bắt được thay đổi làm yếu khả năng chịu lỗi trước khi lên production. Ngân hàng muốn có khuyến nghị, không chỉ pass/fail. Nên dùng gì?",
    "options": [
-    "AWS Resilience Hub, with resiliency policies per application and assessments run from the deployment pipeline",
-    "AWS Fault Injection Service only",
-    "A yearly disaster recovery test",
-    "AWS Config conformance packs"
+    "Set RTO and RPO policies per application in AWS Resilience Hub and assess changes in the deployment pipeline",
+    "Use AWS FIS during releases to validate known failure scenarios and report whether each experiment completed",
+    "Run annual AWS Backup restore tests and record restore time and the resulting recovery point",
+    "Use AWS Config conformance packs before release to check Multi-AZ deployment and backup settings"
    ],
    "answer": [
     0
    ],
-   "explain": "Đúng: A. AWS Resilience Hub với resiliency policy cho từng ứng dụng và assessment chạy từ deployment pipeline: đánh giá theo RTO/RPO kèm khuyến nghị. Sai: B (chỉ FIS) kiểm tra hành vi chứ không đo theo mục tiêu. C (DR test hàng năm) quá thưa để bắt thay đổi. D (Config conformance pack) là rule cấu hình, không phải mục tiêu khôi phục.",
+   "explain": "A đúng vì đánh giá resilience theo chính sách và đưa đề xuất cho thay đổi. B kết quả thử lỗi không đánh giá RTO/RPO toàn ứng dụng. C không bắt thay đổi trước deploy. D kiểm cấu hình mà không tính mức đáp ứng mục tiêu.",
    "signal": "Đo theo mục tiêu RTO và RPO, liên tục, kèm khuyến nghị: Resilience Hub.",
    "module": "1301"
   },
@@ -211,15 +211,15 @@
    "q": "After a ransomware attack at a peer firm, a company wants backups that can be restored even if attackers gain administrator access to its production accounts.\nRecovery must not depend on any credentials in those accounts.\nWhat should the solutions architect implement?",
    "qVi": "Sau một vụ ransomware ở công ty khác, một công ty muốn có backup khôi phục được ngay cả khi kẻ tấn công chiếm quyền administrator tài khoản production. Việc khôi phục không được phụ thuộc vào bất kỳ credential nào trong các tài khoản đó. Nên triển khai gì?",
    "options": [
-    "S3 versioning on all buckets",
-    "Daily snapshots in the same account",
-    "An AWS Backup logically air-gapped vault, shared to a recovery account, with multi-party approval for access",
-    "Copy backups to a second Region in the same account"
+    "Keep compliance-mode AWS Backup Vault Lock in production and restore with an administrator role in that account",
+    "Retain multiple immutable S3 versions in the workload account and require operators to assume a local recovery role",
+    "Use a logically air-gapped AWS Backup vault with recovery-account access protected by multi-party approval",
+    "Copy backups to another Region in the workload account and run an AWS Backup restore using its IAM role"
    ],
    "answer": [
     2
    ],
-   "explain": "Đúng: C. AWS Backup logically air-gapped vault chia sẻ sang tài khoản recovery, kèm multi-party approval khi truy cập: bị khoá, thuộc sở hữu riêng, khôi phục khi có phê duyệt. Sai: A (S3 versioning) administrator xoá được version. B (snapshot cùng tài khoản) kẻ tấn công xoá được. D (copy sang Region thứ hai cùng tài khoản) cùng credential chạm được cả hai Region.",
+   "explain": "C đúng vì recovery account phục hồi sau phê duyệt mà không đăng nhập workload. A và B khóa dữ liệu nhưng restore vẫn dùng quyền production. D tách Region mà không tách quyền phục hồi.",
    "signal": "Khôi phục được ngay cả khi tài khoản bị chiếm: logically air-gapped vault.",
    "module": "1302"
   },
@@ -228,15 +228,15 @@
    "q": "A retailer runs all 60 microservices on one large EKS cluster. A failed control plane add-on upgrade made every service unavailable for two hours.\nThe company wants to limit the impact of future cluster problems.\nWhat should the solutions architect recommend?",
    "qVi": "Một nhà bán lẻ chạy toàn bộ 60 microservice trên một EKS cluster lớn. Một lần nâng cấp control plane add-on lỗi làm mọi service ngừng hoạt động hai giờ. Công ty muốn hạn chế tác động của sự cố cluster sau này. Nên đề xuất gì?",
    "options": [
-    "Add more nodes to the cluster",
-    "Split workloads across several clusters as separate failure domains, and upgrade them one at a time",
-    "Stop upgrading the cluster",
-    "Move the cluster to a larger instance type"
+    "Create several EKS node groups and spread services across them with topology constraints",
+    "Split workloads across independent EKS clusters and roll out control-plane add-on changes one cluster at a time",
+    "Isolate teams in namespaces and configure Kubernetes NetworkPolicies in one shared EKS cluster",
+    "Separate services onto EKS Auto Mode node pools while using the same control plane and add-ons"
    ],
    "answer": [
     1
    ],
-   "explain": "Đúng: B. Chia workload ra nhiều cluster, mỗi cluster là một failure domain riêng, và nâng cấp lần lượt từng cái: sự cố chỉ ảnh hưởng phần của cluster đó. Sai: A (thêm node) cluster vẫn là một failure domain. C (ngừng nâng cấp) dùng phiên bản hết hỗ trợ, rủi ro bảo mật. D (instance lớn hơn) vẫn một failure domain.",
+   "explain": "B đúng vì cluster là ranh giới lỗi riêng và nâng cấp tuần tự. A, C và D chia worker, traffic hoặc namespace mà vẫn giữ điểm lỗi chung ở control plane.",
    "signal": "Một cluster tự nó là một failure domain. Nâng cấp và cấu hình sai có thể làm sập cả cluster.",
    "module": "1302"
   },
@@ -245,15 +245,15 @@
    "q": "A stock exchange's member firms connect to its order API in two Regions. The firms allow-list specific IP addresses, and some of their systems cache DNS for hours.\nRegional failover must take effect within a minute.\nWhat should the solutions architect use?",
    "qVi": "Các member firm của một sàn chứng khoán kết nối tới order API ở hai Region. Các firm đưa IP cụ thể vào allow-list và một số hệ thống cache DNS hàng giờ. Failover giữa các Region phải có hiệu lực trong vòng một phút. Nên dùng gì?",
    "options": [
-    "Route 53 failover records with a 60-second TTL",
-    "Route 53 latency-based records",
-    "CloudFront in front of both Regions",
-    "AWS Global Accelerator with endpoint groups in both Regions"
+    "Use Route 53 failover aliases to regional load balancers and choose a short health-check interval",
+    "Serve the API through both regional endpoints using Route 53 latency routing and low DNS TTLs",
+    "Assign regional load balancers two separate sets of static IPs and use DNS failover to choose between them",
+    "Deploy AWS Global Accelerator with health-checked endpoint groups in both Regions and fixed ingress IPs"
    ],
    "answer": [
     3
    ],
-   "explain": "Đúng: D. AWS Global Accelerator với endpoint group ở cả hai Region: IP tĩnh, chuyển traffic mà không cần đổi DNS. Sai: A (Route 53 failover TTL 60 giây) DNS cache bỏ qua TTL và IP thay đổi. B (latency-based record) cùng vấn đề DNS caching. C (CloudFront) API động, địa chỉ IP thay đổi.",
+   "explain": "D đúng vì chuyển endpoint khỏe sau kiểm tra qua cùng IP, không chờ DNS ở client. A, B và C vẫn phụ thuộc client cập nhật đích DNS khi TTL cũ bị cache.",
    "signal": "Client allow-list IP hoặc bỏ qua DNS TTL: Global Accelerator.",
    "module": "1301"
   },
@@ -262,15 +262,15 @@
    "q": "A distribution company must move a fleet of legacy VMs into EC2. It needs low-disruption replication and repeated isolated test launches before cutover, with no application rewrite. Which tool fits?",
    "qVi": "Công ty phân phối phải chuyển fleet VM cũ vào EC2. Cần replication ít gián đoạn và có thể thử khởi chạy cô lập nhiều lần trước cutover, không viết lại ứng dụng. Nên dùng công cụ nào?",
    "options": [
-    "Rebuild all services in Lambda",
-    "Use AWS Application Migration Service to replicate source disks and launch test instances",
-    "Use DMS full load for the entire VM",
-    "Use a DataSync task to replicate every running process"
+    "Repackage each service as an ECS task and launch disposable test tasks using the rebuilt images",
+    "Replicate VM disks with AWS Application Migration Service and launch isolated test instances before cutover",
+    "Use VM Import/Export to import a full export for each test and the final EC2 deployment",
+    "Use DataSync to copy application files onto staging EC2 instances and provision the host OS separately"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì vi phạm ràng buộc không viết lại ứng dụng. B đúng vì mGN hỗ trợ replication và thử luồng khởi chạy trước cutover. C sai vì dMS chuyển dữ liệu DB chứ không boot VM. D sai vì sao chép tệp không tạo server có thể boot.",
+   "explain": "B đúng vì lặp test từ bản sao liên tục mà không sửa ứng dụng. A cần đổi cách đóng gói và runtime. C phải tải lại snapshot cho mỗi lần thử. D không di chuyển nguyên VM.",
    "signal": "Rehost máy chủ và test launch trước cutover.",
    "module": "1201"
   },
@@ -279,15 +279,15 @@
    "q": "A migration program has incomplete infrastructure inventories and must decide which applications can move together. It can collect server observations and needs to avoid estimating dependency waves from processor metrics alone. Which action should it prioritize?",
    "qVi": "Chương trình di chuyển thiếu inventory và phải quyết định ứng dụng nào chuyển cùng nhau. Họ có thể thu thập quan sát máy chủ và muốn tránh đoán phụ thuộc từ metric CPU. Cần ưu tiên việc nào?",
    "options": [
-    "Decide wave order from DNS names alone",
-    "Use an EC2 pricing estimate as the full dependency map",
-    "Collect server inventory and network dependency data with approved AWS Transform discovery tooling and group dependent systems into waves",
-    "Start replication in random order and ignore external dependencies"
+    "Export hypervisor inventory and peak CPU usage, then group all servers of similar size in each wave",
+    "Use AWS Transform to discover resource sizing and create waves according to projected EC2 monthly cost",
+    "Collect inventory and measured server connections with the AWS Transform discovery tool to group dependent systems",
+    "Import an application list into AWS Transform and assign waves alphabetically by each application owner"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì tên không xác định phụ thuộc runtime. B sai vì chi phí không mô tả kết nối. C đúng vì kết nối được quan sát giúp lập nhóm và thứ tự cutover. D sai vì có thể cắt đứt dịch vụ liên quan khi cutover.",
+   "explain": "C đúng vì kết hợp tài nguyên với quan hệ traffic thực. A CPU không xác định phụ thuộc. B chi phí không cho biết dịch vụ gọi nhau. D tên chủ không thể hiện luồng kết nối.",
    "signal": "Khám phá phụ thuộc và nhóm theo wave trước khi di chuyển.",
    "module": "1201"
   },
@@ -296,15 +296,15 @@
    "q": "An application database is moving to a compatible managed target. Writes must continue during the initial copy and the cutover window is short. Which selected approach addresses the data movement?",
    "qVi": "Cơ sở dữ liệu chuyển sang đích quản lý tương thích. Trong lúc sao chép ban đầu vẫn phải ghi được và cửa sổ cutover ngắn. Chọn cách nào?",
    "options": [
-    "Take one snapshot and run no replication after it",
-    "Use Storage Gateway file shares for relational changes",
-    "Use application DNS failover before copying any data",
-    "Run an AWS DMS full-load-and-CDC task and validate lag before cutover"
+    "Restore a point-in-time snapshot into the target and repoint the application when the restore completes",
+    "Run DMS full load while source writes continue and switch over without capturing post-copy changes",
+    "Start DMS CDC from the migration date and use an empty target with no initial copy of existing rows",
+    "Run an AWS DMS full-load-and-CDC task and confirm low replication lag before cutover"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì các ghi sau snapshot không có ở đích. B sai vì file gateway không đọc log giao dịch DB. C sai vì chuyển client trước khi đích có dữ liệu đầy đủ. D đúng vì copy dữ liệu nền và theo kịp thay đổi trước khi chuyển writer.",
+   "explain": "D đúng vì copy có tải nền rồi bắt các thay đổi đến cutover. A snapshot có điểm cắt cố định. B mất thay đổi khi đang copy. C không có dữ liệu cũ.",
    "signal": "Full load cộng CDC theo giao dịch sau lúc copy.",
    "module": "1201"
   },
@@ -313,17 +313,17 @@
    "q": "A company is converting a commercial database to PostgreSQL. It must migrate stored objects and continue capturing source DML until cutover, and it can remediate incompatible SQL manually. Which two actions fit? (Choose two.)",
    "qVi": "Công ty đổi từ DB thương mại sang PostgreSQL. Họ phải chuyển đối tượng schema và bắt DML đến cutover, đồng thời có thể sửa SQL không tương thích bằng tay. Cần hai việc nào? (Chọn hai.)",
    "options": [
-    "Assess and convert schema with supported AWS DMS Schema Conversion tooling",
-    "Use a read replica with an incompatible engine",
-    "Use CloudFormation drift detection to convert stored procedures",
-    "Apply an S3 bucket lifecycle policy to database log files",
-    "Use a supported DMS full-load-and-CDC task for table data and ongoing changes"
+    "Assess and convert source schema and stored objects with the supported AWS DMS Schema Conversion tools",
+    "Run an AWS DMS full-load task after halting writes, and restore access when the target is ready",
+    "Create a target PostgreSQL database and apply the commercial engine's schema without running conversion",
+    "Use DMS CDC starting at cutover and leave existing table rows to be loaded later",
+    "Run a supported AWS DMS full-load-and-CDC task for table rows and source changes"
    ],
    "answer": [
     0,
     4
    ],
-   "explain": "A đúng vì phân loại và chuyển đối tượng, nêu phần cần sửa. B sai vì read replica không chuyển engine theo yêu cầu. C sai vì drift chỉ so cấu hình triển khai. D sai vì không chuyển schema hay áp DML lên đích. E đúng vì xử lý dữ liệu nguồn và thay đổi tới lúc chuyển.",
+   "explain": "A và E chuyển stored object và giữ DML đến cutover. B không đồng bộ DML trong lúc ghi. C chưa xử lý khác biệt dialect. D thiếu dữ liệu nền trước chuyển.",
    "signal": "Tách chuyển schema không tương thích khỏi di chuyển dữ liệu CDC.",
    "module": "1201"
   },
@@ -332,15 +332,15 @@
    "q": "A remote editing team works on an established NFS path. The company wants the files presented locally through a cache but stored as S3 objects for downstream processing. Which hybrid option fits?",
    "qVi": "Đội biên tập từ xa làm việc qua đường NFS hiện có. Công ty muốn hiển thị tệp tại chỗ qua cache nhưng lưu thành object S3 để xử lý tiếp. Chọn phương án hybrid nào?",
    "options": [
-    "Deploy S3 File Gateway with an NFS share and a properly scoped S3 bucket",
-    "Deploy a NAT gateway locally to translate NFS to S3",
-    "Use Volume Gateway in cached mode as if it exposed object keys over NFS",
-    "Use IAM User access keys as a local NFS mount target"
+    "Present an NFS share through S3 File Gateway with local cache and scoped access to the destination bucket",
+    "Use an on-premises NFS server backed by cached Volume Gateway iSCSI storage",
+    "Write local files to a cached NFS server and use DataSync to deliver periodic copies into S3",
+    "Publish an AWS Transfer Family SFTP endpoint backed by S3 and have editors connect over the WAN"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì cho ứng dụng dùng giao thức cũ và lưu object trong S3. B sai vì nAT không chuyển giao thức lưu trữ. C sai vì volume Gateway cung cấp block iSCSI, không phải share NFS ánh xạ object. D sai vì credential không tạo server NFS.",
+   "explain": "A đúng vì gateway chuyển thao tác file thành object và có cache cục bộ. B dữ liệu nằm dạng block chứ không thành object trong bucket. C không cung cấp trực tiếp namespace object S3 qua gateway. D đổi giao thức NFS sang SFTP.",
    "signal": "NFS tại chỗ ánh xạ vào object S3.",
    "module": "1201"
   },
@@ -349,15 +349,15 @@
    "q": "A branch file server holds a large SMB archive. The migration can use a network link but wants to transfer only changes after each pass and verify integrity before final switchover. Which approach fits?",
    "qVi": "Máy chủ tệp chi nhánh giữ kho SMB lớn. Di chuyển được qua mạng nhưng muốn chỉ truyền thay đổi giữa các lượt và xác minh toàn vẹn trước khi chuyển hẳn. Nên chọn gì?",
    "options": [
-    "Use EBS fast snapshot restore against the SMB host",
-    "Run scheduled AWS DataSync tasks and verify the final changed-data copy",
-    "Use Transfer Family to request manual uploads from every editor",
-    "Change the network route without copying data"
+    "Schedule AWS Backup snapshots of the branch file system and export a complete restore to the target at cutover",
+    "Schedule DataSync SMB transfers for changed data and verify the final incremental copy",
+    "Use Transfer Family to upload each full SMB directory to the destination on every scheduled pass",
+    "Run DataSync changed-data transfers and disable verification on the final switchover run"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì fast snapshot restore không vận chuyển share on-premises. B đúng vì dataSync hỗ trợ lập lịch, copy thay đổi và kiểm tra. C sai vì phụ thuộc thao tác tay và không đồng bộ theo thay đổi. D sai vì route không làm dữ liệu xuất hiện ở đích.",
+   "explain": "B đúng vì tránh gửi lại file không đổi và kiểm tính toàn vẹn đợt cuối. A phục hồi cả bản thay vì copy gia tăng. C gửi lại toàn thư mục mỗi lần. D bỏ xác minh trước chuyển.",
    "signal": "DataSync theo lượt, tăng dần và có xác minh.",
    "module": "1201"
   },
@@ -366,15 +366,15 @@
    "q": "A migration rehearsal shows the source database change rate exceeds target CDC apply throughput at peak. The business cannot extend the final outage and does not permit writes in both databases. What should the team do before cutover?",
    "qVi": "Diễn tập cho thấy tốc độ thay đổi DB nguồn vượt tốc độ áp CDC của đích vào giờ cao điểm. Doanh nghiệp không thể kéo dài downtime và không cho ghi cả hai DB. Nên làm gì trước cutover?",
    "options": [
-    "Stop CDC after full load and leave source writes running",
-    "Allow both engines to accept writes without conflict handling",
-    "Diagnose and remove the CDC bottleneck, validate lag under load, then quiesce source writers before switching",
-    "Switch production writes while CDC is still behind"
+    "Finish the DMS full load, stop the replication task, and keep source writes open until traffic switches",
+    "Increase CDC throughput, then open both databases for writes to let clients migrate gradually",
+    "Remove the CDC bottleneck, validate lag under peak load, and quiesce source writers before switching",
+    "Redirect write traffic when endpoint tests pass and let DMS apply the outstanding log in parallel"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì đích mất các thay đổi mới. B sai vì vi phạm yêu cầu và rủi ro xung đột. C đúng vì đích bắt kịp khi ngừng ghi nguồn trong cửa sổ đã thử. D sai vì client có thể thấy dữ liệu thiếu và đối soát sai.",
+   "explain": "C đúng vì chứng minh kịp tải trước khi khóa nguồn, đồng bộ hết và đổi writer. A mất các thay đổi sau full load. B vi phạm không được ghi hai nơi. D có thể mở ghi trên dữ liệu chưa bắt kịp.",
    "signal": "Giảm độ trễ CDC có đo lường rồi chỉ chuyển khi đích bắt kịp.",
    "module": "1201"
   },
@@ -383,17 +383,17 @@
    "q": "An app team is ready to replace a legacy VM with a tested EC2 launch. It needs a reversible cutover and wants to avoid changing user-facing DNS until data and dependencies are validated. Which two actions reduce risk? (Choose two.)",
    "qVi": "Đội chuẩn bị thay VM cũ bằng EC2 đã thử. Họ cần cutover có thể đảo và không đổi DNS bên ngoài trước khi xác minh dữ liệu và phụ thuộc. Hai việc nào giảm rủi ro? (Chọn hai.)",
    "options": [
-    "Use an S3 lifecycle action to reconcile changed database records",
-    "Publish production DNS to the untested target first",
-    "Run application and dependency tests against an isolated launch",
-    "Delete the source VM before validating the target",
-    "Define and rehearse cutover and rollback criteria including post-cutover writes"
+    "Switch DNS after a basic target health probe and validate downstream dependencies on real traffic",
+    "Test the migrated EC2 instance with the production DNS name before validating the database",
+    "Run tests against the isolated launch and verify application data and dependencies before DNS cutover",
+    "Terminate the source VM after starting the target to ensure no simultaneous application sessions",
+    "Rehearse cutover and rollback criteria, including how to reconcile writes accepted after the change"
    ],
    "answer": [
     2,
     4
    ],
-   "explain": "A sai vì lifecycle không đồng bộ giao dịch. B sai vì chuyển tải trước khi xác minh phụ thuộc. C đúng vì kiểm chức năng mà không chạm dữ liệu production. D sai vì mất đường lui. E đúng vì đảm bảo biết lúc quay lại và cách xử lý dữ liệu mới.",
+   "explain": "C và E xác thực đích trước traffic và giữ khả năng quay lui cả với ghi mới. A health probe không chứng minh dependency. B đổi DNS quá sớm. D xóa hệ thống cần cho rollback.",
    "signal": "Test cô lập, kiểm cutover và tiêu chí rollback trước đổi traffic.",
    "module": "1201"
   },
@@ -402,15 +402,15 @@
    "q": "An application has dozens of terabytes of files and remains online throughout a WAN transfer. A short final freeze is allowed and the migration must preserve updates made after the initial pass. Which plan minimizes cutover work?",
    "qVi": "Ứng dụng có nhiều terabyte tệp và tiếp tục chạy khi truyền qua WAN. Chấp nhận ngừng ghi ngắn ở cuối và phải giữ cập nhật sau lượt đầu. Chọn kế hoạch nào giảm việc lúc cutover?",
    "options": [
-    "Wait for the freeze and transfer the whole dataset for the first time",
-    "Keep both shares writable with no reconciliation",
-    "Copy only the last modified directory",
-    "Seed the target with DataSync, run incremental passes, freeze source writers and verify a final task"
+    "Freeze source writes and run the first complete DataSync task during the approved final cutover",
+    "Run incremental DataSync passes but leave both source and target shares writable during final verification",
+    "Seed and freeze the shares, then copy changes from directories selected from an application-maintained file list",
+    "Seed with DataSync, run incremental passes, then freeze source writes and verify a final transfer"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì tăng thời gian ngừng ghi. B sai vì dễ phát sinh lệch dữ liệu và xung đột. C sai vì có thể bỏ cập nhật ở nơi khác. D đúng vì tách phần lớn truyền khỏi downtime và kiểm lần cuối.",
+   "explain": "D đúng vì giảm việc trong freeze và giữ cập nhật sau bản seed. A chuyển toàn bộ trong cửa sổ ngắn. B có thể phân kỳ vì ghi hai phía. C bộ thư mục chọn lọc có thể bỏ sót thay đổi.",
    "signal": "Sao chép nền và delta, dừng writer cho lượt cuối.",
    "module": "1201"
   },
@@ -419,15 +419,15 @@
    "q": "A fleet needs ongoing protection after the migration program closes. Operators want point-in-time recovery launches in a separate location and regular drills, not a permanent list of pending migration cutovers. Which service model fits?",
    "qVi": "Fleet cần được bảo vệ tiếp sau khi chương trình di chuyển kết thúc. Vận hành muốn khởi chạy điểm phục hồi ở nơi riêng và diễn tập thường xuyên thay vì danh sách cutover tồn đọng. Mô hình nào phù hợp?",
    "options": [
-    "Configure AWS Elastic Disaster Recovery for protected workloads and run drill launches",
-    "Keep EBS volume metrics in a central dashboard only",
-    "Use Route 53 routing without staging or recovery data",
-    "Keep only unfinished AWS MGN test launches as the long-term DR strategy"
+    "Protect the workloads with AWS Elastic Disaster Recovery and schedule isolated recovery drills",
+    "Schedule cross-Region AWS Backup copies every night and restore the most recent scheduled backup during drills",
+    "Maintain a second compute environment and use Route 53 health checks without replicating source disks",
+    "Leave all servers enrolled in AWS Transform MGN and repeat migration test launches instead of closing cutovers"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì duy trì replication phục hồi và kiểm tra định kỳ. B sai vì giám sát không tạo điểm phục hồi. C sai vì đổi DNS không tạo máy phục hồi. D sai vì chương trình migrate không thay quy trình phục hồi liên tục.",
+   "explain": "A đúng vì có replication và recovery drill định kỳ cho workload hoạt động. B chỉ có mốc bản sao theo lịch, không có chuỗi điểm phục hồi liên tục được yêu cầu. C không giữ dữ liệu recovery. D tiếp tục dùng workflow di trú chưa đóng thay cho trạng thái DR lâu dài.",
    "signal": "DRS cho bảo vệ liên tục và recovery drills.",
    "module": "1201"
   },
@@ -436,15 +436,15 @@
    "q": "A monolith runs an embedded database that the team wants to stop operating. Application SQL and interfaces must remain compatible during the cloud move, while rewriting business capabilities is deferred. Which approach fits?",
    "qVi": "Monolith có DB nhúng mà đội muốn thôi vận hành. SQL và giao diện phải giữ tương thích khi lên cloud, còn viết lại nghiệp vụ làm sau. Nên chọn cách nào?",
    "options": [
-    "Install the same self-managed engine on EC2",
-    "Move to a supported managed relational engine and validate compatibility before cutover",
-    "Decompose the entire monolith and replace SQL with DynamoDB now",
-    "Delete dependencies on the database and use cache as sole storage"
+    "Rehost the embedded database on EC2 with the same self-managed engine and keep the client connection API",
+    "Replatform to a supported managed relational engine and validate SQL and interface compatibility before cutover",
+    "Replace relational access with DynamoDB calls and move the extracted business capabilities into their own services",
+    "Put the monolith on ECS and package the existing embedded database in the same task definition"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì giữ yêu cầu tự vận hành DB. B đúng vì giảm vận hành DB với thay đổi ứng dụng có giới hạn. C sai vì đổi mô hình dữ liệu và mở rộng phạm vi refactor. D sai vì không giữ giao diện và độ bền.",
+   "explain": "B đúng vì giữ giao diện cần thiết, chuyển vận hành DB sang dịch vụ quản lý và hoãn refactor. A và D vẫn tự vận hành DB. C thay giao diện SQL và tách nghiệp vụ ngay.",
    "signal": "Replatform sang DB quản lý tương thích, giữ mã nghiệp vụ.",
    "module": "1202"
   },
@@ -453,15 +453,15 @@
    "q": "A media portal must modernize one submission API during normal business hours. Old clients cannot change endpoints and unrelated functions must remain on the legacy system. Which migration pattern satisfies the requirements?",
    "qVi": "Cổng truyền thông cần hiện đại hóa một API nộp hồ sơ trong giờ làm việc. Client cũ không đổi endpoint và các chức năng khác phải ở hệ cũ. Mẫu nào đáp ứng?",
    "options": [
-    "Move every backend capability at once",
-    "Use a DNS-only split by request path",
-    "Place stable routing in front and direct only the migrated route to the new service",
-    "Require all clients to adopt a new endpoint in one release"
+    "Put an ALB in front of the new service and switch every path on the existing hostname to its target group",
+    "Configure Route 53 weighted records for the shared hostname and split viewers between old and new deployments",
+    "Keep a stable entry point and route only the migrated API path to the replacement service",
+    "Publish the submission API under a new hostname and leave all other routes on the legacy listener"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì không giữ các chức năng khác ở hệ cũ. B sai vì dNS không thấy HTTP path. C đúng vì giữ contract và đổi riêng một capability. D sai vì vi phạm tương thích client.",
+   "explain": "C đúng vì chỉ route mới chuyển và client dùng đường vào cũ. A chuyển cả chức năng khác. B DNS không xét theo path. D yêu cầu đổi endpoint.",
    "signal": "Strangler fig chuyển từng route qua một front door.",
    "module": "1202"
   },
@@ -470,15 +470,15 @@
    "q": "A retailer will split a legacy application by business capability. The old and new systems must co-exist for months, and the new service cannot safely depend on the legacy schema. Which design reduces coupling?",
    "qVi": "Nhà bán lẻ sẽ chia ứng dụng cũ theo nghiệp vụ. Hệ cũ và mới cùng tồn tại nhiều tháng, dịch vụ mới không thể phụ thuộc trực tiếp schema cũ. Thiết kế nào giảm coupling?",
    "options": [
-    "Freeze all legacy writes for the duration of coexistence",
-    "Write both services directly into all the same tables",
-    "Use ALB stickiness as the data contract",
-    "Use a defined service contract and an anti-corruption layer to translate legacy interactions"
+    "Expose the legacy database as the shared data interface and constrain both services to its existing column definitions",
+    "Let both services use SQL against shared tables and coordinate database deployment with migration tooling",
+    "Give the new service an API facade that passes the legacy SQL schema verbatim to its callers",
+    "Define a service contract and use an anti-corruption layer to translate interactions with the legacy system"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì không đáp ứng vận hành nhiều tháng. B sai vì tạo coupling chặt và tranh chấp dữ liệu. C sai vì stickiness chỉ chọn target, không đổi mô hình dữ liệu. D đúng vì cách ly mô hình cũ khỏi domain mới khi chạy song song.",
+   "explain": "D đúng vì lớp dịch bảo vệ mô hình mới khỏi schema cũ trong giai đoạn cùng tồn tại. A và B phụ thuộc bảng cũ. C facade vẫn để lộ schema cũ.",
    "signal": "Tách quyền sở hữu dữ liệu qua hợp đồng dịch vụ và lớp chuyển đổi.",
    "module": "1202"
   },
@@ -487,17 +487,17 @@
    "q": "A bank needs comparable Java artifacts for a selected COBOL capability rather than a full portfolio conversion. It can provide source artifacts and baseline output traces. Which two actions protect functional equivalence during refactoring? (Choose two.)",
    "qVi": "Ngân hàng chỉ cần artifact Java cho một nghiệp vụ COBOL thay vì chuyển cả danh mục. Họ có mã nguồn và trace đầu ra chuẩn. Hai việc nào bảo vệ tính tương đương khi refactor? (Chọn hai.)",
    "options": [
-    "Treat a successful Java compilation as proof of equivalence",
-    "Verify only compute spend between both environments",
-    "Use AWS Transform mainframe analysis and refactoring for the selected scope",
-    "Decommission the mainframe before collecting baselines",
-    "Compare transformed outputs with representative legacy transactions and batch runs"
+    "Build the generated Java in CI and certify functional equivalence when compilation and packaging succeed",
+    "Measure CPU, memory, and runtime on both environments using the same benchmark workload",
+    "Analyze and refactor the selected COBOL capability with AWS Transform mainframe tooling",
+    "Refactor the full COBOL portfolio before choosing the capability that will be validated with test data",
+    "Replay representative online and batch inputs and compare transformed outputs against the legacy baselines"
    ],
    "answer": [
     2,
     4
    ],
-   "explain": "A sai vì biên dịch không kiểm nghiệp vụ hay trình tự xử lý. B sai vì chi phí không chứng minh cùng ngữ nghĩa. C đúng vì giới hạn nghiệp vụ và phân tích phụ thuộc của hiện vật. D sai vì mất dữ liệu so sánh. E đúng vì xác nhận hành vi bằng kết quả đối chiếu thực tế.",
+   "explain": "C giới hạn chuyển đổi và E xác thực kết quả nghiệp vụ. A build không kiểm hành vi. B khớp hiệu năng không chứng minh đầu ra giống nhau. D vượt phạm vi capability.",
    "signal": "Phân tích scope và đối chiếu đầu ra có tính đại diện.",
    "module": "1202"
   },
@@ -506,15 +506,15 @@
    "q": "An application is being packaged into a container. The scheduler may replace tasks freely, but a single local directory stores authoritative claims uploaded by users. What should change before moving to stateless tasks?",
    "qVi": "Ứng dụng được đóng gói container. Scheduler có thể thay task, nhưng thư mục cục bộ đang giữ hồ sơ gốc do người dùng tải. Cần thay đổi gì trước khi sang task stateless?",
    "options": [
-    "Move uploads to a durable external store that fits the access pattern and verify application recovery from task replacement",
-    "Put every uploaded claim into the container image",
-    "Increase task CPU allocation only",
-    "Use a new anonymous container volume on each task"
+    "Move uploads to durable external storage and verify claim access after replacing application tasks",
+    "Persist documents in an EBS volume scoped to an individual ECS task and delete the volume with that task",
+    "Build claim files from the current directory into the image and publish one image for each application release",
+    "Mount per-task ephemeral storage for uploads and give every replacement the same container mount path"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì dữ liệu không phụ thuộc filesystem tạm và việc thay task được kiểm. B sai vì ảnh phát hành bất biến không phù hợp dữ liệu ghi khi chạy. C sai vì không bảo vệ dữ liệu khi task biến mất. D sai vì dữ liệu vẫn không có namespace bền dùng chung.",
+   "explain": "A đúng vì vòng đời file tách khỏi task và kiểm đã truy cập lại được. B mất volume cùng task. C các upload mới không có trong image bất biến. D cùng path không đồng nghĩa cùng dữ liệu.",
    "signal": "Đưa dữ liệu lâu dài ra khỏi vòng đời container.",
    "module": "1202"
   },
@@ -523,15 +523,15 @@
    "q": "A batch billing migration has an inflexible settlement calendar. The replacement must prove consistent rounding and job ordering before it takes over, and replaying a representative input set is permitted. Which test strategy fits?",
    "qVi": "Di chuyển batch tính phí có lịch đối soát cứng. Hệ mới phải chứng minh làm tròn và thứ tự job đúng trước khi nhận việc, và được replay bộ đầu vào đại diện. Nên thử thế nào?",
    "options": [
-    "Check only that containers are healthy behind the load balancer",
-    "Run old and new batch implementations on matching inputs in isolated environments and reconcile outputs",
-    "Generate random data independently for the two implementations",
-    "Switch immediately and compare customer complaints"
+    "Check container health and compare the new batch system's elapsed runtime with the current schedule",
+    "Run both batch versions with matching inputs in isolation and reconcile the ordered billing outputs",
+    "Run the two implementations against independently generated data and compare overall invoice totals",
+    "Deploy the replacement for one settlement cycle and compare billed totals after customer invoices are issued"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì health không xác minh tính tiền. B đúng vì phát hiện sai logic và thứ tự trước cutover. C sai vì khó quy chênh lệch vào logic khi input khác. D sai vì phát hiện sau khi thanh toán, quá muộn.",
+   "explain": "B đúng vì kiểm thứ tự và làm tròn trên cùng dữ liệu trước chuyển. A health không kiểm quy tắc nghiệp vụ. C đầu vào khác nên không đối soát đúng. D phát hiện sai sau khi đã dùng chính thức.",
    "signal": "So sánh kết quả nghiệp vụ đầu cuối từ cùng input.",
    "module": "1202"
   },
@@ -540,15 +540,15 @@
    "q": "A mainframe team cannot change business logic during the initial move. The preferred target must preserve compatible runtime behavior and allow later modularization as an independent project. Which path should the team evaluate first?",
    "qVi": "Đội mainframe không thể đổi logic nghiệp vụ trong lần chuyển đầu. Đích cần giữ hành vi runtime tương thích và cho phép tách dần ở dự án riêng. Nên đánh giá hướng nào trước?",
    "options": [
-    "Convert every screen to JavaScript before assessing runtime",
-    "Replace the transactional component with an S3 archive",
-    "Evaluate an AWS-supported replatform runtime and validate compatibility with the existing workload",
-    "Start with a full cloud-native rewrite of every subsystem"
+    "Convert screen handling and business routines into Java as part of the first runtime migration",
+    "Replace online transaction processing with a read-only store built from S3 historical exports",
+    "Evaluate an AWS-supported replatform runtime and validate existing workload compatibility",
+    "Make a full cloud-native refactor the first phase and preserve the old batch schedule in the rewrite"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì đổi giao diện chưa giải quyết tương thích runtime. B sai vì lưu object không chạy giao dịch. C đúng vì chuyển môi trường chạy trong khi giữ ứng dụng nhiều nhất có thể. D sai vì vi phạm ràng buộc giữ logic khi chuyển đầu.",
+   "explain": "C đúng vì thử giữ logic và hành vi runtime trước khi tách module. A và D thay đổi mã ngay. B không giữ hoạt động giao dịch.",
    "signal": "Replatform tương thích khi phạm vi chưa cho viết lại logic.",
    "module": "1202"
   },
@@ -557,15 +557,15 @@
    "q": "A shipping system extracts a route-planning service from a monolith. Its events can be delivered more than once and deployments may happen in different weeks. What should the team build into the migration?",
    "qVi": "Hệ thống giao hàng tách dịch vụ lập tuyến khỏi monolith. Event có thể đến nhiều lần và hai bên triển khai lệch tuần. Cần đưa gì vào quá trình chuyển?",
    "options": [
-    "Use timestamp only as a guarantee of exactly-once delivery",
-    "Remove retry handling from all consumers",
-    "Require each environment to deploy both systems within the same second",
-    "Version the event contract compatibly and make consumers deduplicate by operation ID"
+    "Use the message creation timestamp as the deduplication key and publish schemas without a compatibility policy",
+    "Use SQS FIFO content-based deduplication and make breaking schema changes in each planned release",
+    "Agree on simultaneous producer and consumer releases and keep retry handling at the transport layer",
+    "Version event contracts compatibly and let consumers deduplicate processing using stable operation IDs"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì thời gian không đảm bảo duy nhất hay thứ tự toàn hệ. B sai vì mất khả năng phục hồi lỗi tạm thời. C sai vì không thực tế và không chống delivery trùng. D đúng vì giảm lỗi lệch phiên và tránh tác dụng phụ từ event lặp.",
+   "explain": "D đúng vì tương thích các đợt deploy độc lập và chống xử lý trùng ở consumer. A timestamp không định danh chắc chắn thao tác. B dedup có cửa sổ và schema phá vỡ consumer cũ. C buộc cùng lịch deploy.",
    "signal": "Hợp đồng sự kiện tương thích và xử lý idempotent.",
    "module": "1202"
   },
@@ -574,17 +574,17 @@
    "q": "A migration combines a new service with an unchanged legacy ledger. Both must agree which side can modify a given account after the transfer, and the team needs failures to be diagnosable. Which two practices fit? (Choose two.)",
    "qVi": "Di chuyển dùng dịch vụ mới cùng sổ cái cũ chưa đổi. Hai bên phải thống nhất bên nào được sửa từng tài khoản sau khi chuyển, đồng thời lỗi phải chẩn đoán được. Chọn hai biện pháp nào? (Chọn hai.)",
    "options": [
-    "Delete the legacy audit trail after the first successful read",
-    "Define a single authoritative writer for each migrated account and gate ownership changes",
-    "Capture and reconcile migration checkpoints with a tracked operation ID",
-    "Rely on a shorter DNS TTL as the only reconciliation measure",
-    "Allow both systems to write freely and compare later"
+    "Keep legacy audit logs unchanged but record account ownership switches as untracked operator approvals",
+    "Assign each account one authoritative writer and gate the migration ownership switch for that account",
+    "Record checkpoints under stable migration operation IDs and reconcile each operation before completion",
+    "Use Route 53 to direct all traffic to the designated service and infer account-level ownership from DNS",
+    "Permit both services to write during the transfer window and reconcile their ledgers from daily exports"
    ],
    "answer": [
     1,
     2
    ],
-   "explain": "A sai vì mất bằng chứng chẩn đoán trong giai đoạn chuyển. B đúng vì loại tình trạng hai hệ ghi cạnh tranh không được điều phối. C đúng vì có thể phát hiện và điều tra mục bị thiếu hoặc lặp. D sai vì dNS không kiểm dữ liệu. E sai vì tạo xung đột và không xác định quyền sở hữu.",
+   "explain": "B và C giữ một writer và cho truy nguyên lỗi. A thiếu định danh giao dịch chuyển quyền để đối soát. D DNS không khóa quyền ghi từng account. E cho ghi đồng thời.",
    "signal": "Một writer cho mỗi dữ liệu và đối soát trước khi đổi quyền ghi.",
    "module": "1202"
   },
@@ -593,15 +593,15 @@
    "q": "A small portal can tolerate a long recovery, and a regional outage must not destroy its only restore point. It must minimize standby compute spend and can rebuild from templates. Which pattern fits?",
    "qVi": "Cổng nhỏ chịu được thời gian phục hồi dài nhưng sự cố Region không được phá hủy điểm khôi phục duy nhất. Nó muốn tối thiểu chi compute dự phòng và có thể dựng lại từ template. Chọn mô hình nào?",
    "options": [
-    "Use cross-Region backup copies and rehearse restoring infrastructure and data",
-    "Keep a spare EC2 host without data or infrastructure definitions",
-    "Keep all backups in the primary Region only",
-    "Run active-active stacks in both Regions"
+    "Copy backups to a recovery Region and rehearse restoring data and rebuilding infrastructure from templates",
+    "Keep a warm secondary stack running beside a cross-Region copy of the backup repository",
+    "Retain encrypted and versioned backups in multiple Availability Zones of the primary Region",
+    "Run a scaled-down active-active service in two Regions with continuous database replication"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì không chạy fleet dự phòng thường trực nhưng vẫn có tài nguyên phục hồi. B sai vì không phục hồi được ứng dụng đầy đủ. C sai vì không bảo vệ trước mất Region. D sai vì chi phí cao hơn yêu cầu RTO.",
+   "explain": "A đúng vì bản dự phòng ở Region khác và không cần compute chờ. B và D có phí compute thường trực. C sự cố Region vẫn đe dọa mọi bản.",
    "signal": "RTO rộng, chi phí thấp, bản backup ở Region khác.",
    "module": "1301"
   },
@@ -610,15 +610,15 @@
    "q": "An online booking site can accept a brief failover. It must keep its database ready in a second Region and needs a scaled-down application stack already serving health requests. Which pattern meets the target without full duplicate capacity?",
    "qVi": "Site đặt chỗ chấp nhận failover ngắn. DB phải sẵn sàng ở Region thứ hai và stack ứng dụng thu nhỏ phải trả health request. Mẫu nào đạt mục tiêu không nhân đôi toàn công suất?",
    "options": [
-    "Deploy full active-active capacity in both Regions",
-    "Deploy warm standby with continuous replication and preplanned scale-out",
-    "Use pilot light with all application compute turned off",
-    "Use backup and restore from scratch"
+    "Run a full-capacity booking stack in both Regions with continuous database replication and automated traffic shifting",
+    "Deploy warm standby with a replicated database and a scaled-down app tier ready to scale out",
+    "Replicate the database and register the secondary targets after launching application compute during failover",
+    "Copy scheduled backups to the secondary Region and restore the full data and application stack when needed"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì đáp ứng kỹ thuật nhưng không đạt mục tiêu tránh công suất trùng đầy đủ. B đúng vì có đường phục vụ sẵn và tăng công suất sau khi chuyển tải. C sai vì không thể phục vụ health request trước khôi phục. D sai vì không có stack kiểm tra sức khỏe sẵn.",
+   "explain": "B đúng vì đã có app tối thiểu và DB sẵn, không giữ cả đỉnh công suất. A chi phí trùng đầy đủ. C app chưa phục vụ health. D DB chưa sẵn sàng.",
    "signal": "Warm standby có stack chạy thu nhỏ.",
    "module": "1301"
   },
@@ -627,15 +627,15 @@
    "q": "A warehouse must recover a full application stack after a Regional loss. It can boot the stateless tier from IaC after failover but needs its core datastore replicated continuously. Which strategy minimizes running components at the recovery site?",
    "qVi": "Kho phải phục hồi toàn bộ stack khi mất Region. Tầng stateless được dựng bằng IaC lúc failover, nhưng kho dữ liệu lõi phải replicate liên tục. Mô hình nào giữ ít thành phần đang chạy ở đích nhất?",
    "options": [
-    "Retain only periodic backups",
-    "Keep a full production-size secondary stack live",
-    "Maintain a live replicated data tier and deploy application capacity during recovery",
-    "Use only Zone redundancy in the primary Region"
+    "Keep frequent cross-Region snapshots and restore the database and application resources from those snapshots",
+    "Maintain a production-sized replica environment with both the database and stateless tier running",
+    "Replicate the data tier continuously and provision the stateless tier from IaC during recovery",
+    "Replicate the datastore across Availability Zones and keep IaC files available in the primary Region"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì không đáp ứng replication liên tục. B sai vì chạy nhiều thành phần hơn mục tiêu. C đúng vì giữ dữ liệu cập nhật mà không chạy stack ứng dụng thường trực. D sai vì không chịu được mất toàn Region.",
+   "explain": "C đúng vì chỉ tầng cần liên tục chạy trước khi mất Region. A không sao chép dữ liệu liên tục. B chạy thừa app ở đích. D bảo vệ AZ chứ không phải Region.",
    "signal": "Pilot light chỉ duy trì lõi dữ liệu sẵn sàng.",
    "module": "1301"
   },
@@ -644,15 +644,15 @@
    "q": "A DNS failover exercise reports that traffic shifted but users still could not complete checkout. The outage clock ends only when a business transaction succeeds in the alternate Region. What should be measured?",
    "qVi": "Diễn tập DNS báo đã chuyển tải nhưng người dùng chưa checkout được. Đồng hồ sự cố chỉ dừng khi giao dịch nghiệp vụ thành công ở Region dự phòng. Nên đo gì?",
    "options": [
-    "Use replication lag alone as the RTO",
-    "Use DNS propagation time as the complete RTO",
-    "Count the number of route changes in CloudTrail",
-    "Measure elapsed time until a representative checkout succeeds on the recovery stack"
+    "Record secondary database replication lag at the time the recovery workflow starts",
+    "Measure time until Route 53 stops returning the primary answers from the authoritative name server",
+    "Stop the measurement when the secondary load balancer reports healthy targets and receives requests",
+    "Measure until a representative checkout succeeds against the alternate Region's recovery stack"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì lag liên quan RPO, không phải thời gian khôi phục. B sai vì không tính data plane và chức năng checkout. C sai vì số thao tác không đánh giá dịch vụ đã hoạt động. D đúng vì đo toàn chuỗi từ khôi phục dependency đến trải nghiệm người dùng.",
+   "explain": "D đúng vì đồng hồ dừng khi nghiệp vụ hoạt động. A lag đo dữ liệu, không đo phục hồi giao dịch. B DNS mới không chứng minh app chạy được. C health và request đến chưa chứng minh checkout thành công.",
    "signal": "RTO từ mất dịch vụ đến giao dịch kiểm chứng được.",
    "module": "1301"
   },
@@ -661,15 +661,15 @@
    "q": "A recovery team finds the secondary stack works only when it can retrieve secrets and deployment assets from the failed Region. These dependencies are tested in peacetime but follow the primary by default. Which change fixes the design?",
    "qVi": "Đội phục hồi thấy stack dự phòng chỉ chạy khi lấy được secret và artifact từ Region đã lỗi. Các phụ thuộc đã thử lúc bình thường nhưng mặc định dùng Region chính. Cần đổi gì?",
    "options": [
-    "Replicate or stage necessary secrets, images and artifacts in the recovery Region and test without the primary",
-    "Retain only historical stack outputs in the primary account",
-    "Reduce Route 53 TTL but leave all assets in the primary",
-    "Raise primary availability target without test changes"
+    "Stage secrets, images, and release artifacts in the recovery Region and test with the primary unavailable",
+    "Mirror deployment images into the recovery Region and keep retrieving all secrets from the primary endpoint",
+    "Replicate secrets into the recovery Region and resolve all build artifacts from the primary artifact bucket",
+    "Add cross-account grants for secondary services to read the same secrets and images in the primary Region"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì loại phụ thuộc vòng vào Region đang lỗi. B sai vì không có artifact dù biết cấu hình cũ. C sai vì dNS chuyển nhanh hơn nhưng không khởi động được. D sai vì không chứng minh Region dự phòng tự hoạt động.",
+   "explain": "A đúng vì mọi dependency nêu trên có bản cục bộ và đã thử không dùng nguồn. B còn phụ thuộc secrets. C còn phụ thuộc artifact. D quyền mới không loại phụ thuộc Region lỗi.",
    "signal": "Chuẩn bị dependency phục hồi tại Region đích và thử không dùng nguồn.",
    "module": "1301"
   },
@@ -678,15 +678,15 @@
    "q": "An EC2 fleet protects continuously changing disks using AWS Elastic Disaster Recovery. The security team requires a non-disruptive drill with no production DNS and no writing to the live dependencies. What should the team do?",
    "qVi": "Fleet EC2 bảo vệ ổ thay đổi liên tục bằng AWS Elastic Disaster Recovery. Bảo mật yêu cầu diễn tập không gián đoạn, không đổi DNS production và không ghi vào phụ thuộc thật. Nên làm gì?",
    "options": [
-    "Run FIS on all production instances simultaneously",
-    "Launch drill instances using isolated target settings and validate them against test dependencies",
-    "Perform a real failover and change production DNS immediately",
-    "Disable replication and export each EBS volume manually"
+    "Run an isolated AWS FIS dependency test against the production fleet and observe its replication health",
+    "Launch DRS drill instances into isolated target networks and validate them against test dependencies",
+    "Launch recovery instances and move production DNS to the recovery endpoint for synthetic checkout tests",
+    "Launch DRS drill instances in the recovery VPC and connect them to the live production database for validation"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì không kiểm chứng cách khởi chạy DRS cô lập. B đúng vì kiểm recovery point và khả năng boot mà không chuyển traffic thật. C sai vì gây gián đoạn trái phạm vi diễn tập. D sai vì mất bảo vệ hiện có và tăng thao tác.",
+   "explain": "B đúng vì thử bản phục hồi mà không đổi DNS hay ghi vào hệ live. A tạo lỗi trên fleet đang phục vụ, không thử launch. C đổi DNS production. D có thể ghi dữ liệu production.",
    "signal": "DRS drill launch với mạng và cấu hình cô lập.",
    "module": "1301"
   }

@@ -246,186 +246,186 @@
   {
    "q": "A monitoring vendor needs read access to many customers' AWS accounts through a cross-account role. The security team is concerned that one customer could supply another customer's role ARN to the vendor and cause the vendor to read that other customer's data. What should the role's trust policy include?",
    "options": [
-    "A condition requiring MFA for the vendor's users",
-    "The vendor's account ID with a condition on a unique sts:ExternalId for each customer",
-    "The vendor's root user ARN only",
-    "An IP address condition for the vendor's offices"
+    "Trust the vendor role and require MFA for eligible callers in the trust policy",
+    "Trust the vendor account and require a tenant-specific sts:ExternalId in AssumeRole",
+    "Limit the trusted principal to the vendor's dedicated AWS monitoring execution role",
+    "Trust the vendor role and use aws:SourceIp to restrict assumption to the vendor's network"
    ],
    "answer": [
     1
    ],
-   "explain": "The external ID, unique per customer and supplied in the AssumeRole call, prevents the confused deputy problem: only the real customer's ID matches its own role. MFA does not help for a service-to-service call, the root ARN does not address the confusion, and IP conditions do not distinguish between customers."
+   "explain": "B đúng vì external ID riêng ràng buộc yêu cầu với đúng khách hàng. A MFA xác minh người gọi chứ không phân biệt khách hàng. C cùng role nhà cung cấp vẫn phục vụ nhiều khách hàng. D các phiên dùng chung mạng vendor nên IP không phân biệt khách hàng."
   },
   {
    "q": "A company wants developers to create IAM roles for their applications and attach policies, but must make sure no developer can create or modify a role to gain more access than the developers' own limit. What is the best approach?",
    "options": [
-    "Put the developers in a group with a permissions boundary attached",
-    "Give developers iam:* and rely on CloudTrail alerts",
-    "Allow role creation only when the new role carries a specified permissions boundary (iam:PermissionsBoundary condition) and deny deleting the boundary",
-    "Attach AdministratorAccess to a single break-glass user instead"
+    "Apply an IAM permissions boundary to each developer principal and allow them to create application roles with policy attachment",
+    "Allow IAM role creation and policy attachment, then use CloudTrail and EventBridge to alert on privileged grants",
+    "Require an approved iam:PermissionsBoundary when creating application roles and protect it from replacement, edits, and removal",
+    "Limit role creation and policy attachment to a platform execution role that applies a permissions boundary on request"
    ],
    "answer": [
     2
    ],
-   "explain": "Requiring the boundary through a condition means every created role is capped, so even an over-permissive attached policy cannot escalate. Boundaries cannot be attached to groups. Alerts are reactive, and the break-glass option does not meet the self-service requirement."
+   "explain": "C đúng vì giới hạn role mới và giữ nguyên trần quyền khi gắn policy. A boundary của developer không tự áp cho role tạo ra. B cảnh báo sau khi cấp quyền. D chuyển tác vụ sang platform thay vì cho developer quản lý trực tiếp."
   },
   {
    "q": "A job running as an IAM user in account A scans a DynamoDB table in account A and must write results to an S3 bucket in account B in a single run, keeping access to the table. What is the simplest solution?",
    "options": [
-    "Have the job assume an administrator role in account B",
-    "Copy the table to account B first",
-    "Add a bucket policy in account B that allows the user from account A to put objects",
-    "Create an IAM user in account B and store its access keys in the job"
+    "Create a write role in account B and change the job to maintain separate temporary sessions for both accounts",
+    "Replicate the DynamoDB data into account B and run the scan and S3 write against resources there",
+    "Grant the account A user s3:PutObject via its IAM policy and account B's bucket policy",
+    "Create an IAM user in B with a bucket-scoped identity policy and have the job use a second access key"
    ],
    "answer": [
     2
    ],
-   "explain": "A resource-based policy lets the user keep its own permissions while accessing the bucket. Assuming a role in B would drop the permissions to read the table in A. Copying adds work, and long-term keys are a poor practice."
+   "explain": "C đúng vì cấp quyền chéo tài khoản mà dùng một danh tính hiện có. A cần thêm role và xử lý nhiều phiên. B sao chép table và đổi nguồn đọc. D cần thêm bộ thông tin xác thực dài hạn."
   },
   {
    "q": "A mobile game lets players sign in with Google or Facebook and also play as guests. Players store progress files in their own prefix of an S3 bucket. The team wants least privilege and no AWS credentials in the app. What should be used?",
    "options": [
-    "IAM users created per player",
-    "A Cognito identity pool with authenticated and guest roles, and an S3 policy using the identity ${cognito-identity.amazonaws.com:sub} in the resource path",
-    "AssumeRoleWithWebIdentity called directly with a shared role",
-    "A custom identity broker running on EC2"
+    "Create one bucket-scoped IAM user per player and include the access keys in that player's mobile configuration",
+    "Use a Cognito identity pool with authenticated and guest roles and scope S3 prefixes by cognito-identity.amazonaws.com:sub",
+    "Exchange social identity tokens for STS role credentials and scope S3 keys using the token subject",
+    "Use a Cognito identity pool for social and guest players and grant both roles access across the progress bucket"
    ],
    "answer": [
     1
    ],
-   "explain": "Cognito supports social sign-in and anonymous users, hands out temporary credentials through STS, and its identity variable scopes each player to their own prefix. Per-player IAM users do not scale, direct web identity calls are not recommended, and a broker is meant for non-SAML corporate IdPs."
+   "explain": "B đúng vì cấp quyền tạm thời cho cả guest và tài khoản đăng nhập, theo prefix mỗi người. A đưa access key dài hạn vào client. C yêu cầu token social nên thiếu guest. D role truy cập prefix của người khác."
   },
   {
    "q": "A company with an on-premises Active Directory wants EC2 Windows servers and RDS for SQL Server in AWS to use corporate identities with Windows authentication. A Direct Connect link is in place. The AD team accepts creating a trust but will not copy user objects. What should the solutions architect deploy?",
    "options": [
-    "AD Connector",
-    "Simple AD with a one-way trust",
-    "AWS Managed Microsoft AD with a forest trust to the on-premises AD",
-    "Cognito user pools federated to the AD"
+    "Use AD Connector to join the EC2 Windows instances and configure RDS for SQL Server with SQL logins",
+    "Set up an independent AWS Managed Microsoft AD and provision new accounts corresponding to the corporate users",
+    "Deploy AWS Managed Microsoft AD and establish a forest trust with the on-premises AD",
+    "Run EC2 domain controllers for a second forest and synchronize user identities into AWS"
    ],
    "answer": [
     2
    ],
-   "explain": "RDS for SQL Server integrates with Managed Microsoft AD, and a forest trust lets corporate users authenticate without copying objects. AD Connector does not support RDS for SQL Server or trusts. Simple AD supports no trust (and is closed to new customers). Cognito does not provide Windows domain services."
+   "explain": "C đúng vì trust dùng danh tính hiện có cho Windows authentication mà không sao chép người dùng. A RDS dùng SQL login thay vì Windows authentication. B tạo thêm đối tượng user. D đồng bộ danh tính vào forest khác, trái yêu cầu không sao chép."
   },
   {
    "q": "An operations team wants a least-privilege policy for an application role that has been running for two months with broad permissions. They want the policy to list only the actions that were actually used. Which TWO steps should they take?",
    "options": [
-    "Enable CloudTrail logging of management events for the account if not already enabled",
-    "Use IAM Access Analyzer policy generation for the role over the activity period",
-    "Attach AdministratorAccess to simplify the policy",
-    "Use Access Advisor to delete the role",
-    "Add a permissions boundary to the role's group"
+    "Enable a CloudTrail trail to capture applicable management events for the role's observation period",
+    "Generate a candidate policy in IAM Access Analyzer from the role's recorded activity for the observation period",
+    "Generate an IAM last-accessed report and grant all actions for every listed service with recent activity",
+    "Review CloudTrail Event History and copy policies from workloads that call similar management APIs",
+    "Add IAM Access Analyzer unused access findings and apply any suggested removals for the whole account"
    ],
    "answer": [
     0,
     1
    ],
-   "explain": "Policy generation reads CloudTrail activity (up to 90 days) to draft a policy containing only used actions, so CloudTrail must be recording. Administrator access does the opposite, deleting the role is not the goal, and groups cannot have boundaries."
+   "explain": "A và B cung cấp trail và mẫu chính sách dựa trên hoạt động đã ghi. B có chi tiết action cho các dịch vụ được hỗ trợ. C mở quyền toàn dịch vụ thay vì lọc action. D dùng hoạt động workload khác. E tìm quyền không dùng theo cấu hình analyzer, không sinh policy từ trail của khoảng cần xét."
   },
   {
    "q": "An organisation has 180 accounts, and an audit found many broad roles copied from old templates. Security wants a continuous, organisation-wide view of unused roles and permissions, with suggested policy changes. What is recommended?",
    "options": [
-    "Generate policies from CloudTrail for each role, one by one",
-    "An AWS Config rule that flags roles with AdministratorAccess",
-    "Download the IAM credential report for each account monthly",
-    "An unused access analyser with the organisation as the zone of trust, using its recommendations to remove permissions"
+    "Generate policies using Access Analyzer from each member role's CloudTrail history on a scheduled basis",
+    "Deploy an AWS Config rule across accounts to flag roles with the AdministratorAccess policy attached",
+    "Collect each account's IAM last-accessed reports and consolidate the outputs in a scheduled workflow",
+    "Enable the IAM Access Analyzer unused access analyzer for the organization and review policy recommendations"
    ],
    "answer": [
     3
    ],
-   "explain": "Continuous, organisation-wide, unused, with recommendations means the unused access analyser. Policy generation helps for one role, not a continuous view of 180 accounts. A Config rule finds only one named policy. The credential report covers only users and keys per account, with no permission detail."
+   "explain": "D đúng vì tìm liên tục role và quyền không dùng ở phạm vi tổ chức. A cần chạy quy trình sinh policy cho từng role. B phát hiện policy rộng, không đo quyền không dùng. C cần quy trình gom và chuyển kết quả thành đề xuất."
   },
   {
    "q": "A central S3 bucket holds reference data that must be readable from every account in the organisation, including accounts created later. The platform team does not want to edit the bucket policy each time an account is added. What should the bucket policy use?",
    "options": [
-    "A list of every member account ID as principals",
-    "Allow s3:GetObject to all principals with an aws:PrincipalOrgID condition matching the organisation ID",
-    "Share the bucket with the organisation through AWS RAM",
-    "Make the bucket public and restrict it with an S3 gateway endpoint"
+    "Allow s3:GetObject to an enumerated list of present member-account principals in the bucket policy",
+    "Allow s3:GetObject with aws:PrincipalOrgID equal to the organization ID in the bucket policy",
+    "Allow s3:GetObject using aws:PrincipalOrgPaths restricted to one production organizational unit",
+    "Set a bucket policy granting member VPC endpoint IDs and register each endpoint in the allowed list"
    ],
    "answer": [
     1
    ],
-   "explain": "PrincipalOrgID covers every current and future account with no edits. An account ID list must be edited for each new account. RAM does not share S3 buckets. A public bucket violates Block Public Access."
+   "explain": "B đúng vì account được thêm vào tổ chức khớp điều kiện mà không cần sửa policy. A danh sách không tự thêm account. C bỏ account ngoài OU production. D tăng danh sách endpoint khi onboard."
   },
   {
    "q": "A CI/CD pipeline deploys IAM and resource policies. One recent change made a bucket public, and another granted s3:DeleteBucket to an application role. The team wants the pipeline to fail such changes BEFORE deployment. What should be added to the pipeline?",
    "options": [
-    "An external access analyser that alerts on new public findings",
-    "An SCP that denies s3:DeleteBucket across the organisation",
-    "IAM Access Analyzer custom policy checks using CheckNoPublicAccess and CheckAccessNotGranted for the listed actions",
-    "A template linter that checks policy syntax"
+    "Run an IAM Access Analyzer external access analyzer and notify the pipeline on new findings for deployed resources",
+    "Enforce an Organizations SCP denying s3:DeleteBucket and keep the pipeline's existing policy review",
+    "Gate deployment with IAM Access Analyzer CheckNoPublicAccess and CheckAccessNotGranted for restricted actions",
+    "Run IAM Access Analyzer ValidatePolicy and fail the pipeline on policy syntax and validation errors"
    ],
    "answer": [
     2
    ],
-   "explain": "Before deployment means preventive: custom policy checks fail the build on public access or forbidden actions. The external access analyser is detective and reports after the bucket is public. An SCP blocks only one action, is not a pipeline gate and does not handle public access. Valid syntax can still be dangerous."
+   "explain": "C đúng vì xét nháp trước deploy với đúng hai tiêu chí. A phát hiện quyền public sau deploy. B chặn API nhưng không chặn thay đổi policy public tại pipeline. D validation không nhận điều kiện tùy chỉnh cấm action và truy cập public đã nêu."
   },
   {
    "q": "A company has 120 AWS accounts and uses Okta as its workforce IdP. Engineers need console and CLI access to different accounts according to their team and role. The security team wants one place to manage access and the LEAST operational overhead. What should be implemented?",
    "options": [
-    "An IAM SAML provider and roles in every account, deployed with StackSets",
-    "IAM Identity Center with Okta as the identity source, SCIM, and permission sets assigned to groups",
-    "IAM users in each account, synchronised from Okta by a script",
-    "An Amazon Cognito user pool federated with Okta"
+    "Deploy IAM SAML providers and application roles in each member account via CloudFormation StackSets",
+    "Integrate Okta with IAM Identity Center through SAML and SCIM, and assign permission sets by group",
+    "Provision IAM users in each account with automation that copies Okta team-to-account mappings",
+    "Federate Okta to a Cognito user pool and grant app access using per-team token claims"
    ],
    "answer": [
     1
    ],
-   "explain": "Identity Center gives one trust, groups from Okta through SCIM, and central permission set assignment. A SAML provider per account works but means 120 trusts to maintain and no central assignment view. Synchronised IAM users recreate long-lived credentials across hundreds of accounts. Cognito is for the customers of an application."
+   "explain": "B đúng vì quản lý phân công console và CLI tập trung. A giữ mapping và role theo từng tài khoản. C tạo user riêng mỗi account. D phát token ứng dụng thay vì quản lý truy cập workforce đa tài khoản."
   },
   {
    "q": "IAM Identity Center is connected to Microsoft Entra ID for SAML sign-in, and administrators create Identity Center users by hand when someone joins. An audit found that people who left could still reach AWS accounts days after being disabled in Entra ID. What should be done?",
    "options": [
-    "Reduce the permission set session duration to one hour",
-    "Enable SCIM automatic provisioning from Entra ID to Identity Center",
-    "Require MFA at every sign-in",
-    "Run a weekly script that deletes Identity Center users not found in Entra ID"
+    "Reduce permission set session duration and keep user provisioning in IAM Identity Center unchanged",
+    "Connect the Entra ID provisioning service to IAM Identity Center with SCIM and sync assignments",
+    "Require Entra MFA in the SAML application while keeping the existing IAM Identity Center identities",
+    "Use a scheduled identity-store cleanup that compares IAM Identity Center with Entra IDs weekly"
    ],
    "answer": [
     1
    ],
-   "explain": "This is a provisioning problem: with SCIM, disabling a user in Entra ID removes them from Identity Center automatically. Shorter sessions limit each session but the stale user records remain. MFA is good practice but unrelated to removing departed users. A weekly script still leaves access for up to a week and is custom code to maintain."
+   "explain": "B đúng vì tự đồng bộ việc thu hồi trạng thái hoặc phân công sau khi rời công ty. A chỉ rút ngắn phiên. C thêm kiểm tra đăng nhập nhưng không đồng bộ deprovisioning. D có độ trễ tới lịch chạy kế tiếp."
   },
   {
    "q": "Employees must sign in to IAM Identity Center with their existing on-premises Active Directory credentials. Company policy forbids storing any directory data, including password hashes, in the cloud. The data centre is connected to AWS over redundant Direct Connect links. Which directory option should be used?",
    "options": [
-    "AWS Managed Microsoft AD with a trust to the on-premises forest",
-    "Simple AD synchronised from on premises",
-    "AD Connector pointing at the on-premises domain controllers",
-    "Domain controllers on EC2 replicating from on premises"
+    "Create AWS Managed Microsoft AD in AWS with a trust to the on-premises directory forest",
+    "Use Simple AD with identities provisioned into its cloud directory from the local directory",
+    "Configure AD Connector to use the on-premises domain controllers across Direct Connect",
+    "Run replica Active Directory domain controllers on EC2 and replicate the on-premises directory"
    ],
    "answer": [
     2
    ],
-   "explain": "AD Connector only proxies authentication to on premises and stores no directory data in AWS. Managed Microsoft AD is a full directory in AWS, which the policy forbids. Simple AD holds its own directory, cannot trust or sync, and is closed to new customers. Domain controllers on EC2 replicate the whole directory, hashes included, into AWS."
+   "explain": "C đúng vì proxy yêu cầu xác thực tới AD nội bộ mà không giữ bản sao directory. A dựng directory có dữ liệu tại AWS. B đưa định danh vào Simple AD. D nhân bản dữ liệu directory sang EC2."
   },
   {
    "q": "GitHub Actions workflows deploy to AWS using an IAM user's access keys stored as repository secrets. Rotating them is error-prone and one key was recently exposed in a log. Only the main branch of the infrastructure repository may deploy to production. What should be implemented?",
    "options": [
-    "Rotate the access keys monthly from Secrets Manager",
-    "IAM Roles Anywhere with a certificate on each runner",
-    "An IAM user per workflow with a permissions boundary",
-    "An IAM OIDC provider for GitHub, and a role trusting only that repository's main branch through the sub claim"
+    "Inject rotating IAM user keys from repository secrets and limit workflows using branch protection",
+    "Give runners Roles Anywhere certificates and authorize the certificate issuer and runner identity in AWS",
+    "Configure GitHub OIDC and trust the infrastructure repository's subject for any branch",
+    "Trust GitHub OIDC in an IAM role and match the audience and repository main-branch subject"
    ],
    "answer": [
     3
    ],
-   "explain": "With OIDC there are no stored keys, each run gets short-lived credentials, and the sub condition restricts the repository and branch. Monthly rotation keeps long-lived keys, so an exposed key stays valid for weeks. Roles Anywhere needs certificates from your PKI, which hosted runners do not hold. IAM users with boundaries limit damage but multiply long-lived keys."
+   "explain": "D đúng vì credentials ngắn hạn, trust khóa đúng repo và nhánh. A vẫn giữ access key dài hạn. B chứng chỉ xác thực runner thay vì claim nhánh workflow. C cho cả nhánh khác sử dụng role."
   },
   {
    "q": "An IAM Identity Center organization instance runs in eu-west-1, with Okta as the identity source. A regulator requires that engineers can still reach their AWS accounts if eu-west-1 is disrupted. The company wants to keep a single place to administer access. What should be done?",
    "options": [
-    "Create a second organization instance of Identity Center in another Region",
-    "Create break-glass IAM users with access keys in every account",
-    "Enable Identity Center replication to an additional Region, using a multi-Region customer managed KMS key",
-    "Delete Identity Center and recreate it in a different Region"
+    "Federate Okta directly to separate IAM SAML providers and maintain emergency account roles in each account",
+    "Create break-glass IAM users and enforce hardware MFA and audited console use for each AWS account",
+    "Replicate the organization instance to an additional Region using a multi-Region customer managed KMS key",
+    "Reconfigure the IAM Identity Center organization instance in another Region after an outage starts"
    ],
    "answer": [
     2
    ],
-   "explain": "Since February 2026 Identity Center replicates to additional Regions: entitlements are replicated, access continues, and administration stays in the primary Region. Only one organization instance is allowed per organization. Break-glass IAM users are emergency access for a few people, not workforce access, and mean many long-lived keys. Recreating elsewhere moves the single point of failure instead of removing it."
+   "explain": "C đúng vì replication giữ quản trị chung và cấp lối truy cập ở Region bổ sung. A phải duy trì role và trust từng account. B phải quản lý danh tính phân tán theo account. D không chuẩn bị lối truy cập dự phòng trước sự cố."
   }
  ],
  "sections": [
