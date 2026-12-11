@@ -532,125 +532,145 @@
      "title": "NAT instance for a private subnet",
      "slide": 660,
      "caption": "The private subnet sends internet-bound IPv4 traffic through a managed-by-you EC2 instance.",
-     "w": 14.62,
-     "h": 6.68,
+     "w": 15.834,
+     "h": 7.613,
      "groups": [
       {
        "kind": "private",
        "label": "Private subnet",
-       "x": 0.74,
-       "y": 1.7,
-       "w": 2.35,
-       "h": 2.44
+       "x": 0.43,
+       "y": 0.89,
+       "w": 2.008,
+       "h": 2.21
       },
       {
        "kind": "public",
        "label": "Public subnet",
-       "x": 4.53,
-       "y": 1.7,
-       "w": 2.35,
-       "h": 2.44
+       "x": 4.88,
+       "y": 0.89,
+       "w": 2.008,
+       "h": 4.91
       },
       {
        "kind": "vpc",
        "label": "VPC",
-       "x": 0.49,
-       "y": 1.05,
-       "w": 10.18,
-       "h": 3.29
+       "x": 0.25,
+       "y": 0.25,
+       "w": 6.858,
+       "h": 5.81
       }
      ],
      "nodes": [
       {
-       "id": "p",
+       "id": "a",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Private workload",
-       "x": 1.41,
-       "y": 3.11
+       "label": "Private EC2",
+       "x": 0.914,
+       "y": 1.58,
+       "sub": "192.168.0.34"
       },
       {
-       "id": "n",
-       "icon": "Res_Amazon-EC2_Instance",
+       "id": "b",
+       "icon": "Res_Amazon-VPC_NAT-Gateway",
        "label": "NAT instance",
-       "x": 5.98,
-       "y": 3.16
+       "x": 5.364,
+       "y": 1.58
       },
       {
-       "id": "g",
-       "icon": "Res_Amazon-VPC_Internet-Gateway",
-       "label": "Internet gateway",
-       "x": 8.82,
-       "y": 0.73
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Elastic-IP-Address",
+       "label": "Elastic IP",
+       "x": 5.364,
+       "y": 4.28,
+       "sub": "54.25.43.122"
       },
       {
        "id": "i",
        "icon": "Res_Internet",
-       "label": "Internet",
-       "x": 12.79,
-       "y": 2.44
+       "label": "Public internet",
+       "x": 9.864,
+       "y": 1.58
+      },
+      {
+       "id": "c",
+       "icon": "Res_Client",
+       "label": "External service",
+       "x": 14.064,
+       "y": 1.58
       }
      ],
      "edges": [
       {
-       "from": "p",
-       "to": "n",
+       "from": "a",
+       "to": "b",
        "label": "Default route",
+       "both": true,
        "n": "1"
       },
       {
-       "from": "n",
-       "to": "g",
-       "label": "NAT",
+       "from": "e",
+       "to": "b",
+       "label": "Public source IP",
        "n": "2"
       },
       {
-       "from": "g",
+       "from": "b",
        "to": "i",
-       "label": "Internet route",
+       "label": "Translated traffic",
+       "both": true,
        "n": "3"
-      }
-     ],
-     "steps": [
-      {
-       "title": "Default route",
-       "text": "Send 0.0.0.0/0 from the private subnet to the NAT instance.",
-       "nodes": [
-        "n",
-        "p"
-       ],
-       "edges": [
-        "p-n"
-       ]
       },
       {
-       "title": "Translate source",
-       "text": "Give the NAT instance public reachability and disable its source/destination check.",
-       "nodes": [
-        "g",
-        "n"
-       ],
-       "edges": [
-        "n-g"
-       ]
-      },
-      {
-       "title": "Internet route",
-       "text": "The internet gateway handles the VPC's external path.",
-       "nodes": [
-        "g",
-        "i"
-       ],
-       "edges": [
-        "g-i"
-       ]
+       "from": "i",
+       "to": "c",
+       "label": "Allowlisted IP",
+       "both": true,
+       "n": "4"
       }
      ],
      "notes": [
       {
-       "x": 0.87,
-       "y": 4.62,
-       "w": 13.73,
-       "text": "Addresses 192.168.0.34, 54.25.43.122."
+       "x": 0.914,
+       "y": 6.23,
+       "w": 11.8,
+       "text": "Set 0.0.0.0/0 to the NAT instance in the private route table. Disable source/destination checking on that instance."
+      }
+     ],
+     "steps": [
+      {
+       "title": "Route private egress",
+       "text": "The private instance sends outbound traffic to the NAT instance in the public subnet.",
+       "nodes": [
+        "a",
+        "b"
+       ],
+       "edges": [
+        "a-b"
+       ]
+      },
+      {
+       "title": "Translate the source",
+       "text": "The NAT instance needs an Elastic IP and a usable public route. Disable source/destination checks so it can forward traffic.",
+       "nodes": [
+        "e",
+        "b",
+        "i"
+       ],
+       "edges": [
+        "e-b",
+        "b-i"
+       ]
+      },
+      {
+       "title": "Allowlist the egress IP",
+       "text": "The external service sees the NAT instance's Elastic IP as the source. Failover is managed by the customer.",
+       "nodes": [
+        "i",
+        "c"
+       ],
+       "edges": [
+        "i-c"
+       ]
       }
      ]
     },
@@ -658,237 +678,238 @@
      "title": "Internet egress through zonal NAT gateways",
      "slide": 661,
      "caption": "Each private subnet uses the public NAT gateway and Elastic IP in its own Availability Zone.",
-     "w": 18.0,
+     "w": 17.392,
      "h": 11.0,
      "groups": [
       {
-       "kind": "region",
-       "label": "AWS Region",
-       "x": 0.25,
-       "y": 0.15,
-       "w": 15.25,
-       "h": 10.65
-      },
-      {
-       "kind": "vpc",
-       "label": "VPC",
-       "x": 0.6,
-       "y": 0.93,
-       "w": 14.52,
-       "h": 9.62
-      },
-      {
-       "kind": "az",
-       "label": "AZ A",
-       "x": 1.05,
-       "y": 3.78,
-       "w": 6.9,
-       "h": 6.53
-      },
-      {
-       "kind": "az",
-       "label": "AZ B",
-       "x": 8.15,
-       "y": 4.68,
-       "w": 6.64,
-       "h": 5.63
-      },
-      {
        "kind": "public",
        "label": "Public subnet A",
-       "x": 1.38,
-       "y": 4.62,
-       "w": 6.3,
-       "h": 2.8
-      },
-      {
-       "kind": "public",
-       "label": "Public B",
-       "x": 8.45,
-       "y": 5.3,
-       "w": 6.05,
-       "h": 2.1
+       "x": 0.79,
+       "y": 5.397,
+       "w": 5.075,
+       "h": 1.921
       },
       {
        "kind": "private",
        "label": "Private subnet A",
-       "x": 1.38,
-       "y": 7.76,
-       "w": 6.3,
-       "h": 2.27
+       "x": 0.79,
+       "y": 8.067,
+       "w": 2.142,
+       "h": 1.921
+      },
+      {
+       "kind": "public",
+       "label": "Public subnet B",
+       "x": 11.29,
+       "y": 5.397,
+       "w": 5.075,
+       "h": 1.921
       },
       {
        "kind": "private",
        "label": "Private subnet B",
-       "x": 8.45,
-       "y": 7.76,
-       "w": 6.05,
-       "h": 2.27
+       "x": 14.29,
+       "y": 8.067,
+       "w": 2.142,
+       "h": 1.921
+      },
+      {
+       "kind": "az",
+       "label": "AZ A",
+       "x": 0.61,
+       "y": 4.797,
+       "w": 5.475,
+       "h": 5.434
+      },
+      {
+       "kind": "az",
+       "label": "AZ B",
+       "x": 11.11,
+       "y": 4.797,
+       "w": 5.542,
+       "h": 5.434
+      },
+      {
+       "kind": "vpc",
+       "label": "VPC",
+       "x": 0.43,
+       "y": 1.79,
+       "w": 16.442,
+       "h": 8.686
+      },
+      {
+       "kind": "region",
+       "label": "AWS Region",
+       "x": 0.25,
+       "y": 1.19,
+       "w": 16.842,
+       "h": 9.529
       }
      ],
      "nodes": [
       {
-       "id": "internet",
+       "id": "i",
        "icon": "Res_Internet",
        "label": "Internet",
-       "x": 15.8,
-       "y": 0.8
+       "x": 8.241,
+       "y": 0.281
       },
       {
-       "id": "igw",
+       "id": "g",
        "icon": "Res_Amazon-VPC_Internet-Gateway",
        "label": "Internet gateway",
-       "x": 10.35,
-       "y": 1.83
+       "x": 8.241,
+       "y": 2.436
       },
       {
        "id": "r",
-       "icon": "Res_Amazon-VPC_Router",
+       "icon": "Res_Amazon-Route-53_Route-Table",
        "label": "VPC router",
-       "x": 10.87,
-       "y": 4.03
+       "x": 8.241,
+       "y": 4.404
       },
       {
-       "id": "ni",
+       "id": "a",
        "icon": "Res_Amazon-VPC_NAT-Gateway",
-       "label": "NAT A",
-       "x": 2.65,
-       "y": 5.48
+       "label": "NAT gateway A",
+       "x": 1.341,
+       "y": 6.043
       },
       {
-       "id": "ei",
+       "id": "b",
        "icon": "Res_Amazon-EC2_Elastic-IP-Address",
        "label": "Elastic IP A",
-       "x": 5.5,
-       "y": 6.0
+       "x": 4.341,
+       "y": 6.043
       },
       {
-       "id": "ai",
+       "id": "c",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Workload A",
-       "x": 2.65,
-       "y": 8.8
+       "label": "Private EC2 A",
+       "x": 1.341,
+       "y": 8.714
       },
       {
-       "id": "nj",
+       "id": "d",
        "icon": "Res_Amazon-VPC_NAT-Gateway",
-       "label": "NAT B",
-       "x": 9.68,
-       "y": 6.0
+       "label": "NAT gateway B",
+       "x": 11.841,
+       "y": 6.043
       },
       {
-       "id": "ej",
+       "id": "e",
        "icon": "Res_Amazon-EC2_Elastic-IP-Address",
        "label": "Elastic IP B",
-       "x": 13.05,
-       "y": 6.0
+       "x": 14.841,
+       "y": 6.043
       },
       {
-       "id": "aj",
+       "id": "f",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Workload B",
-       "x": 10.2,
-       "y": 8.8
+       "label": "Private EC2 B",
+       "x": 14.841,
+       "y": 8.714
       }
      ],
      "edges": [
       {
-       "from": "ai",
-       "to": "ni",
-       "label": "Default route",
+       "from": "c",
+       "to": "a",
+       "label": "Zonal default",
+       "both": true,
        "n": "1"
       },
       {
-       "from": "aj",
-       "to": "nj",
-       "label": "Default route",
-       "n": "1",
-       "route": "vh"
+       "from": "f",
+       "to": "d",
+       "label": "Zonal default",
+       "both": true,
+       "n": "1"
       },
       {
-       "from": "ni",
-       "to": "ei",
-       "label": "Public address",
-       "route": "hv"
+       "from": "b",
+       "to": "a",
+       "label": "Source IP"
       },
       {
-       "from": "nj",
-       "to": "ej",
-       "label": "Public address"
+       "from": "e",
+       "to": "d",
+       "label": "Source IP"
       },
       {
-       "from": "ni",
+       "from": "a",
        "to": "r",
-       "label": "NAT egress",
+       "label": "Route egress",
+       "both": true,
        "n": "2"
       },
       {
-       "from": "nj",
+       "from": "d",
        "to": "r",
-       "label": "Egress",
+       "label": "Route egress",
+       "both": true,
        "n": "2",
        "route": "hv"
       },
       {
        "from": "r",
-       "to": "igw",
-       "label": "Internet route",
-       "n": "3",
+       "to": "g",
+       "label": "VPC exit",
        "both": true,
-       "route": "hv"
+       "n": "3",
+       "route": "vhv"
       },
       {
-       "from": "igw",
-       "to": "internet",
-       "label": "Internet egress",
+       "from": "g",
+       "to": "i",
+       "label": "Public traffic",
+       "both": true,
        "n": "4"
       }
      ],
-     "notes": [],
      "steps": [
       {
-       "title": "Route to the local NAT",
-       "text": "Each private subnet sends 0.0.0.0/0 to its own zonal NAT gateway in the public subnet of the same Availability Zone.",
+       "title": "Send to zonal NAT",
+       "text": "Each private subnet uses the NAT gateway in its own Availability Zone to keep egress available during an AZ failure.",
        "nodes": [
-        "ai",
-        "aj",
-        "ni",
-        "nj"
+        "c",
+        "a",
+        "f",
+        "d"
        ],
        "edges": [
-        "ai-ni",
-        "aj-nj"
+        "c-a",
+        "f-d"
        ]
       },
       {
-       "title": "Apply the Elastic IP",
-       "text": "Each gateway uses a distinct Elastic IP for internet egress. External systems observe the Elastic IP as the public source.",
+       "title": "Translate in public subnets",
+       "text": "The NAT gateways use their Elastic IP addresses when initiating outbound internet traffic.",
        "nodes": [
-        "ni",
-        "nj",
-        "ei",
-        "ej"
+        "b",
+        "a",
+        "e",
+        "d",
+        "r"
        ],
        "edges": [
-        "ni-ei",
-        "nj-ej"
+        "b-a",
+        "e-d",
+        "a-r",
+        "d-r"
        ]
       },
       {
-       "title": "Send through the internet gateway",
-       "text": "Public subnet routing sends translated traffic to the internet gateway. Separate per-AZ NAT paths remove the dependency on another AZ's gateway.",
+       "title": "Reach the internet",
+       "text": "The VPC router reaches the internet gateway. Remote services see the respective NAT Elastic IP.",
        "nodes": [
-        "ni",
-        "nj",
         "r",
-        "igw",
-        "internet"
+        "g",
+        "i"
        ],
        "edges": [
-        "ni-r",
-        "nj-r",
-        "r-igw",
-        "igw-internet"
+        "r-g",
+        "g-i"
        ]
       }
      ]
@@ -991,87 +1012,128 @@
     "title": "Peering needs direct connections",
     "slide": 665,
     "caption": "Independent peering links connect specific VPCs without transit forwarding.",
-    "w": 9,
-    "h": 5.8,
+    "w": 12.47,
+    "h": 7.8,
     "nodes": [
      {
       "id": "a",
-      "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
+      "icon": "Amazon-Virtual-Private-Cloud",
       "label": "VPC A",
-      "x": 1.0,
-      "y": 1.43
+      "x": 0.41,
+      "y": 0.3
      },
      {
       "id": "b",
-      "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
-      "label": "VPC B",
-      "x": 4.05,
-      "y": 2.52
+      "icon": "Res_Amazon-VPC_Peering-Connection",
+      "label": "A–B peering",
+      "x": 5.71,
+      "y": 0.3
      },
      {
       "id": "c",
-      "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
+      "icon": "Amazon-Virtual-Private-Cloud",
+      "label": "VPC B",
+      "x": 11.01,
+      "y": 0.3
+     },
+     {
+      "id": "d",
+      "icon": "Res_Amazon-VPC_Peering-Connection",
+      "label": "A–C peering",
+      "x": 3.06,
+      "y": 3.35
+     },
+     {
+      "id": "e",
+      "icon": "Res_Amazon-VPC_Peering-Connection",
+      "label": "B–C peering",
+      "x": 8.36,
+      "y": 3.35
+     },
+     {
+      "id": "f",
+      "icon": "Amazon-Virtual-Private-Cloud",
       "label": "VPC C",
-      "x": 7.1,
-      "y": 2.52
+      "x": 5.71,
+      "y": 6.4
      }
     ],
     "edges": [
      {
       "from": "a",
       "to": "b",
-      "label": "Peer A and B",
-      "both": true,
-      "n": "1",
-      "route": "hv"
+      "label": "A traffic",
+      "both": true
      },
      {
       "from": "b",
       "to": "c",
-      "label": "Peer B and C",
-      "both": true,
-      "n": "2"
+      "label": "B traffic",
+      "both": true
      },
      {
       "from": "a",
-      "to": "c",
-      "dash": true,
-      "both": true,
-      "label": "Direct peer"
+      "to": "d",
+      "label": "A traffic",
+      "both": true
+     },
+     {
+      "from": "d",
+      "to": "f",
+      "label": "C traffic",
+      "both": true
+     },
+     {
+      "from": "c",
+      "to": "e",
+      "label": "B traffic",
+      "both": true
+     },
+     {
+      "from": "e",
+      "to": "f",
+      "label": "C traffic",
+      "both": true
      }
     ],
     "steps": [
      {
-      "title": "Peer A and B",
-      "text": "Use non-overlapping networks and route tables in both VPCs.",
+      "title": "Connect A and B",
+      "text": "A direct peering connection enables private traffic once both route tables are updated.",
       "nodes": [
        "a",
-       "b"
-      ],
-      "edges": [
-       "a-b"
-      ]
-     },
-     {
-      "title": "Peer B and C",
-      "text": "The second peer connects B to C. It does not give A a path through B.",
-      "nodes": [
        "b",
        "c"
       ],
       "edges": [
+       "a-b",
        "b-c"
       ]
      },
      {
-      "title": "Direct peer",
-      "text": "For A and C to reach each other via peering, add their own peer and routes.",
+      "title": "Connect A and C",
+      "text": "Networks on each peering must use non-overlapping CIDRs.",
       "nodes": [
        "a",
-       "c"
+       "d",
+       "f"
       ],
       "edges": [
-       "a-c"
+       "a-d",
+       "d-f"
+      ]
+     },
+     {
+      "title": "Connect B and C directly",
+      "text": "A–B and A–C peering cannot carry B–C traffic transitively.",
+      "nodes": [
+       "c",
+       "e",
+       "f"
+      ],
+      "edges": [
+       "c-e",
+       "e-f"
       ]
      }
     ]
@@ -1150,90 +1212,185 @@
      "title": "Choose the most-specific peering route",
      "slide": 667,
      "caption": "A host-specific route can choose a peer ahead of a broader route.",
-     "w": 13.91,
-     "h": 6.35,
+     "w": 17.73,
+     "h": 9.75,
+     "groups": [
+      {
+       "kind": "private",
+       "label": "10.0.0.0/24",
+       "x": 0.43,
+       "y": 0.89,
+       "w": 5.291,
+       "h": 2.21
+      },
+      {
+       "kind": "private",
+       "label": "10.0.0.0/24",
+       "x": 8.58,
+       "y": 0.89,
+       "w": 2.34,
+       "h": 2.21
+      },
+      {
+       "kind": "private",
+       "label": "172.16.0.0/24",
+       "x": 5.98,
+       "y": 7.14,
+       "w": 2.34,
+       "h": 2.05
+      },
+      {
+       "kind": "vpc",
+       "label": "VPC B · 10.0.0.0/16",
+       "x": 0.25,
+       "y": 0.25,
+       "w": 5.691,
+       "h": 3.11
+      },
+      {
+       "kind": "vpc",
+       "label": "VPC C · 10.0.0.0/16",
+       "x": 8.4,
+       "y": 0.25,
+       "w": 2.74,
+       "h": 3.11
+      },
+      {
+       "kind": "vpc",
+       "label": "VPC A · 172.16.0.0/16",
+       "x": 5.8,
+       "y": 6.5,
+       "w": 2.74,
+       "h": 2.95
+      }
+     ],
      "nodes": [
       {
-       "id": "a",
-       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
-       "label": "VPC A",
-       "x": 1.16,
-       "y": 0.7
-      },
-      {
-       "id": "r",
-       "icon": "Res_Amazon-VPC_Router",
-       "label": "VPC A routes",
-       "x": 4.96,
-       "y": 2.03
-      },
-      {
        "id": "b",
-       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
-       "label": "VPC B",
-       "x": 9.47,
-       "y": 1.37
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "VPC B instances",
+       "x": 1.08,
+       "y": 1.58
+      },
+      {
+       "id": "h",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Selected host",
+       "x": 4.13,
+       "y": 1.58,
+       "sub": "10.0.0.77/32"
       },
       {
        "id": "c",
-       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
-       "label": "VPC C",
-       "x": 12.54,
-       "y": 0.64
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "VPC C instances",
+       "x": 9.23,
+       "y": 1.58,
+       "sub": "Two fleets"
+      },
+      {
+       "id": "p",
+       "icon": "Res_Amazon-VPC_Peering-Connection",
+       "label": "pcx-aaaabbbb",
+       "x": 4.13,
+       "y": 4.73
+      },
+      {
+       "id": "q",
+       "icon": "Res_Amazon-VPC_Peering-Connection",
+       "label": "pcx-aaaacccc",
+       "x": 9.23,
+       "y": 4.73
+      },
+      {
+       "id": "a",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "VPC A instances",
+       "x": 6.63,
+       "y": 7.83
       }
      ],
      "edges": [
       {
        "from": "a",
-       "to": "r",
-       "label": "Look up target",
-       "n": "1"
+       "to": "p",
+       "label": "10.0.0.77/32",
+       "both": true,
+       "n": "1",
+       "route": "hv"
       },
       {
-       "from": "r",
-       "to": "b",
-       "label": "Host prefix route",
+       "from": "p",
+       "to": "h",
+       "label": "Selected host",
+       "both": true,
        "n": "2"
       },
       {
-       "from": "r",
+       "from": "a",
+       "to": "q",
+       "label": "10.0.0.0/16",
+       "both": true,
+       "n": "1",
+       "route": "vh"
+      },
+      {
+       "from": "q",
        "to": "c",
-       "route": "vh",
-       "label": "Broader route"
+       "label": "Other addresses",
+       "both": true,
+       "n": "2"
+      }
+     ],
+     "notes": [
+      {
+       "x": 12.08,
+       "y": 3.58,
+       "w": 5.35,
+       "text": "A routes 10.0.0.77/32 to B and 10.0.0.0/16 to C. Its own 172.16.0.0/16 route is local."
+      },
+      {
+       "x": 12.08,
+       "y": 7.28,
+       "w": 5.35,
+       "text": "B and C each keep 10.0.0.0/16 local and route 172.16.0.0/16 through their respective peering."
       }
      ],
      "steps": [
       {
-       "title": "Look up destination",
-       "text": "The route table compares matching route prefixes.",
+       "title": "Compare matching prefixes",
+       "text": "Both route entries match destination 10.0.0.77. The /32 host route wins over the /16.",
        "nodes": [
         "a",
-        "r"
+        "p",
+        "q"
        ],
        "edges": [
-        "a-r"
+        "a-p",
+        "a-q"
        ]
       },
       {
-       "title": "Host prefix route",
-       "text": "A /32 entry for the destination wins over a larger matching network.",
+       "title": "Reach the selected host",
+       "text": "The specific route sends only that host's traffic to VPC B.",
        "nodes": [
-        "b",
-        "r"
+        "p",
+        "h",
+        "b"
        ],
        "edges": [
-        "r-b"
+        "p-h"
        ]
       },
       {
-       "title": "Broader route",
-       "text": "Other destinations use the matching broader route.",
+       "title": "Route other addresses",
+       "text": "Other matching traffic goes to VPC C. Return routes on each peer point back to VPC A.",
        "nodes": [
-        "c",
-        "r"
+        "q",
+        "c"
        ],
        "edges": [
-        "r-c"
+        "q-c"
        ]
       }
      ]
@@ -1242,118 +1399,231 @@
      "title": "Invalid VPC peering paths",
      "slide": 668,
      "caption": "Overlapping CIDRs and transitive routing cannot be solved by peering links.",
-     "w": 9,
-     "h": 5.8,
+     "w": 17.59,
+     "h": 9.742,
      "nodes": [
       {
        "id": "a",
-       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
+       "icon": "Amazon-Virtual-Private-Cloud",
        "label": "VPC A",
-       "x": 1.0,
-       "y": 2.17
+       "x": 0.72,
+       "y": 0.3,
+       "sub": "172.16.0.0/16"
       },
       {
        "id": "b",
-       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
+       "icon": "Amazon-Virtual-Private-Cloud",
        "label": "VPC B",
-       "x": 4.05,
-       "y": 1.08
+       "x": 5.32,
+       "y": 0.3,
+       "sub": "172.16.0.0/16"
       },
       {
        "id": "c",
-       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "VPC A",
+       "x": 0.72,
+       "y": 3.05,
+       "sub": "10.0/16, 10.3/16"
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "VPC B",
+       "x": 5.32,
+       "y": 3.05,
+       "sub": "10.0/16, 10.2/16"
+      },
+      {
+       "id": "e",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "Dual-stack VPC A",
+       "x": 0.72,
+       "y": 5.8
+      },
+      {
+       "id": "f",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "Dual-stack VPC B",
+       "x": 5.32,
+       "y": 5.8
+      },
+      {
+       "id": "g",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "VPC B",
+       "x": 9.57,
+       "y": 0.3
+      },
+      {
+       "id": "h",
+       "icon": "Amazon-Virtual-Private-Cloud",
        "label": "VPC C",
-       "x": 7.1,
-       "y": 1.6
+       "x": 15.82,
+       "y": 0.3
       },
       {
-       "id": "x",
-       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
-       "label": "Overlapping VPC",
-       "x": 1.0,
-       "y": 4.1
+       "id": "j",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "VPC A",
+       "x": 12.7,
+       "y": 3.05
       },
       {
-       "id": "y",
-       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
-       "label": "Overlapping VPC",
-       "x": 4.05,
-       "y": 3.58
+       "id": "k",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "Peer VPC",
+       "x": 9.57,
+       "y": 6.1
+      },
+      {
+       "id": "l",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "Edge-owner VPC",
+       "x": 12.7,
+       "y": 6.1
+      },
+      {
+       "id": "m",
+       "icon": "Res_Amazon-VPC_VPN-Gateway",
+       "label": "VPN / DX gateway",
+       "x": 15.82,
+       "y": 5.05
+      },
+      {
+       "id": "n",
+       "icon": "Res_Amazon-VPC_Internet-Gateway",
+       "label": "Internet gateway",
+       "x": 15.82,
+       "y": 7.65
       }
      ],
      "edges": [
       {
-       "from": "x",
-       "to": "y",
-       "dash": true,
-       "label": "Overlap prohibited",
+       "from": "a",
+       "to": "b",
+       "label": "Overlap denied",
+       "dash": true
+      },
+      {
+       "from": "c",
+       "to": "d",
+       "label": "One CIDR overlaps",
+       "dash": true
+      },
+      {
+       "from": "e",
+       "to": "f",
+       "label": "IPv4 overlap",
+       "dash": true
+      },
+      {
+       "from": "g",
+       "to": "j",
+       "label": "Direct peer",
+       "both": true
+      },
+      {
+       "from": "h",
+       "to": "j",
+       "label": "Direct peer",
+       "both": true
+      },
+      {
+       "from": "g",
+       "to": "h",
+       "label": "No transit",
+       "dash": true
+      },
+      {
+       "from": "k",
+       "to": "l",
+       "label": "Direct peer",
+       "both": true
+      },
+      {
+       "from": "l",
+       "to": "m",
+       "label": "Corporate route",
+       "both": true,
        "route": "vh"
       },
       {
-       "from": "a",
-       "to": "b",
-       "label": "Direct peer",
+       "from": "l",
+       "to": "n",
+       "label": "Gateway",
        "both": true,
-       "n": "1"
+       "route": "hv"
       },
       {
-       "from": "b",
-       "to": "c",
-       "label": "Direct peer",
-       "both": true,
-       "n": "2"
+       "from": "k",
+       "to": "m",
+       "label": "No edge transit",
+       "dash": true
       },
       {
-       "from": "a",
-       "to": "c",
+       "from": "k",
+       "to": "n",
+       "label": "No edge transit",
        "dash": true,
-       "route": "hv",
-       "label": "No transit route"
+       "route": "vh"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.72,
+       "y": 7.95,
+       "w": 7.15,
+       "text": "Any overlapping IPv4 block prevents peering, even if you plan to use non-overlapping IPv6 CIDRs."
       }
      ],
      "steps": [
       {
-       "title": "Overlap prohibited",
-       "text": "AWS does not create a VPC peering connection if the VPC CIDRs overlap.",
-       "nodes": [
-        "x",
-        "y"
-       ],
-       "edges": [
-        "x-y"
-       ]
-      },
-      {
-       "title": "Direct peer",
-       "text": "A has a peering connection with B.",
+       "title": "Reject overlapping CIDRs",
+       "text": "A single overlapping block makes the peering invalid even if the other blocks differ.",
        "nodes": [
         "a",
-        "b"
-       ],
-       "edges": [
-        "a-b"
-       ]
-      },
-      {
-       "title": "Direct peer",
-       "text": "B's peer to C does not extend the first link.",
-       "nodes": [
         "b",
-        "c"
+        "c",
+        "d",
+        "e",
+        "f"
        ],
        "edges": [
-        "b-c"
+        "a-b",
+        "c-d",
+        "e-f"
        ]
       },
       {
-       "title": "No transit route",
-       "text": "A cannot reach C through B. Use a direct peer or an appropriate routing hub.",
+       "title": "Reject transit via a peer",
+       "text": "VPCs B and C need direct connectivity rather than borrowing VPC A's peering.",
        "nodes": [
-        "a",
-        "c"
+        "g",
+        "j",
+        "h"
        ],
        "edges": [
-        "a-c"
+        "g-j",
+        "h-j",
+        "g-h"
+       ]
+      },
+      {
+       "title": "Reject edge borrowing",
+       "text": "A peer cannot use another VPC's VPN, Direct Connect, internet or NAT gateway, or gateway endpoint through VPC peering.",
+       "nodes": [
+        "k",
+        "l",
+        "m",
+        "n"
+       ],
+       "edges": [
+        "k-l",
+        "l-m",
+        "l-n",
+        "k-m",
+        "k-n"
        ]
       }
      ]
@@ -1362,131 +1632,176 @@
      "title": "Edge-to-edge peering restriction",
      "slide": 669,
      "caption": "A VPC cannot provide its NAT gateway or internet gateway as egress for a peer.",
-     "w": 13.6,
-     "h": 6.67,
+     "w": 18.0,
+     "h": 8.224,
      "groups": [
       {
-       "kind": "vpc",
-       "label": "VPC A",
-       "x": 0.65,
-       "y": 2.49,
-       "w": 1.7,
-       "h": 1.91
+       "kind": "private",
+       "label": "Private subnet",
+       "x": 0.428,
+       "y": 0.89,
+       "w": 2.131,
+       "h": 2.05
       },
       {
        "kind": "vpc",
-       "label": "VPC B",
-       "x": 6.0,
-       "y": 1.92,
-       "w": 7.05,
-       "h": 2.48
+       "label": "Workload VPC A",
+       "x": 0.249,
+       "y": 0.25,
+       "w": 2.529,
+       "h": 2.95
+      },
+      {
+       "kind": "private",
+       "label": "Private subnet",
+       "x": 15.352,
+       "y": 0.89,
+       "w": 2.131,
+       "h": 2.05
+      },
+      {
+       "kind": "vpc",
+       "label": "Workload VPC B",
+       "x": 15.172,
+       "y": 0.25,
+       "w": 2.529,
+       "h": 2.95
+      },
+      {
+       "kind": "public",
+       "label": "Public subnet",
+       "x": 8.023,
+       "y": 0.89,
+       "w": 1.864,
+       "h": 2.05
+      },
+      {
+       "kind": "vpc",
+       "label": "Central VPC",
+       "x": 7.791,
+       "y": 0.25,
+       "w": 2.328,
+       "h": 6.49
       }
      ],
      "nodes": [
       {
        "id": "a",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Workload A",
-       "x": 1.0,
-       "y": 3.48
+       "label": "Private EC2 A",
+       "x": 0.976,
+       "y": 1.58
       },
       {
        "id": "p",
        "icon": "Res_Amazon-VPC_Peering-Connection",
-       "label": "VPC peering",
-       "x": 3.11,
-       "y": 2.4
+       "label": "Peering A",
+       "x": 4.558,
+       "y": 1.58
       },
       {
        "id": "n",
        "icon": "Res_Amazon-VPC_NAT-Gateway",
        "label": "NAT gateway",
-       "x": 6.35,
-       "y": 3.48
+       "x": 8.438,
+       "y": 1.58
       },
       {
-       "id": "g",
+       "id": "i",
        "icon": "Res_Amazon-VPC_Internet-Gateway",
        "label": "Internet gateway",
-       "x": 9.58,
-       "y": 3.52
+       "x": 8.438,
+       "y": 5.38
+      },
+      {
+       "id": "q",
+       "icon": "Res_Amazon-VPC_Peering-Connection",
+       "label": "Peering B",
+       "x": 12.268,
+       "y": 1.58
       },
       {
        "id": "b",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Workload B",
-       "x": 11.7,
-       "y": 2.39
+       "label": "Private EC2 B",
+       "x": 15.9,
+       "y": 1.58
       }
      ],
      "edges": [
       {
        "from": "a",
        "to": "p",
-       "label": "Peer traffic",
-       "route": "hv"
+       "label": "Peer route",
+       "both": true,
+       "n": "1"
       },
       {
        "from": "p",
        "to": "n",
+       "label": "Blocked",
        "dash": true,
-       "label": "Unsupported egress",
-       "route": "hv"
+       "n": "2"
       },
       {
        "from": "b",
+       "to": "q",
+       "label": "Peer route",
+       "both": true,
+       "n": "1"
+      },
+      {
+       "from": "q",
        "to": "n",
-       "label": "Local egress"
+       "label": "Blocked",
+       "dash": true,
+       "n": "2"
       },
       {
        "from": "n",
-       "to": "g",
-       "label": "Internet route"
+       "to": "i",
+       "label": "Local VPC exit",
+       "both": true,
+       "n": "3"
       }
      ],
      "steps": [
       {
-       "title": "Peer traffic",
-       "text": "VPC A can use routes to permitted private destinations in its peer.",
+       "title": "Peer the workloads",
+       "text": "Direct VPC peering can connect the workload VPCs to the central VPC.",
        "nodes": [
         "a",
-        "p"
+        "p",
+        "b",
+        "q"
        ],
        "edges": [
-        "a-p"
+        "a-p",
+        "b-q"
        ]
       },
       {
-       "title": "Unsupported egress",
-       "text": "A peering connection does not let VPC A use VPC B's NAT or internet gateway.",
+       "title": "Reject remote NAT use",
+       "text": "Peering does not let workload VPCs use a NAT gateway in the peer.",
+       "nodes": [
+        "p",
+        "n",
+        "q"
+       ],
+       "edges": [
+        "p-n",
+        "q-n"
+       ]
+      },
+      {
+       "title": "Keep central egress local",
+       "text": "The central VPC can use its own NAT and internet gateway. Use another supported architecture for centralized egress.",
        "nodes": [
         "n",
-        "p"
+        "i"
        ],
        "edges": [
-        "p-n"
-       ]
-      },
-      {
-       "title": "Local egress",
-       "text": "Workloads in the NAT gateway's own VPC can use it.",
-       "nodes": [
-        "b",
-        "n"
-       ],
-       "edges": [
-        "b-n"
-       ]
-      },
-      {
-       "title": "Internet route",
-       "text": "VPC B's NAT uses its local internet gateway.",
-       "nodes": [
-        "g",
-        "n"
-       ],
-       "edges": [
-        "n-g"
+        "n-i"
        ]
       }
      ]
@@ -1550,144 +1865,152 @@
     "title": "Transit Gateway hub and spokes",
     "slide": 671,
     "caption": "A Transit Gateway routes traffic among approved VPC and hybrid attachments.",
-    "w": 9.93,
-    "h": 7.94,
+    "w": 13.87,
+    "h": 10.3,
     "nodes": [
      {
       "id": "a",
-      "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
-      "label": "App VPC",
-      "x": 1.0,
-      "y": 1.6
+      "icon": "Amazon-Virtual-Private-Cloud",
+      "label": "VPC A",
+      "x": 0.41,
+      "y": 1.05
      },
      {
       "id": "b",
-      "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
-      "label": "Services VPC",
-      "x": 4.51,
-      "y": 1.6
+      "icon": "Amazon-Virtual-Private-Cloud",
+      "label": "VPC B",
+      "x": 0.41,
+      "y": 6.05
+     },
+     {
+      "id": "c",
+      "icon": "Amazon-Virtual-Private-Cloud",
+      "label": "VPC C",
+      "x": 12.41,
+      "y": 1.05
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-Virtual-Private-Cloud",
+      "label": "VPC D",
+      "x": 12.41,
+      "y": 6.05
+     },
+     {
+      "id": "x",
+      "icon": "Res_AWS-Direct-Connect_Gateway",
+      "label": "Direct Connect gateway",
+      "x": 6.41,
+      "y": 0.3
      },
      {
       "id": "t",
       "icon": "AWS-Transit-Gateway",
       "label": "Transit Gateway",
-      "x": 3.66,
-      "y": 3.92
-     },
-     {
-      "id": "d",
-      "icon": "Res_AWS-Direct-Connect_Gateway",
-      "label": "Direct Connect gateway",
-      "x": 8.03,
-      "y": 3.92
-     },
-     {
-      "id": "c",
-      "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
-      "label": "Inspection VPC",
-      "x": 1.52,
-      "y": 6.24
+      "x": 6.41,
+      "y": 3.55
      },
      {
       "id": "v",
       "icon": "Res_Amazon-VPC_VPN-Connection",
-      "label": "Site-to-Site VPN",
-      "x": 4.51,
-      "y": 6.24
+      "label": "VPN attachment",
+      "x": 6.41,
+      "y": 6.35
+     },
+     {
+      "id": "g",
+      "icon": "Res_Amazon-VPC_Customer-Gateway",
+      "label": "Customer gateway",
+      "x": 6.41,
+      "y": 8.9
      }
     ],
     "edges": [
      {
       "from": "a",
       "to": "t",
-      "label": "VPC attachment",
-      "both": true,
-      "n": "1",
-      "route": "hv"
+      "label": "VPC attach",
+      "both": true
      },
      {
       "from": "b",
       "to": "t",
-      "both": true,
-      "label": "VPC attachment"
+      "label": "VPC attach",
+      "both": true
      },
      {
       "from": "c",
       "to": "t",
-      "label": "Inspection attachment",
-      "both": true,
-      "route": "vh"
+      "label": "VPC attach",
+      "both": true
      },
      {
-      "from": "t",
-      "to": "d",
-      "both": true,
-      "label": "Direct Connect gateway",
-      "n": "2"
+      "from": "d",
+      "to": "t",
+      "label": "VPC attach",
+      "both": true
+     },
+     {
+      "from": "x",
+      "to": "t",
+      "label": "DX association",
+      "both": true
      },
      {
       "from": "t",
       "to": "v",
-      "both": true,
-      "label": "VPN attachment",
-      "route": "vh"
+      "label": "VPN tunnel",
+      "both": true
+     },
+     {
+      "from": "v",
+      "to": "g",
+      "label": "IPsec",
+      "both": true
      }
     ],
     "steps": [
      {
-      "title": "VPC attachment",
-      "text": "A spoke supplies a route to the hub for remote networks.",
+      "title": "Attach VPC spokes",
+      "text": "VPC attachments use Transit Gateway as a hub for transitive connectivity.",
       "nodes": [
        "a",
-       "t"
-      ],
-      "edges": [
-       "a-t"
-      ]
-     },
-     {
-      "title": "VPC attachment",
-      "text": "Other VPCs use their attached route table.",
-      "nodes": [
+       "t",
        "b",
-       "t"
-      ],
-      "edges": [
-       "b-t"
-      ]
-     },
-     {
-      "title": "Inspection attachment",
-      "text": "An inspection VPC can centralize supported traffic inspection.",
-      "nodes": [
        "c",
-       "t"
+       "d"
       ],
       "edges": [
-       "c-t"
+       "a-t",
+       "b-t",
+       "c-t",
+       "d-t"
       ]
      },
      {
-      "title": "Direct Connect gateway",
-      "text": "A Direct Connect gateway connects the hybrid network.",
+      "title": "Attach hybrid networks",
+      "text": "Associate Direct Connect or use a Site-to-Site VPN attachment to connect outside AWS.",
       "nodes": [
-       "d",
-       "t"
+       "x",
+       "t",
+       "v",
+       "g"
       ],
       "edges": [
-       "t-d"
+       "x-t",
+       "t-v",
+       "v-g"
       ]
      },
      {
-      "title": "VPN attachment",
-      "text": "A Site-to-Site VPN can also terminate on the hub.",
+      "title": "Control reachable networks",
+      "text": "Transit Gateway route tables determine which attachments can exchange traffic.",
       "nodes": [
        "t",
-       "v"
+       "a",
+       "c"
       ],
-      "edges": [
-       "t-v"
-      ]
+      "edges": []
      }
     ]
    }
@@ -1707,305 +2030,296 @@
      "title": "Centralized NAT through Transit Gateway",
      "slide": 672,
      "caption": "Two app VPCs share an egress VPC, with AZ-local NAT and route table isolation.",
-     "w": 17.52,
-     "h": 10.2,
+     "w": 17.64,
+     "h": 11.0,
      "groups": [
       {
-       "kind": "private",
-       "label": "App subnet A",
-       "x": 0.86,
-       "y": 2.39,
-       "w": 1.92,
-       "h": 2.44
+       "kind": "public",
+       "label": "Egress public 1",
+       "x": 4.909,
+       "y": 1.928,
+       "w": 2.142,
+       "h": 1.821
       },
       {
        "kind": "private",
-       "label": "App subnet B",
-       "x": 0.86,
-       "y": 7.46,
-       "w": 1.92,
-       "h": 2.44
-      },
-      {
-       "kind": "vpc",
-       "label": "App VPC A",
-       "x": 0.65,
-       "y": 1.74,
-       "w": 2.33,
-       "h": 3.29
-      },
-      {
-       "kind": "vpc",
-       "label": "App VPC B",
-       "x": 0.65,
-       "y": 6.81,
-       "w": 2.33,
-       "h": 3.29
-      },
-      {
-       "kind": "private",
-       "label": "Attachment subnet A",
-       "x": 6.79,
-       "y": 2.39,
-       "w": 1.92,
-       "h": 2.44
-      },
-      {
-       "kind": "private",
-       "label": "Attachment subnet B",
-       "x": 6.79,
-       "y": 7.46,
-       "w": 1.92,
-       "h": 2.44
+       "label": "Egress private 1",
+       "x": 7.41,
+       "y": 1.928,
+       "w": 2.34,
+       "h": 1.821
       },
       {
        "kind": "public",
-       "label": "Public subnet A",
-       "x": 9.75,
-       "y": 2.39,
-       "w": 1.92,
-       "h": 2.44
+       "label": "Egress public 2",
+       "x": 4.909,
+       "y": 6.592,
+       "w": 2.142,
+       "h": 1.821
       },
       {
-       "kind": "public",
-       "label": "Public subnet B",
-       "x": 9.75,
-       "y": 7.46,
-       "w": 1.92,
-       "h": 2.44
-      },
-      {
-       "kind": "az",
-       "label": "Egress AZ A",
-       "x": 6.58,
-       "y": 1.12,
-       "w": 5.3,
-       "h": 3.9
+       "kind": "private",
+       "label": "Egress private 2",
+       "x": 7.41,
+       "y": 6.592,
+       "w": 2.34,
+       "h": 1.821
       },
       {
        "kind": "az",
-       "label": "Egress AZ B",
-       "x": 6.58,
-       "y": 6.81,
-       "w": 5.3,
-       "h": 3.29
+       "label": "AZ 1",
+       "x": 4.729,
+       "y": 1.359,
+       "w": 5.241,
+       "h": 2.621
+      },
+      {
+       "kind": "az",
+       "label": "AZ 2",
+       "x": 4.729,
+       "y": 6.024,
+       "w": 5.241,
+       "h": 2.621
       },
       {
        "kind": "vpc",
-       "label": "Egress VPC",
-       "x": 6.38,
-       "y": 0.34,
-       "w": 8.26,
-       "h": 9.84
+       "label": "Egress · 192.168.0.0/16",
+       "x": 2.61,
+       "y": 0.791,
+       "w": 7.58,
+       "h": 8.085
+      },
+      {
+       "kind": "private",
+       "label": "App 1 subnet",
+       "x": 14.56,
+       "y": 1.928,
+       "w": 2.34,
+       "h": 1.821
+      },
+      {
+       "kind": "private",
+       "label": "App 2 subnet",
+       "x": 14.56,
+       "y": 6.592,
+       "w": 2.34,
+       "h": 1.821
+      },
+      {
+       "kind": "vpc",
+       "label": "App 1 · 10.0.0.0/16",
+       "x": 14.38,
+       "y": 1.359,
+       "w": 2.74,
+       "h": 2.621
+      },
+      {
+       "kind": "vpc",
+       "label": "App 2 · 10.1.0.0/16",
+       "x": 14.38,
+       "y": 6.024,
+       "w": 2.74,
+       "h": 2.621
       },
       {
        "kind": "region",
        "label": "AWS Region",
-       "x": 0.45,
-       "y": 0.43,
-       "w": 14.4,
-       "h": 9.75
+       "x": 2.43,
+       "y": 0.222,
+       "w": 14.91,
+       "h": 8.885
       }
      ],
      "nodes": [
       {
-       "id": "a",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "App A",
-       "x": 1.32,
-       "y": 3.8
-      },
-      {
-       "id": "t",
-       "icon": "AWS-Transit-Gateway",
-       "label": "Transit Gateway",
-       "x": 4.92,
-       "y": 4.51
-      },
-      {
-       "id": "x",
-       "icon": "Res_AWS-Transit-Gateway_Attachment",
-       "label": "TGW subnet A",
-       "x": 6.29,
-       "y": 3.08
-      },
-      {
-       "id": "n",
-       "icon": "Res_Amazon-VPC_NAT-Gateway",
-       "label": "NAT gateway A",
-       "x": 9.63,
-       "y": 3.8
+       "id": "i",
+       "icon": "Res_Internet",
+       "label": "Internet",
+       "x": 0.41,
+       "y": 5.917
       },
       {
        "id": "g",
        "icon": "Res_Amazon-VPC_Internet-Gateway",
        "label": "Internet gateway",
-       "x": 13.18,
-       "y": 3.13
+       "x": 3.26,
+       "y": 5.162
       },
       {
-       "id": "i",
-       "icon": "Res_Internet",
-       "label": "Internet",
-       "x": 16.15,
-       "y": 3.13
+       "id": "n",
+       "icon": "Res_Amazon-VPC_NAT-Gateway",
+       "label": "NAT gateway A",
+       "x": 5.46,
+       "y": 2.541
       },
       {
-       "id": "b",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "App B",
-       "x": 1.32,
-       "y": 8.2
-      },
-      {
-       "id": "y",
-       "icon": "Res_AWS-Transit-Gateway_Attachment",
-       "label": "TGW subnet B",
-       "x": 6.66,
-       "y": 8.2
+       "id": "e",
+       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
+       "label": "Attachment ENI A",
+       "x": 8.06,
+       "y": 2.541
       },
       {
        "id": "m",
        "icon": "Res_Amazon-VPC_NAT-Gateway",
        "label": "NAT gateway B",
-       "x": 10.22,
-       "y": 8.2
+       "x": 5.46,
+       "y": 7.205
+      },
+      {
+       "id": "f",
+       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
+       "label": "Attachment ENI B",
+       "x": 8.06,
+       "y": 7.205
+      },
+      {
+       "id": "t",
+       "icon": "AWS-Transit-Gateway",
+       "label": "TGW-Internet",
+       "x": 12.31,
+       "y": 5.162
+      },
+      {
+       "id": "a",
+       "icon": "Res_Amazon-Route-53_Route-Table",
+       "label": "App 1 route table",
+       "x": 15.21,
+       "y": 2.541
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Route-53_Route-Table",
+       "label": "App 2 route table",
+       "x": 15.21,
+       "y": 7.205
       }
      ],
      "edges": [
       {
        "from": "a",
        "to": "t",
-       "label": "Default route",
+       "label": "0.0.0.0/0",
+       "both": true,
        "n": "1"
       },
       {
        "from": "b",
        "to": "t",
-       "label": "Default route"
+       "label": "0.0.0.0/0",
+       "both": true,
+       "n": "1",
+       "route": "hv"
       },
       {
        "from": "t",
-       "to": "x",
+       "to": "e",
        "label": "Egress attachment",
+       "both": true,
+       "n": "2"
+      },
+      {
+       "from": "t",
+       "to": "f",
+       "label": "Egress attachment",
+       "both": true,
        "n": "2",
        "route": "hv"
       },
       {
-       "from": "t",
-       "to": "y",
-       "label": "Egress attachment"
-      },
-      {
-       "from": "x",
+       "from": "e",
        "to": "n",
-       "label": "Outbound traffic",
-       "n": "3",
-       "route": "hv"
+       "label": "Zonal NAT",
+       "both": true,
+       "n": "3"
       },
       {
-       "from": "y",
+       "from": "f",
        "to": "m",
-       "label": "Local NAT route"
+       "label": "Zonal NAT",
+       "both": true,
+       "n": "3"
       },
       {
        "from": "n",
        "to": "g",
        "label": "Internet route",
-       "n": "4",
-       "route": "vh"
+       "both": true,
+       "n": "4"
       },
       {
        "from": "m",
        "to": "g",
-       "label": "Internet route"
+       "label": "IGW",
+       "both": true,
+       "n": "4",
+       "route": "hv"
       },
       {
        "from": "g",
        "to": "i",
-       "label": "Forward",
-       "n": "5"
+       "label": "WWW",
+       "both": true,
+       "n": "5",
+       "route": "hvh"
+      }
+     ],
+     "notes": [
+      {
+       "x": 9.56,
+       "y": 9.313,
+       "w": 7.35,
+       "text": "App TGW table sends default traffic to egress and blackholes RFC 1918. Egress TGW table returns each app CIDR through its app attachment."
+      },
+      {
+       "x": 2.06,
+       "y": 9.402,
+       "w": 6.75,
+       "text": "In egress public subnets, default goes to IGW and app routes return to TGW. Private subnet default goes to zonal NAT."
       }
      ],
      "steps": [
       {
-       "title": "Default route",
-       "text": "App A's private subnet sends 0.0.0.0/0 to its transit gateway attachment.",
+       "title": "Send application egress",
+       "text": "Each app VPC has a local route and a default route to TGW. Application spokes cannot use the default route to reach each other.",
        "nodes": [
         "a",
-        "t"
+        "t",
+        "b"
        ],
        "edges": [
-        "a-t"
-       ]
-      },
-      {
-       "title": "Default route",
-       "text": "App B uses the same transit gateway. A blackhole route for isolated private prefixes prevents the default route from providing inter-spoke access.",
-       "nodes": [
-        "b",
-        "t"
-       ],
-       "edges": [
+        "a-t",
         "b-t"
        ]
       },
       {
-       "title": "Egress attachment",
-       "text": "The app-side TGW route table sends the default to the egress attachment. The attachment participates in both egress AZs.",
+       "title": "Cross into egress VPC",
+       "text": "TGW sends internet-bound traffic to the egress attachment. Its private subnet sends traffic to the NAT gateway in the same AZ.",
        "nodes": [
         "t",
-        "x"
-       ],
-       "edges": [
-        "t-x"
-       ]
-      },
-      {
-       "title": "Egress attachment",
-       "text": "The egress-side TGW route table has return routes to the two app attachments. The first attachment subnet routes internet traffic to its same-AZ NAT gateway.",
-       "nodes": [
+        "e",
+        "f",
         "n",
-        "t",
-        "x",
-        "y"
-       ],
-       "edges": [
-        "t-y",
-        "x-n"
-       ]
-      },
-      {
-       "title": "Local NAT route",
-       "text": "The other attachment subnet uses its own same-AZ NAT gateway.",
-       "nodes": [
-        "m",
-        "y"
-       ],
-       "edges": [
-        "y-m"
-       ]
-      },
-      {
-       "title": "Internet route",
-       "text": "The public subnet routes translated traffic to the internet gateway.",
-       "nodes": [
-        "g",
-        "n"
-       ],
-       "edges": [
-        "n-g"
-       ]
-      },
-      {
-       "title": "Internet route",
-       "text": "The second NAT gateway provides the independent AZ egress path. Return traffic follows the egress VPC and TGW route tables back to the correct app.",
-       "nodes": [
-        "g",
-        "i",
         "m"
        ],
        "edges": [
+        "t-e",
+        "t-f",
+        "e-n",
+        "f-m"
+       ]
+      },
+      {
+       "title": "Translate and return",
+       "text": "Public subnet routing sends translated traffic to the internet gateway. Return routes reach the source app through the correct attachment.",
+       "nodes": [
+        "n",
+        "g",
+        "m",
+        "i"
+       ],
+       "edges": [
+        "n-g",
         "m-g",
         "g-i"
        ]
@@ -2016,157 +2330,217 @@
      "title": "Segment spokes with two TGW route tables",
      "slide": 674,
      "caption": "An attached VPC can reach shared services without receiving routes to other isolated spokes.",
-     "w": 14.37,
-     "h": 8.25,
+     "w": 16.817,
+     "h": 10.46,
+     "groups": [
+      {
+       "kind": "account",
+       "label": "Prod",
+       "x": 0.25,
+       "y": 0.25,
+       "w": 1.874,
+       "h": 2.21
+      },
+      {
+       "kind": "account",
+       "label": "Pre-prod",
+       "x": 4.9,
+       "y": 0.25,
+       "w": 1.874,
+       "h": 2.21
+      },
+      {
+       "kind": "account",
+       "label": "Staging",
+       "x": 9.55,
+       "y": 0.25,
+       "w": 1.874,
+       "h": 2.21
+      },
+      {
+       "kind": "account",
+       "label": "Dev",
+       "x": 14.2,
+       "y": 0.25,
+       "w": 1.874,
+       "h": 2.21
+      },
+      {
+       "kind": "account",
+       "label": "Network service account",
+       "x": 1.25,
+       "y": 4.25,
+       "w": 12.725,
+       "h": 5.91
+      }
+     ],
      "nodes": [
       {
        "id": "a",
-       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
-       "label": "App A",
-       "x": 1.16,
-       "y": 0.64
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "VPC A",
+       "x": 0.667,
+       "y": 0.94,
+       "sub": "10.1.0.0/16"
       },
       {
-       "id": "t1",
-       "icon": "Res_Amazon-VPC_Router",
-       "label": "App route table",
-       "x": 4.18,
-       "y": 1.92
+       "id": "b",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "VPC B",
+       "x": 5.317,
+       "y": 0.94,
+       "sub": "10.2.0.0/16"
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "VPC C",
+       "x": 9.967,
+       "y": 0.94,
+       "sub": "10.3.0.0/16"
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "VPC D",
+       "x": 14.617,
+       "y": 0.94,
+       "sub": "10.4.0.0/16"
       },
       {
        "id": "t",
        "icon": "AWS-Transit-Gateway",
        "label": "Transit Gateway",
-       "x": 8.69,
-       "y": 1.25
+       "x": 7.667,
+       "y": 8.64
       },
       {
-       "id": "s",
-       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
-       "label": "Shared services",
-       "x": 12.54,
-       "y": 4.14
+       "id": "n",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "VPC E",
+       "x": 1.667,
+       "y": 8.64,
+       "sub": "10.5.0.0/16"
       },
       {
-       "id": "b",
-       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
-       "label": "App B",
-       "x": 1.16,
-       "y": 5.17
+       "id": "p",
+       "icon": "Res_Amazon-Route-53_Route-Table",
+       "label": "Prod routes",
+       "x": 3.017,
+       "y": 4.94
       },
       {
-       "id": "t2",
-       "icon": "Res_Amazon-VPC_Router",
-       "label": "Shared route table",
-       "x": 4.96,
-       "y": 5.17
+       "id": "q",
+       "icon": "Res_Amazon-Route-53_Route-Table",
+       "label": "Staging routes",
+       "x": 12.317,
+       "y": 4.94
       }
      ],
      "edges": [
       {
        "from": "a",
-       "to": "t1",
-       "label": "Use association",
-       "n": "1",
-       "route": "vh"
+       "to": "p",
+       "label": "Attach A",
+       "n": "1"
       },
       {
        "from": "b",
-       "to": "t1",
-       "label": "Use association"
+       "to": "p",
+       "label": "Attach B",
+       "n": "1"
       },
       {
-       "from": "t1",
+       "from": "c",
+       "to": "q",
+       "label": "Attach C",
+       "n": "1"
+      },
+      {
+       "from": "d",
+       "to": "q",
+       "label": "Attach D",
+       "n": "1"
+      },
+      {
+       "from": "p",
        "to": "t",
-       "label": "Find allowed route",
+       "label": "Prod table",
+       "both": true,
        "n": "2"
       },
       {
-       "from": "t",
-       "to": "s",
-       "label": "Forward to service",
+       "from": "q",
+       "to": "t",
+       "label": "Staging table",
+       "both": true,
+       "n": "2",
+       "route": "hv"
+      },
+      {
+       "from": "n",
+       "to": "t",
+       "label": "Attach E",
+       "both": true,
        "n": "3"
-      },
-      {
-       "from": "s",
-       "to": "t2",
-       "label": "Return lookup",
-       "n": "4"
-      }
-     ],
-     "steps": [
-      {
-       "title": "Use association",
-       "text": "Traffic arriving from an app attachment uses the app-side route table.",
-       "nodes": [
-        "a",
-        "t1"
-       ],
-       "edges": [
-        "a-t1"
-       ]
-      },
-      {
-       "title": "Use association",
-       "text": "Other apps can be associated to the same restricted table.",
-       "nodes": [
-        "b",
-        "t1"
-       ],
-       "edges": [
-        "b-t1"
-       ]
-      },
-      {
-       "title": "Find allowed route",
-       "text": "Expose only the needed shared-service routes and exclude or blackhole isolated spoke ranges.",
-       "nodes": [
-        "t",
-        "t1"
-       ],
-       "edges": [
-        "t1-t"
-       ]
-      },
-      {
-       "title": "Forward to service",
-       "text": "The shared-services VPC receives traffic.",
-       "nodes": [
-        "s",
-        "t"
-       ],
-       "edges": [
-        "t-s"
-       ]
-      },
-      {
-       "title": "Return lookup",
-       "text": "The shared-services table holds return routes for authorized app networks.",
-       "nodes": [
-        "s",
-        "t2"
-       ],
-       "edges": [
-        "s-t2"
-       ]
-      }
-     ],
-     "groups": [
-      {
-       "kind": "account",
-       "label": "Network Service",
-       "x": 8.04,
-       "y": 0.47,
-       "w": 2.54,
-       "h": 3.34
       }
      ],
      "notes": [
       {
-       "x": 0.62,
-       "y": 7.23,
-       "w": 13.73,
-       "text": "Addresses 10.1.0.0/16, 10.2.0.0/16, 10.3.0.0/16, 10.4.0.0/16, 10.5.0.0/16."
+       "x": 0.667,
+       "y": 6.44,
+       "w": 4.7,
+       "text": "Prod table. Routes to 10.1.0.0/16 and 10.2.0.0/16 target A and B."
+      },
+      {
+       "x": 11.217,
+       "y": 6.44,
+       "w": 5.3,
+       "text": "Staging table. Routes to 10.3.0.0/16 and 10.4.0.0/16 target C and D."
+      }
+     ],
+     "steps": [
+      {
+       "title": "Attach the spoke VPCs",
+       "text": "Attach prod and pre-prod to the shared gateway and associate them with the prod table. Associate staging and dev with the staging table.",
+       "nodes": [
+        "a",
+        "p",
+        "b",
+        "c",
+        "q",
+        "d"
+       ],
+       "edges": [
+        "a-p",
+        "b-p",
+        "c-q",
+        "d-q"
+       ]
+      },
+      {
+       "title": "Isolate the two groups",
+       "text": "The two route tables contain different attachment routes. With no route for the other group's prefixes, traffic between the groups is isolated.",
+       "nodes": [
+        "p",
+        "t",
+        "q"
+       ],
+       "edges": [
+        "p-t",
+        "q-t"
+       ]
+      },
+      {
+       "title": "Attach the network VPC",
+       "text": "The network service account also attaches its own VPC to the shared Transit Gateway.",
+       "nodes": [
+        "n",
+        "t"
+       ],
+       "edges": [
+        "n-t"
+       ]
       }
      ]
     }
@@ -2264,125 +2638,113 @@
      "title": "Share Transit Gateway through RAM",
      "slide": 673,
      "caption": "A central account owns the Transit Gateway and permits approved accounts to attach their VPCs.",
-     "w": 14.24,
-     "h": 6.5,
+     "w": 13.98,
+     "h": 6.355,
      "groups": [
       {
        "kind": "account",
-       "label": "Network account",
-       "x": 0.49,
-       "y": 0.43,
-       "w": 6.14,
-       "h": 3.79
+       "label": "AWS Account A",
+       "x": 0.25,
+       "y": 0.25,
+       "w": 7.52,
+       "h": 5.35
       },
       {
        "kind": "account",
-       "label": "Participant account",
-       "x": 8.08,
-       "y": 1.78,
-       "w": 6.14,
-       "h": 2.44
+       "label": "AWS Account B",
+       "x": 11.34,
+       "y": 0.25,
+       "w": 2.34,
+       "h": 2.05
       }
      ],
      "nodes": [
       {
        "id": "a",
        "icon": "AWS-Transit-Gateway",
-       "label": "Transit Gateway",
-       "x": 1.16,
-       "y": 1.37
-      },
-      {
-       "id": "r",
-       "icon": "AWS-Resource-Access-Manager",
-       "label": "AWS RAM",
-       "x": 4.96,
-       "y": 3.18
+       "label": "Shared gateway",
+       "x": 3.49,
+       "y": 0.94
       },
       {
        "id": "b",
-       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
-       "label": "Participant VPC",
-       "x": 9.0,
-       "y": 3.23
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "VPC A",
+       "x": 0.59,
+       "y": 4.24
       },
       {
        "id": "c",
-       "icon": "Res_AWS-Transit-Gateway_Attachment",
-       "label": "TGW attachment",
-       "x": 12.54,
-       "y": 2.52
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "VPC B",
+       "x": 6.39,
+       "y": 4.24
+      },
+      {
+       "id": "d",
+       "icon": "AWS-Transit-Gateway",
+       "label": "Shared TGW view",
+       "x": 11.99,
+       "y": 0.94
       }
      ],
      "edges": [
       {
-       "from": "a",
-       "to": "r",
-       "n": "1",
-       "label": "Share resource"
-      },
-      {
-       "from": "r",
-       "to": "b",
-       "n": "2",
-       "label": "Accept share"
-      },
-      {
        "from": "b",
-       "to": "c",
-       "n": "3",
-       "label": "Create attachment",
-       "route": "vh"
+       "to": "a",
+       "label": "Attach",
+       "both": true
       },
       {
        "from": "c",
        "to": "a",
-       "label": "Associate routes"
+       "label": "Attach",
+       "both": true
+      },
+      {
+       "from": "a",
+       "to": "d",
+       "label": "Share / accept / use",
+       "both": true,
+       "n": "1–3"
       }
      ],
      "steps": [
       {
-       "title": "Share resource",
-       "text": "**Step 1.** The network owner shares the Transit Gateway using AWS RAM.",
+       "title": "Share through RAM",
+       "text": "Share the Transit Gateway resource with the other account or organization.",
        "nodes": [
         "a",
-        "r"
+        "d"
        ],
        "edges": [
-        "a-r"
+        "a-d"
        ]
       },
       {
-       "title": "Accept share",
-       "text": "**Step 2.** The other account accepts the resource share when required.",
-       "nodes": [
-        "b",
-        "r"
-       ],
-       "edges": [
-        "r-b"
-       ]
-      },
-      {
-       "title": "Create attachment",
-       "text": "**Step 3.** The participant creates an attachment from its VPC.",
-       "nodes": [
-        "b",
-        "c"
-       ],
-       "edges": [
-        "b-c"
-       ]
-      },
-      {
-       "title": "Associate routes",
-       "text": "The network account controls the allowed TGW route table.",
+       "title": "Accept access",
+       "text": "The recipient accepts the share when acceptance is required.",
        "nodes": [
         "a",
-        "c"
+        "d"
        ],
        "edges": [
-        "c-a"
+        "a-d"
+       ]
+      },
+      {
+       "title": "Use the shared gateway",
+       "text": "Authorized recipients can create VPC attachments. The owner controls Transit Gateway route tables.",
+       "nodes": [
+        "b",
+        "a",
+        "c",
+        "d"
+       ],
+       "edges": [
+        "b-a",
+        "c-a",
+        "a-d"
        ]
       }
      ]
@@ -2391,192 +2753,209 @@
      "title": "Direct Connect to attached VPCs",
      "slide": 675,
      "caption": "A transit VIF reaches a Direct Connect gateway associated to regional transit gateways.",
-     "w": 17.6,
-     "h": 8.04,
+     "w": 18.0,
+     "h": 10.57,
      "groups": [
       {
        "kind": "region",
-       "label": "Region A",
-       "x": 11.54,
-       "y": 0.43,
-       "w": 6.04,
-       "h": 3.06
-      },
-      {
-       "kind": "region",
-       "label": "Region B",
-       "x": 11.54,
-       "y": 4.75,
-       "w": 6.04,
-       "h": 3.06
+       "label": "us-east-1",
+       "x": 0.422,
+       "y": 0.89,
+       "w": 5.608,
+       "h": 4.07
       },
       {
        "kind": "region",
        "label": "us-west-2",
-       "x": 11.5,
-       "y": 5.22,
-       "w": 2.54,
-       "h": 2.73
+       "x": 0.422,
+       "y": 5.94,
+       "w": 5.608,
+       "h": 4.07
+      },
+      {
+       "kind": "cloud",
+       "label": "AWS Cloud",
+       "x": 0.245,
+       "y": 0.25,
+       "w": 9.863,
+       "h": 10.02
+      },
+      {
+       "kind": "onprem",
+       "label": "Data center",
+       "x": 15.412,
+       "y": 4.39,
+       "w": 2.294,
+       "h": 2.05
       }
      ],
      "nodes": [
       {
-       "id": "o",
-       "icon": "Res_Office-building",
-       "label": "Corporate network",
-       "x": 1.16,
-       "y": 3.54
+       "id": "a",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "VPC A",
+       "x": 0.755,
+       "y": 1.58
+      },
+      {
+       "id": "b",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "VPC B",
+       "x": 0.755,
+       "y": 3.6
       },
       {
        "id": "x",
-       "icon": "AWS-Direct-Connect",
-       "label": "Transit VIF",
-       "x": 4.84,
-       "y": 1.12
+       "icon": "AWS-Transit-Gateway",
+       "label": "TGW East",
+       "x": 4.676,
+       "y": 2.59
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "VPC C",
+       "x": 0.755,
+       "y": 6.63
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "VPC D",
+       "x": 0.755,
+       "y": 8.65
+      },
+      {
+       "id": "y",
+       "icon": "AWS-Transit-Gateway",
+       "label": "TGW West",
+       "x": 4.676,
+       "y": 7.64
       },
       {
        "id": "g",
        "icon": "Res_AWS-Direct-Connect_Gateway",
        "label": "Direct Connect gateway",
-       "x": 8.53,
-       "y": 3.78
+       "x": 8.451,
+       "y": 5.08
       },
       {
-       "id": "t",
-       "icon": "AWS-Transit-Gateway",
-       "label": "Region A TGW",
-       "x": 12.21,
-       "y": 1.37
-      },
-      {
-       "id": "a",
-       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
-       "label": "VPC A",
-       "x": 15.9,
-       "y": 1.79
+       "id": "l",
+       "icon": "AWS-Direct-Connect",
+       "label": "DX location",
+       "x": 12.225,
+       "y": 5.08
       },
       {
        "id": "s",
-       "icon": "AWS-Transit-Gateway",
-       "label": "Region B TGW",
-       "x": 11.49,
-       "y": 6.1
-      },
-      {
-       "id": "b",
-       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
-       "label": "VPC B",
-       "x": 15.9,
-       "y": 6.1
+       "icon": "Res_Server",
+       "label": "Corporate network",
+       "x": 16.049,
+       "y": 5.08
       }
      ],
      "edges": [
       {
-       "from": "o",
+       "from": "a",
        "to": "x",
-       "both": true,
-       "label": "Private circuit",
-       "n": "1"
+       "label": "VPC attach",
+       "both": true
+      },
+      {
+       "from": "b",
+       "to": "x",
+       "label": "VPC attach",
+       "both": true
+      },
+      {
+       "from": "c",
+       "to": "y",
+       "label": "VPC attach",
+       "both": true
+      },
+      {
+       "from": "d",
+       "to": "y",
+       "label": "VPC attach",
+       "both": true
+      },
+      {
+       "from": "x",
+       "to": "y",
+       "label": "TGW peering",
+       "both": true
       },
       {
        "from": "x",
        "to": "g",
-       "both": true,
-       "label": "BGP routing",
-       "n": "2"
-      },
-      {
-       "from": "g",
-       "to": "t",
-       "both": true,
-       "label": "TGW association",
-       "n": "3"
-      },
-      {
-       "from": "g",
-       "to": "s",
-       "label": "TGW link",
+       "label": "Association",
        "both": true
       },
       {
-       "from": "t",
-       "to": "a",
-       "both": true,
-       "label": "Attachment",
-       "n": "4"
+       "from": "y",
+       "to": "g",
+       "label": "Association",
+       "both": true
       },
       {
-       "from": "s",
-       "to": "b",
+       "from": "g",
+       "to": "l",
+       "label": "Transit VIF",
        "both": true,
-       "label": "VPC attachment"
+       "n": "2"
+      },
+      {
+       "from": "l",
+       "to": "s",
+       "label": "Private link",
+       "both": true,
+       "n": "1"
       }
      ],
      "steps": [
       {
-       "title": "Private circuit",
-       "text": "A transit VIF supplies the logical connection for Transit Gateway access.",
+       "title": "Enter through Direct Connect",
+       "text": "The corporate network sends traffic through the Direct Connect location and a transit VIF to the Direct Connect gateway.",
        "nodes": [
-        "o",
-        "x"
+        "l",
+        "s",
+        "g"
        ],
        "edges": [
-        "o-x"
+        "l-s",
+        "g-l"
        ]
       },
       {
-       "title": "BGP routing",
-       "text": "Direct Connect gateway exchanges approved prefixes.",
+       "title": "Associate the regional TGWs",
+       "text": "The DX gateway connects to both Transit Gateways so advertised networks can be reached from the data center.",
        "nodes": [
+        "x",
         "g",
-        "x"
+        "y"
        ],
        "edges": [
-        "x-g"
+        "x-g",
+        "y-g"
        ]
       },
       {
-       "title": "TGW association",
-       "text": "Associate the first regional Transit Gateway.",
-       "nodes": [
-        "g",
-        "t"
-       ],
-       "edges": [
-        "g-t"
-       ]
-      },
-      {
-       "title": "TGW association",
-       "text": "A second Transit Gateway can serve another Region.",
-       "nodes": [
-        "g",
-        "s"
-       ],
-       "edges": [
-        "g-s"
-       ]
-      },
-      {
-       "title": "VPC attachment",
-       "text": "The hub provides connectivity only for allowed routes.",
+       "title": "Reach regional spokes",
+       "text": "VPC attachments connect to their respective TGWs. TGW peering provides a distinct inter-Region path.",
        "nodes": [
         "a",
-        "t"
-       ],
-       "edges": [
-        "t-a"
-       ]
-      },
-      {
-       "title": "VPC attachment",
-       "text": "The second hub applies its own route tables.",
-       "nodes": [
+        "x",
         "b",
-        "s"
+        "c",
+        "y",
+        "d"
        ],
        "edges": [
-        "s-b"
+        "a-x",
+        "b-x",
+        "c-y",
+        "d-y",
+        "x-y"
        ]
       }
      ]
@@ -2585,136 +2964,324 @@
      "title": "Transit Gateway peering",
      "slide": 676,
      "caption": "Regional and inter-Region peer attachments connect Transit Gateway routing domains.",
-     "w": 17.6,
-     "h": 8.04,
+     "w": 15.847,
+     "h": 9.96,
      "groups": [
       {
        "kind": "region",
        "label": "Region A",
-       "x": 0.49,
-       "y": 1.05,
-       "w": 6.02,
-       "h": 2.44
+       "x": 0.25,
+       "y": 0.25,
+       "w": 4.597,
+       "h": 9.41
       },
       {
        "kind": "region",
        "label": "Region B",
-       "x": 11.54,
-       "y": 0.43,
-       "w": 6.04,
-       "h": 3.06
+       "x": 5.6,
+       "y": 0.25,
+       "w": 4.597,
+       "h": 9.41
+      },
+      {
+       "kind": "region",
+       "label": "Region C",
+       "x": 10.95,
+       "y": 0.25,
+       "w": 4.597,
+       "h": 9.41
       }
      ],
      "nodes": [
       {
        "id": "a",
-       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
-       "label": "Spoke A",
-       "x": 1.16,
-       "y": 2.88
-      },
-      {
-       "id": "t",
        "icon": "AWS-Transit-Gateway",
-       "label": "TGW A",
-       "x": 4.84,
-       "y": 1.12
-      },
-      {
-       "id": "p",
-       "icon": "Res_Amazon-VPC_Peering-Connection",
-       "label": "Peering attachment",
-       "x": 9.3,
-       "y": 3.84
-      },
-      {
-       "id": "r",
-       "icon": "AWS-Transit-Gateway",
-       "label": "TGW B",
-       "x": 12.21,
-       "y": 1.37
+       "label": "Hub A",
+       "x": 1.99,
+       "y": 0.94
       },
       {
        "id": "b",
-       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
-       "label": "Spoke B",
-       "x": 15.9,
-       "y": 1.79
+       "icon": "AWS-Transit-Gateway",
+       "label": "Hub B",
+       "x": 7.34,
+       "y": 2.29
+      },
+      {
+       "id": "c",
+       "icon": "AWS-Transit-Gateway",
+       "label": "Hub C",
+       "x": 12.69,
+       "y": 0.94
+      },
+      {
+       "id": "d",
+       "icon": "AWS-Transit-Gateway",
+       "label": "Own TGW A",
+       "x": 0.59,
+       "y": 4.94
+      },
+      {
+       "id": "e",
+       "icon": "AWS-Transit-Gateway",
+       "label": "Other TGW A",
+       "x": 3.39,
+       "y": 4.94
+      },
+      {
+       "id": "f",
+       "icon": "AWS-Transit-Gateway",
+       "label": "Own TGW B",
+       "x": 5.94,
+       "y": 4.94
+      },
+      {
+       "id": "g",
+       "icon": "AWS-Transit-Gateway",
+       "label": "Other TGW B",
+       "x": 8.74,
+       "y": 4.94
+      },
+      {
+       "id": "h",
+       "icon": "AWS-Transit-Gateway",
+       "label": "Own TGW C",
+       "x": 11.29,
+       "y": 4.94
+      },
+      {
+       "id": "i",
+       "icon": "AWS-Transit-Gateway",
+       "label": "Other TGW C",
+       "x": 14.09,
+       "y": 4.94
+      },
+      {
+       "id": "j",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "Own VPCs",
+       "x": 0.59,
+       "y": 8.14,
+       "sub": "x3"
+      },
+      {
+       "id": "k",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "Other VPCs",
+       "x": 3.39,
+       "y": 8.14,
+       "sub": "x3"
+      },
+      {
+       "id": "l",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "Own VPCs",
+       "x": 5.94,
+       "y": 8.14,
+       "sub": "x3"
+      },
+      {
+       "id": "m",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "Other VPCs",
+       "x": 8.74,
+       "y": 8.14,
+       "sub": "x3"
+      },
+      {
+       "id": "n",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "Own VPCs",
+       "x": 11.29,
+       "y": 8.14,
+       "sub": "x3"
+      },
+      {
+       "id": "o",
+       "icon": "Amazon-Virtual-Private-Cloud",
+       "label": "Other VPCs",
+       "x": 14.09,
+       "y": 8.14,
+       "sub": "x3"
       }
      ],
      "edges": [
       {
        "from": "a",
-       "to": "t",
-       "both": true,
-       "label": "VPC attachment",
-       "n": "1"
-      },
-      {
-       "from": "t",
-       "to": "p",
-       "both": true,
-       "label": "Static peer route",
-       "n": "2"
-      },
-      {
-       "from": "p",
-       "to": "r",
-       "both": true,
-       "label": "Peer attachment",
-       "n": "3"
-      },
-      {
-       "from": "r",
        "to": "b",
+       "label": "Peer",
        "both": true,
-       "label": "Attachment",
-       "n": "4"
+       "route": "hvh"
+      },
+      {
+       "from": "b",
+       "to": "c",
+       "label": "Peer",
+       "both": true
+      },
+      {
+       "from": "a",
+       "to": "c",
+       "label": "Mesh",
+       "both": true,
+       "route": "hvh"
+      },
+      {
+       "from": "a",
+       "to": "d",
+       "label": "Peer",
+       "both": true
+      },
+      {
+       "from": "a",
+       "to": "e",
+       "label": "Peer",
+       "both": true
+      },
+      {
+       "from": "d",
+       "to": "e",
+       "label": "Peer",
+       "both": true
+      },
+      {
+       "from": "b",
+       "to": "f",
+       "label": "Peer",
+       "both": true
+      },
+      {
+       "from": "b",
+       "to": "g",
+       "label": "Peer",
+       "both": true
+      },
+      {
+       "from": "f",
+       "to": "g",
+       "label": "Peer",
+       "both": true
+      },
+      {
+       "from": "c",
+       "to": "h",
+       "label": "Peer",
+       "both": true
+      },
+      {
+       "from": "c",
+       "to": "i",
+       "label": "Peer",
+       "both": true
+      },
+      {
+       "from": "h",
+       "to": "i",
+       "label": "Peer",
+       "both": true
+      },
+      {
+       "from": "d",
+       "to": "j",
+       "label": "Attach",
+       "both": true
+      },
+      {
+       "from": "e",
+       "to": "k",
+       "label": "Attach",
+       "both": true
+      },
+      {
+       "from": "f",
+       "to": "l",
+       "label": "Attach",
+       "both": true
+      },
+      {
+       "from": "g",
+       "to": "m",
+       "label": "Attach",
+       "both": true
+      },
+      {
+       "from": "h",
+       "to": "n",
+       "label": "Attach",
+       "both": true
+      },
+      {
+       "from": "i",
+       "to": "o",
+       "label": "Attach",
+       "both": true
       }
      ],
      "steps": [
       {
-       "title": "VPC attachment",
-       "text": "Associate the VPC with the intended TGW route table.",
+       "title": "Peer regional hubs",
+       "text": "Inter-Region peering connects the Region hubs. Routes must target the peering attachment for the remote prefixes.",
        "nodes": [
         "a",
-        "t"
-       ],
-       "edges": [
-        "a-t"
-       ]
-      },
-      {
-       "title": "Static peer route",
-       "text": "Configure routes for the remote prefixes through the peering attachment.",
-       "nodes": [
-        "p",
-        "t"
-       ],
-       "edges": [
-        "t-p"
-       ]
-      },
-      {
-       "title": "Peer attachment",
-       "text": "Routes are not dynamically propagated across a TGW peer.",
-       "nodes": [
-        "p",
-        "r"
-       ],
-       "edges": [
-        "p-r"
-       ]
-      },
-      {
-       "title": "VPC attachment",
-       "text": "Configure return and spoke routes on the peer side.",
-       "nodes": [
         "b",
-        "r"
+        "c"
        ],
        "edges": [
-        "r-b"
+        "a-b",
+        "b-c",
+        "a-c"
+       ]
+      },
+      {
+       "title": "Peer within each Region",
+       "text": "Separate local and third-party gateways can communicate through the shown intraregional peer connections.",
+       "nodes": [
+        "a",
+        "d",
+        "e",
+        "b",
+        "f",
+        "g",
+        "c",
+        "h",
+        "i"
+       ],
+       "edges": [
+        "a-d",
+        "a-e",
+        "d-e",
+        "b-f",
+        "b-g",
+        "f-g",
+        "c-h",
+        "c-i",
+        "h-i"
+       ]
+      },
+      {
+       "title": "Attach VPC spokes",
+       "text": "Spoke VPCs attach to their local gateway. Account for attachment and applicable cross-Region transfer charges.",
+       "nodes": [
+        "d",
+        "j",
+        "e",
+        "k",
+        "f",
+        "l",
+        "g",
+        "m",
+        "h",
+        "n",
+        "i",
+        "o"
+       ],
+       "edges": [
+        "d-j",
+        "e-k",
+        "f-l",
+        "g-m",
+        "h-n",
+        "i-o"
        ]
       }
      ]
@@ -2805,165 +3372,145 @@
     "title": "Gateway and interface endpoints",
     "slide": 677,
     "caption": "VPC endpoints carry service traffic without a NAT gateway on the service path.",
-    "w": 9,
-    "h": 5.8,
+    "w": 12.817,
+    "h": 8.18,
     "groups": [
      {
       "kind": "private",
       "label": "Private subnet",
-      "x": 0.65,
-      "y": 1.13,
-      "w": 4.75,
-      "h": 4.41
+      "x": 0.43,
+      "y": 0.89,
+      "w": 6.757,
+      "h": 3.85
      },
      {
       "kind": "vpc",
       "label": "VPC",
-      "x": 0.47,
-      "y": 0.62,
-      "w": 5.11,
-      "h": 5.07
+      "x": 0.25,
+      "y": 0.25,
+      "w": 7.157,
+      "h": 6.29
      }
     ],
     "nodes": [
      {
       "id": "a",
       "icon": "Res_Amazon-EC2_Instance",
-      "label": "Private client",
-      "x": 1.0,
-      "y": 1.6
-     },
-     {
-      "id": "g",
-      "icon": "Res_Amazon-VPC_Endpoints",
-      "label": "Gateway endpoint",
-      "x": 4.61,
-      "y": 2.16
+      "label": "Private EC2",
+      "x": 0.847,
+      "y": 3.38
      },
      {
       "id": "b",
-      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
-      "label": "S3 bucket",
-      "x": 7.1,
-      "y": 1.6
-     },
-     {
-      "id": "e",
       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
       "label": "Interface endpoint",
-      "x": 4.05,
-      "y": 4.1
+      "x": 5.497,
+      "y": 1.58
      },
      {
-      "id": "w",
-      "icon": "Amazon-CloudWatch",
-      "label": "CloudWatch",
-      "x": 7.1,
-      "y": 4.1
-     },
-     {
-      "id": "ref0",
+      "id": "c",
       "icon": "Res_Amazon-VPC_Endpoints",
-      "label": "VPC Endpoint",
-      "x": 2.2,
-      "y": 3.65
+      "label": "Gateway endpoint",
+      "x": 5.497,
+      "y": 5.18
+     },
+     {
+      "id": "d",
+      "icon": "Res_Amazon-CloudWatch_Logs",
+      "label": "CloudWatch Logs",
+      "x": 11.047,
+      "y": 1.58
+     },
+     {
+      "id": "s",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "S3",
+      "x": 11.047,
+      "y": 4.18
+     },
+     {
+      "id": "m",
+      "icon": "Amazon-DynamoDB",
+      "label": "DynamoDB",
+      "x": 11.047,
+      "y": 6.78
      }
     ],
     "edges": [
      {
       "from": "a",
-      "to": "g",
-      "label": "Service prefix route",
-      "n": "1",
-      "route": "hv"
+      "to": "b",
+      "label": "Private DNS",
+      "both": true,
+      "n": "1"
      },
      {
-      "from": "g",
-      "to": "b",
-      "label": "Reach S3",
-      "n": "2",
-      "route": "vh"
+      "from": "b",
+      "to": "d",
+      "label": "Service API",
+      "both": true,
+      "n": "2"
      },
      {
       "from": "a",
-      "to": "e",
-      "label": "Resolve private IP"
+      "to": "c",
+      "label": "Prefix route",
+      "both": true,
+      "n": "1"
      },
      {
-      "from": "e",
-      "to": "w",
-      "label": "Reach service"
+      "from": "c",
+      "to": "s",
+      "label": "S3 API",
+      "both": true,
+      "n": "2"
      },
      {
-      "from": "ref0",
-      "to": "g",
-      "label": "Forward request",
-      "route": "hv"
-     },
-     {
-      "from": "g",
-      "to": "ref0",
-      "label": "Forward request",
-      "route": "hv"
+      "from": "c",
+      "to": "m",
+      "label": "DynamoDB API",
+      "both": true,
+      "n": "2"
      }
     ],
     "steps": [
      {
-      "title": "Service prefix route",
-      "text": "A gateway endpoint is a route target for S3 or DynamoDB.",
+      "title": "Use an interface endpoint",
+      "text": "The ENI provides a private address for service API access from the VPC. Private DNS and endpoint security groups control the path.",
       "nodes": [
        "a",
-       "g",
-       "ref0"
-      ],
-      "edges": [
-       "a-g"
-      ]
-     },
-     {
-      "title": "Reach S3",
-      "text": "Outbound IAM and endpoint policy determine the allowed requests.",
-      "nodes": [
        "b",
-       "g"
+       "d"
       ],
       "edges": [
-       "g-b"
+       "a-b",
+       "b-d"
       ]
      },
      {
-      "title": "Resolve private IP",
-      "text": "An interface endpoint exposes a private address through an ENI.",
+      "title": "Use a gateway endpoint",
+      "text": "S3 and DynamoDB can use a route-table gateway endpoint. Add the service prefix route to the right subnets.",
       "nodes": [
        "a",
-       "e"
+       "c",
+       "s",
+       "m"
       ],
       "edges": [
-       "a-e"
+       "a-c",
+       "c-s",
+       "c-m"
       ]
      },
      {
-      "title": "Reach service",
-      "text": "Reach the supported AWS service over PrivateLink.",
+      "title": "Troubleshoot the path",
+      "text": "Check VPC DNS for interface endpoints and route-table associations for gateway endpoints.",
       "nodes": [
-       "e",
-       "w"
+       "a",
+       "b",
+       "c"
       ],
-      "edges": [
-       "e-w"
-      ]
-     },
-     {
-      "title": "Related resources",
-      "text": "The forward request path connects VPC Endpoint and Gateway endpoint. The forward request path connects Gateway endpoint and VPC Endpoint.",
-      "nodes": [
-       "g",
-       "ref0"
-      ],
-      "edges": [
-       "ref0-g",
-       "g-ref0"
-      ]
+      "edges": []
      }
     ]
    }
@@ -3058,102 +3605,152 @@
     "title": "Trace an S3 gateway endpoint request",
     "slide": 685,
     "caption": "Troubleshoot DNS and routing first, then verify the policy decisions.",
-    "w": 13.91,
-    "h": 6.35,
+    "w": 17.637,
+    "h": 8.017,
     "groups": [
      {
+      "kind": "box",
+      "label": "Security group",
+      "x": 0.61,
+      "y": 2.06,
+      "w": 1.874,
+      "h": 2.05
+     },
+     {
+      "kind": "private",
+      "label": "Private subnet",
+      "x": 0.43,
+      "y": 1.42,
+      "w": 2.274,
+      "h": 2.95
+     },
+     {
       "kind": "vpc",
-      "label": "Caller VPC",
-      "x": 0.49,
-      "y": 0.61,
-      "w": 9.94,
-      "h": 2.44
+      "label": "VPC",
+      "x": 0.25,
+      "y": 0.78,
+      "w": 11.317,
+      "h": 3.85
      }
     ],
     "nodes": [
      {
-      "id": "e",
+      "id": "a",
       "icon": "Res_Amazon-EC2_Instance",
-      "label": "Private caller",
-      "x": 1.16,
-      "y": 2.02
+      "label": "Private EC2",
+      "x": 1.027,
+      "y": 2.75
      },
      {
       "id": "r",
-      "icon": "Res_Amazon-VPC_Router",
+      "icon": "Res_Amazon-Route-53_Route-Table",
       "label": "Route table",
-      "x": 4.24,
-      "y": 1.35
+      "x": 5.377,
+      "y": 2.75
+     },
+     {
+      "id": "e",
+      "icon": "Res_Amazon-VPC_Endpoints",
+      "label": "S3 gateway endpoint",
+      "x": 9.877,
+      "y": 2.75
      },
      {
       "id": "p",
-      "icon": "Res_Amazon-VPC_Endpoints",
-      "label": "S3 gateway endpoint",
-      "x": 7.98,
-      "y": 0.64
+      "icon": "Res_AWS-IoT_Policy",
+      "label": "Bucket policy",
+      "x": 13.677,
+      "y": 5.5
      },
      {
       "id": "b",
       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
-      "label": "S3 bucket",
-      "x": 12.54,
-      "y": 1.35
+      "label": "Amazon S3",
+      "x": 16.177,
+      "y": 2.75
+     },
+     {
+      "id": "i",
+      "icon": "AWS-Identity-and-Access-Management",
+      "label": "IAM permissions",
+      "x": 13.677,
+      "y": 0.3
      }
     ],
     "edges": [
      {
-      "from": "e",
+      "from": "a",
       "to": "r",
-      "label": "Resolve and route",
-      "n": "1",
-      "route": "vh"
+      "label": "Outbound HTTPS",
+      "n": "1"
      },
      {
       "from": "r",
-      "to": "p",
-      "label": "S3 prefix list",
-      "n": "2",
-      "route": "vh"
+      "to": "e",
+      "label": "S3 prefix route",
+      "n": "2"
+     },
+     {
+      "from": "e",
+      "to": "b",
+      "label": "S3 request",
+      "n": "3"
      },
      {
       "from": "p",
       "to": "b",
-      "label": "Evaluate policies",
-      "n": "3"
+      "label": "Policy check"
+     },
+     {
+      "from": "i",
+      "to": "b",
+      "label": "IAM check"
+     }
+    ],
+    "notes": [
+     {
+      "x": 1.027,
+      "y": 6.15,
+      "w": 10.35,
+      "text": "Enable VPC DNS resolution. Check outbound security group rules, route-table association, endpoint policy, IAM and S3 bucket policy."
      }
     ],
     "steps": [
      {
-      "title": "Resolve and route",
-      "text": "Verify VPC DNS and the subnet's route-table association.",
+      "title": "Start at the source",
+      "text": "Confirm DNS resolution and outbound HTTPS from the instance security group.",
       "nodes": [
-       "e",
+       "a",
        "r"
       ],
       "edges": [
-       "e-r"
+       "a-r"
       ]
      },
      {
-      "title": "S3 prefix list",
-      "text": "Ensure the route table points S3 prefix routes to the endpoint and egress controls permit the traffic.",
+      "title": "Follow the S3 route",
+      "text": "The gateway endpoint adds an S3 prefix route to the subnet's associated route table. Its endpoint policy must allow the request.",
+      "nodes": [
+       "r",
+       "e",
+       "b"
+      ],
+      "edges": [
+       "r-e",
+       "e-b"
+      ]
+     },
+     {
+      "title": "Evaluate remaining policies",
+      "text": "IAM and the S3 bucket policy must also permit the operation.",
       "nodes": [
        "p",
-       "r"
-      ],
-      "edges": [
-       "r-p"
-      ]
-     },
-     {
-      "title": "Evaluate policies",
-      "text": "Check the endpoint policy, bucket policy and caller's IAM permissions.",
-      "nodes": [
        "b",
-       "p"
+       "i"
       ],
       "edges": [
-       "p-b"
+       "p-b",
+       "i-b"
       ]
      }
     ]
@@ -3175,92 +3772,99 @@
     "title": "PrivateLink provider and consumer",
     "slide": 686,
     "caption": "A consumer ENI reaches a service behind a provider NLB without peering.",
-    "w": 14.24,
-    "h": 6.5,
+    "w": 15.924,
+    "h": 7.238,
     "groups": [
      {
       "kind": "vpc",
-      "label": "Consumer VPC",
-      "x": 0.49,
-      "y": 0.43,
-      "w": 6.14,
-      "h": 3.06
+      "label": "Service VPC",
+      "x": 0.25,
+      "y": 0.96,
+      "w": 6.34,
+      "h": 2.05
      },
      {
       "kind": "vpc",
-      "label": "Provider VPC",
-      "x": 8.08,
-      "y": 0.43,
-      "w": 6.14,
-      "h": 3.06
+      "label": "Customer VPC",
+      "x": 9.45,
+      "y": 0.96,
+      "w": 6.174,
+      "h": 2.05
+     },
+     {
+      "kind": "box",
+      "label": "AWS PrivateLink",
+      "x": 3.55,
+      "y": 0.25,
+      "w": 8.3,
+      "h": 3.2
      }
     ],
     "nodes": [
      {
       "id": "a",
-      "icon": "Res_Generic-Application",
-      "label": "Consumer app",
-      "x": 1.16,
-      "y": 1.37
+      "icon": "Res_Amazon-EC2_Instances",
+      "label": "Application service",
+      "x": 0.9,
+      "y": 1.65
+     },
+     {
+      "id": "n",
+      "icon": "Res_Elastic-Load-Balancing_Network-Load-Balancer",
+      "label": "Network load balancer",
+      "x": 4.9,
+      "y": 1.65
      },
      {
       "id": "e",
       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
       "label": "Interface endpoint",
-      "x": 4.96,
-      "y": 2.97
+      "x": 10.1,
+      "y": 1.65
      },
      {
-      "id": "n",
-      "icon": "Res_Elastic-Load-Balancing_Network-Load-Balancer",
-      "label": "Provider NLB",
-      "x": 8.03,
-      "y": 0.85
-     },
-     {
-      "id": "s",
-      "icon": "Res_Generic-Application",
-      "label": "Provider app",
-      "x": 12.54,
-      "y": 2.45
+      "id": "c",
+      "icon": "Res_Amazon-EC2_Instances",
+      "label": "Consumer app",
+      "x": 14.1,
+      "y": 1.65
      }
     ],
     "edges": [
      {
-      "from": "a",
+      "from": "c",
       "to": "e",
-      "label": "Private service DNS",
-      "n": "1",
-      "route": "hv"
+      "label": "Private DNS",
+      "n": "1"
      },
      {
       "from": "e",
       "to": "n",
-      "label": "PrivateLink connection",
+      "label": "PrivateLink",
       "n": "2"
      },
      {
       "from": "n",
-      "to": "s",
-      "label": "Forward request",
+      "to": "a",
+      "label": "Target traffic",
       "n": "3"
      }
     ],
     "steps": [
      {
-      "title": "Private service DNS",
-      "text": "The consumer sends requests to the interface endpoint in its own VPC.",
+      "title": "Connect to the endpoint",
+      "text": "The consumer app uses a private address or DNS name backed by the interface endpoint ENI.",
       "nodes": [
-       "a",
+       "c",
        "e"
       ],
       "edges": [
-       "a-e"
+       "c-e"
       ]
      },
      {
-      "title": "PrivateLink connection",
-      "text": "The endpoint service accepts the authorized consumer. Deploy in more than one AZ for resilience.",
+      "title": "Reach the endpoint service",
+      "text": "PrivateLink carries traffic to the provider's Network Load Balancer without routing between the VPCs.",
       "nodes": [
        "e",
        "n"
@@ -3270,14 +3874,14 @@
       ]
      },
      {
-      "title": "Forward request",
-      "text": "The provider's NLB routes to healthy application targets.",
+      "title": "Send to service targets",
+      "text": "The load balancer chooses application targets. Deploy endpoints and NLB nodes in multiple AZs for resilience.",
       "nodes": [
        "n",
-       "s"
+       "a"
       ],
       "edges": [
-       "n-s"
+       "n-a"
       ]
      }
     ]
@@ -3327,109 +3931,145 @@
      "title": "Private S3 access over Direct Connect",
      "slide": 687,
      "caption": "On-premises clients use private connectivity to an S3 interface endpoint.",
-     "w": 11.15,
-     "h": 5.8,
+     "w": 17.83,
+     "h": 8.105,
      "groups": [
       {
        "kind": "onprem",
-       "label": "Corporate site",
-       "x": 0.65,
-       "y": 2.05,
-       "w": 1.7,
-       "h": 1.91
+       "label": "Corporate data center",
+       "x": 0.25,
+       "y": 2.31,
+       "w": 2.34,
+       "h": 2.05
       },
       {
        "kind": "vpc",
-       "label": "Endpoint VPC",
-       "x": 6.15,
-       "y": 2.05,
-       "w": 1.7,
-       "h": 1.91
+       "label": "VPC",
+       "x": 8.25,
+       "y": 2.31,
+       "w": 5.44,
+       "h": 2.05
+      },
+      {
+       "kind": "cloud",
+       "label": "AWS Cloud",
+       "x": 8.07,
+       "y": 1.67,
+       "w": 9.46,
+       "h": 2.95
       }
      ],
      "nodes": [
       {
-       "id": "c",
+       "id": "a",
        "icon": "Res_Server",
-       "label": "Corporate client",
-       "x": 1.0,
-       "y": 3.37
+       "label": "On-premises server",
+       "x": 0.9,
+       "y": 3.0
       },
       {
        "id": "d",
        "icon": "AWS-Direct-Connect",
-       "label": "Private VIF",
-       "x": 3.23,
-       "y": 1.67
+       "label": "Direct Connect",
+       "x": 4.6,
+       "y": 0.3
       },
       {
-       "id": "i",
-       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
-       "label": "S3 interface endpoint",
-       "x": 6.5,
-       "y": 3.37
+       "id": "p",
+       "icon": "AWS-PrivateLink",
+       "label": "AWS PrivateLink",
+       "x": 8.9,
+       "y": 3.0
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-VPC_Endpoints",
+       "label": "Interface endpoint",
+       "x": 12.0,
+       "y": 3.0
       },
       {
        "id": "b",
        "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
-       "label": "S3 bucket",
-       "x": 9.25,
-       "y": 1.67
+       "label": "Amazon S3",
+       "x": 16.15,
+       "y": 3.55
       }
      ],
      "edges": [
       {
-       "from": "c",
+       "from": "a",
        "to": "d",
-       "label": "Private route",
+       "label": "DX connection",
+       "both": true,
        "n": "1"
       },
       {
        "from": "d",
-       "to": "i",
-       "label": "Reach endpoint ENI",
+       "to": "p",
+       "label": "Private",
+       "both": true,
        "n": "2",
-       "route": "vh"
+       "route": "hvh"
       },
       {
-       "from": "i",
-       "to": "b",
-       "label": "Authorized S3 request",
+       "from": "p",
+       "to": "e",
+       "label": "Endpoint",
+       "both": true,
        "n": "3"
+      },
+      {
+       "from": "e",
+       "to": "b",
+       "label": "S3 API",
+       "both": true,
+       "n": "4"
+      },
+      {
+       "from": "d",
+       "to": "b",
+       "label": "Public VIF",
+       "both": true,
+       "route": "hvh"
       }
      ],
      "steps": [
       {
-       "title": "Private route",
-       "text": "The customer network has a private connection to AWS.",
+       "title": "Use the DX link",
+       "text": "The on-premises source reaches AWS over Direct Connect.",
        "nodes": [
-        "c",
+        "a",
         "d"
        ],
        "edges": [
-        "c-d"
+        "a-d"
        ]
       },
       {
-       "title": "Reach endpoint ENI",
-       "text": "Route and resolve the S3 interface endpoint over the private VIF.",
+       "title": "Access the private endpoint",
+       "text": "A private VIF reaches the VPC, where an S3 interface endpoint provides private IP access through PrivateLink.",
        "nodes": [
         "d",
-        "i"
+        "p",
+        "e",
+        "b"
        ],
        "edges": [
-        "d-i"
+        "d-p",
+        "p-e",
+        "e-b"
        ]
       },
       {
-       "title": "Authorized S3 request",
-       "text": "Endpoint policy, bucket policy and identity permissions still apply.",
+       "title": "Use a public VIF alternative",
+       "text": "A public VIF reaches AWS public service endpoints, including the public S3 endpoint.",
        "nodes": [
-        "b",
-        "i"
+        "d",
+        "b"
        ],
        "edges": [
-        "i-b"
+        "d-b"
        ]
       }
      ]
@@ -3438,109 +4078,127 @@
      "title": "S3 interface endpoint through peering",
      "slide": 688,
      "caption": "A connected VPC can reach a peer's interface endpoint over private routing.",
-     "w": 11.15,
-     "h": 5.8,
+     "w": 16.011,
+     "h": 7.278,
      "groups": [
       {
        "kind": "vpc",
-       "label": "Caller VPC",
-       "x": 0.65,
-       "y": 2.05,
-       "w": 1.7,
-       "h": 1.91
+       "label": "Client VPC",
+       "x": 0.43,
+       "y": 0.89,
+       "w": 2.142,
+       "h": 2.05
       },
       {
        "kind": "vpc",
        "label": "Endpoint VPC",
-       "x": 6.15,
-       "y": 2.05,
-       "w": 1.7,
-       "h": 1.91
+       "x": 9.231,
+       "y": 0.89,
+       "w": 2.34,
+       "h": 2.05
+      },
+      {
+       "kind": "region",
+       "label": "us-east-1",
+       "x": 0.25,
+       "y": 0.25,
+       "w": 2.542,
+       "h": 2.95
+      },
+      {
+       "kind": "region",
+       "label": "eu-west-1",
+       "x": 9.051,
+       "y": 0.25,
+       "w": 6.66,
+       "h": 2.95
       }
      ],
      "nodes": [
       {
-       "id": "c",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "Peer client",
-       "x": 1.0,
-       "y": 3.37
+       "id": "a",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "EC2 instances",
+       "x": 0.981,
+       "y": 1.58
       },
       {
        "id": "p",
        "icon": "Res_Amazon-VPC_Peering-Connection",
        "label": "VPC peering",
-       "x": 3.23,
-       "y": 1.67
+       "x": 5.431,
+       "y": 1.58
       },
       {
-       "id": "i",
-       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
+       "id": "e",
+       "icon": "Res_Amazon-VPC_Endpoints",
        "label": "S3 interface endpoint",
-       "x": 6.5,
-       "y": 3.37
+       "x": 9.881,
+       "y": 1.58
       },
       {
        "id": "b",
        "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
-       "label": "S3 bucket",
-       "x": 9.25,
-       "y": 1.67
+       "label": "Amazon S3",
+       "x": 14.331,
+       "y": 1.58
       }
      ],
      "edges": [
       {
-       "from": "c",
+       "from": "a",
        "to": "p",
-       "label": "Route to peer",
+       "label": "Private route",
+       "both": true,
        "n": "1"
       },
       {
        "from": "p",
-       "to": "i",
-       "label": "Reach endpoint ENI",
-       "n": "2",
-       "route": "vh"
+       "to": "e",
+       "label": "Endpoint IP",
+       "both": true,
+       "n": "2"
       },
       {
-       "from": "i",
+       "from": "e",
        "to": "b",
-       "label": "Authorized S3 request",
+       "label": "S3 API",
+       "both": true,
        "n": "3"
       }
      ],
      "steps": [
       {
-       "title": "Route to peer",
-       "text": "Add routes for the endpoint network and configure DNS resolution.",
+       "title": "Route across VPC peering",
+       "text": "The client subnet needs a route to the peer VPC where the endpoint ENI resides.",
        "nodes": [
-        "c",
+        "a",
         "p"
        ],
        "edges": [
-        "c-p"
+        "a-p"
        ]
       },
       {
-       "title": "Reach endpoint ENI",
-       "text": "The peering connection carries traffic to the private interface address.",
+       "title": "Resolve the intended endpoint",
+       "text": "Configure clients to use the interface endpoint DNS name or appropriate private DNS.",
        "nodes": [
-        "i",
-        "p"
+        "p",
+        "e"
        ],
        "edges": [
-        "p-i"
+        "p-e"
        ]
       },
       {
-       "title": "Authorized S3 request",
-       "text": "The interface endpoint forwards requests that policies permit.",
+       "title": "Access S3 privately",
+       "text": "The endpoint forwards S3 traffic privately. This example uses the interface endpoint type.",
        "nodes": [
-        "b",
-        "i"
+        "e",
+        "b"
        ],
        "edges": [
-        "i-b"
+        "e-b"
        ]
       }
      ]

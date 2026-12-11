@@ -287,154 +287,154 @@
     "title": "Multi-AZ versus read replicas",
     "slide": 411,
     "caption": "Synchronous standby replication serves availability, while an asynchronous read replica serves queries.",
-    "w": 11.27,
-    "h": 6.42,
-    "groups": [
-     {
-      "kind": "az",
-      "label": "Primary AZ",
-      "x": 4.7,
-      "y": 0.43,
-      "w": 2.35,
-      "h": 3.06
-     },
-     {
-      "kind": "az",
-      "label": "Standby AZ",
-      "x": 8.9,
-      "y": 1.05,
-      "w": 2.35,
-      "h": 2.44
-     }
-    ],
+    "w": 16.58,
+    "h": 7.536,
     "nodes": [
      {
       "id": "a",
       "icon": "Res_Generic-Application",
-      "label": "Application",
-      "x": 1.16,
-      "y": 1.79
+      "label": "Application A",
+      "x": 3.61,
+      "y": 0.3
      },
      {
-      "id": "p",
-      "icon": "Amazon-RDS",
-      "label": "Primary DB",
-      "x": 4.6,
-      "y": 1.07
-     },
-     {
-      "id": "s",
-      "icon": "Amazon-RDS",
-      "label": "Standby DB",
-      "x": 9.58,
-      "y": 2.45
+      "id": "e",
+      "icon": "Amazon-Route-53",
+      "label": "Single DNS name",
+      "x": 3.61,
+      "y": 2.7
      },
      {
       "id": "b",
-      "icon": "Res_Generic-Application",
-      "label": "Application",
-      "x": 1.16,
-      "y": 4.26
+      "icon": "Amazon-RDS",
+      "label": "Standby",
+      "x": 0.41,
+      "y": 5.25,
+      "sub": "AZ B"
      },
      {
-      "id": "w",
+      "id": "c",
       "icon": "Amazon-RDS",
-      "label": "Writer",
-      "x": 5.37,
-      "y": 3.23
+      "label": "Primary",
+      "x": 6.06,
+      "y": 5.25,
+      "sub": "AZ A"
+     },
+     {
+      "id": "d",
+      "icon": "Res_Generic-Application",
+      "label": "Application B",
+      "x": 12.01,
+      "y": 0.3
      },
      {
       "id": "r",
       "icon": "Amazon-RDS",
       "label": "Read replica",
-      "x": 9.58,
-      "y": 4.99
+      "x": 9.41,
+      "y": 5.25
+     },
+     {
+      "id": "p",
+      "icon": "Amazon-RDS",
+      "label": "Source instance",
+      "x": 14.81,
+      "y": 5.25
      }
     ],
     "edges": [
      {
       "from": "a",
+      "to": "e",
+      "label": "Reads / writes",
+      "both": true,
+      "n": "1"
+     },
+     {
+      "from": "e",
+      "to": "c",
+      "label": "Active node",
+      "both": true,
+      "n": "2"
+     },
+     {
+      "from": "c",
+      "to": "b",
+      "label": "Sync replicate"
+     },
+     {
+      "from": "e",
+      "to": "b",
+      "label": "On failover",
+      "dash": true
+     },
+     {
+      "from": "d",
       "to": "p",
-      "label": "Shared endpoint",
-      "route": "vh"
+      "label": "Writes",
+      "n": "1"
      },
      {
       "from": "p",
-      "to": "s",
-      "dash": true,
-      "label": "Synchronous replication"
+      "to": "d",
+      "label": "Read",
+      "n": "1",
+      "route": "vh"
      },
      {
-      "from": "b",
-      "to": "w",
-      "label": "Write requests"
-     },
-     {
-      "from": "w",
+      "from": "d",
       "to": "r",
-      "dash": true,
-      "label": "Asynchronous replication"
+      "label": "Read queries",
+      "both": true,
+      "n": "2"
      },
      {
-      "from": "b",
+      "from": "p",
       "to": "r",
-      "label": "Read endpoint"
+      "label": "Async copy",
+      "dash": true
      }
     ],
     "steps": [
      {
-      "title": "Shared endpoint",
-      "text": "Multi-AZ DB instance clients use the primary endpoint.",
+      "title": "Keep one endpoint",
+      "text": "A Multi-AZ DB instance replicates synchronously to a standby. Failover changes the target of the same DNS name.",
       "nodes": [
        "a",
+       "e",
+       "c",
+       "b"
+      ],
+      "edges": [
+       "a-e",
+       "e-c",
+       "c-b",
+       "e-b"
+      ]
+     },
+     {
+      "title": "Use the primary",
+      "text": "The source instance still handles writes and may also serve reads.",
+      "nodes": [
+       "d",
        "p"
       ],
       "edges": [
-       "a-p"
+       "d-p",
+       "p-d"
       ]
      },
      {
-      "title": "Synchronous replication",
-      "text": "The standby handles failover without serving independent reads.",
+      "title": "Scale reads separately",
+      "text": "Read replicas serve queries from asynchronously replicated data. Account for lag, including with a cross-Region replica.",
       "nodes": [
-       "p",
-       "s"
-      ],
-      "edges": [
-       "p-s"
-      ]
-     },
-     {
-      "title": "Write requests",
-      "text": "Application writes still go to the writer.",
-      "nodes": [
-       "b",
-       "w"
-      ],
-      "edges": [
-       "b-w"
-      ]
-     },
-     {
-      "title": "Asynchronous replication",
-      "text": "The read replica can lag behind the writer.",
-      "nodes": [
+       "d",
        "r",
-       "w"
+       "p"
       ],
       "edges": [
-       "w-r"
-      ]
-     },
-     {
-      "title": "Read endpoint",
-      "text": "Route reporting queries to the replica's endpoint.",
-      "nodes": [
-       "b",
-       "r"
-      ],
-      "edges": [
-       "b-r"
+       "d-r",
+       "p-r"
       ]
      }
     ]
@@ -504,120 +504,109 @@
     "title": "Route read queries to RDS replicas",
     "slide": 412,
     "caption": "Applications select replica endpoints and retain a separate writer endpoint.",
-    "w": 10.95,
-    "h": 6.35,
+    "w": 11.925,
+    "h": 8.6,
     "nodes": [
      {
       "id": "a",
       "icon": "Res_Generic-Application",
       "label": "Application",
-      "x": 1.16,
-      "y": 3.12
-     },
-     {
-      "id": "w",
-      "icon": "Amazon-RDS",
-      "label": "Writer",
-      "x": 5.37,
-      "y": 0.64
+      "x": 0.487,
+      "y": 3.5
      },
      {
       "id": "r",
-      "icon": "Amazon-RDS",
-      "label": "Read replica A",
-      "x": 9.58,
-      "y": 1.72
-     },
-     {
-      "id": "s",
-      "icon": "Amazon-RDS",
-      "label": "Read replica B",
-      "x": 9.58,
-      "y": 4.92
-     },
-     {
-      "id": "ref0",
       "icon": "Amazon-Route-53",
       "label": "Route 53",
-      "x": 6.4,
-      "y": 4.35
+      "x": 4.887,
+      "y": 3.5
+     },
+     {
+      "id": "h",
+      "icon": "Res_Amazon-EventBridge-Event",
+      "label": "Health check",
+      "x": 4.887,
+      "y": 0.65
+     },
+     {
+      "id": "b",
+      "icon": "Amazon-RDS",
+      "label": "Read replica 1",
+      "x": 10.187,
+      "y": 0.3
+     },
+     {
+      "id": "c",
+      "icon": "Amazon-RDS",
+      "label": "Read replica 2",
+      "x": 10.187,
+      "y": 2.6
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-RDS",
+      "label": "Read replica 3",
+      "x": 10.187,
+      "y": 4.9
+     },
+     {
+      "id": "e",
+      "icon": "Amazon-RDS",
+      "label": "Read replica 4",
+      "x": 10.187,
+      "y": 7.2
      }
     ],
     "edges": [
      {
       "from": "a",
-      "to": "w",
-      "label": "Write traffic"
-     },
-     {
-      "from": "w",
       "to": "r",
-      "dash": true,
-      "label": "Replicate asynchronously",
-      "route": "hv"
+      "label": "DNS query",
+      "both": true,
+      "n": "1"
      },
      {
-      "from": "w",
-      "to": "s",
-      "label": "Replicate asynchronously",
-      "dash": true,
-      "route": "vh"
-     },
-     {
-      "from": "a",
+      "from": "h",
       "to": "r",
-      "label": "Read traffic"
+      "label": "Target health"
      },
      {
-      "from": "ref0",
-      "to": "a",
-      "label": "Forward request",
-      "route": "hv"
+      "from": "r",
+      "to": "b",
+      "label": "Weight 25",
+      "n": "2"
      },
      {
-      "from": "a",
-      "to": "ref0",
-      "label": "DNS query"
+      "from": "r",
+      "to": "c",
+      "label": "Weight 25",
+      "n": "2"
+     },
+     {
+      "from": "r",
+      "to": "d",
+      "label": "Weight 25",
+      "n": "2"
+     },
+     {
+      "from": "r",
+      "to": "e",
+      "label": "Weight 25",
+      "n": "2"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.487,
+      "y": 6.18,
+      "w": 5.1,
+      "text": "Weighted records use the four replica endpoints with equal weights."
      }
     ],
     "steps": [
      {
-      "title": "Write traffic",
-      "text": "Use the writable endpoint for updates.",
-      "nodes": [
-       "a",
-       "w",
-       "ref0"
-      ],
-      "edges": [
-       "a-w"
-      ]
-     },
-     {
-      "title": "Replicate asynchronously",
-      "text": "The first reader has its own endpoint and can lag.",
-      "nodes": [
-       "r",
-       "w"
-      ],
-      "edges": [
-       "w-r"
-      ]
-     },
-     {
-      "title": "Replicate asynchronously",
-      "text": "Additional readers increase read capacity when the application routes reads to them.",
-      "nodes": [
-       "s",
-       "w"
-      ],
-      "edges": [
-       "w-s"
-      ]
-     },
-     {
-      "title": "Read traffic",
-      "text": "The application sends read-only operations to a selected replica.",
+      "title": "Resolve the reader name",
+      "text": "The application resolves a Route 53 name that has one weighted record per replica endpoint.",
       "nodes": [
        "a",
        "r"
@@ -627,15 +616,31 @@
       ]
      },
      {
-      "title": "Related resources",
-      "text": "The forward request path connects Route 53 and Application. The dns query path connects Application and Route 53.",
+      "title": "Consider endpoint health",
+      "text": "Route 53 can exclude unhealthy endpoints when health checks are configured.",
       "nodes": [
-       "a",
-       "ref0"
+       "h",
+       "r"
       ],
       "edges": [
-       "ref0-a",
-       "a-ref0"
+       "h-r"
+      ]
+     },
+     {
+      "title": "Distribute DNS responses",
+      "text": "Equal weights aim for equal DNS selection. Client caching and connection reuse can affect how queries actually spread.",
+      "nodes": [
+       "r",
+       "b",
+       "c",
+       "d",
+       "e"
+      ],
+      "edges": [
+       "r-b",
+       "r-c",
+       "r-d",
+       "r-e"
       ]
      }
     ]
@@ -656,224 +661,194 @@
     "title": "Promote a cross-Region replica",
     "slide": 417,
     "caption": "A health signal starts the recovery workflow and updates the database endpoint.",
-    "w": 17.3,
-    "h": 7.84,
-    "groups": [
-     {
-      "kind": "region",
-      "label": "Primary Region",
-      "x": 0.65,
-      "y": 1.13,
-      "w": 4.32,
-      "h": 1.91
-     },
-     {
-      "kind": "region",
-      "label": "Recovery Region",
-      "x": 0.65,
-      "y": 5.67,
-      "w": 1.7,
-      "h": 1.91
-     }
-    ],
+    "w": 11.76,
+    "h": 9.8,
     "nodes": [
      {
-      "id": "d",
+      "id": "a",
       "icon": "Amazon-RDS",
-      "label": "Primary DB",
-      "x": 1.56,
-      "y": 2.16
+      "label": "Primary RDS",
+      "x": 0.554,
+      "y": 0.3,
+      "sub": "us-east-1"
      },
      {
-      "id": "h",
-      "icon": "Res_Generic-Application",
-      "label": "Health endpoint",
-      "x": 3.62,
-      "y": 0.75
+      "id": "b",
+      "icon": "Amazon-RDS",
+      "label": "Read replica",
+      "x": 0.554,
+      "y": 5.8,
+      "sub": "us-west-2"
      },
      {
       "id": "c",
-      "icon": "Amazon-Route-53",
-      "label": "Health check",
-      "x": 5.39,
-      "y": 3.49
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "Health endpoint",
+      "x": 4.554,
+      "y": 0.3,
+      "sub": "/health-db"
      },
      {
-      "id": "a",
-      "icon": "Res_Amazon-CloudWatch_Alarm",
-      "label": "CloudWatch alarm",
-      "x": 8.3,
-      "y": 1.61
+      "id": "d",
+      "icon": "Amazon-CloudWatch",
+      "label": "Database alarm",
+      "x": 4.554,
+      "y": 2.9
+     },
+     {
+      "id": "h",
+      "icon": "Res_Amazon-EventBridge-Event",
+      "label": "Route 53 check",
+      "x": 8.554,
+      "y": 0.3
      },
      {
       "id": "e",
-      "icon": "Amazon-EventBridge",
-      "label": "EventBridge",
-      "x": 11.48,
-      "y": 1.08
+      "icon": "Amazon-CloudWatch",
+      "label": "Health alarm",
+      "x": 8.554,
+      "y": 2.9
      },
      {
       "id": "f",
+      "icon": "Amazon-EventBridge",
+      "label": "Alarm event",
+      "x": 8.554,
+      "y": 5.8
+     },
+     {
+      "id": "l",
       "icon": "Res_AWS-Lambda_Lambda-Function",
-      "label": "Lambda function",
-      "x": 14.1,
-      "y": 1.6
+      "label": "Failover Lambda",
+      "x": 4.554,
+      "y": 5.8
      },
      {
       "id": "r",
-      "icon": "Amazon-RDS",
-      "label": "Read replica",
-      "x": 1.0,
-      "y": 6.14
-     },
-     {
-      "id": "ref1",
-      "icon": "Amazon-Simple-Notification-Service",
-      "label": "(Or SNS topic)",
-      "x": 15.85,
-      "y": 3.65
+      "icon": "Amazon-Route-53",
+      "label": "DNS record",
+      "x": 4.554,
+      "y": 8.4
      }
     ],
     "edges": [
      {
-      "from": "d",
-      "to": "r",
-      "label": "Replicate changes",
+      "from": "a",
+      "to": "b",
+      "label": "Async replicate",
       "dash": true
      },
      {
       "from": "c",
-      "to": "h",
-      "both": true,
-      "label": "Probe health route",
-      "route": "hv"
-     },
-     {
-      "from": "d",
       "to": "a",
-      "dash": true,
-      "label": "DB metric"
-     },
-     {
-      "from": "c",
-      "to": "a",
-      "dash": true,
-      "label": "Trigger alarm",
-      "route": "hv"
+      "label": "DB probe",
+      "both": true
      },
      {
       "from": "a",
+      "to": "d",
+      "label": "DB metric"
+     },
+     {
+      "from": "h",
+      "to": "c",
+      "label": "HTTP health",
+      "both": true,
+      "n": "1"
+     },
+     {
+      "from": "d",
+      "to": "h",
+      "label": "Alarm",
+      "n": "1"
+     },
+     {
+      "from": "h",
       "to": "e",
-      "dash": true,
-      "label": "Route alarm event",
-      "route": "vh"
+      "label": "Health",
+      "n": "2"
      },
      {
       "from": "e",
       "to": "f",
+      "label": "State change",
       "dash": true,
-      "label": "Start promotion",
-      "route": "hv"
+      "n": "3"
      },
      {
       "from": "f",
+      "to": "l",
+      "label": "Invoke",
+      "dash": true,
+      "n": "4"
+     },
+     {
+      "from": "l",
+      "to": "b",
+      "label": "Promote",
+      "n": "5"
+     },
+     {
+      "from": "l",
       "to": "r",
-      "label": "Promote replica"
-     },
-     {
-      "from": "f",
-      "to": "c",
-      "dash": true,
-      "label": "DNS query"
-     },
-     {
-      "from": "ref1",
-      "to": "f",
-      "label": "Invoke function",
-      "route": "hv"
+      "label": "Update DNS",
+      "n": "6"
      }
     ],
     "steps": [
      {
-      "title": "Replicate changes",
-      "text": "Changes replicate asynchronously into the recovery Region.",
+      "title": "Maintain a secondary",
+      "text": "Replicate asynchronously to a read replica in the recovery Region. Recent changes can lag the source.",
       "nodes": [
-       "d",
-       "r",
-       "ref1"
+       "a",
+       "b"
       ],
       "edges": [
-       "d-r"
+       "a-b"
       ]
      },
      {
-      "title": "Probe health route",
-      "text": "One design exposes the application's database health through a public route.",
+      "title": "Detect a primary failure",
+      "text": "The figure shows alternative checks through an HTTP database-health endpoint or a CloudWatch alarm.",
       "nodes": [
        "c",
+       "a",
+       "d",
        "h"
       ],
       "edges": [
-       "c-h"
+       "c-a",
+       "a-d",
+       "h-c",
+       "d-h"
       ]
      },
      {
-      "title": "Monitor database metric",
-      "text": "Alternatively build the private health signal from a CloudWatch metric.",
+      "title": "Trigger the workflow",
+      "text": "A health alarm and event or topic can invoke a failover function.",
       "nodes": [
-       "a",
-       "d"
-      ],
-      "edges": [
-       "d-a"
-      ]
-     },
-     {
-      "title": "Trigger alarm",
-      "text": "A public health check can feed an alarm.",
-      "nodes": [
-       "a",
-       "c"
-      ],
-      "edges": [
-       "c-a"
-      ]
-     },
-     {
-      "title": "Route alarm event",
-      "text": "EventBridge or SNS can deliver the change in status.",
-      "nodes": [
-       "a",
-       "e"
-      ],
-      "edges": [
-       "a-e"
-      ]
-     },
-     {
-      "title": "Start promotion",
-      "text": "The function requests promotion and waits for the replica to become writable.",
-      "nodes": [
+       "h",
        "e",
-       "f"
+       "f",
+       "l"
       ],
       "edges": [
-       "e-f"
+       "h-e",
+       "e-f",
+       "f-l"
       ]
      },
      {
-      "title": "Promote replica",
-      "text": "The recovery database starts accepting writes. Repoint application traffic after confirming the new endpoint. This stage also involves Lambda function and (Or SNS topic).",
+      "title": "Promote and repoint DNS",
+      "text": "Promote the cross-Region replica before moving the application DNS record to the new writer.",
       "nodes": [
-       "c",
-       "f",
-       "r",
-       "ref1"
+       "l",
+       "b",
+       "r"
       ],
       "edges": [
-       "f-r",
-       "f-c",
-       "ref1-f"
+       "l-b",
+       "l-r"
       ]
      }
     ]
@@ -944,88 +919,182 @@
      "title": "Oracle RDS migration choices",
      "slide": 414,
      "caption": "Use native or managed database transfer methods appropriate to the source and RDS restrictions.",
-     "w": 11.15,
-     "h": 5.8,
+     "w": 15.358,
+     "h": 8.16,
+     "groups": [
+      {
+       "kind": "onprem",
+       "label": "Data center",
+       "x": 1.137,
+       "y": 5.81,
+       "w": 2.142,
+       "h": 2.05
+      },
+      {
+       "kind": "cloud",
+       "label": "AWS Cloud",
+       "x": 6.648,
+       "y": 5.81,
+       "w": 7.13,
+       "h": 2.05
+      }
+     ],
      "nodes": [
       {
        "id": "a",
-       "icon": "Res_Database",
-       "label": "External Oracle",
-       "x": 1.0,
-       "y": 1.43
+       "icon": "Res_Amazon-Aurora-Oracle-Instance",
+       "label": "RDS for Oracle",
+       "x": 0.688,
+       "y": 0.3
       },
       {
        "id": "b",
-       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
-       "label": "Transfer bucket",
-       "x": 3.75,
-       "y": 2.52
+       "icon": "Res_Amazon-Elastic-Block-Store_Snapshot",
+       "label": "RDS backup",
+       "x": 4.988,
+       "y": 0.3
+      },
+      {
+       "id": "c",
+       "icon": "Res_Amazon-Aurora-Oracle-Instance",
+       "label": "Restored RDS",
+       "x": 9.288,
+       "y": 0.3
       },
       {
        "id": "d",
-       "icon": "AWS-Database-Migration-Service",
-       "label": "AWS DMS",
-       "x": 6.5,
-       "y": 2.52
+       "icon": "Res_Amazon-Aurora-Oracle-Instance",
+       "label": "RDS for Oracle",
+       "x": 0.688,
+       "y": 3.15
       },
       {
        "id": "e",
-       "icon": "Amazon-RDS",
-       "label": "RDS Oracle",
-       "x": 9.25,
-       "y": 2.52
+       "icon": "Res_Database",
+       "label": "RMAN backup",
+       "x": 4.988,
+       "y": 3.15
+      },
+      {
+       "id": "f",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "S3 bucket",
+       "x": 9.288,
+       "y": 3.15
+      },
+      {
+       "id": "g",
+       "icon": "Res_Database",
+       "label": "External Oracle",
+       "x": 13.588,
+       "y": 3.15
+      },
+      {
+       "id": "h",
+       "icon": "Res_Database",
+       "label": "Source Oracle",
+       "x": 1.688,
+       "y": 6.5
+      },
+      {
+       "id": "i",
+       "icon": "AWS-Database-Migration-Service",
+       "label": "AWS DMS",
+       "x": 6.988,
+       "y": 6.5
+      },
+      {
+       "id": "j",
+       "icon": "Res_Amazon-Aurora-Oracle-Instance",
+       "label": "Target RDS",
+       "x": 12.388,
+       "y": 6.5
       }
      ],
      "edges": [
       {
        "from": "a",
        "to": "b",
-       "label": "Stage export",
-       "route": "hv"
+       "label": "Back up",
+       "n": "1"
       },
       {
-       "from": "a",
-       "to": "d",
-       "label": "Read source"
+       "from": "b",
+       "to": "c",
+       "label": "Restore",
+       "n": "2"
       },
       {
        "from": "d",
        "to": "e",
-       "label": "Load target"
+       "label": "RMAN backup",
+       "n": "1"
+      },
+      {
+       "from": "e",
+       "to": "f",
+       "label": "Upload",
+       "n": "2"
+      },
+      {
+       "from": "f",
+       "to": "g",
+       "label": "Restore",
+       "n": "3"
+      },
+      {
+       "from": "h",
+       "to": "i",
+       "label": "Replicate",
+       "n": "1"
+      },
+      {
+       "from": "i",
+       "to": "j",
+       "label": "Load target",
+       "n": "2"
       }
      ],
      "steps": [
       {
-       "title": "Stage export",
-       "text": "A supported data export can be stored in S3 for migration workflows.",
+       "title": "Restore within RDS",
+       "text": "Managed RDS backups restore into RDS for Oracle.",
        "nodes": [
         "a",
-        "b"
+        "b",
+        "c"
        ],
        "edges": [
-        "a-b"
+        "a-b",
+        "b-c"
        ]
       },
       {
-       "title": "Read source",
-       "text": "DMS can read supported on-premises Oracle configurations.",
-       "nodes": [
-        "a",
-        "d"
-       ],
-       "edges": [
-        "a-d"
-       ]
-      },
-      {
-       "title": "Load target",
-       "text": "DMS writes to the supported target and can continue CDC when configured.",
+       "title": "Read the RMAN route",
+       "text": "The picture depicts RMAN backup files being staged in S3 for an external Oracle restore. Verify supported RMAN operations for the source environment.",
        "nodes": [
         "d",
-        "e"
+        "e",
+        "f",
+        "g"
        ],
        "edges": [
-        "d-e"
+        "d-e",
+        "e-f",
+        "f-g"
+       ]
+      },
+      {
+       "title": "Migrate into RDS",
+       "text": "AWS DMS moves Oracle data into a target RDS instance. RDS for Oracle supports TDE, while RAC needs a self-managed environment.",
+       "nodes": [
+        "h",
+        "i",
+        "j"
+       ],
+       "edges": [
+        "h-i",
+        "i-j"
        ]
       }
      ]
@@ -1034,95 +1103,142 @@
      "title": "RDS MySQL external replication",
      "slide": 415,
      "caption": "A dump seeds the target before replication carries recent changes.",
-     "w": 9,
-     "h": 5.8,
+     "w": 14.748,
+     "h": 6.704,
+     "groups": [
+      {
+       "kind": "cloud",
+       "label": "AWS Cloud",
+       "x": 0.25,
+       "y": 3.01,
+       "w": 1.72,
+       "h": 2.21
+      },
+      {
+       "kind": "onprem",
+       "label": "Data center",
+       "x": 12.172,
+       "y": 3.01,
+       "w": 2.276,
+       "h": 2.21
+      }
+     ],
      "nodes": [
       {
-       "id": "a",
-       "icon": "Amazon-RDS",
+       "id": "s",
+       "icon": "Res_Amazon-Aurora-MySQL-Instance",
        "label": "RDS MySQL",
-       "x": 1.0,
-       "y": 1.43
+       "x": 0.59,
+       "y": 3.7,
+       "sub": "Source"
       },
       {
-       "id": "c",
-       "icon": "Res_Client",
-       "label": "MySQL tools",
-       "x": 3.53,
-       "y": 3.37
+       "id": "e",
+       "icon": "Res_Document",
+       "label": "SQL export",
+       "x": 3.79,
+       "y": 0.3
       },
       {
-       "id": "b",
+       "id": "a",
+       "icon": "Res_User",
+       "label": "Database admin",
+       "x": 6.69,
+       "y": 0.3
+      },
+      {
+       "id": "i",
+       "icon": "Res_Document",
+       "label": "SQL import",
+       "x": 9.59,
+       "y": 0.3
+      },
+      {
+       "id": "t",
        "icon": "Res_Database",
-       "label": "MySQL target",
-       "x": 7.1,
-       "y": 2.52
+       "label": "External MySQL",
+       "x": 12.79,
+       "y": 3.7,
+       "sub": "Target"
       }
      ],
      "edges": [
       {
-       "from": "a",
-       "to": "c",
-       "label": "Export database",
+       "from": "s",
+       "to": "e",
+       "label": "mysqldump",
        "n": "1"
       },
       {
-       "from": "c",
-       "to": "b",
-       "label": "Load initial data",
-       "n": "2",
-       "route": "hv"
+       "from": "e",
+       "to": "a",
+       "label": "Dump file",
+       "n": "1"
       },
       {
        "from": "a",
-       "to": "b",
-       "dash": true,
-       "label": "Replicate changes"
+       "to": "i",
+       "label": "Load dump",
+       "n": "2"
+      },
+      {
+       "from": "i",
+       "to": "t",
+       "label": "Import SQL",
+       "n": "2"
+      },
+      {
+       "from": "s",
+       "to": "t",
+       "label": "Replicate changes",
+       "n": "3"
+      }
+     ],
+     "notes": [
+      {
+       "x": 5.49,
+       "y": 4.8,
+       "w": 4.5,
+       "text": "Step 4. Stop replication after the target has caught up."
       }
      ],
      "steps": [
       {
-       "title": "Export database",
-       "text": "Use a native mysqldump where appropriate for the migration.",
+       "title": "Export an initial copy",
+       "text": "Dump the source database and record the position needed to continue replication.",
        "nodes": [
-        "a",
-        "c"
+        "s",
+        "e",
+        "a"
        ],
        "edges": [
-        "a-c"
+        "s-e",
+        "e-a"
        ]
       },
       {
-       "title": "Load initial data",
-       "text": "Import the baseline before applying new changes.",
+       "title": "Seed the external target",
+       "text": "Load the export into an external MySQL instance on premises or on EC2.",
        "nodes": [
-        "b",
-        "c"
+        "a",
+        "i",
+        "t"
        ],
        "edges": [
-        "c-b"
+        "a-i",
+        "i-t"
        ]
       },
       {
-       "title": "Replicate changes",
-       "text": "Supported MySQL replication keeps a compatible target synchronized during cutover.",
+       "title": "Catch up and cut over",
+       "text": "Replicate the remaining changes from the source, then stop replication after the target catches up.",
        "nodes": [
-        "a",
-        "b"
+        "s",
+        "t"
        ],
        "edges": [
-        "a-b"
+        "s-t"
        ]
-      }
-     ],
-     "groups": [
-      {
-       "kind": "onprem",
-       "label": "on-premises",
-       "x": 6.72,
-       "y": 1.94,
-       "w": 1.84,
-       "h": 2.13
       }
      ]
     }
@@ -1145,112 +1261,112 @@
      "title": "Lambda connections through RDS Proxy",
      "slide": 416,
      "caption": "Multiple Lambda execution environments reach a database cluster through one RDS Proxy.",
-     "w": 16.0,
-     "h": 9.0,
+     "w": 10.224,
+     "h": 8.52,
      "groups": [
       {
+       "kind": "public",
+       "label": "Public subnet",
+       "x": 4.98,
+       "y": 2.61,
+       "w": 1.72,
+       "h": 2.05
+      },
+      {
+       "kind": "private",
+       "label": "Private subnet",
+       "x": 4.702,
+       "y": 5.91,
+       "w": 2.276,
+       "h": 2.05
+      },
+      {
        "kind": "vpc",
-       "label": "Database VPC",
-       "x": 4.8,
-       "y": 2.9,
-       "w": 6.0,
-       "h": 5.7
+       "label": "VPC",
+       "x": 4.522,
+       "y": 1.97,
+       "w": 2.676,
+       "h": 6.25
       }
      ],
      "nodes": [
       {
-       "id": "f",
+       "id": "l",
        "icon": "Res_AWS-Lambda_Lambda-Function",
        "label": "Lambda functions",
-       "x": 7.85,
-       "y": 1.15,
-       "sub": "x5"
+       "x": 7.17,
+       "y": 0.3,
+       "sub": "x5 in the figure"
       },
       {
-       "id": "i",
-       "icon": "Res_AWS-Identity-Access-Management_Permissions",
+       "id": "a",
+       "icon": "AWS-Identity-and-Access-Management",
        "label": "IAM authentication",
-       "x": 2.3,
-       "y": 3.4
+       "x": 0.72,
+       "y": 2.9
       },
       {
        "id": "p",
        "icon": "Res_Amazon-RDS-Proxy-Instance",
        "label": "RDS Proxy",
-       "x": 7.0,
-       "y": 4.4
+       "x": 5.32,
+       "y": 3.3
       },
       {
        "id": "d",
-       "icon": "Res_Amazon-RDS_Multi-AZ-DB-Cluster",
-       "label": "DB cluster",
-       "x": 7.0,
-       "y": 7.05
+       "icon": "Res_Amazon-Aurora-Instance",
+       "label": "Aurora cluster",
+       "x": 5.32,
+       "y": 6.6
       }
      ],
      "edges": [
       {
-       "from": "f",
+       "from": "l",
        "to": "p",
-       "label": "DB connections",
-       "n": "1",
-       "both": true,
-       "route": "vh"
+       "label": "Connect",
+       "n": "1"
       },
       {
-       "from": "i",
+       "from": "a",
        "to": "p",
-       "label": "Client auth",
+       "label": "Authenticate",
        "n": "2"
       },
       {
        "from": "p",
        "to": "d",
-       "label": "Pooled connections",
-       "n": "3",
-       "both": true
-      }
-     ],
-     "notes": [
-      {
-       "x": 11.0,
-       "y": 3.9,
-       "w": 4.6,
-       "text": "Configure the Lambda function to reach the proxy inside the VPC."
-      },
-      {
-       "x": 0.85,
-       "y": 6.15,
-       "w": 4.15,
-       "text": "Pooling reduces connection churn and can improve recovery during database failover."
+       "label": "Reuse DB sessions",
+       "both": true,
+       "n": "3"
       }
      ],
      "steps": [
       {
-       "title": "Connect to the proxy",
-       "text": "Concurrent functions reach the proxy endpoint over VPC networking instead of opening separate connections directly to the database.",
+       "title": "Connect functions to proxy",
+       "text": "The function must be able to reach the proxy endpoint in the VPC.",
        "nodes": [
-        "f",
+        "l",
         "p"
        ],
        "edges": [
-        "f-p"
+        "l-p"
        ]
       },
       {
-       "title": "Authenticate the client",
-       "text": "Use the proxy's supported IAM database authentication configuration and configure credentials for the database connection as required.",
+       "title": "Authenticate sessions",
+       "text": "The proxy supports IAM client authentication and database authentication options.",
        "nodes": [
-        "i",
+        "a",
         "p"
        ],
        "edges": [
-        "i-p"
+        "a-p"
        ]
       },
       {
-       "title": "Pool backend connections",
-       "text": "RDS Proxy manages reusable connections to the cluster and is able to reconnect to a new writer during failover.",
+       "title": "Pool database connections",
+       "text": "The proxy multiplexes application connections onto a smaller pool so bursts of Lambda invocations put less pressure on Aurora.",
        "nodes": [
         "p",
         "d"
@@ -1265,195 +1381,170 @@
      "title": "Aurora read-only RDS Proxy endpoint",
      "slide": 427,
      "caption": "An additional proxy endpoint can pool connections specifically for read replicas.",
-     "w": 11.4,
-     "h": 9.18,
-     "groups": [
-      {
-       "kind": "vpc",
-       "label": "Aurora VPC",
-       "x": 4.83,
-       "y": 0.43,
-       "w": 6.55,
-       "h": 6.26
-      }
-     ],
+     "w": 15.448,
+     "h": 9.0,
      "nodes": [
       {
        "id": "a",
-       "icon": "Res_Generic-Application",
-       "label": "Writer client",
-       "x": 1.3,
-       "y": 2.45
+       "icon": "Res_Users",
+       "label": "Users",
+       "x": 0.41,
+       "y": 0.3
+      },
+      {
+       "id": "b",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "Application LB",
+       "x": 3.36,
+       "y": 0.3
+      },
+      {
+       "id": "l",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Lambda",
+       "x": 6.71,
+       "y": 0.3
       },
       {
        "id": "p",
        "icon": "Res_Amazon-RDS-Proxy-Instance",
-       "label": "Proxy writer endpoint",
-       "x": 4.99,
-       "y": 1.12
+       "label": "RDS Proxy",
+       "x": 10.06,
+       "y": 0.3
       },
       {
-       "id": "d",
-       "icon": "Amazon-Aurora",
+       "id": "w",
+       "icon": "Res_Amazon-Aurora-Instance",
        "label": "Aurora writer",
-       "x": 9.72,
-       "y": 2.88
+       "x": 13.71,
+       "y": 0.3
       },
       {
-       "id": "b",
-       "icon": "Res_Generic-Application",
-       "label": "Reader client",
-       "x": 1.3,
-       "y": 4.99
+       "id": "f",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Lambda clients",
+       "x": 3.36,
+       "y": 4.3
+      },
+      {
+       "id": "q",
+       "icon": "Res_Amazon-RDS-Proxy-Instance",
+       "label": "Reader endpoint",
+       "x": 8.26,
+       "y": 4.3
+      },
+      {
+       "id": "x",
+       "icon": "Res_Amazon-Aurora-Instance",
+       "label": "Aurora writer",
+       "x": 13.71,
+       "y": 3.3
       },
       {
        "id": "r",
-       "icon": "Res_Amazon-RDS-Proxy-Instance",
-       "label": "Proxy reader endpoint",
-       "x": 5.51,
-       "y": 3.38
+       "icon": "Res_Amazon-Aurora-Instance",
+       "label": "Read replica 1",
+       "x": 13.71,
+       "y": 5.45
       },
       {
        "id": "s",
-       "icon": "Amazon-Aurora",
-       "label": "Aurora replicas",
-       "x": 9.72,
-       "y": 5.65
-      },
-      {
-       "id": "ref1",
-       "icon": "Res_AWS-Lambda_Lambda-Function",
-       "label": "Lambda",
-       "x": 0.6,
-       "y": 7.18
-      },
-      {
-       "id": "ref9",
-       "icon": "Res_AWS-Lambda_Lambda-Function",
-       "label": "Lambda Function",
-       "x": 3.85,
-       "y": 7.74
+       "icon": "Res_Amazon-Aurora-Instance",
+       "label": "Read replica 2",
+       "x": 13.71,
+       "y": 7.6
       }
      ],
      "edges": [
       {
        "from": "a",
-       "to": "p",
-       "label": "Write connection",
-       "n": "1",
-       "route": "hv"
-      },
-      {
-       "from": "p",
-       "to": "d",
-       "both": true,
-       "label": "Pool writer links",
-       "n": "2"
+       "to": "b",
+       "label": "Request",
+       "n": "1"
       },
       {
        "from": "b",
-       "to": "r",
-       "label": "Read connection",
-       "route": "hv"
+       "to": "l",
+       "label": "Invoke",
+       "n": "2"
       },
       {
-       "from": "r",
-       "to": "s",
+       "from": "l",
+       "to": "p",
+       "label": "SQL connection",
        "both": true,
-       "label": "Pool reader links"
+       "n": "3"
       },
       {
        "from": "p",
-       "to": "ref1",
-       "label": "Invoke",
-       "route": "hv"
+       "to": "w",
+       "label": "Read / write",
+       "both": true,
+       "n": "4"
       },
       {
-       "from": "ref1",
-       "to": "p",
-       "label": "Forward"
+       "from": "f",
+       "to": "q",
+       "label": "Read session",
+       "both": true,
+       "n": "1"
       },
       {
-       "from": "r",
-       "to": "ref9",
-       "label": "Invoke",
-       "route": "vhv"
-      },
-      {
-       "from": "ref9",
+       "from": "q",
        "to": "r",
-       "label": "Forward request"
+       "label": "Read SQL",
+       "both": true,
+       "n": "2"
+      },
+      {
+       "from": "q",
+       "to": "s",
+       "label": "Read SQL",
+       "both": true,
+       "n": "2"
       }
      ],
      "steps": [
       {
-       "title": "Write connection",
-       "text": "Connect clients that perform writes to the normal proxy endpoint.",
+       "title": "Connect through the proxy",
+       "text": "The application invokes Lambda through an ALB, and Lambda connects to the ordinary proxy endpoint.",
        "nodes": [
         "a",
-        "p",
-        "ref1",
-        "ref9"
-       ],
-       "edges": [
-        "a-p"
-       ]
-      },
-      {
-       "title": "Pool writer connections",
-       "text": "The proxy manages connections to the current primary.",
-       "nodes": [
-        "d",
+        "b",
+        "l",
         "p"
        ],
        "edges": [
-        "p-d"
+        "a-b",
+        "b-l",
+        "l-p"
        ]
       },
       {
-       "title": "Read connection",
-       "text": "Use an additional read-only proxy endpoint for eligible read traffic.",
-       "nodes": [
-        "b",
-        "r"
-       ],
-       "edges": [
-        "b-r"
-       ]
-      },
-      {
-       "title": "Pool reader connections",
-       "text": "The additional endpoint uses the cluster's available reader instances.",
-       "nodes": [
-        "r",
-        "s"
-       ],
-       "edges": [
-        "r-s"
-       ]
-      },
-      {
-       "title": "Related resources",
-       "text": "The invoke path connects Proxy writer endpoint and Lambda. The forward path connects Lambda and Proxy writer endpoint.",
+       "title": "Use the primary",
+       "text": "The read/write endpoint can run queries and updates on the Aurora writer.",
        "nodes": [
         "p",
-        "ref1"
+        "w"
        ],
        "edges": [
-        "p-ref1",
-        "ref1-p"
+        "p-w"
        ]
       },
       {
-       "title": "Related resources",
-       "text": "The invoke path connects Proxy reader endpoint and Lambda Function. The forward request path connects Lambda Function and Proxy reader endpoint.",
+       "title": "Use a reader endpoint",
+       "text": "The optional read-only endpoint connects to Aurora readers in the cluster. The lower writer remains off this path.",
        "nodes": [
+        "f",
+        "q",
         "r",
-        "ref9"
+        "s",
+        "x"
        ],
        "edges": [
-        "r-ref9",
-        "ref9-r"
+        "f-q",
+        "q-r",
+        "q-s"
        ]
       }
      ]
@@ -1514,162 +1605,146 @@
     "title": "Aurora shared storage",
     "slide": 419,
     "caption": "The writer and reader instances share a cluster volume replicated across three AZs.",
-    "w": 9,
-    "h": 5.8,
+    "w": 10.29,
+    "h": 8.06,
     "groups": [
      {
       "kind": "az",
-      "label": "AZ A",
-      "x": 0.65,
-      "y": 1.13,
-      "w": 1.7,
-      "h": 4.41
+      "label": "AZ 1",
+      "x": 0.25,
+      "y": 0.25,
+      "w": 4.02,
+      "h": 2.05
      },
      {
       "kind": "az",
-      "label": "AZ B",
-      "x": 3.7,
-      "y": 1.13,
-      "w": 1.7,
-      "h": 4.41
+      "label": "AZ 2",
+      "x": 5.35,
+      "y": 0.25,
+      "w": 1.72,
+      "h": 2.21
      },
      {
       "kind": "az",
-      "label": "AZ C",
-      "x": 6.75,
-      "y": 1.13,
-      "w": 1.7,
-      "h": 4.41
+      "label": "AZ 3",
+      "x": 8.25,
+      "y": 0.25,
+      "w": 1.72,
+      "h": 2.21
      }
     ],
     "nodes": [
      {
-      "id": "w",
-      "icon": "Amazon-Aurora",
-      "label": "Writer",
-      "x": 1.52,
-      "y": 1.6
-     },
-     {
-      "id": "r",
-      "icon": "Amazon-Aurora",
-      "label": "Reader A",
-      "x": 4.05,
-      "y": 1.6
-     },
-     {
-      "id": "s",
-      "icon": "Amazon-Aurora",
-      "label": "Reader B",
-      "x": 6.58,
-      "y": 1.6
-     },
-     {
       "id": "a",
-      "icon": "Amazon-Elastic-Block-Store",
-      "label": "Two copies",
-      "x": 1.0,
-      "y": 4.1
+      "icon": "Res_Amazon-Aurora-Instance",
+      "label": "Writer",
+      "x": 0.59,
+      "y": 0.94
      },
      {
       "id": "b",
-      "icon": "Amazon-Elastic-Block-Store",
-      "label": "Two copies",
-      "x": 4.05,
-      "y": 4.1
+      "icon": "Res_Amazon-Aurora-Instance",
+      "label": "Reader A",
+      "x": 2.89,
+      "y": 0.94
      },
      {
       "id": "c",
-      "icon": "Amazon-Elastic-Block-Store",
-      "label": "Two copies",
-      "x": 7.1,
-      "y": 4.1
+      "icon": "Res_Amazon-Aurora-Instance",
+      "label": "Readers B",
+      "x": 5.69,
+      "y": 0.94,
+      "sub": "x2"
+     },
+     {
+      "id": "d",
+      "icon": "Res_Amazon-Aurora-Instance",
+      "label": "Readers C",
+      "x": 8.59,
+      "y": 0.94,
+      "sub": "x2"
+     },
+     {
+      "id": "s",
+      "icon": "Res_Database",
+      "label": "Shared volume",
+      "x": 4.59,
+      "y": 4.54
      }
     ],
     "edges": [
      {
-      "from": "w",
-      "to": "a",
-      "label": "Write to storage"
-     },
-     {
       "from": "a",
-      "to": "b",
-      "dash": true,
-      "label": "Storage copies"
+      "to": "s",
+      "label": "Write",
+      "n": "1",
+      "route": "vh"
      },
      {
-      "from": "b",
-      "to": "c",
-      "dash": true,
-      "label": "Storage copies"
-     },
-     {
-      "from": "r",
+      "from": "s",
       "to": "b",
-      "label": "Read from volume"
+      "label": "Read",
+      "n": "2"
      },
      {
       "from": "s",
       "to": "c",
-      "label": "Read and fail over"
+      "label": "Read",
+      "n": "2"
+     },
+     {
+      "from": "s",
+      "to": "d",
+      "label": "Read",
+      "n": "2"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.79,
+      "y": 6.19,
+      "w": 9.2,
+      "text": "Six storage copies span three AZs. Writes require four copies and reads require three. Storage repairs itself and grows as needed."
      }
     ],
     "steps": [
      {
-      "title": "Write to storage",
-      "text": "The writer uses the replicated cluster storage rather than maintaining a separate disk copy for every reader.",
+      "title": "Write to shared storage",
+      "text": "The writer commits to the distributed cluster volume using a storage quorum.",
       "nodes": [
        "a",
-       "w"
-      ],
-      "edges": [
-       "w-a"
-      ]
-     },
-     {
-      "title": "Storage copies",
-      "text": "Aurora maintains two storage copies per AZ across three AZs.",
-      "nodes": [
-       "a",
-       "b"
-      ],
-      "edges": [
-       "a-b"
-      ]
-     },
-     {
-      "title": "Storage copies",
-      "text": "Replication across AZs provides fault tolerance.",
-      "nodes": [
-       "b",
-       "c"
-      ],
-      "edges": [
-       "b-c"
-      ]
-     },
-     {
-      "title": "Read from volume",
-      "text": "The reader shares the cluster's data volume.",
-      "nodes": [
-       "b",
-       "r"
-      ],
-      "edges": [
-       "r-b"
-      ]
-     },
-     {
-      "title": "Read and fail over",
-      "text": "A healthy reader can serve reads and be promoted if needed.",
-      "nodes": [
-       "c",
        "s"
       ],
       "edges": [
-       "s-c"
+       "a-s"
       ]
+     },
+     {
+      "title": "Scale reads across AZs",
+      "text": "Readers serve queries against the same volume. The pictured layout has five readers across three zones.",
+      "nodes": [
+       "s",
+       "b",
+       "c",
+       "d"
+      ],
+      "edges": [
+       "s-b",
+       "s-c",
+       "s-d"
+      ]
+     },
+     {
+      "title": "Recover through failover",
+      "text": "Aurora can promote a reader when the writer fails. Storage redundancy protects the shared data independently of the compute instances.",
+      "nodes": [
+       "a",
+       "b",
+       "c",
+       "d",
+       "s"
+      ],
+      "edges": []
      }
     ]
    }
@@ -1689,138 +1764,220 @@
     "title": "Aurora reader scaling",
     "slide": 420,
     "caption": "Readers share cluster storage while the reader endpoint balances new connections.",
-    "w": 11.15,
-    "h": 5.8,
+    "w": 15.62,
+    "h": 9.86,
     "nodes": [
      {
-      "id": "c",
+      "id": "a",
       "icon": "Res_Client",
-      "label": "Database client",
-      "x": 0.67,
-      "y": 2.17
+      "label": "Client",
+      "x": 5.31,
+      "y": 0.3
      },
      {
       "id": "w",
-      "icon": "Amazon-RDS",
+      "icon": "Res_Amazon-RDS-Proxy-Instance",
       "label": "Writer endpoint",
-      "x": 3.75,
-      "y": 0.39
+      "x": 1.21,
+      "y": 2.6
      },
      {
       "id": "r",
-      "icon": "Amazon-RDS",
+      "icon": "Res_Amazon-RDS-Proxy-Instance",
       "label": "Reader endpoint",
-      "x": 5.98,
-      "y": 1.6
-     },
-     {
-      "id": "p",
-      "icon": "Amazon-Aurora",
-      "label": "Writer",
-      "x": 3.75,
-      "y": 4.1
-     },
-     {
-      "id": "a",
-      "icon": "Amazon-Aurora",
-      "label": "Reader A",
-      "x": 6.5,
-      "y": 4.1
+      "x": 8.81,
+      "y": 1.8
      },
      {
       "id": "b",
-      "icon": "Amazon-Aurora",
+      "icon": "Res_Amazon-Aurora-Instance",
+      "label": "Writer",
+      "x": 0.41,
+      "y": 5.0
+     },
+     {
+      "id": "c",
+      "icon": "Res_Amazon-Aurora-Instance",
+      "label": "Reader A",
+      "x": 3.76,
+      "y": 5.0
+     },
+     {
+      "id": "d",
+      "icon": "Res_Amazon-Aurora-Instance",
       "label": "Reader B",
-      "x": 9.25,
-      "y": 4.1
+      "x": 6.36,
+      "y": 5.0
+     },
+     {
+      "id": "e",
+      "icon": "Res_Amazon-Aurora-Instance",
+      "label": "Reader C",
+      "x": 9.46,
+      "y": 5.0
+     },
+     {
+      "id": "f",
+      "icon": "Res_Amazon-Aurora-Instance",
+      "label": "Reader D",
+      "x": 11.56,
+      "y": 5.0
+     },
+     {
+      "id": "g",
+      "icon": "Res_Amazon-Aurora-Instance",
+      "label": "Reader E",
+      "x": 14.16,
+      "y": 5.0
+     },
+     {
+      "id": "s",
+      "icon": "Res_Database",
+      "label": "Shared volume",
+      "x": 7.51,
+      "y": 8.3,
+      "sub": "Auto-expanding"
      }
     ],
     "edges": [
      {
-      "from": "c",
+      "from": "a",
       "to": "w",
-      "label": "Write connection",
-      "n": "1",
-      "route": "vh"
+      "label": "Writer traffic",
+      "n": "1"
+     },
+     {
+      "from": "a",
+      "to": "r",
+      "label": "Reader traffic",
+      "n": "1"
      },
      {
       "from": "w",
-      "to": "p",
-      "label": "Current writer",
+      "to": "b",
+      "label": "Writer",
       "n": "2"
      },
      {
-      "from": "c",
-      "to": "r",
-      "label": "Reads",
-      "route": "vh"
-     },
-     {
       "from": "r",
-      "to": "a",
-      "label": "Reader connection"
-     },
-     {
-      "from": "r",
-      "to": "b",
-      "label": "Scale readers",
+      "to": "c",
+      "label": "Read connection",
+      "n": "2",
       "route": "hv"
+     },
+     {
+      "from": "r",
+      "to": "d",
+      "label": "Read connection",
+      "n": "2"
+     },
+     {
+      "from": "r",
+      "to": "e",
+      "label": "Read",
+      "n": "2",
+      "route": "hv"
+     },
+     {
+      "from": "r",
+      "to": "f",
+      "label": "Read connection",
+      "n": "2",
+      "route": "hv"
+     },
+     {
+      "from": "r",
+      "to": "g",
+      "label": "Read connection",
+      "n": "2",
+      "route": "hv"
+     },
+     {
+      "from": "b",
+      "to": "s",
+      "label": "Write",
+      "n": "3"
+     },
+     {
+      "from": "s",
+      "to": "c",
+      "label": "Read"
+     },
+     {
+      "from": "s",
+      "to": "d",
+      "label": "Read"
+     },
+     {
+      "from": "s",
+      "to": "e",
+      "label": "Read"
+     },
+     {
+      "from": "s",
+      "to": "f",
+      "label": "Read"
+     },
+     {
+      "from": "s",
+      "to": "g",
+      "label": "Read"
      }
     ],
     "steps": [
      {
-      "title": "Write connection",
-      "text": "The cluster endpoint routes connections to the writer.",
-      "nodes": [
-       "c",
-       "w"
-      ],
-      "edges": [
-       "c-w"
-      ]
-     },
-     {
-      "title": "Current writer",
-      "text": "The endpoint follows the writer after failover.",
-      "nodes": [
-       "p",
-       "w"
-      ],
-      "edges": [
-       "w-p"
-      ]
-     },
-     {
-      "title": "Read connection",
-      "text": "The read endpoint balances connections across readers.",
-      "nodes": [
-       "c",
-       "r"
-      ],
-      "edges": [
-       "c-r"
-      ]
-     },
-     {
-      "title": "Reader connection",
-      "text": "Existing readers share the Aurora storage volume.",
+      "title": "Choose the endpoint",
+      "text": "Use the writer endpoint for transactions and the reader endpoint for read traffic.",
       "nodes": [
        "a",
-       "r"
+       "w",
+       "r",
+       "b"
       ],
       "edges": [
-       "r-a"
+       "a-w",
+       "a-r",
+       "w-b"
       ]
      },
      {
-      "title": "Scale readers",
-      "text": "Aurora Auto Scaling can add readers without scaling the writer.",
+      "title": "Balance reader connections",
+      "text": "The reader endpoint balances connections among readers. Aurora Auto Scaling can adjust the replica count.",
       "nodes": [
-       "b",
-       "r"
+       "r",
+       "c",
+       "d",
+       "e",
+       "f",
+       "g"
       ],
       "edges": [
-       "r-b"
+       "r-c",
+       "r-d",
+       "r-e",
+       "r-f",
+       "r-g"
+      ]
+     },
+     {
+      "title": "Share cluster data",
+      "text": "The writer and readers use one automatically expanding cluster storage volume.",
+      "nodes": [
+       "b",
+       "s",
+       "c",
+       "d",
+       "e",
+       "f",
+       "g"
+      ],
+      "edges": [
+       "b-s",
+       "s-c",
+       "s-d",
+       "s-e",
+       "s-f",
+       "s-g"
       ]
      }
     ]
@@ -1924,75 +2081,98 @@
     "title": "Aurora database log delivery",
     "slide": 423,
     "caption": "Download engine logs or publish supported log types to CloudWatch Logs.",
-    "w": 9,
-    "h": 5.8,
+    "w": 11.18,
+    "h": 8.396,
     "nodes": [
      {
-      "id": "d",
+      "id": "a",
       "icon": "Amazon-Aurora",
-      "label": "Amazon Aurora",
-      "x": 1.0,
-      "y": 2.52
+      "label": "Aurora",
+      "x": 5.22,
+      "y": 0.3
      },
      {
       "id": "l",
-      "icon": "Amazon-CloudWatch",
+      "icon": "Res_Documents",
+      "label": "Database log files",
+      "x": 5.22,
+      "y": 2.45
+     },
+     {
+      "id": "c",
+      "icon": "Res_Amazon-CloudWatch_Logs",
       "label": "CloudWatch Logs",
-      "x": 3.53,
-      "y": 2.52
+      "x": 0.72,
+      "y": 5.1
      },
      {
       "id": "u",
-      "icon": "Res_Client",
+      "icon": "Res_User",
       "label": "Operator",
-      "x": 7.1,
-      "y": 2.52
+      "x": 9.72,
+      "y": 5.1
      }
     ],
     "edges": [
      {
-      "from": "d",
+      "from": "a",
       "to": "l",
-      "dash": true,
-      "label": "Publish logs"
+      "label": "Generate",
+      "n": "1"
      },
      {
-      "from": "u",
-      "to": "l",
-      "label": "Inspect log stream"
+      "from": "l",
+      "to": "c",
+      "label": "Publish",
+      "n": "2"
+     },
+     {
+      "from": "l",
+      "to": "u",
+      "label": "Download",
+      "n": "2"
+     }
+    ],
+    "notes": [
+     {
+      "x": 2.12,
+      "y": 6.7,
+      "w": 7.4,
+      "text": "Aurora MySQL can expose error, slow query, general, and audit logs, subject to configuration."
      }
     ],
     "steps": [
      {
-      "title": "Architecture overview",
-      "text": "Download engine logs or publish supported log types to CloudWatch Logs.",
+      "title": "Produce engine logs",
+      "text": "Enable the database log types needed for diagnostics and auditing.",
       "nodes": [
-       "d",
-       "l",
-       "u"
-      ],
-      "edges": []
-     },
-     {
-      "title": "Publish logs",
-      "text": "Choose supported log exports such as error, slow query or audit logs.",
-      "nodes": [
-       "d",
+       "a",
        "l"
       ],
       "edges": [
-       "d-l"
+       "a-l"
       ]
      },
      {
-      "title": "Inspect log stream",
-      "text": "Use the log group to search database events and errors.",
+      "title": "Publish centrally",
+      "text": "Enable export to CloudWatch Logs to monitor the database with the rest of the workload.",
+      "nodes": [
+       "l",
+       "c"
+      ],
+      "edges": [
+       "l-c"
+      ]
+     },
+     {
+      "title": "Retrieve a log file",
+      "text": "An operator can also download an individual log for inspection.",
       "nodes": [
        "l",
        "u"
       ],
       "edges": [
-       "u-l"
+       "l-u"
       ]
      }
     ]
@@ -2013,91 +2193,193 @@
      "title": "Aurora Serverless capacity",
      "slide": 425,
      "caption": "The client retains an Aurora endpoint while compute capacity adjusts within the configured range.",
-     "w": 13.91,
-     "h": 6.35,
+     "w": 13.49,
+     "h": 9.75,
      "nodes": [
       {
        "id": "u",
        "icon": "Res_Client",
        "label": "Client",
-       "x": 1.16,
-       "y": 1.97
+       "x": 6.22,
+       "y": 0.3
       },
       {
-       "id": "e",
-       "icon": "Amazon-Aurora",
-       "label": "Cluster endpoint",
-       "x": 4.96,
-       "y": 0.64
+       "id": "p",
+       "icon": "Res_Amazon-RDS-Proxy-Instance",
+       "label": "Managed proxy fleet",
+       "x": 6.22,
+       "y": 2.55
       },
       {
        "id": "a",
-       "icon": "Amazon-Aurora",
-       "label": "Serverless compute",
-       "x": 8.75,
-       "y": 1.97
+       "icon": "Res_Amazon-Aurora-Instance",
+       "label": "Serverless DB A",
+       "x": 0.72,
+       "y": 4.95
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Aurora-Instance",
+       "label": "Serverless DB B",
+       "x": 3.47,
+       "y": 4.95
+      },
+      {
+       "id": "c",
+       "icon": "Res_Amazon-Aurora-Instance",
+       "label": "Serverless DB C",
+       "x": 6.22,
+       "y": 4.95
+      },
+      {
+       "id": "d",
+       "icon": "Res_Amazon-Aurora-Instance",
+       "label": "Serverless DB D",
+       "x": 8.97,
+       "y": 4.95
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-Aurora-Instance",
+       "label": "Serverless DB E",
+       "x": 11.72,
+       "y": 4.95
       },
       {
        "id": "s",
-       "icon": "Amazon-Elastic-Block-Store",
-       "label": "Shared volume",
-       "x": 12.54,
-       "y": 1.3
+       "icon": "Res_Database",
+       "label": "Shared storage",
+       "x": 6.22,
+       "y": 8.35
       }
      ],
      "edges": [
       {
        "from": "u",
-       "to": "e",
-       "label": "Database link",
+       "to": "p",
+       "label": "DB connection",
+       "both": true,
        "n": "1"
       },
       {
-       "from": "e",
+       "from": "p",
        "to": "a",
-       "label": "Serve queries",
+       "label": "Route",
+       "both": true,
+       "n": "2"
+      },
+      {
+       "from": "p",
+       "to": "b",
+       "label": "Route",
+       "both": true,
+       "n": "2"
+      },
+      {
+       "from": "p",
+       "to": "c",
+       "label": "Route",
+       "both": true,
+       "n": "2"
+      },
+      {
+       "from": "p",
+       "to": "d",
+       "label": "Route",
+       "both": true,
+       "n": "2"
+      },
+      {
+       "from": "p",
+       "to": "e",
+       "label": "Route",
+       "both": true,
        "n": "2"
       },
       {
        "from": "a",
        "to": "s",
+       "label": "Data",
        "both": true,
-       "label": "Read or write",
+       "n": "3"
+      },
+      {
+       "from": "b",
+       "to": "s",
+       "label": "Data",
+       "both": true,
+       "n": "3"
+      },
+      {
+       "from": "c",
+       "to": "s",
+       "label": "Data",
+       "both": true,
+       "n": "3"
+      },
+      {
+       "from": "d",
+       "to": "s",
+       "label": "Data",
+       "both": true,
+       "n": "3"
+      },
+      {
+       "from": "e",
+       "to": "s",
+       "label": "Data",
+       "both": true,
        "n": "3"
       }
      ],
      "steps": [
       {
-       "title": "Database connection",
-       "text": "The application uses the normal cluster endpoint.",
+       "title": "Use one entry point",
+       "text": "The slide illustrates a managed proxy fleet giving the client one database entry point.",
        "nodes": [
-        "e",
-        "u"
+        "u",
+        "p"
        ],
        "edges": [
-        "u-e"
+        "u-p"
        ]
       },
       {
-       "title": "Serve queries",
-       "text": "Aurora Serverless scales approved instance capacity in ACUs without a fleet of fixed-size instances.",
+       "title": "Scale managed capacity",
+       "text": "Aurora Serverless adjusts capacity to database usage. Intermittent workloads benefit from elastic capacity.",
        "nodes": [
+        "p",
         "a",
+        "b",
+        "c",
+        "d",
         "e"
        ],
        "edges": [
-        "e-a"
+        "p-a",
+        "p-b",
+        "p-c",
+        "p-d",
+        "p-e"
        ]
       },
       {
-       "title": "Read or write",
-       "text": "Compute operates against the shared Aurora storage layer.",
+       "title": "Keep shared data",
+       "text": "Compute uses shared storage as capacity changes.",
        "nodes": [
         "a",
-        "s"
+        "s",
+        "b",
+        "c",
+        "d",
+        "e"
        ],
        "edges": [
-        "a-s"
+        "a-s",
+        "b-s",
+        "c-s",
+        "d-s",
+        "e-s"
        ]
       }
      ]
@@ -2106,91 +2388,93 @@
      "title": "Aurora Data API credentials path",
      "slide": 426,
      "caption": "A supported Aurora cluster can handle SQL over HTTPS using IAM and a stored database credential.",
-     "w": 13.91,
-     "h": 6.35,
+     "w": 9.06,
+     "h": 7.55,
      "nodes": [
       {
        "id": "a",
        "icon": "Res_Generic-Application",
        "label": "Application",
-       "x": 1.16,
-       "y": 2.03
+       "x": 5.12,
+       "y": 0.3
       },
       {
-       "id": "d",
-       "icon": "Amazon-Aurora",
+       "id": "e",
+       "icon": "Amazon-API-Gateway",
        "label": "Data API",
-       "x": 4.24,
-       "y": 1.37
+       "x": 5.12,
+       "y": 3.25,
+       "sub": "HTTPS endpoint"
       },
       {
        "id": "s",
        "icon": "AWS-Secrets-Manager",
        "label": "Secrets Manager",
-       "x": 8.75,
-       "y": 1.37
+       "x": 0.72,
+       "y": 3.25
       },
       {
-       "id": "b",
+       "id": "d",
        "icon": "Amazon-Aurora",
-       "label": "Aurora cluster",
-       "x": 12.54,
-       "y": 0.64
+       "label": "Aurora Serverless",
+       "x": 5.12,
+       "y": 6.15
       }
      ],
      "edges": [
       {
        "from": "a",
-       "to": "d",
-       "label": "ExecuteStatement",
-       "n": "1",
-       "route": "vh"
+       "to": "e",
+       "label": "HTTPS SQL",
+       "n": "1"
       },
       {
-       "from": "d",
+       "from": "e",
        "to": "s",
-       "label": "GetSecretValue",
+       "label": "Read DB secret",
+       "both": true,
        "n": "2"
       },
       {
-       "from": "d",
-       "to": "b",
-       "route": "vh",
-       "label": "Run SQL"
+       "from": "e",
+       "to": "d",
+       "label": "Execute SQL",
+       "both": true,
+       "n": "3"
       }
      ],
      "steps": [
       {
-       "title": "ExecuteStatement",
-       "text": "The client calls the HTTPS API with IAM authorization.",
+       "title": "Call the Data API",
+       "text": "The application sends SQL to a secure HTTPS endpoint without opening its own JDBC connection.",
        "nodes": [
         "a",
-        "d"
+        "e"
        ],
        "edges": [
-        "a-d"
+        "a-e"
        ]
       },
       {
-       "title": "GetSecretValue",
-       "text": "Data API reads the authorized database credential from Secrets Manager.",
+       "title": "Resolve database credentials",
+       "text": "The request needs IAM authorization for the Data API and the database secret it uses.",
        "nodes": [
-        "d",
+        "e",
         "s"
        ],
        "edges": [
-        "d-s"
+        "e-s"
        ]
       },
       {
-       "title": "Run SQL",
-       "text": "The SQL runs without a persistent database connection from the application.",
+       "title": "Execute on Aurora",
+       "text": "The endpoint uses the secret for database access and returns the query result.",
        "nodes": [
-        "b",
+        "e",
         "d"
        ],
        "edges": [
-        "d-b"
+        "e-d"
        ]
       }
      ]
@@ -2254,103 +2538,111 @@
      "title": "Aurora global replication",
      "slide": 428,
      "caption": "A primary Region replicates cluster storage to read-only secondary Regions.",
-     "w": 11.27,
-     "h": 5.15,
+     "w": 8,
+     "h": 6.6,
      "groups": [
       {
        "kind": "region",
-       "label": "Primary Region",
-       "x": 0.49,
-       "y": 1.16,
-       "w": 2.35,
-       "h": 2.44
+       "label": "us-east-1 · Primary",
+       "x": 0.384,
+       "y": 0.25,
+       "w": 6.542,
+       "h": 2.05
       },
       {
        "kind": "region",
-       "label": "Secondary A",
-       "x": 4.7,
-       "y": 1.16,
-       "w": 2.35,
-       "h": 2.44
-      },
-      {
-       "kind": "region",
-       "label": "Secondary B",
-       "x": 8.9,
-       "y": 0.43,
-       "w": 2.35,
-       "h": 2.44
+       "label": "eu-west-1 · Secondary",
+       "x": 0.25,
+       "y": 4.25,
+       "w": 6.708,
+       "h": 2.05
       }
      ],
      "nodes": [
       {
-       "id": "p",
-       "icon": "Amazon-Aurora",
-       "label": "Primary cluster",
-       "x": 1.16,
-       "y": 2.99
-      },
-      {
        "id": "a",
-       "icon": "Amazon-Aurora",
-       "label": "Secondary A",
-       "x": 5.37,
-       "y": 1.9
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "Primary apps",
+       "x": 0.868,
+       "y": 0.94
       },
       {
        "id": "b",
-       "icon": "Amazon-Aurora",
-       "label": "Secondary B",
-       "x": 9.58,
-       "y": 1.17
+       "icon": "Res_Amazon-Aurora-Instance",
+       "label": "Primary Aurora",
+       "x": 5.268,
+       "y": 0.94
+      },
+      {
+       "id": "c",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "Secondary apps",
+       "x": 0.868,
+       "y": 4.94
+      },
+      {
+       "id": "d",
+       "icon": "Res_Amazon-Aurora-Instance",
+       "label": "Secondary Aurora",
+       "x": 5.268,
+       "y": 4.94
       }
      ],
      "edges": [
       {
-       "from": "p",
-       "to": "a",
-       "dash": true,
-       "label": "Replicate storage"
+       "from": "a",
+       "to": "b",
+       "label": "Read / write",
+       "both": true,
+       "n": "1"
       },
       {
-       "from": "p",
-       "to": "b",
+       "from": "b",
+       "to": "d",
+       "label": "Replicate",
        "dash": true,
-       "route": "hv",
-       "label": "Replicate storage"
+       "n": "2"
+      },
+      {
+       "from": "c",
+       "to": "d",
+       "label": "Local reads",
+       "both": true,
+       "n": "3"
       }
      ],
      "steps": [
       {
-       "title": "Architecture overview",
-       "text": "A primary Region replicates cluster storage to read-only secondary Regions.",
+       "title": "Write in primary",
+       "text": "Applications use the primary cluster for transactions.",
        "nodes": [
-        "p",
         "a",
         "b"
        ],
-       "edges": []
-      },
-      {
-       "title": "Replicate storage",
-       "text": "The primary Region remains the writer while storage changes replicate.",
-       "nodes": [
-        "a",
-        "p"
-       ],
        "edges": [
-        "p-a"
+        "a-b"
        ]
       },
       {
-       "title": "Replicate storage",
-       "text": "Another secondary supports local reads or managed cross-Region recovery.",
+       "title": "Replicate across Regions",
+       "text": "Aurora Global Database asynchronously replicates primary storage changes to a secondary Region.",
        "nodes": [
         "b",
-        "p"
+        "d"
        ],
        "edges": [
-        "p-b"
+        "b-d"
+       ]
+      },
+      {
+       "title": "Read locally",
+       "text": "Secondary applications query their local cluster to reduce latency. Regional failover requires a cluster role change.",
+       "nodes": [
+        "c",
+        "d"
+       ],
+       "edges": [
+        "c-d"
        ]
       }
      ]
@@ -2359,56 +2651,57 @@
      "title": "Aurora global write forwarding",
      "slide": 429,
      "caption": "A client connected to a secondary cluster can forward supported writes to the primary.",
-     "w": 9,
-     "h": 5.8,
+     "w": 11.05,
+     "h": 6.96,
      "groups": [
       {
        "kind": "region",
-       "label": "Secondary Region",
-       "x": 0.65,
-       "y": 2.05,
-       "w": 4.75,
-       "h": 1.91
+       "label": "eu-central-1",
+       "x": 5.01,
+       "y": 0.25,
+       "w": 2.34,
+       "h": 2.21
       },
       {
        "kind": "region",
-       "label": "Primary Region",
-       "x": 6.258,
-       "y": 2.05,
-       "w": 2.192,
-       "h": 1.91
+       "label": "us-east-2",
+       "x": 8.41,
+       "y": 4.45,
+       "w": 2.34,
+       "h": 2.21
       }
      ],
      "nodes": [
       {
        "id": "u",
-       "icon": "Res_Client",
-       "label": "Regional client",
-       "x": 1.0,
-       "y": 2.52
+       "icon": "Res_Users",
+       "label": "Users",
+       "x": 0.41,
+       "y": 0.94
       },
       {
        "id": "s",
-       "icon": "Amazon-Aurora",
+       "icon": "Res_Amazon-Aurora-Instance",
        "label": "Secondary cluster",
-       "x": 3.2,
-       "y": 3.04
+       "x": 5.66,
+       "y": 0.94,
+       "sub": "Local reads"
       },
       {
        "id": "p",
-       "icon": "Amazon-Aurora",
-       "label": "Primary writer",
-       "x": 7.1,
-       "y": 2.52
+       "icon": "Res_Amazon-Aurora-Instance",
+       "label": "Primary cluster",
+       "x": 9.06,
+       "y": 5.14,
+       "sub": "Commits writes"
       }
      ],
      "edges": [
       {
        "from": "u",
        "to": "s",
-       "label": "Submit SQL",
-       "n": "1",
-       "route": "hv"
+       "label": "Write SQL",
+       "n": "1"
       },
       {
        "from": "s",
@@ -2420,37 +2713,38 @@
       {
        "from": "p",
        "to": "s",
+       "label": "Replicate data",
        "dash": true,
-       "label": "Replicate result",
+       "n": "3",
        "route": "hv"
       }
      ],
      "steps": [
       {
-       "title": "Submit SQL",
-       "text": "A supported secondary endpoint can accept eligible write statements for forwarding.",
+       "title": "Use a secondary endpoint",
+       "text": "A client can send eligible write statements to a secondary cluster with global write forwarding enabled.",
        "nodes": [
-        "s",
-        "u"
+        "u",
+        "s"
        ],
        "edges": [
         "u-s"
        ]
       },
       {
-       "title": "Forward write",
-       "text": "The database changes are executed in the primary Region.",
+       "title": "Commit at the primary",
+       "text": "The secondary forwards the statement. The primary executes the change and remains the only writer.",
        "nodes": [
-        "p",
-        "s"
+        "s",
+        "p"
        ],
        "edges": [
         "s-p"
        ]
       },
       {
-       "title": "Replicate result",
-       "text": "Changed storage then replicates back to secondary clusters.",
+       "title": "Replicate the change",
+       "text": "Storage replication propagates the committed changes back to the secondary for reads.",
        "nodes": [
         "p",
         "s"
@@ -2476,121 +2770,113 @@
     "title": "Convert RDS to Aurora",
     "slide": 430,
     "caption": "Use a snapshot migration for a known recovery point or a compatible read replica for lower cutover downtime.",
-    "w": 10.95,
-    "h": 5.27,
+    "w": 11.624,
+    "h": 5.3,
     "nodes": [
      {
       "id": "a",
       "icon": "Amazon-RDS",
-      "label": "RDS source",
-      "x": 1.16,
-      "y": 1.3
-     },
-     {
-      "id": "s",
-      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
-      "label": "DB snapshot",
-      "x": 4.65,
-      "y": 0.64
+      "label": "RDS instance",
+      "x": 0.554,
+      "y": 0.3
      },
      {
       "id": "b",
-      "icon": "Amazon-Aurora",
-      "label": "Aurora restore",
-      "x": 9.58,
-      "y": 0.64
+      "icon": "Res_Amazon-Elastic-Block-Store_Snapshot",
+      "label": "DB snapshot",
+      "x": 5.204,
+      "y": 0.3
      },
      {
-      "id": "x",
+      "id": "c",
+      "icon": "Res_Amazon-Aurora-Instance",
+      "label": "Aurora instance",
+      "x": 9.854,
+      "y": 0.3
+     },
+     {
+      "id": "d",
       "icon": "Amazon-RDS",
-      "label": "RDS source",
-      "x": 1.16,
-      "y": 3.84
+      "label": "RDS instance",
+      "x": 0.554,
+      "y": 3.9
      },
      {
-      "id": "r",
-      "icon": "Amazon-Aurora",
+      "id": "e",
+      "icon": "Res_Amazon-Aurora-Instance",
       "label": "Aurora read replica",
-      "x": 5.37,
-      "y": 3.17
+      "x": 5.204,
+      "y": 3.9
      },
      {
-      "id": "y",
-      "icon": "Amazon-Aurora",
-      "label": "Promoted cluster",
-      "x": 9.58,
-      "y": 3.84
+      "id": "f",
+      "icon": "Res_Amazon-Aurora-Instance",
+      "label": "Aurora instance",
+      "x": 9.854,
+      "y": 3.9
      }
     ],
     "edges": [
      {
       "from": "a",
-      "to": "s",
-      "label": "Create snapshot",
-      "n": "1",
-      "route": "vh"
+      "to": "b",
+      "label": "Snapshot",
+      "n": "1"
      },
      {
-      "from": "s",
-      "to": "b",
-      "label": "Restore to Aurora",
+      "from": "b",
+      "to": "c",
+      "label": "Restore",
       "n": "2"
      },
      {
-      "from": "x",
-      "to": "r",
+      "from": "d",
+      "to": "e",
+      "label": "Create replica",
       "dash": true,
-      "label": "Replicate changes"
+      "n": "1"
      },
      {
-      "from": "r",
-      "to": "y",
-      "label": "Promote replica"
+      "from": "e",
+      "to": "f",
+      "label": "Promote",
+      "n": "2"
      }
     ],
     "steps": [
      {
-      "title": "Create snapshot",
-      "text": "Take a snapshot on a supported source engine.",
+      "title": "Restore a snapshot",
+      "text": "Take an RDS snapshot and restore it to a compatible Aurora cluster.",
       "nodes": [
        "a",
-       "s"
-      ],
-      "edges": [
-       "a-s"
-      ]
-     },
-     {
-      "title": "Restore to Aurora",
-      "text": "Migrate through a compatible Aurora restore.",
-      "nodes": [
        "b",
-       "s"
+       "c"
       ],
       "edges": [
-       "s-b"
+       "a-b",
+       "b-c"
       ]
      },
      {
-      "title": "Replicate changes",
-      "text": "For supported paths, a read replica keeps up with ongoing changes.",
+      "title": "Seed a replica",
+      "text": "For a supported migration path, create an Aurora read replica and let it catch up with the source.",
       "nodes": [
-       "r",
-       "x"
+       "d",
+       "e"
       ],
       "edges": [
-       "x-r"
+       "d-e"
       ]
      },
      {
-      "title": "Promote replica",
-      "text": "Stop writes, verify lag and promote for cutover.",
+      "title": "Promote and cut over",
+      "text": "Promote the Aurora replica to an independent cluster, then switch application connections.",
       "nodes": [
-       "r",
-       "y"
+       "e",
+       "f"
       ],
       "edges": [
-       "r-y"
+       "e-f"
       ]
      }
     ]
