@@ -11,7 +11,7 @@ const DOM = {
      t:['4.1 Migration strategy','4.2 Disaster recovery','4.3 Business continuity']},
   5:{n:'Operations and automation',en:'Operational Excellence and Automation',w:20,c:'#E7157B',ic:['AWS-CloudFormation','AWS-CodePipeline','Amazon-CloudWatch','AWS-Systems-Manager','AWS-X-Ray'],
      t:['5.1 Infrastructure as code','5.2 CI/CD and DevSecOps','5.3 Observability','5.4 Operational automation']},
-  0:{n:'Exam strategy and review',en:'Cross-cutting and exam technique',w:0,c:'#0f172a',ic:['AWS-Well-Architected-Tool'],t:[]}
+  0:{n:'Exam strategy and review',en:'Cross-cutting and exam technique',w:0,c:'#64748b',ic:['AWS-Well-Architected-Tool'],t:[]}
 };
 const EXAMS = {
   d1:{t:'Domain 1 practice',min:96,d:1}, d2:{t:'Domain 2 practice',min:96,d:2}, d3:{t:'Domain 3 practice',min:96,d:3},
@@ -420,11 +420,11 @@ function drawFlow(flow,color){
     const zw=(W-p*2-gap*(nz-1))/nz, top=p+head, avail=H-top-p-6;
     const cw=Math.min(zw-(small?10:24),small?96:150);
     const rowH=avail/maxRows, fs=small?11:13, lh=fs+3;
-    let isz=small?28:40, lines=2;
-    if(isz+16+lh*2+6>rowH-12){lines=1;isz=Math.max(20,Math.min(isz,rowH-12-16-lh-6))}
+    const noIco=steps.every(s=>!s.icon);let isz=noIco?0:small?28:40, lines=2;
+    if(!noIco&&isz+16+lh*2+6>rowH-12){lines=1;isz=Math.max(20,Math.min(isz,rowH-12-16-lh-6))}
     const maxc=Math.max(6,Math.floor((cw-12)/(fs*.56)));
     const wrapT=t=>{const L=[''];t.split(' ').forEach(w=>{const c=(L[L.length-1]+' '+w).trim();if(c.length>maxc&&L[L.length-1])L.push(w);else L[L.length-1]=c});if(L.length>lines){L.length=lines;L[lines-1]=L[lines-1].slice(0,maxc-1)+'…'}return L};
-    const ch=isz+16+lh*lines+6;
+    const ch=noIco?lh*lines+(small?26:30):isz+16+lh*lines+6;
     const pos=steps.map((s,i)=>{const zx=p+zoneOf[i]*(zw+gap)+zw/2;let y;
       if(maxRows===1&&n>2){y=top+ch/2+(avail-ch)*(i/(n-1))}
       else y=top+rowH*(rowOf[i]+.5);
@@ -437,9 +437,9 @@ function drawFlow(flow,color){
       h+=`<path class="flow" id="fe${i+1}" data-k="${i+1}" d="${d}" marker-end="url(#ah)"/>`}
     steps.forEach((s,i)=>{const [x,y]=pos[i],x0=x-cw/2,y0=y-ch/2,L=wrapT(s.title);
       h+=`<g class="node" data-k="${i}"><rect class="ncard" x="${x0}" y="${y0}" width="${cw}" height="${ch}" rx="12"/>`+
-        (s.icon?`<image href="assets/aws/${encodeURIComponent(s.icon)}.svg" x="${x-isz/2}" y="${y0+10}" width="${isz}" height="${isz}" preserveAspectRatio="xMidYMid meet"/>`:`<rect x="${x-isz/2}" y="${y0+10}" width="${isz}" height="${isz}" rx="8" fill="${color}"/>`)+
+        (s.icon?`<image href="assets/aws/${encodeURIComponent(s.icon)}.svg" x="${x-isz/2}" y="${y0+10}" width="${isz}" height="${isz}" preserveAspectRatio="xMidYMid meet"/>`:noIco?'':`<rect x="${x-isz/2}" y="${y0+10}" width="${isz}" height="${isz}" rx="8" style="fill:color-mix(in srgb,${color} 18%,transparent);stroke:${color}"/>`)+
         `<circle class="badge" cx="${x0+cw-2}" cy="${y0+2}" r="${small?9:11}" style="fill:${color}"/><text class="bt" x="${x0+cw-2}" y="${y0+(small?6:6.5)}" text-anchor="middle">${i+1}</text>`+
-        `<text class="nl" x="${x}" y="${y0+isz+16+fs}" text-anchor="middle" style="font-size:${fs}px">${L.map((l,k)=>`<tspan x="${x}" dy="${k?lh:0}">${esc(l)}</tspan>`).join('')}</text></g>`});
+        `<text class="nl" x="${x}" y="${noIco?y-(L.length-1)*lh/2+fs*.35:y0+isz+16+fs}" text-anchor="middle" style="font-size:${fs}px">${L.map((l,k)=>`<tspan x="${x}" dy="${k?lh:0}">${esc(l)}</tspan>`).join('')}</text></g>`});
     h+=`<circle class="tok" r="${small?4:5}" style="fill:${color}" opacity="0"></circle>`;
     st.innerHTML=h;set(cur)};
   const set=s=>{cur=s;
@@ -448,7 +448,7 @@ function drawFlow(flow,color){
     const tok=$('.tok',st);if(!tok)return;tok.innerHTML='';
     if(s>0&&!rm){tok.setAttribute('opacity',1);tok.innerHTML=`<animateMotion dur="1.6s" repeatCount="indefinite" rotate="auto"><mpath href="#fe${s}"/></animateMotion>`}else tok.setAttribute('opacity',0)};
   const ro=new ResizeObserver(draw);ro.observe(st);
-  const so=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){$$('#flow .step').forEach(x=>x.classList.toggle('on',x===e.target));set(+e.target.dataset.s)}}),{rootMargin:'-45% 0px -45% 0px'});
+  const so=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){$$('#flow .step').forEach(x=>x.classList.toggle('on',x===e.target));set(+e.target.dataset.s)}}),{rootMargin:matchMedia('(max-width:860px)').matches?'-62% 0px -30% 0px':'-45% 0px -45% 0px'});
   $$('#flow .step').forEach(e=>so.observe(e));
   $$('#flow .step').forEach(e=>e.addEventListener('click',()=>set(+e.dataset.s)));
   onLeave(()=>{ro.disconnect();so.disconnect()});
