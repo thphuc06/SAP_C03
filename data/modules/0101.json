@@ -78,11 +78,11 @@
   "A syntax linter checks syntax only; a valid policy can still grant dangerous access.",
   "AWS RAM does not share S3 buckets; cross-account S3 access goes through a bucket policy or a role.",
   "A Cognito user pool is for an application's customers, not for workforce access to AWS accounts.",
-  "If a user disabled at the IdP can still get in, SCIM is missing; shorter sessions or MFA do not remove stale users.",
+  "If a user disabled at the IdP can still get in, inspect SCIM provisioning, synchronization failures and existing session lifetimes.",
   "Simple AD cannot trust or sync and is closed to new customers; domain controllers on EC2 replicate password hashes into AWS.",
   "Only one organization instance is allowed per organization; a second instance is not the DR approach for Identity Center, use multi-Region replication.",
-  "A session tag the application sets itself is not used by Lake Formation to grant access; you need trusted identity propagation.",
-  "An OIDC trust policy without a sub condition lets any repository on that issuer assume the role."
+  "Lake Formation ABAC can evaluate IAM session tags; trusted identity propagation serves a different need: carrying the end user identity to supported services.",
+  "An overly broad OIDC trust condition can let unintended repositories assume the role; restrict repository and subject claims."
  ],
  "flashcards": [
   {
@@ -150,7 +150,7 @@
    "a": "Anonymous users, MFA, data synchronisation, and replaces the token vending machine."
   },
   {
-   "q": "AD Connector, Managed Microsoft AD or Simple AD for 'no data in AWS'?",
+   "q": "AD Connector, Managed Microsoft AD or Simple AD for 'no directory password hashes in AWS'?",
    "a": "AD Connector; it proxies to on-premises AD, has no caching and no trust."
   },
   {
@@ -159,7 +159,7 @@
   },
   {
    "q": "Cross-account access through a resource policy: which policies must allow?",
-   "a": "Both the caller's identity policy and the resource policy. (Within one account, either one is enough.)"
+   "a": "Both the caller's identity policy and the resource policy. Within one account an identity or resource policy may grant access, subject to applicable ceilings and explicit denies."
   },
   {
    "q": "What does cross-account assume role require?",
@@ -215,7 +215,7 @@
   },
   {
    "q": "When must you use AWS Managed Microsoft AD?",
-   "a": "When you need a trust with an on-premises forest, to share the directory with other accounts, or FSx / RDS for SQL Server needs a directory."
+   "a": "For a managed directory with a forest trust or directory sharing; RDS for SQL Server supports Managed Microsoft AD. FSx can also use self-managed AD."
   },
   {
    "q": "GitHub Actions deploys with access keys in secrets. What is the right approach?",
@@ -227,7 +227,7 @@
   },
   {
    "q": "What do Identity Center permission sets become, and who are they assigned to?",
-   "a": "IAM roles in each account; assigned to groups, not individuals."
+   "a": "IAM roles in each account; permission sets can be assigned to users or groups, with groups recommended for simpler administration."
   },
   {
    "q": "Does Identity Center survive a disruption of its home Region?",
@@ -309,7 +309,7 @@
    "explain": "C đúng vì trust dùng danh tính hiện có cho Windows authentication mà không sao chép người dùng. A RDS dùng SQL login thay vì Windows authentication. B tạo thêm đối tượng user. D đồng bộ danh tính vào forest khác, trái yêu cầu không sao chép."
   },
   {
-   "q": "An operations team wants a least-privilege policy for an application role that has been running for two months with broad permissions. They want the policy to list only the actions that were actually used. Which TWO steps should they take?",
+   "q": "An operations team wants a candidate least-privilege policy for an application role that has been running for two months with broad permissions. They will review the generated policy and its limitations before use. Which TWO steps should they take?",
    "options": [
     "Enable a CloudTrail trail to capture applicable management events for the role's observation period",
     "Generate a candidate policy in IAM Access Analyzer from the role's recorded activity for the observation period",
@@ -389,7 +389,7 @@
    "explain": "B đúng vì tự đồng bộ việc thu hồi trạng thái hoặc phân công sau khi rời công ty. A chỉ rút ngắn phiên. C thêm kiểm tra đăng nhập nhưng không đồng bộ deprovisioning. D có độ trễ tới lịch chạy kế tiếp."
   },
   {
-   "q": "Employees must sign in to IAM Identity Center with their existing on-premises Active Directory credentials. Company policy forbids storing any directory data, including password hashes, in the cloud. The data centre is connected to AWS over redundant Direct Connect links. Which directory option should be used?",
+   "q": "Employees must sign in to IAM Identity Center with their existing on-premises Active Directory credentials. Company policy forbids storing directory passwords or password hashes in the cloud. The data centre is connected to AWS over redundant Direct Connect links. Selected user and group metadata may sync to the IAM Identity Center identity store for assignments. Which directory option should be used?",
    "options": [
     "Create AWS Managed Microsoft AD in AWS with a trust to the on-premises directory forest",
     "Use Simple AD with identities provisioned into its cloud directory from the local directory",
@@ -399,7 +399,7 @@
    "answer": [
     2
    ],
-   "explain": "C đúng vì proxy yêu cầu xác thực tới AD nội bộ mà không giữ bản sao directory. A dựng directory có dữ liệu tại AWS. B đưa định danh vào Simple AD. D nhân bản dữ liệu directory sang EC2."
+   "explain": "C đúng vì AD Connector chuyển yêu cầu xác thực tới AD nội bộ và không sao chép mật khẩu. IAM Identity Center vẫn đồng bộ metadata user, group và membership trong phạm vi đã cho phép. A, B và D đều tạo hoặc nhân bản directory trong AWS."
   },
   {
    "q": "GitHub Actions workflows deploy to AWS using an IAM user's access keys stored as repository secrets. Rotating them is error-prone and one key was recently exposed in a log. Only the main branch of the infrastructure repository may deploy to production. What should be implemented?",
@@ -512,7 +512,7 @@
   },
   {
    "heading": "Condition operators and keys",
-   "body": "A condition has the shape operator, then key, then value. All operators in a statement must match (AND); several values for one key are an OR.",
+   "body": "A condition has the shape operator, then key, then value. All operators and keys must match (AND). Multiple values for a key are OR for positive matching operators and NOR for negated matching operators.",
    "table": {
     "head": [
      "Operator family",
@@ -812,11 +812,11 @@
   },
   {
    "heading": "Permissions boundaries",
-   "body": "A permissions boundary is a **managed policy used as a ceiling** for one user or role. The identity can only do what both its own policies and the boundary allow, so the boundary on its own grants nothing.",
+   "body": "A permissions boundary is a **managed policy used as a ceiling** for identity-based permissions on one user or role. It grants nothing on its own; resource-based grants follow distinct rules.",
    "points": [
     "Supported on **users and roles**, not on groups.",
-    "Effective permissions = the **intersection** of the identity-based policy, the boundary, and any SCP or session policy.",
-    "A resource-based policy that names the user or role directly is not cut down by the boundary.",
+    "Identity-based grants are limited by the boundary and applicable SCP and session policies; resource-based grants have different evaluation rules.",
+    "In the same account, a resource policy grant directly to an IAM user ARN or assumed-role session ARN is not limited by an implicit deny in a boundary; a grant to an IAM role ARN is limited by it. Explicit denies still apply.",
     "**Delegation pattern**: let developers create roles and attach policies, but only if the new role carries the boundary (condition **iam:PermissionsBoundary**), and deny them from deleting or detaching the boundary. They cannot escalate to administrator.",
     "Use it to hand out IAM administration to non-administrators, to let developers self-manage their permissions safely, or to restrict **one specific principal**. To restrict a whole account (or many accounts) use an Organizations SCP instead.",
     "Boundaries and SCPs combine: a request must pass every layer.",
@@ -867,8 +867,8 @@
       ],
       [
        "Effect",
-       "Effective access is the intersection",
-       "Apply to every principal (SCP) or resource (RCP)"
+       "Identity-based permissions are the intersection; resource grants can differ",
+       "Apply to member-account principals (SCP) or supported resources (RCP), with exceptions"
       ],
       [
        "Grants access itself?",
@@ -891,7 +891,7 @@
     "Resource types analysed include S3 buckets, IAM roles, KMS keys, Lambda functions and layers, SQS queues and Secrets Manager secrets (the list keeps growing: snapshots, ECR repositories and others).",
     "Findings can be archived when the sharing is intended, and the analyser is regional.",
     "**Policy validation**: checks a draft policy against IAM grammar and best practice. Output categories are errors, security warnings, general warnings and suggestions, each with a recommendation.",
-    "**Policy generation**: reviews **CloudTrail** activity (up to 90 days) for a user or role and drafts a policy containing only the actions and services actually used.",
+    "**Policy generation**: reviews up to 90 days of **CloudTrail** activity and drafts a candidate policy. It includes denied events, does not identify action-level activity for data events, and omits iam:PassRole; review and refine the result.",
     "Run it before a third party is added, and again afterwards, to see what is exposed outside the zone."
    ],
    "table": {
@@ -910,7 +910,7 @@
      ],
      [
       "Policy generation",
-      "What is the minimal policy for what this role actually did?"
+      "What candidate policy can CloudTrail activity help generate for this role?"
      ],
      [
       "Access Advisor (IAM console)",
@@ -1219,7 +1219,7 @@
       },
       {
        "title": "Access Analyzer reviews CloudTrail logs",
-       "text": "IAM Access Analyzer inspects up to 90 days of CloudTrail history to determine which actions were actually used.",
+       "text": "IAM Access Analyzer inspects up to 90 days of CloudTrail history to draft a candidate policy; review denied events and unsupported action-level data events separately.",
        "nodes": [
         "a",
         "t"
@@ -1475,7 +1475,7 @@
     "The same mechanism covers roles in another account that **you own**, switching roles from the console, the CLI or the API.",
     "Benefits: explicit grant, active switch, optional MFA, least privilege, CloudTrail audit."
    ],
-   "exam": "Both accounts must agree: trust in the role, permission to assume in the caller's account.\n\nWithin one account, either side can grant. Across accounts, both sides must grant.",
+   "exam": "Both accounts must agree: trust in the role, permission to assume in the caller's account.\n\nWithin one account, either side can grant subject to applicable limits and explicit denies. Across accounts, both sides must grant.",
    "arch": [
     {
      "title": "Operate EC2 through a role",
@@ -1742,7 +1742,7 @@
      ],
      [
       "Any request",
-      "No explicit deny, and SCPs, RCPs and boundaries allow"
+      "No explicit deny; applicable SCPs, RCPs and other limits are satisfied, with resource-grant exceptions for boundaries"
      ]
     ]
    }
@@ -2078,7 +2078,7 @@
    "heading": "Session tags and the STS API family",
    "body": "**Session tags** are key-value pairs passed **while** assuming a role or federating. They travel with the temporary credentials and can be tested with aws:PrincipalTag in policies, which is how federated identities join ABAC.",
    "points": [
-    "Pass them with AssumeRole, AssumeRoleWithSAML, AssumeRoleWithWebIdentity or GetFederationToken; the role's trust policy must allow **sts:TagSession**.",
+    "Pass tags with AssumeRole, AssumeRoleWithSAML, AssumeRoleWithWebIdentity or GetFederationToken. For role sessions, the trust policy must permit **sts:TagSession**; GetFederationToken instead requires the caller to have permission to pass session tags.",
     "Example: a user assumes a role passing Department=HR; the bucket policy lets the session read hr-docs only if aws:PrincipalTag/Department is HR.",
     "A policy can also insist the caller **only passes certain tags** (for example, only if the caller itself carries matching tags), which prevents self-chosen tags from becoming privileges."
    ],
@@ -2843,7 +2843,7 @@
    "points": [
     "**Organization instance** in the management account; administration can be delegated.",
     "**Account instances** serve AWS applications in one account, not multi-account access.",
-    "**Permission sets** become IAM roles. Assign them to **groups**, not individuals.",
+    "**Permission sets** become IAM roles. Assign them to users or groups; groups simplify administration.",
     "**Multi-Region replication** since February 2026, with a multi-Region KMS key.",
     "Administration stays in the primary Region; access continues if it is disrupted."
    ],
@@ -2881,19 +2881,19 @@
    "heading": "SCIM: why provisioning matters",
    "points": [
     "Automatic create, update and delete of users and groups from the identity provider.",
-    "Leavers lose access as soon as they are disabled at the provider.",
+    "SCIM propagates supported user deactivation from the provider; provisioning delays and existing sessions must also be considered.",
     "Group membership changes flow through, so assignments stay correct.",
     "Without SCIM, users must be created by hand before they can be assigned.",
     "SAML still handles sign-in. SCIM handles who exists."
    ],
-   "exam": "Leavers keeping access, or users missing until someone creates them, are SCIM problems."
+   "exam": "Leavers keeping access or users missing can indicate a provisioning or synchronization problem; check existing sessions too."
   },
   {
    "heading": "Workforce sign-in through IAM Identity Center",
    "steps": [
     {
      "title": "IdP is the source",
-     "text": "Okta or Entra ID holds users and groups; SCIM pushes them to Identity Center, so a disabled leaver loses access.",
+     "text": "Okta or Entra ID holds users and groups; SCIM pushes them to Identity Center, so supported deactivation is propagated; check synchronization and existing sessions.",
      "icon": "AWS-IAM-Identity-Center",
      "zone": "Identity provider"
     },
@@ -2928,7 +2928,7 @@
    "body": "A company has 120 AWS accounts and uses Okta as its workforce IdP. Engineers need console and CLI access to different accounts according to their team and role. An audit recently found that people who left could still reach AWS days after being disabled in the IdP, because admins create users by hand. Meanwhile a GitHub Actions pipeline uses an IAM user's access keys stored in repository secrets; only the main branch of the infrastructure repository may deploy to production.",
    "points": [
     "**Answer:** IAM Identity Center with Okta as the identity source, SCIM enabled, and permission sets assigned to groups; for the pipeline, an IAM OIDC provider for GitHub and a role that trusts only that repository's main branch through the sub claim.",
-    "**Why:** One trust, groups from Okta and central assignment across 120 accounts is the purpose of Identity Center, and SCIM handles leavers because disabling in Okta removes the user automatically. OIDC gives short-lived credentials per run, and the sub condition locks the repository and branch. A SAML provider per account means 120 trusts to maintain; synchronised IAM users recreate long-lived credentials; a Cognito user pool is for an app's customers, not workforce access to AWS accounts; rotating access keys still keeps long-lived keys."
+    "**Why:** One trust, groups from Okta and central assignment across 120 accounts is the purpose of Identity Center, and SCIM can propagate supported deactivation from Okta; verify synchronization and handle existing sessions. OIDC gives short-lived credentials per run, and the sub condition locks the repository and branch. A SAML provider per account means 120 trusts to maintain; synchronised IAM users recreate long-lived credentials; a Cognito user pool is for an app's customers, not workforce access to AWS accounts; rotating access keys still keeps long-lived keys."
    ]
   },
   {
@@ -3592,7 +3592,7 @@
     "An **IAM OIDC identity provider** trusts tokens from an issuer such as GitHub Actions.",
     "**AssumeRoleWithWebIdentity** exchanges the token for short-lived credentials.",
     "Put a condition on the **sub claim** to restrict which repository and branch may assume the role.",
-    "A trust policy without a sub condition lets **any repository** on that issuer in.",
+    "An overly broad trust condition can allow repositories outside your control; constrain the issuer, audience and repository or subject claims.",
     "IAM Roles Anywhere covers workloads with certificates instead (Lesson 1.3)."
    ],
    "exam": "Long-lived access keys in a pipeline are the anti-pattern. OIDC federation removes them."
@@ -3651,7 +3651,7 @@
      [
       "Good for",
       "SQL Server, SharePoint, .NET apps, RDS for SQL Server, WorkSpaces",
-      "Use the existing AD, no data stored in AWS",
+      "Use the existing AD, no directory credentials cached by the connector",
       "Basic, low cost, LDAP compatibility"
      ],
      [
@@ -3670,7 +3670,7 @@
     "**Simple AD**: supports joining EC2 instances and managing users and groups, but no MFA, no trust, no RDS SQL Server and no IAM Identity Center.",
     "**AWS Managed Microsoft AD** deploys domain controllers in two Availability Zones. You can add domain controllers and share the directory with other accounts, including for seamless EC2 domain join from supported VPCs. Integrations include Amazon WorkSpaces, AWS Quick Sight and RDS for SQL Server."
    ],
-   "exam": "Keep users on-premises with no data in AWS: AD Connector. Need trust, RDS SQL Server or domain-joined EC2 at scale: AWS Managed Microsoft AD. Cheap basic AD: Simple AD, which is now closed to new customers.\n\nNo directory data may live in AWS means AD Connector. Sharing or trusts mean Managed Microsoft AD.",
+   "exam": "Keep users on-premises with no directory password hashes in AWS: AD Connector. Need trust, RDS SQL Server or domain-joined EC2 at scale: AWS Managed Microsoft AD. Cheap basic AD: Simple AD, which is now closed to new customers.\n\nAD Connector does not cache directory credentials; connected services can still synchronize identity metadata. Sharing or trusts mean Managed Microsoft AD.",
    "arch": [
     {
      "title": "Active Directory domain",
@@ -4478,7 +4478,7 @@
        "x": 0.8,
        "y": 11.0,
        "w": 16.0,
-       "text": "No caching; users managed solely on-premises (no trust). Does not support RDS SQL Server, seamless EC2 domain join, or directory sharing."
+       "text": "No caching; users managed solely on-premises (no trust). Supports seamless EC2 domain join, but not RDS SQL Server directory integration or directory sharing."
       }
      ],
      "steps": [
@@ -4531,7 +4531,7 @@
       },
       {
        "title": "4–5. Request and receive STS temporary credentials",
-       "text": "Once authenticated, AD Connector calls IAM/STS AssumeRole and obtains temporary AWS credentials for the user's session.",
+       "text": "After directory authentication, the AWS sign-in flow obtains temporary role credentials for the user's session.",
        "nodes": [
         "a",
         "i"
@@ -4574,7 +4574,7 @@
       ],
       [
        "Dependencies",
-       "Needed by FSx and RDS for SQL Server",
+       "Supports RDS for SQL Server; FSx also supports self-managed AD",
        "Fails if the link to AD fails"
       ]
      ]
@@ -4913,7 +4913,7 @@
       "Cognito identity pool"
      ],
      [
-      "No directory data may be stored in AWS",
+      "Directory credentials and password hashes must remain on premises",
       "AD Connector"
      ],
      [
@@ -4975,7 +4975,7 @@
   {
    "heading": "Least-privilege takeaways",
    "points": [
-    "Cross-account: both sides must allow. Within one account: one side is enough.",
+    "Cross-account generally requires both sides to allow. Within one account, identity or resource policies can grant access, subject to boundaries, session policies, SCPs and explicit denies.",
     "ExternalId for a vendor assuming a role; SourceArn for a service principal.",
     "Organisation conditions replace account ID lists and cover future accounts.",
     "Unused access findings refine; custom policy checks prevent.",
@@ -4986,9 +4986,9 @@
   {
    "heading": "Federation takeaways",
    "points": [
-    "SAML and OIDC prove identity; SCIM provisions it. Lingering leavers mean missing SCIM.",
+    "SAML and OIDC prove identity; SCIM provisions it. Investigate provisioning failures and existing sessions for lingering access.",
     "Many accounts mean Identity Center, with permission sets assigned to groups.",
-    "AD Connector stores nothing in AWS; Managed Microsoft AD shares and trusts.",
+    "AD Connector does not cache directory credentials; Identity Center can still synchronize user and group metadata. Managed Microsoft AD shares and trusts.",
     "OIDC for pipelines, with a sub condition. No stored access keys.",
     "Multi-Region Identity Center since 2026; propagation for person-level audit."
    ],

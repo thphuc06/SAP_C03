@@ -68,8 +68,8 @@
  },
  "example": {
   "scenario": "A retailer has a data center in Frankfurt and VPCs for production and development in two Regions across three accounts. It has a 5 Gbps steady need for database replication, wants every packet to and from the data center inspected for known threats and filtered by destination domain, and its auditors demand encryption of data in transit between the data center and AWS. A new Direct Connect circuit will take about two months, but a go-live is in two weeks.",
-  "answer": "Start with a Site-to-Site VPN to a Transit Gateway now; order a dedicated Direct Connect connection with a transit VIF to a Direct Connect gateway associated with the Transit Gateway; run IPsec VPN over Direct Connect (or MACsec on a 10 Gbps+ dedicated port) for encryption; route all traffic through an inspection VPC with AWS Network Firewall; enable VPC Flow Logs to S3.",
-  "why": "The VPN covers the two-week deadline; the DX circuit gives the steady 5 Gbps once available, and the transit VIF + DX gateway + Transit Gateway reaches many VPCs in several Regions and accounts through one hub. Direct Connect is private but not encrypted, so encryption must be added. Network Firewall provides domain and intrusion filtering for VPC, VPN and DX traffic; security groups and network ACLs cannot filter by domain. A VPN per VPC multiplies tunnels, each capped near 1.25 Gbps, and peering cannot carry on-premises traffic onward."
+  "answer": "Start with Site-to-Site VPN large bandwidth tunnels to a Transit Gateway now, sizing for the required throughput and failover; order a dedicated Direct Connect connection with a transit VIF to a Direct Connect gateway associated with the Transit Gateway; run IPsec VPN over Direct Connect (or MACsec on a 10 Gbps+ dedicated port) for encryption; route all traffic through an inspection VPC with AWS Network Firewall; enable VPC Flow Logs to S3.",
+  "why": "The VPN covers the two-week deadline; the DX circuit gives the steady 5 Gbps once available, and the transit VIF + DX gateway + Transit Gateway reaches many VPCs in several Regions and accounts through one hub. Direct Connect is private but not encrypted, so encryption must be added. Network Firewall provides domain and intrusion filtering for VPC, VPN and DX traffic; security groups and network ACLs cannot filter by domain. A VPN per VPC multiplies tunnels; standard tunnels support up to 1.25 Gbps, and peering cannot carry on-premises traffic onward. Size an IPsec design for the required throughput: a single large tunnel is up to 5 Gbps, and ECMP requires multiple flows. MACsec protects the dedicated link only; use IPsec to the VPN endpoint and application-level or other appropriate encryption for any remaining path if the policy covers the entire journey."
  },
  "traps": [
   "A VPN or Direct Connect using a VGW cannot route to a NAT gateway. Through a Transit Gateway, it can reach a public NAT gateway in an egress VPC.",
@@ -78,9 +78,9 @@
   "Gateway endpoints for S3 and DynamoDB are unreachable from on-premises through a private VIF; use a public VIF or an interface endpoint.",
   "A LAG gives bandwidth and link-level resiliency at one location only; a second location is needed to survive a location failure.",
   "A flow log ACCEPT does not mean the NAT gateway or the application accepted the traffic; it means the security group and network ACL did not block it.",
-  "Adding more VPN connections to the same virtual private gateway does not lift the roughly 1.25 Gbps cap; move to Transit Gateway (large tunnels at 5 Gbps, ECMP).",
+  "Adding more VPN connections to the same virtual private gateway does not lift the up-to-1.25 Gbps aggregate AWS-to-on-premises cap; move to Transit Gateway (large tunnels at 5 Gbps, ECMP).",
   "Accelerated VPN improves the internet path, not the gateway ceiling, and it is not supported with large tunnels.",
-  "Direct Connect is not encrypted by default: line rate needs MACsec (dedicated port), end to end or hosted needs private IP VPN, and TLS in each application does not guarantee all traffic is covered.",
+  "Direct Connect is not encrypted by default: line rate needs MACsec (dedicated port), hosted or encryption beyond the circuit can use IPsec to an AWS VPN endpoint; protect any remaining path as needed, and TLS in each application does not guarantee all traffic is covered.",
   "One connection at each of two locations is High, not Maximum: lose a location and then a device at the survivor, and the link is gone.",
   "Volume Gateway is iSCSI block plus EBS snapshots, not an NFS share; a scheduled DataSync task does not meet 'within minutes'.",
   "If the JMS code cannot change, rule out every service that uses AWS APIs (SQS, EventBridge); a self-managed ActiveMQ on EC2 loses to Amazon MQ on overhead.",
@@ -122,7 +122,7 @@
   },
   {
    "q": "Dedicated versus hosted Direct Connect: speeds and how to order?",
-   "a": "Dedicated: 1, 10, 100, 400 Gbps, ordered from AWS. Hosted: 50 Mbps to 25 Gbps, ordered through a Partner, one VIF each."
+   "a": "Dedicated: 1, 10, 100, 400 Gbps, ordered from AWS. Hosted: 50 Mbps to 25 Gbps, ordered through a Partner, one VIF each. Only qualified Partners can offer 1, 2, 5, 10 or 25 Gbps; 25 Gbps requires a location offering 100 Gbps ports."
   },
   {
    "q": "Which VIF reaches which target?",
@@ -178,7 +178,7 @@
   },
   {
    "q": "Why can a VPN backup on a virtual private gateway carry only part of 4 Gbps?",
-   "a": "The VGW caps near 1.25 Gbps in aggregate. Move to Transit Gateway with large tunnels (or ECMP)."
+   "a": "The VGW caps aggregate VPN traffic from AWS to on premises at up to 1.25 Gbps. Move to Transit Gateway with large tunnels (or ECMP)."
   },
   {
    "q": "What does ECMP on VPN need?",
@@ -205,7 +205,7 @@
    "a": "Filtering, enriching and transforming data between a source and a target."
   },
   {
-   "q": "Which service gives managed SFTP/FTPS/FTP/AS2 into S3 or EFS with no servers to run?",
+   "q": "Which service provides managed SFTP, FTPS, FTP and AS2 transfers without running servers?",
    "a": "AWS Transfer Family."
   },
   {
@@ -261,210 +261,210 @@
   {
    "q": "A company's on-premises servers connect to a VPC over a Site-to-Site VPN terminating on a virtual private gateway. Security wants those servers to reach the internet through AWS egress so that outbound traffic can be logged centrally. A NAT gateway has been placed in a public subnet and routes are set, but the connection fails. What should the architect do?",
    "options": [
-    "Replace the NAT gateway with a self-managed NAT instance in the public subnet and update the routes",
-    "Attach a second internet gateway to the VPC",
-    "Turn on VPC Flow Logs on the NAT gateway's ENI",
-    "Move the VPN to a Direct Connect private VIF"
+    "Deploy a NAT instance with source/destination checks disabled and route the VPN traffic through it",
+    "Keep the NAT gateway and add a second VPN to the same virtual private gateway for failover",
+    "Enable Flow Logs on the NAT gateway and route all on-premises internet destinations through it",
+    "Move to a Direct Connect private VIF connected to the same VGW and keep the NAT gateway path"
    ],
    "answer": [
     0
    ],
-   "explain": "A virtual private gateway cannot forward hybrid traffic to the VPC NAT gateway. A transit gateway can provide centralized NAT egress, but the current connection uses a virtual private gateway. A NAT instance you manage can serve that traffic once the source/destination check is disabled. A second internet gateway is not possible (one per VPC) and would not help; Flow Logs only observe; A Direct Connect connection using a virtual private gateway has the same restriction."
+   "explain": "A cho host tự NAT lưu lượng từ on-prem qua VGW. B, C và D không thay giới hạn route từ VGW đến NAT gateway."
   },
   {
    "q": "A company has ten branch offices, each with its own VPN device, and wants low-cost, internet-based connectivity so that branches can reach the headquarters VPC and each other. Which design is the most cost-effective?",
    "options": [
-    "One virtual private gateway with a Site-to-Site VPN from each branch, using VPN CloudHub with BGP and a unique ASN per customer gateway",
-    "A Direct Connect connection to each branch",
-    "Client VPN endpoints for each branch router",
-    "VPC peering between the branches' VPCs"
+    "Use one virtual private gateway as a VPN CloudHub, with dynamic routing and a distinct ASN per branch",
+    "Order one Direct Connect circuit per branch and terminate private VIFs at the headquarters environment",
+    "Connect each branch to the headquarters VPC with Site-to-Site VPN and disable inter-branch route advertisements",
+    "Deploy a dedicated VPN appliance fleet in each branch and build a full mesh of branch tunnels"
    ],
    "answer": [
     0
    ],
-   "explain": "VPN CloudHub makes one VGW the hub and uses BGP so that the sites learn each other's routes; a VGW supports about 10 connections. Direct Connect at ten sites is costly and slow to deploy; Client VPN is for individual users; branches do not have VPCs to peer."
+   "explain": "A dùng hub internet đơn giản và quảng bá route giữa nhánh. B thêm circuit đắt. C thiếu branch-to-branch. D phải duy trì mesh theo cặp."
   },
   {
    "q": "A company has a single Direct Connect connection in a Direct Connect location and has VPCs in us-east-1 and eu-west-1 in two accounts. It needs private access to all of them without buying more circuits. What is the best solution?",
    "options": [
-    "Create a private VIF to a Direct Connect gateway and associate it with the virtual private gateway of each VPC",
-    "Create a private VIF to each Region directly, using VPC peering between the Regions",
-    "Create a public VIF and use gateway endpoints in each Region",
-    "Create a hosted VIF per VPC on the same connection"
+    "Attach a private VIF to a Direct Connect gateway and associate each VPC's virtual private gateway",
+    "Connect the private VIF to one virtual private gateway and chain access through inter-Region VPC peering",
+    "Use a public VIF for AWS public prefixes and route the VPC traffic toward their internet gateways",
+    "Attach the current private VIF to a virtual private gateway in the first Region and leave the other VPCs separate"
    ],
    "answer": [
     0
    ],
-   "explain": "A Direct Connect gateway is global and associates with virtual private gateways across Regions and accounts, so a single private VIF reaches all of them. Peering does not carry on-premises traffic onwards; gateway endpoints are not reachable from on-premises; a VIF is per virtual gateway or DX gateway, not per VPC, and hosted VIFs belong to hosted connections."
+   "explain": "A cho nhiều VPC và account/Region qua một circuit. B peering không transit DX. C không cho private VPC access. D chỉ phủ một VPC."
   },
   {
    "q": "A bank has a 10 Gbps dedicated Direct Connect connection to AWS. A new policy requires that all data between the data center and the VPC be encrypted with IPsec. Which approach meets the requirement while keeping the existing circuit?",
    "options": [
-    "Create a Site-to-Site VPN to the virtual private gateway that runs over a public VIF on the Direct Connect connection",
-    "Tick the encryption option on the private VIF",
-    "Replace the connection with a hosted connection and enable MACsec",
-    "Add a second Direct Connect connection in a LAG"
+    "Run an IPsec VPN to the virtual private gateway over the existing Direct Connect public VIF",
+    "Keep the existing private VIF and add TLS to application sessions at each endpoint",
+    "Protect the dedicated link with MACsec and continue using the unencrypted IP layer into the VPC",
+    "Move the VPN to a public internet circuit and use the current Direct Connect for other private traffic"
    ],
    "answer": [
     0
    ],
-   "explain": "Direct Connect is not encrypted by default; running an IPsec VPN over a public VIF gives IPsec on the same circuit. VIFs have no encryption switch. MACsec is available on dedicated 10/100/400 Gbps connections, not hosted ones, and it is layer 2 rather than IPsec. A LAG adds bandwidth, not encryption."
+   "explain": "A giữ circuit và mã hóa lớp IP tới AWS VPN. B không phải IPsec. C MACsec bảo vệ link chứ không phải IPsec toàn đường. D không dùng circuit hiện có cho VPN."
   },
   {
    "q": "A user in a VPC reports that an EC2 instance's SSH port seems unreachable from a corporate IP. VPC Flow Logs show for the corporate IP an inbound record on port 22 with action ACCEPT and an outbound record to the corporate IP on the ephemeral port with action REJECT. What is the most likely cause?",
    "options": [
-    "The subnet's network ACL denies outbound traffic on the ephemeral port range",
-    "The security group has no inbound rule for port 22",
-    "The instance's operating system firewall is blocking the connection",
-    "The route table has no route back to the internet gateway"
+    "The subnet network ACL blocks outbound return traffic to the client's ephemeral port",
+    "The security group omits inbound TCP 22 authorization for the corporate CIDR",
+    "The guest firewall drops SSH traffic before the application returns a response",
+    "The VPC route table lacks the destination route needed to forward packets to the corporate address"
    ],
    "answer": [
     0
    ],
-   "explain": "Inbound ACCEPT shows both the security group and the network ACL allowed the request. A REJECT on the reply means something blocked outbound; security groups are stateful and would let the response go, so the stateless network ACL is the culprit. A missing inbound security group rule would have produced an inbound REJECT. Flow logs would show ACCEPT for traffic the OS firewall later drops, but the REJECT on outbound points to the network ACL."
+   "explain": "A NACL stateless kiểm chiều ra riêng, khớp REJECT port tạm. B sẽ từ chối inbound. C không tạo VPC rule REJECT outbound. D lỗi route không giải thích cặp flow accept/reject như NACL."
   },
   {
    "q": "An enterprise has dozens of VPCs attached to a Transit Gateway and connects to its data center through Direct Connect and VPN. The security team must allow outbound traffic only to an approved list of domain names, block the SMB protocol, and apply intrusion prevention, with the least operational overhead and central rule management. What should the architect deploy?",
    "options": [
-    "AWS Network Firewall in an inspection VPC reached through the Transit Gateway, managed with AWS Firewall Manager",
-    "Security groups on every instance with domain names in the rules",
-    "Network ACLs on every subnet with the domain list",
-    "AWS WAF on each internet gateway"
+    "Route Transit Gateway traffic through AWS Network Firewall in an inspection VPC and manage policy with Firewall Manager",
+    "Use an organization-wide DNS Firewall domain list and leave application traffic inspection at the NAT gateways",
+    "Route egress through EC2 proxy appliances with custom IPS and protocol rules managed per firewall fleet",
+    "Apply AWS WAF on each application's load balancer with HTTP host allow-lists and managed rules"
    ],
    "answer": [
     0
    ],
-   "explain": "Network Firewall performs stateful domain-list filtering, protocol rules and Suricata intrusion prevention for VPC, VPN and Direct Connect traffic, and Firewall Manager rolls policies across accounts. Security groups and network ACLs cannot filter by domain name; WAF inspects HTTP requests and cannot attach to an internet gateway."
+   "explain": "A kiểm theo domain/protocol và IPS ở tầng mạng quản lý. B DNS không chặn SMB và không IPS. C tăng công tự vận hành. D WAF không xét SMB hay egress tổng."
   },
   {
    "q": "A company has a 4 Gbps Direct Connect and a VPN backup on a virtual private gateway. When the DX circuit failed, the VPN carried only a fraction of the traffic. The backup must carry the full 4 Gbps in the next failure. What should be done?",
    "options": [
-    "Add three more VPN connections to the same virtual private gateway",
-    "Enable acceleration on the existing VPN connection",
-    "Move the VPN to a Transit Gateway and use large bandwidth tunnels",
-    "Replace the customer gateway with a faster appliance"
+    "Create three more VPN connections to the virtual private gateway and distribute routes with BGP",
+    "Accelerate the existing Site-to-Site VPN while keeping the virtual gateway and standard tunnels",
+    "Attach the VPN to Transit Gateway and use Large Bandwidth Tunnels sized for at least 4 Gbps",
+    "Upgrade the customer gateway appliance and keep the AWS virtual private gateway and existing tunnels"
    ],
    "answer": [
     2
    ],
-   "explain": "The virtual private gateway is the bottleneck (about 1.25 Gbps in aggregate, however many connections you add). Transit Gateway removes that ceiling, and one 5 Gbps large tunnel covers 4 Gbps. Accelerated VPN improves the internet path, not the gateway ceiling (and is not supported with large tunnels). The bottleneck is on the AWS side, so a faster customer gateway does not help."
+   "explain": "C tunnel cấu hình lớn hỗ trợ mức nominal đủ. A VGW không ECMP. B và D không bỏ trần tunnel AWS."
   },
   {
    "q": "A business-critical order platform must keep full Direct Connect bandwidth even if an entire Direct Connect location fails and a device fails at the same time elsewhere. A VPN backup is not acceptable. Which design meets these requirements?",
    "options": [
-    "Two connections on separate devices at one location",
-    "One connection at each of two locations",
-    "Separate connections on separate devices at two or more locations",
-    "One Direct Connect connection with a Site-to-Site VPN backup"
+    "Run independent full-capacity circuits on two devices in one Direct Connect location",
+    "Use one full-capacity Direct Connect connection at each of two separate locations",
+    "Provision redundant connections on separate devices at each location and size each surviving path for full traffic",
+    "Pair one dedicated Direct Connect circuit with high-bandwidth VPN failover to Transit Gateway"
    ],
    "answer": [
     2
    ],
-   "explain": "Surviving a location failure plus a device failure with no drop in bandwidth is the definition of Maximum resiliency. Two devices at one location is Development and Test (losing the location loses everything). One connection per location is High, which cannot survive a device failure at the surviving location. The scenario rules out the VPN."
+   "explain": "C sau mất một site và một thiết bị còn đường đủ tải. A mất cả site. B mất site và thiết bị còn lại. D vi phạm không VPN."
   },
   {
    "q": "A new regulation requires all traffic over a company's dedicated 100 Gbps Direct Connect to be encrypted. The link runs near capacity at month end, and encryption must not reduce throughput. Which solution meets these requirements?",
    "options": [
-    "A private IP VPN over a transit VIF",
-    "A Site-to-Site VPN over a public VIF",
-    "TLS in every application that uses the link",
-    "MACsec on the dedicated connection"
+    "Use a private IP VPN on a transit VIF to encrypt traffic before it reaches the Transit Gateway",
+    "Use Site-to-Site VPN tunnels over a public VIF and aggregate them for the month-end load",
+    "Configure TLS for each application on the link and keep non-application traffic on the same circuit",
+    "Enable MACsec on the supported 100 Gbps dedicated Direct Connect connection"
    ],
    "answer": [
     3
    ],
-   "explain": "Only MACsec meets all four conditions: all traffic on the circuit, line rate at 100 Gbps, no throughput loss, on a dedicated port. Both VPN options are limited by tunnel bandwidth, far below 100 Gbps. TLS depends on every application, so it cannot guarantee all traffic is covered."
+   "explain": "D mã hóa lớp link theo tốc độ đường truyền hỗ trợ. A và B thêm giới hạn tunnel và overhead. C không phủ mọi lưu lượng."
   },
   {
    "q": "Depot scanners save delivery images to an on-premises NFS share. The images must appear in Amazon S3 for analytics within minutes, and depot applications frequently reopen recent images. The applications cannot be changed. Which solution fits?",
    "options": [
-    "An AWS DataSync task that runs every hour",
-    "AWS Transfer Family with an SFTP endpoint",
-    "Volume Gateway in cached mode",
-    "S3 File Gateway presenting an NFS share to the applications"
+    "Run DataSync on an hourly task from the depot's NFS share to the analytics bucket",
+    "Run Transfer Family SFTP and change the depot clients to use its S3-backed endpoint",
+    "Put local data on cache-mode Volume Gateway iSCSI volumes and export file copies to the bucket",
+    "Present a cached NFS share with S3 File Gateway backed by the analytics S3 bucket"
    ],
    "answer": [
     3
    ],
-   "explain": "S3 File Gateway keeps the same NFS protocol, each file lands as an S3 object almost continuously, and the local cache serves rereads quickly. Hourly DataSync can be up to an hour late. Transfer Family forces the applications to change to SFTP. Volume Gateway presents iSCSI block storage and stores snapshots, not an NFS share or S3 objects."
+   "explain": "D giữ giao diện NFS, cache đọc gần và object xuất sau khi upload. A trễ theo giờ. B đổi protocol. C block storage không trực tiếp tạo object."
   },
   {
    "q": "A legacy order-processing system is moving to AWS. Its components exchange messages through an Apache ActiveMQ broker using JMS, with queues and topics. The messaging code cannot be modified, and the company wants the LEAST operational overhead. What should be used?",
    "options": [
-    "Amazon SQS through the SQS Java Messaging Library",
-    "Amazon MQ for ActiveMQ",
-    "A self-managed ActiveMQ cluster on EC2",
-    "Amazon EventBridge with a custom event bus"
+    "Use SQS through the SQS Java Messaging Library and map each ActiveMQ topic to separate processing",
+    "Deploy Amazon MQ for ActiveMQ and keep the compatible JMS queues and topics",
+    "Deploy a self-managed ActiveMQ broker cluster on EC2 with persistent storage and patching",
+    "Use EventBridge custom buses and replace JMS topic subscriptions with event rules"
    ],
    "answer": [
     1
    ],
-   "explain": "Amazon MQ runs the same ActiveMQ broker as a managed service, and clients connect over JMS exactly as before. SQS with the JMS library needs configuration and code changes and offers queues only, not topics. Self-managed ActiveMQ is compatible, but the company must patch, scale and fail over the broker. EventBridge uses AWS APIs, not JMS."
+   "explain": "B giữ broker protocol và giảm vận hành. A không giữ đầy đủ JMS topics kiểu ActiveMQ. C vẫn quản broker. D đổi giao diện."
   },
   {
    "q": "The security team sees repeated connection attempts against a TCP service (not HTTP) in a private subnet, all from one /24 range belonging to a known bad actor. The range must be blocked for the whole subnet immediately. What should be done?",
    "options": [
-    "Add a deny rule for the range to the instances' security group",
-    "Add the range to an AWS WAF IP set block rule",
-    "Add a low-numbered deny rule for the range to the subnet's network ACL",
-    "Subscribe to AWS Shield Advanced"
+    "Limit the instance security group's inbound TCP rule to selected corporate ranges and attach it to new targets",
+    "Put the TCP service behind a WAF-protected HTTP entry point and block the /24 using IP sets",
+    "Add a higher-priority inbound NACL deny for the /24 before broad allow rules on the affected subnet",
+    "Use network firewall rules on a centralized internet egress VPC while retaining other paths into the subnet"
    ],
    "answer": [
     2
    ],
-   "explain": "Network ACLs are evaluated by number, apply to the whole subnet and take effect at once. Security groups have no deny rules, so that option cannot be configured. WAF only sees HTTP requests on supported front ends, and this is a raw TCP service. Shield Advanced is for DDoS, not for blocking one range."
+   "explain": "C chặn toàn subnet theo IP cả raw TCP. A áp ENI đã chọn, không phải ranh giới subnet. B đòi HTTP. D bỏ đường khác."
   },
   {
    "q": "Security policy mandates a specific third-party next-generation firewall, for which the company holds enterprise licences and trained staff. Traffic between VPCs must pass through it. The firewall fleet must scale and survive the loss of an appliance without changing application routing. How should the firewalls be inserted?",
    "options": [
-    "A Network Load Balancer in front of the appliances",
-    "A Gateway Load Balancer in front of the appliance fleet, with Gateway Load Balancer endpoints in the traffic path",
-    "Replace the vendor firewall with AWS Network Firewall",
-    "One large appliance instance with source/destination checks disabled"
+    "Expose each firewall appliance as a TCP target behind an NLB and have services select the appliance endpoint",
+    "Register appliances with Gateway Load Balancer and route traffic through Gateway Load Balancer endpoints",
+    "Replace the licensed firewall appliances with AWS Network Firewall in a centralized inspection VPC",
+    "Add one large appliance EC2 instance as the static route target between VPCs"
    ],
    "answer": [
     1
    ],
-   "explain": "A mandated vendor plus transparent, scalable insertion is the definition of GWLB (GENEVE, appliance health checks, routing unchanged). An NLB terminates at its own address, so appliances do not see transparent traffic. Network Firewall breaks the vendor mandate and wastes the licences. One large instance is a single point of failure with no scaling."
+   "explain": "B chèn thiết bị trong suốt, scale và giữ flow qua target khỏe. A không chèn mọi IP traffic transparently. C đổi sản phẩm bắt buộc. D một điểm lỗi."
   },
   {
    "q": "An audit found internet-reachable instances in workload accounts, created by teams who attached internet gateways and opened security groups. Only one designated DMZ subnet in each account may receive internet traffic. The control must hold regardless of how teams configure routes or security groups, across all workload accounts. What should be implemented?",
    "options": [
-    "An SCP that denies attaching internet gateways in workload accounts",
-    "Network ACLs on every subnet that deny inbound internet traffic",
-    "An AWS Config rule that removes internet routes when found",
-    "VPC Block Public Access in ingress-only mode, with an exclusion for the DMZ subnet, deployed by declarative policy"
+    "Apply an SCP denying new internet gateway attachments and leave existing gateway and subnet access unchanged",
+    "Use per-subnet ACLs with public ingress denies and let workload owners maintain their own exceptions",
+    "Run AWS Config rules to remove internet-facing routes when violations appear in the member accounts",
+    "Enforce ingress-only VPC Block Public Access by declarative policy and restrict exclusions to designated DMZ subnets"
    ],
    "answer": [
     3
    ],
-   "explain": "Block Public Access supersedes routes and security groups, and the DMZ is a deliberate exception through an exclusion; declarative policy covers the whole organisation. An SCP also blocks the DMZ and any outbound design, and cannot carve out one subnet. Teams who can edit routes and groups can edit ACLs too. Config remediation acts after exposure and teams can change it back."
+   "explain": "D chặn ở tầng VPC bất kể route/SG, quản quyền thay exclusion tập trung. A không xử lý gateway có sẵn. B đội có thể sửa. C có khoảng public trước khi sửa."
   },
   {
    "q": "Truck telematics units send data over UDP to an ingestion service running in two Regions. The units' firmware holds fixed IP addresses that can only be changed by a site visit. If one Region fails, devices must reach the other within seconds. What should be used?",
    "options": [
-    "Route 53 failover routing with health checks",
-    "AWS Global Accelerator with an endpoint group in each Region",
-    "Amazon CloudFront with an origin group",
-    "A Network Load Balancer with Elastic IPs in each Region, both in the firmware"
+    "Use DNS failover records pointing to the ingestion NLBs and lower their TTL for future lookups",
+    "Use Global Accelerator with fixed addresses and health-checked UDP NLB endpoints in both Regions",
+    "Publish regional ingestion endpoints behind a CloudFront origin group and depend on cache failover",
+    "Put both regional EIP sets in firmware and continue sending to the configured primary address after an outage"
    ],
    "answer": [
     1
    ],
-   "explain": "Fixed IPs, UDP and fast Regional failover are all Global Accelerator properties: two static anycast IPs, any protocol, shifting to the healthy Region in seconds. Route 53 relies on DNS (the devices use fixed IPs, and caching slows failover). CloudFront is HTTP/HTTPS only. Putting two EIPs in firmware puts failover logic in every device, and any change needs a site visit."
+   "explain": "B chuyển backend UDP sau health check nhưng IP không đổi. A cần DNS. C không hỗ trợ raw UDP. D IP có sẵn nhưng client không tự chuyển sau lỗi."
   },
   {
    "q": "A regulator requires proof that all traffic between workloads inside the payments VPC is encrypted in transit, and prevention of unencrypted resources being added later. The VPC is two years old and runs a mix of instance generations. What should be done first?",
    "options": [
-    "Turn on VPC Encryption Controls in enforce mode on the VPC",
-    "Require every application team to configure TLS",
-    "Turn on VPC Encryption Controls in monitor mode, add encryption-status to new flow logs, and find blocking resources",
-    "Enable MACsec on the Direct Connect connection"
+    "Switch VPC Encryption Controls directly into enforce mode across the existing mixed instance fleet",
+    "Require application teams to turn on TLS and assess reports without changing VPC resource enforcement",
+    "Enable VPC Encryption Controls monitor mode and use encryption-status flow logs to identify blockers",
+    "Enable MACsec on the Direct Connect circuit and audit link encryption to the corporate network"
    ],
    "answer": [
     2
    ],
-   "explain": "An existing VPC goes to monitor mode first: it produces evidence, lists old instances to upgrade, and enforce mode follows. Enforce mode cannot be enabled directly on an existing VPC. TLS everywhere gives no proof across the VPC and does not prevent a new unencrypted resource. MACsec encrypts a Direct Connect circuit, not traffic inside the VPC."
+   "explain": "C đo phạm vi thực tế trước khi enforce với workload cũ. A có thể không bật được do tài nguyên không tương thích. B kiểm trong app mà không tìm blocker VPC. D chỉ mã hóa link DX."
   }
  ],
  "sections": [
@@ -672,7 +672,7 @@
      ],
      [
       "Speed per tunnel",
-      "About 1.25 Gbps per tunnel; a virtual private gateway caps total throughput near that figure however many connections you add"
+      "About 1.25 Gbps per tunnel; a virtual private gateway caps aggregate VPN traffic from AWS to on premises at up to 1.25 Gbps regardless of connection count"
      ],
      [
       "Beat the ceiling with a Transit Gateway",
@@ -863,7 +863,7 @@
    },
    "points": [
     "Each VPN connection has **2 tunnels**, in different AWS endpoints, for redundancy.",
-    "A **virtual private gateway** caps near 1.25 Gbps in aggregate, however many connections you add.",
+    "A **virtual private gateway** caps aggregate VPN throughput from AWS to on premises at up to 1.25 Gbps, however many connections you add.",
     "**Large bandwidth tunnels**: 5 Gbps, since November 2025. Transit Gateway or Cloud WAN only.",
     "**ECMP** spreads traffic across tunnels for more bandwidth. Needs BGP and a Transit Gateway.",
     "For the same prefix, **Direct Connect is preferred over VPN**, so failover is automatic."
@@ -3020,7 +3020,7 @@
      [
       "Speeds",
       "1, 10, 100 and 400 Gbps",
-      "50 Mbps up to 25 Gbps (steps such as 50, 100, 200, 300, 400, 500 Mbps, 1, 2, 5, 10 Gbps)"
+      "50, 100, 200, 300, 400 or 500 Mbps; 1, 2, 5, 10 or 25 Gbps. Only qualified Partners can offer 1 Gbps and above; 25 Gbps requires a location with 100 Gbps ports."
      ],
      [
       "How to order",
@@ -3741,7 +3741,7 @@
      ]
     ]
    },
-   "exam": "Direct Connect plus an encryption requirement: ==VPN over Direct Connect== (public VIF), or MACsec on a dedicated 10/100/400 Gbps port.\n\nLine-rate encryption on your own dedicated port means MACsec. End-to-end or hosted means private IP VPN.",
+   "exam": "Direct Connect plus an encryption requirement: ==VPN over Direct Connect== (public VIF), or MACsec on a dedicated 10/100/400 Gbps port.\n\nLine-rate encryption on your own dedicated port means MACsec. Hosted or encryption beyond the circuit can use private IP VPN to the AWS VPN endpoint; protect the remaining path as needed.",
    "arch": {
     "title": "IPsec encryption over Direct Connect",
     "slide": 706,
@@ -3964,7 +3964,7 @@
       [
        "Scope",
        "Your router to the AWS router",
-       "End to end, whatever is in between"
+       "Customer gateway to AWS VPN endpoint; encrypt the remaining path separately if required"
       ],
       [
        "Requirements",
@@ -3992,7 +3992,7 @@
      [
       "Two connections, two Direct Connect locations",
       "Loss of a location, device or fibre",
-      "The strongest DX-only design; use two customer routers as well"
+      "High resiliency: survives one location loss. Maximum resiliency adds separate device connections in each of two or more locations."
      ],
      [
       "Direct Connect primary + Site-to-Site VPN backup",
@@ -5044,8 +5044,8 @@
    "heading": "Worked scenario · Hybrid Connectivity and Data Synchronisation",
    "body": "A new distribution centre must connect to its VPCs through an existing Transit Gateway within one week. In steady state the site will send about 3 Gbps of predictable traffic. Ordering Direct Connect at the nearest location takes about six weeks.",
    "points": [
-    "**Answer:** Site-to-Site VPN to the Transit Gateway now, then deploy Direct Connect and keep the VPN as backup.",
-    "**Why:** The deadline is shorter than the DX lead time, so the VPN must come first. Predictable, sustained traffic fits DX in the long run, and the remaining VPN becomes the failover path. Waiting for DX misses the deadline by five weeks. A VPN to a virtual private gateway in each VPC ignores the existing Transit Gateway, and each VGW caps near 1.25 Gbps. Client VPN connects individual users, not a whole site's network."
+    "**Answer:** Use Site-to-Site VPN large bandwidth tunnels to the Transit Gateway now, sizing for 3 Gbps and failover; deploy Direct Connect and keep VPN as backup.",
+    "**Why:** The deadline is shorter than the DX lead time, so the VPN must come first. A standard tunnel supports up to 1.25 Gbps; a large tunnel supports up to 5 Gbps, subject to real throughput and headroom. Predictable, sustained traffic fits DX in the long run, and the remaining VPN becomes the failover path. Waiting for DX misses the deadline by five weeks. A VPN to a virtual private gateway in each VPC ignores the existing Transit Gateway, and each VGW caps near 1.25 Gbps. Client VPN connects individual users, not a whole site's network."
    ]
   },
   {
@@ -6041,7 +6041,7 @@
    "heading": "Centralised inspection through a Transit Gateway",
    "points": [
     "**Spoke VPCs**: workloads route 0.0.0.0/0 to the Transit Gateway.",
-    "**Inspection**: Network Firewall, attached directly or in an inspection VPC.",
+    "**Inspection**: Network Firewall, attached directly or in an inspection VPC. For domain-list rules, configure HOME_NET to include the inspected spoke CIDRs.",
     "**Appliance mode**: keeps both directions of a flow in one AZ.",
     "**Egress VPC**: shared NAT gateways to the internet.",
     "**Return**: same path back, same firewall endpoint."
@@ -6138,7 +6138,7 @@
    "body": "A company has 50 VPCs attached to one Transit Gateway. Security requires that all outbound internet traffic is inspected and only allowed to an approved list of domains, under one rule set. The team wants the least operational overhead and no third-party appliances.",
    "points": [
     "**Answer:** AWS Network Firewall attached to the Transit Gateway with a domain allow list, plus a central egress VPC.",
-    "**Why:** Domain filtering on the traffic itself, one rule set, managed: that combination is Network Firewall in a central path. A NAT gateway per VPC with security groups cannot filter by domain (security groups match addresses) and means 50 rule sets. Squid proxies work but are a fleet you patch and scale yourself. DNS Firewall filters DNS lookups only, so traffic to a hard-coded IP bypasses it."
+    "**Why:** Domain filtering on the traffic itself, one rule set, managed: that combination is Network Firewall in a central path. Configure HOME_NET for spoke CIDRs and complementary protocol and IP rules: HTTP Host and TLS SNI are client-supplied and a domain list alone does not authenticate destinations. A NAT gateway per VPC with security groups cannot filter by domain (security groups match addresses) and means 50 rule sets. Squid proxies work but are a fleet you patch and scale yourself. DNS Firewall filters DNS lookups only, so traffic to a hard-coded IP bypasses it."
    ]
   },
   {
@@ -6151,7 +6151,7 @@
     "rows": [
      [
       "AWS DataSync",
-      "Scheduled, incremental copy with validation; agentless from other clouds"
+      "Scheduled incremental copy with validation; Enhanced mode between other cloud object storage and S3 can be agentless, while other transfers may require an agent"
      ],
      [
       "S3 File Gateway",
@@ -6167,7 +6167,7 @@
      ],
      [
       "AWS Transfer Family",
-      "Managed SFTP, FTPS, FTP and AS2 endpoints on S3 or EFS"
+      "Managed SFTP, FTPS and FTP with S3 or EFS; AS2 uses S3"
      ],
      [
       "FSx File Gateway",
@@ -6209,7 +6209,7 @@
    "heading": "Integrating legacy systems",
    "body": "Skill 1.3.3 says data transformations. The legacy side does not change; the integration layer translates.",
    "points": [
-    "**Amazon MQ** runs ActiveMQ or RabbitMQ: JMS, AMQP, STOMP and MQTT apps move unchanged.",
+    "**Amazon MQ** runs ActiveMQ or RabbitMQ. Match the existing broker engine, client and protocol; supported protocols differ, and RabbitMQ JMS has client and feature limitations.",
     "**API Gateway REST mapping templates** reshape requests and responses, such as XML to JSON.",
     "**Lambda** as an adapter between a legacy interface and a modern one.",
     "**EventBridge Pipes** filter, enrich and transform between a source and a target.",
@@ -6302,7 +6302,7 @@
      [
       "Geolocation",
       "Where the user is",
-      "Data residency, language, licensing"
+      "Location-based routing for language or licensing; additional controls are needed to enforce data residency"
      ],
      [
       "Geoproximity",
@@ -6390,7 +6390,7 @@
       "Global Accelerator"
      ],
      [
-      "Users must be served in their own country",
+      "Route users by estimated country, with enforcement handled separately",
       "Route 53 geolocation"
      ]
     ]

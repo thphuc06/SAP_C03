@@ -62,7 +62,7 @@
  "example": {
   "scenario": "A company has 60 AWS accounts, and teams in many of them are building generative AI features on Bedrock. The Responsible AI team has defined a guardrail with content filters and denied topics. Every model invocation in every account must pass through this guardrail, even if a team forgets to configure it, with the least operational overhead.",
   "answer": "A Bedrock policy in AWS Organizations that references the guardrail version, attached to the root.",
-  "why": "A Bedrock policy (since April 2026) applies the guardrail to every invocation automatically, with no per-account setup. An AWS Config rule only detects after the fact. An SCP that requires a guardrail ID still makes each team configure one and breaks callers who forget. A central gateway can enforce it, but you must build and run a service that every request depends on."
+  "why": "A Bedrock policy (since April 2026) applies the guardrail to every invocation automatically, when the shared guardrail and caller permissions are configured. An AWS Config rule only detects after the fact. An SCP that requires a guardrail ID still makes each team configure one and breaks callers who forget. A central gateway can enforce it, but you must build and run a service that every request depends on."
  },
  "traps": [
   "Residency rules out the global profile; cost rules out Provisioned Throughput (you pay for peak capacity all day). Geographic profiles sit between them.",
@@ -70,12 +70,12 @@
   "An application inference profile per team also splits cost, but every team must change the model ID in its code; tags on the IAM role need no code change (since April 2026).",
   "One Lambda invocation cannot hold a four-hour agent session. On-demand invocation is limited to 30 minutes and eligible Managed Instances invocations to 90 minutes; Bedrock Agents would force a rebuild of an agent already written in LangGraph.",
   "Model invocation logging is off until enabled; OAuth tokens must never be in prompts, code or config: use the AgentCore Identity token vault.",
-  "Fine-tuning or pre-training for knowledge that keeps changing is wrong: that is RAG; training only addresses behaviour.",
+  "For knowledge that changes frequently or needs source citations, prefer RAG; model customization can change behavior or encode knowledge, but updates require further customization.",
   "The chunking strategy cannot be changed after the data source is connected; changing it means re-ingesting.",
   "A prompt saying \"use only the asker's company documents\" or a denied-topic guardrail is not access control; use a server-side metadata filter from the verified identity.",
   "Reranking improves ordering, it does not block another tenant's documents; they can still be the best match.",
   "SageMaker serverless inference is only 4 MB / 60 s; real-time is 25 MB / 60 s. Inputs of hundreds of MB or jobs of tens of minutes need asynchronous.",
-  "Bedrock serves only its own model catalogue; a model the company trained itself needs a SageMaker AI endpoint."
+  "Bedrock also supports importing eligible customized models. Choose SageMaker AI when the model is unsupported for import or requires custom containers or infrastructure control."
  ],
  "flashcards": [
   {
@@ -120,7 +120,7 @@
   },
   {
    "q": "What do AgentCore Gateway, Identity and Policy do?",
-   "a": "Gateway: turns APIs/Lambda/OpenAPI specs into MCP tools. Identity: inbound sign-in plus an outbound token vault (OAuth, API keys). Policy: checks every tool call, deny by default, written in Cedar."
+   "a": "Gateway: turns APIs/Lambda/OpenAPI specs into MCP tools. Identity: inbound sign-in plus an outbound token vault (OAuth, API keys). Policy: Cedar rules evaluated at the gateway; ENFORCE mode applies default-deny decisions, while LOG_ONLY records them without blocking."
   },
   {
    "q": "An agent must reach a third-party calendar on behalf of each customer through OAuth. What do you use?",
@@ -168,139 +168,139 @@
   },
   {
    "q": "When do you choose SageMaker AI instead of Bedrock?",
-   "a": "A model the company trained or an open-weight model not on Bedrock, a custom container, or a need to choose instance/GPU types."
+   "a": "A model unsupported by Bedrock import, a custom container, or a need to choose instance/GPU types. Eligible customized models can also be imported into Bedrock."
   }
  ],
  "quiz": [
   {
    "q": "A support assistant calls one model through InvokeModel with a model-specific request body. The team wants to compare models from three providers and switch between them freely, without changing application code when the model changes. What should be recommended?",
    "options": [
-    "Write an adapter for each provider's request format behind InvokeModel",
-    "Use the Converse API and read the model ID from configuration",
-    "Purchase Provisioned Throughput for each candidate model",
-    "Host each model on its own SageMaker AI endpoint"
+    "Build one InvokeModel request adapter per provider and maintain an adapter registry in application code",
+    "Use the common Bedrock Converse request format and load the model ID from configuration",
+    "Buy Provisioned Throughput for each model and continue using the current provider-specific InvokeModel body",
+    "Host candidates on separate SageMaker endpoints and keep a request template for each provider"
    ],
    "answer": [
     1
    ],
-   "explain": "The Converse API gives one message format across providers, so switching is a configuration change. Adapters are code the Converse API already removes. Provisioned Throughput buys capacity, does nothing for request format, and is costly for experiments. SageMaker AI endpoints add hosting to manage."
+   "explain": "B giữ chung interface cho model hỗ trợ. A thêm adapter. C mua throughput không chuẩn hóa payload. D vẫn cần template từng API."
   },
   {
    "q": "A customer assistant runs in eu-west-1 and is throttled during the European morning peak. Contracts require that customer prompts are processed only in EU Regions. The company wants to remove the throttling as cost-effectively as possible. What should be done?",
    "options": [
-    "Switch to the global cross-Region inference profile",
-    "Switch to the EU geographic cross-Region inference profile",
-    "Purchase Provisioned Throughput in eu-west-1 sized for the peak",
-    "Send overflow requests to us-east-1 during the peak"
+    "Choose a global cross-Region inference profile and invoke it from the existing EU endpoint",
+    "Use an EU geographic Bedrock cross-Region inference profile covering approved EU processing destinations",
+    "Buy Provisioned Throughput for the morning maximum and leave it allocated across its term",
+    "Route overflow traffic to an on-demand model in us-east-1 and retain an eu-west-1 primary"
    ],
    "answer": [
     1
    ],
-   "explain": "A geographic profile spreads load across EU Regions at Standard pricing and keeps residency. The global profile can process prompts outside the EU; Provisioned Throughput solves throttling but you pay for peak capacity all day; overflowing to us-east-1 breaks the EU processing requirement outright."
+   "explain": "B trải throughput trong EU và tránh công suất cam kết. A có thể xử lý ngoài EU. C trả capacity cả ngoài đỉnh. D gửi prompt sang Mỹ."
   },
   {
    "q": "A company has 60 AWS accounts, and teams in many of them are building generative AI features on Bedrock. Every model invocation in every account must pass through a defined guardrail, even if a team forgets to configure it, with the LEAST operational overhead. What should be implemented?",
    "options": [
-    "An AWS Config rule that flags applications calling Bedrock without a guardrail",
-    "A central gateway account that all Bedrock requests must pass through",
-    "An SCP that denies InvokeModel unless a guardrail identifier is supplied",
-    "A Bedrock policy in AWS Organizations, referencing the guardrail version, attached to the root"
+    "Use AWS Config to detect applications without the approved Bedrock guardrail and notify account owners",
+    "Build a mandatory inference proxy in the platform account and maintain its callers, routes, and guardrail logic",
+    "Deny direct InvokeModel without an application-supplied approved guardrail through an SCP",
+    "Enforce the approved guardrail version through an Organizations Bedrock policy on the root"
    ],
    "answer": [
     3
    ],
-   "explain": "A Bedrock policy applies the guardrail to every invocation automatically with no per-account setup. A Config rule only detects after the fact. An SCP forces each team to supply a guardrail and breaks callers who forget. A central gateway can enforce it, but you must build and run a service that every request depends on."
+   "explain": "D cưỡng chế guardrail được chỉ định trong đường inference hỗ trợ dù app không tự gắn. A phát hiện sau. B thêm proxy vận hành. C chặn request thiếu thay vì tự bổ sung guardrail."
   },
   {
    "q": "Twelve product teams share one AI platform account, and each team's application calls Bedrock using its own IAM role. Finance wants monthly Bedrock cost by team in Cost Explorer. The platform team wants the LEAST effort, no change to the account structure, and no change to application code. What should be done?",
    "options": [
-    "Tag each team's IAM role with a team tag and activate it as a cost allocation tag",
-    "A separate AWS account for each team",
-    "An application inference profile per team, tagged with a cost allocation tag",
-    "Parse invocation logs and multiply tokens by published prices"
+    "Tag each team's IAM caller role and activate the supported principal cost allocation tag in Billing",
+    "Place each team in its own AWS account and map model usage using the linked-account billing dimension",
+    "Tag an application inference profile per team and change each app to invoke its new ARN",
+    "Calculate team spend from model invocation logs and publish monthly token totals to a separate report"
    ],
    "answer": [
     0
    ],
-   "explain": "Since April 2026, Bedrock cost is allocated by the calling principal's tags, with no code changes. A separate account per team is ruled out by the unchanged account structure. Application inference profiles also split cost, but every team must change the model ID in its code. Parsing logs builds a billing system by hand and drifts from actual charges."
+   "explain": "A dùng caller role có sẵn và hiện chi phí trong Cost Explorer. B đổi cấu trúc. C đổi tham chiếu trong app. D không có phân bổ native."
   },
   {
    "q": "A claims-handling agent built with LangGraph has sessions of up to four hours of back-and-forth and must call internal APIs that are reachable only inside a VPC. The team wants each user's session isolated and does not want to rewrite the agent. Where should the agent run?",
    "options": [
-    "Rebuild it as a Bedrock Agent with action groups",
-    "An AWS Lambda function invoked for each claim",
-    "AgentCore Runtime, with AgentCore Gateway exposing the internal APIs as tools",
-    "A self-managed ECS service with custom per-user session isolation"
+    "Rewrite the agent for Bedrock Agents and map the private APIs onto new action groups",
+    "Run the LangGraph process inside one Lambda invocation for the full claim session",
+    "Deploy LangGraph on AgentCore Runtime with session isolation and use VPC-connected API tools through AgentCore Gateway",
+    "Run LangGraph in an ECS service and implement per-user isolation and lifecycle handling in the app"
    ],
    "answer": [
     2
    ],
-   "explain": "An existing framework rules out Bedrock Agents (a rewrite); four hours exceeds the Lambda limit for a single invocation, including eligible Managed Instances invocations of up to 90 minutes; AgentCore Runtime runs the existing LangGraph code, isolates each session (microVM compute lifetime up to 8 hours), and Gateway exposes the VPC-internal APIs as tools. Self-managed ECS means you build session isolation yourself."
+   "explain": "C giữ framework, quản phiên dài và truy cập công cụ riêng với cấu hình VPC phù hợp. A viết lại. B một invocation không đủ bốn giờ. D đội tự quản phiên."
   },
   {
    "q": "An insurance company has thousands of policy documents that change every week. A chatbot must answer from the latest documents and show the source for each answer. The team has no ML specialists. Which solution fits best?",
    "options": [
-    "Fine-tune a foundation model every week on the new documents",
-    "A Bedrock knowledge base over a synced data source, using RetrieveAndGenerate to get citations",
-    "Include every document in the system prompt of each request",
-    "Run continued pre-training each quarter and deploy the new model"
+    "Fine-tune a Bedrock model every week with the latest insurance manuals and publish each trained revision",
+    "Sync manuals into Bedrock Knowledge Bases and use RetrieveAndGenerate with returned source citations",
+    "Pin the knowledge base to a monthly snapshot of the document corpus and return citations from that snapshot",
+    "Use RetrieveAndGenerate against a synced knowledge base but drop citations before displaying each result"
    ],
    "answer": [
     1
    ],
-   "explain": "Weekly changes plus mandatory citations mean RAG. The knowledge base re-syncs as documents change and RetrieveAndGenerate returns citations to the source chunks. Fine-tuning and pre-training need ML skills, are slower than the rate of change, and give no citations; putting every document in the prompt costs money on every request and hits context limits."
+   "explain": "B trả thông tin từ nguồn cập nhật và trích dẫn. A cần phát hành model liên tục. C nguồn cũ giữa các kỳ. D bỏ citations."
   },
   {
    "q": "A company has 900 million embeddings from a 15-year document archive. Auditors run a few hundred searches a day and accept responses within a second. The company uses a custom knowledge base and wants the lowest storage and query cost. Which vector store should it choose?",
    "options": [
-    "Amazon OpenSearch Serverless",
-    "Amazon Aurora PostgreSQL with pgvector",
-    "Amazon S3 Vectors",
-    "Amazon Neptune Analytics"
+    "Use OpenSearch Serverless vector collections with provisioned search and indexing capacity where applicable",
+    "Store embeddings in Aurora PostgreSQL with pgvector and maintain database search capacity",
+    "Store embeddings in sharded Amazon S3 Vectors indexes suitable for the archive's size",
+    "Use Neptune Analytics graph and vector indexes and provision graph memory for the archive"
    ],
    "answer": [
     2
    ],
-   "explain": "Huge, rarely queried, sub-second acceptable, cheapest: every clause describes S3 Vectors. OpenSearch Serverless is fast but costly to keep running for a few hundred queries a day; Aurora is a provisioned database for a mostly idle archive; Neptune Analytics is for relationship-heavy GraphRAG, and nothing here needs a graph."
+   "explain": "C phù hợp kho lớn, truy vấn thưa và độ trễ cho phép. A, B và D có nền công suất phù hợp hơn tìm kiếm dày, xử lý DB hoặc graph."
   },
   {
    "q": "A SaaS platform uses one knowledge base for all customers' documents. Each chunk was ingested with a tenant_id metadata attribute, but retrieval does not use it. A user saw a passage from another customer's contract. What is the right fix?",
    "options": [
-    "Add an instruction to the prompt to use only the user's own company's documents",
-    "Add a guardrail denied topic for the other customers' names",
-    "Apply a tenant_id metadata filter, taken from the verified token, on every retrieval request",
-    "Add a reranking model to improve relevance"
+    "Include the permitted tenant name in the model's prompt and ask it to ignore passages from other customers",
+    "Configure a Bedrock Guardrails denied-topic filter for other customers' names at generation time",
+    "Derive tenant_id from verified identity context and enforce its metadata filter on every retrieval call",
+    "Rerank all retrieved chunks for relevance and give a scoring boost to the verified tenant ID"
    ],
    "answer": [
     2
    ],
-   "explain": "The metadata already exists, so filter on it, from an identity the user cannot alter: other tenants' chunks are then never retrieved. A prompt is not access control (the passage has already been retrieved), a denied topic matches topics, not ownership, and reranking only changes the order, so another tenant's passage can still be the best match."
+   "explain": "C ngăn lấy chunk ngoài tenant trước khi model thấy. A và B để retrieval vượt ranh giới. D ưu tiên không loại kết quả tenant khác."
   },
   {
    "q": "A data science team trained its own damage-assessment model. Each input is a bundle of photographs of about 300 MB, and each assessment takes around 20 minutes. Claims arrive unpredictably, sometimes none for days, and the company wants to pay as little as possible while idle. How should the model be hosted?",
    "options": [
-    "A SageMaker AI real-time endpoint",
-    "SageMaker AI serverless inference",
-    "SageMaker AI asynchronous inference, scaled to zero when idle",
-    "An on-demand Amazon Bedrock model"
+    "Run a persistent SageMaker AI real-time endpoint and send entire assessment bundles in one synchronous request",
+    "Deploy a SageMaker Serverless Inference endpoint that scales down between full-bundle requests",
+    "Store bundles in S3 and invoke a SageMaker asynchronous endpoint configured to scale to zero",
+    "Start a batch transform job nightly for all uploaded bundles using a fixed processing schedule"
    ],
    "answer": [
     2
    ],
-   "explain": "300 MB and 20 minutes exceed every option except asynchronous (1 GB, up to 1 hour), and idle days make scale to zero the clincher. Real-time (25 MB, 60 s) and serverless (4 MB, 60 s) are far too small, and real-time instances run while idle. Bedrock serves its catalogue of models; this is the company's own model."
+   "explain": "C hỗ trợ 300 MB, 20 phút và idle không instance. A và B vượt giới hạn đường phục vụ thông thường. D không xử lý theo từng yêu cầu gửi đến mà đợi lịch batch."
   },
   {
    "q": "A knowledge base over long equipment manuals uses small fixed-size chunks. Retrieval finds the right passage, but answers often omit warnings and steps from the surrounding section. The team wants precise matching with more context in each answer. Which change fits?",
    "options": [
-    "Increase the number of results returned from 5 to 50",
-    "Switch to no chunking, so each manual is one chunk",
-    "Re-ingest with hierarchical chunking, searching child chunks and returning their parents",
-    "Add a guardrail with a contextual grounding check"
+    "Increase top-k retrieval and keep returning independent small fixed-size chunks to the model",
+    "Disable chunking for the manuals and rank full document contents as single embeddings",
+    "Re-index with hierarchical chunking to match specific child text and return its larger parent section",
+    "Apply contextual grounding checks on the answer using the same retrieved short excerpts"
    ],
    "answer": [
     2
    ],
-   "explain": "Accurate retrieval with missing context is exactly what hierarchical chunking solves: small children keep the match precise and the parent supplies the section. Fifty results add many unrelated passages rather than the neighbouring ones; no chunking destroys match precision and floods the context; a grounding check only flags unsupported answers and cannot add context."
+   "explain": "C cho match chính xác và trả cảnh báo lân cận. A thêm đoạn không bảo đảm đúng ngữ cảnh. B giảm độ chi tiết khi match. D không bổ sung đoạn nguồn thiếu."
   }
  ],
  "sections": [
@@ -427,7 +427,7 @@
     "**Invoke**: workload accounts call Bedrock through VPC endpoints.",
     "**Observe**: invocation logs flow to the central log archive."
    ],
-   "exam": "Bedrock policies, since April 2026, enforce a guardrail on every invocation across an OU with no per-account setup."
+   "exam": "Bedrock policies, since April 2026, enforce a guardrail across an OU for supported invocations. Configure the shared guardrail resource policy and caller permissions."
   },
   {
    "heading": "Central gateway or governed direct access?",
@@ -503,7 +503,7 @@
      ],
      [
       "Policy",
-      "Checks every tool call; deny by default, written in Cedar"
+      "Cedar rules for gateway calls; default deny in ENFORCE mode"
      ],
      [
       "Observability",
@@ -556,7 +556,7 @@
    "points": [
     "Least privilege per tool. The agent's role should reach only what its tools need.",
     "Credentials come from Identity's token vault, never from prompts, code or environment variables.",
-    "Policy intercepts each tool call, so a confused model cannot exceed its limits.",
+    "An attached Policy engine in ENFORCE mode checks calls through the gateway; protect the tools from direct access that bypasses the gateway.",
     "Prompt injection in retrieved content can steer an agent. Validate before acting.",
     "High-impact actions wait for human approval. Lesson 15.3 covers the pattern."
    ],
@@ -968,7 +968,7 @@
     "rows": [
      [
       "OpenSearch Serverless",
-      "Default; hybrid search; needed for SharePoint, Confluence, Salesforce sources"
+      "Hybrid search; existing customer-managed SharePoint, Confluence and Salesforce connectors use this store. New connectors of those types are no longer supported there."
      ],
      [
       "Aurora PostgreSQL (pgvector)",
@@ -1242,7 +1242,7 @@
   },
   {
    "heading": "Securing a RAG system",
-   "body": "Retrieval returns whatever was ingested. It **does not know who is asking**.",
+   "body": "Retrieval must be constrained to authorized content. Managed Knowledge Bases can filter by source ACLs when enabled, but do not authenticate end users; the application must authenticate callers and provide verified identity context.",
    "points": [
     "Apply the filter **server-side** from the caller's verified identity, never from user input.",
     "Use separate knowledge bases when isolation must be physical, as in a silo tier.",
@@ -1301,7 +1301,7 @@
      [
       "Condition",
       "The model is offered on Bedrock; no infrastructure to manage",
-      "A model you trained or an open-weight model; custom container or framework"
+      "A model unsupported by Bedrock import; custom container, framework or instance control"
      ],
      [
       "Billing / control",
@@ -1310,7 +1310,7 @@
      ]
     ]
    },
-   "exam": "A model the company built itself, or one Bedrock does not offer, needs a SageMaker AI endpoint."
+   "exam": "For a model unsupported by Bedrock import or a custom serving stack, consider a SageMaker AI endpoint; eligible customized models can also be imported into Bedrock."
   },
   {
    "heading": "Reading the scenario: RAG and inference",
@@ -1393,7 +1393,7 @@
    "body": "A freight company wants an assistant that answers customer questions about its shipping policies. The policies change almost every week, and legal requires every answer to cite the policy section it came from. The company has no ML team. The sources are SharePoint and an S3 bucket, with no requirement for a particular vector store or chunking approach.",
    "points": [
     "**Answer:** A Bedrock Managed Knowledge Base with SharePoint and S3 connectors, queried with RetrieveAndGenerate.",
-    "**Why:** Weekly change and mandatory citations both point to retrieval, and neither can be met by training: every change would need a training run, ML skills, and the model cannot cite sources. Putting everything in the system prompt pays for every policy on every request and hits context limits. No vector-store requirement plus least overhead means a Managed KB (a custom KB on OpenSearch Serverless works, but the team still owns a vector store). A self-managed vector database on EC2 is the most work."
+    "**Why:** Weekly changes and mandatory citations favor retrieval: the knowledge base can be refreshed and retrieved passages can be cited, whereas updating knowledge encoded in model weights requires further customization and does not itself provide reliable source attribution. Putting everything in the system prompt pays for every policy on every request and hits context limits. No vector-store requirement plus least overhead means a Managed KB (new SharePoint connectors are unavailable for customer-managed knowledge bases; existing connectors can continue). A self-managed vector database on EC2 is the most work."
    ]
   },
   {

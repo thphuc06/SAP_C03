@@ -7,7 +7,7 @@
    "q": "An online retailer publishes order events. Three teams consume them independently: fraud scoring, analytics and fulfilment.\nAfter a bug, the analytics team must be able to reprocess the previous seven days of events without affecting the other teams.\nWhich service should carry the events?",
    "qVi": "Một nhà bán lẻ online phát sự kiện đơn hàng. Ba team (chống gian lận, phân tích, fulfilment) tiêu thụ độc lập. Sau một lỗi, team phân tích phải xử lý lại 7 ngày sự kiện gần nhất mà không ảnh hưởng team khác. Nên dùng dịch vụ nào để vận chuyển sự kiện?",
    "options": [
-    "Use Kinesis Data Streams with seven-day retention and a separate consumer per team",
+    "Use Kinesis Data Streams with seven-day retention and separate checkpoints for each consumer",
     "Send orders to one SQS FIFO queue with a message group per order and let each team poll it",
     "Fan out from a standard SNS topic to team-specific SQS queues with seven-day retention",
     "Deliver events through EventBridge rules to each team and archive three days of matching orders"
@@ -26,7 +26,7 @@
    "options": [
     "Use Lambda with EventBridge Scheduler to query DynamoDB approval status and escalate after 48 hours",
     "Use a Step Functions Express workflow with a Wait and a branch that opens an escalation case",
-    "Use Step Functions Standard with a task token and a timeout Catch that triggers escalation",
+    "Use Step Functions Standard with a callback task token and a 48-hour timeout Catch for escalation",
     "Use SQS delay queues and a Lambda worker to poll approval state and calculate the escalation deadline"
    ],
    "answer": [
@@ -59,21 +59,21 @@
    "qVi": "API thanh toán chạy sau Application Load Balancer dùng path-based routing. Ngân hàng đối tác chỉ cho kết nối tới hai địa chỉ IP cố định trong allow-list firewall. Rule định tuyến của ALB phải giữ nguyên. Nên thêm gì?",
    "options": [
     "Replace the ALB with an internet-facing NLB using Elastic IP addresses in two enabled AZs",
-    "Put EC2 reverse proxies with Elastic IPs in front of the ALB and add a DNS record for both nodes",
+    "Put EC2 reverse proxies ahead of the ALB and publish their automatically assigned public IPv4 addresses",
     "Put CloudFront in front of the ALB and use a CloudFront-provided Anycast static IP list",
     "Create a Global Accelerator standard accelerator with the existing ALB as its regional endpoint"
    ],
    "answer": [
     3
    ],
-   "explain": "D đúng vì cung cấp cặp IPv4 tĩnh và giữ rule ALB. A thay ALB nên mất route theo path. B DNS trả hai proxy nhưng failover một proxy làm một địa chỉ không phục vụ và thiết kế còn cần vận hành proxy. C danh sách IP do CloudFront cấp lớn hơn hai địa chỉ.",
+   "explain": "D đúng vì cung cấp cặp IPv4 tĩnh và giữ rule ALB. A thay ALB nên mất route theo path. B địa chỉ tự cấp có thể thay lúc proxy được thay thế. C danh sách IP do CloudFront cấp lớn hơn hai địa chỉ.",
    "signal": "Cần IP cố định mà vẫn giữ ALB: đặt Global Accelerator phía trước.",
    "module": "0303"
   },
   {
    "domain": 1,
-   "q": "A SaaS provider stores every tenant's documents in one S3 bucket under tenant prefixes. A large tenant requires the ability to revoke the provider's access to its data at any time, immediately.\nOther tenants have no such requirement.\nWhat should the solutions architect design for that tenant?",
-   "qVi": "Một nhà cung cấp SaaS lưu tài liệu của mọi tenant trong một bucket S3 theo prefix từng tenant. Một tenant lớn yêu cầu có thể thu hồi quyền truy cập của nhà cung cấp vào dữ liệu của họ bất cứ lúc nào, ngay lập tức. Các tenant khác không có yêu cầu này. Nên thiết kế gì cho tenant đó?",
+   "q": "A SaaS provider stores tenant documents in a general-purpose S3 bucket under separate prefixes. One tenant must be able to stop the provider from decrypting that tenant's stored S3 objects on future reads. The tenant must be able to initiate revocation on its own, subject to normal AWS key-state propagation. What should the solutions architect design?",
+   "qVi": "Một nhà cung cấp SaaS lưu tài liệu của từng tenant theo prefix riêng trong bucket S3 thông thường. Một tenant cần tự chặn nhà cung cấp giải mã các object của mình trong các lần đọc tiếp theo, có tính đến thời gian lan truyền trạng thái khóa của AWS. Nên thiết kế gì?",
    "options": [
     "Put the tenant's documents in a separate prefix and let SaaS administrators manage its bucket policy",
     "Encrypt the tenant's prefix under a provider-owned KMS key and expose a provider revocation workflow",
@@ -83,7 +83,7 @@
    "answer": [
     2
    ],
-   "explain": "C cho tenant quyền dừng giải mã thông qua khóa do mình sở hữu. Tắt S3 Bucket Keys để không dựa vào khóa bucket đã cache. KMS thay đổi theo eventual consistency. A, B và D để quyền thu hồi cuối cùng trong tài khoản nhà cung cấp.",
+   "explain": "C đúng vì tenant kiểm soát KMS key dùng để giải mã object. Tắt S3 Bucket Keys cho các object đó để lần đọc sau cần gọi lại KMS. Việc vô hiệu hóa key chịu thời gian lan truyền và chỉ tác động đến lần giải mã tiếp theo. A, B và D vẫn giao quyền thu hồi cuối cùng cho nhà cung cấp.",
    "signal": "Tenant phải tự thu hồi được quyền truy cập: cần key do chính tenant kiểm soát.",
    "module": "0502"
   },
@@ -112,7 +112,7 @@
     "Use an Amazon OpenSearch Serverless vector collection as the Bedrock Knowledge Bases index",
     "Store embeddings in a Bedrock Knowledge Bases integration with Aurora PostgreSQL and pgvector",
     "Store embeddings in a Neptune Analytics graph configured as the Bedrock Knowledge Bases vector store",
-    "Use an S3 Vectors index as the vector store for the managed Bedrock knowledge base"
+    "Create an S3 Vectors index and configure it as the managed Bedrock Knowledge Bases vector store"
    ],
    "answer": [
     3
@@ -195,7 +195,7 @@
    "qVi": "Một nền tảng giao dịch ghi số dư tài khoản ở hai Region. Nếu một Region hỏng, không được mất write đã commit, và đọc ở Region nào cũng phải trả về số dư mới nhất. Team đã dùng DynamoDB. Nên cấu hình gì?",
    "options": [
     "Use eventual-consistency global tables in both active Regions and request strongly consistent reads locally",
-    "Use an MRSC DynamoDB global table with two replicas, a third-Region witness, and strong reads",
+    "Use a DynamoDB MRSC global table with two read-write replicas, a third-Region witness, and strong reads",
     "Write to a Regional DynamoDB table and copy scheduled backups into the designated recovery Region",
     "Replicate asynchronously with DynamoDB Streams and Lambda to a writable table in the second Region"
    ],
@@ -213,7 +213,7 @@
    "options": [
     "Keep S3 Parquet and run Glue jobs to rewrite all affected partitions for customer deletes and nightly upserts",
     "Load the orders into Redshift managed storage and implement delete and merge operations in warehouse SQL",
-    "Move the lake tables to Apache Iceberg in Amazon S3 Tables and use managed table maintenance",
+    "Move the lake to Apache Iceberg in S3 Tables with managed compaction and snapshot maintenance",
     "Use Iceberg on general-purpose S3 and schedule your own snapshot expiry and data file compaction jobs"
    ],
    "answer": [
@@ -228,7 +228,7 @@
    "q": "A healthcare company's services run on EC2, ECS and Lambda across 25 VPCs in eight accounts. Some VPCs have overlapping CIDR ranges.\nEach service-to-service call must be authorised with IAM, and teams want to avoid managing routing between VPCs.\nWhat should the solutions architect recommend?",
    "qVi": "Dịch vụ của một công ty y tế chạy trên EC2, ECS và Lambda trải rộng 25 VPC ở 8 tài khoản. Một số VPC có CIDR chồng lấn. Mỗi lời gọi service-to-service phải được xác thực bằng IAM, và các team muốn tránh quản lý routing giữa các VPC. Nên đề xuất gì?",
    "options": [
-    "Share VPC Lattice service networks through AWS RAM and apply IAM policies to service calls",
+    "Share a VPC Lattice service network via AWS RAM and enforce AWS_IAM authorization on each service",
     "Route through Transit Gateway after renumbering VPCs and authenticate requests with SigV4 in each service",
     "Connect via ECS Service Connect after moving the EC2 and Lambda workloads onto ECS services",
     "Use PrivateLink endpoint services for all backends and authenticate callers using service TLS certificates"
@@ -282,7 +282,7 @@
     "Use a spread placement group across Availability Zones with each MPI rank pinned to a separate instance",
     "Run MPI on EFA-capable EC2 instances but attach standard ENA network interfaces for inter-rank traffic",
     "Use an EC2 partition placement group and separate MPI ranks across partitions for hardware isolation",
-    "Run MPI ranks on EFA-enabled EC2 instances within a cluster placement group"
+    "Launch EFA-enabled EC2 instances within a cluster placement group and use EFA for MPI communication"
    ],
    "answer": [
     3
@@ -333,7 +333,7 @@
    "qVi": "Nhà máy cung cấp cổng ghi dữ liệu cho máy quét dùng giao thức TCP. Tường lửa đối tác chỉ cho phép IP công cộng đã duyệt, còn target phải mở rộng độc lập. Nên chọn ingress nào?",
    "options": [
     "Use CloudFront with dedicated static IPs and route viewer connections to the EC2 telemetry origin",
-    "Use an internet-facing NLB with Elastic IP allocations in its enabled Availability Zones",
+    "Run an internet-facing NLB with TCP listeners and map Elastic IPs to its enabled Availability Zones",
     "Use an internet-facing NLB with addresses allocated by AWS and give partners its DNS hostname",
     "Use an ALB with target groups for the scanner fleet and preserve the TCP listener port externally"
    ],
@@ -369,7 +369,7 @@
     "Use an ALB with Lambda targets for a self-managed GraphQL resolver and WebSocket subscription service",
     "Create API Gateway REST methods for equipment and work orders with DynamoDB service integrations",
     "Use AppSync Lambda resolvers to return equipment and work orders and poll the query for updates",
-    "Configure AWS AppSync GraphQL resolvers and subscriptions for changes to work orders"
+    "Use AWS AppSync with Lambda and DynamoDB resolvers plus subscriptions for work order changes"
    ],
    "answer": [
     3
@@ -475,7 +475,7 @@
     "Schedule AWS Backup recovery points for the bucket and restore the affected objects from those snapshots",
     "Transition current objects into S3 Standard-IA under a lifecycle policy based on time since upload",
     "Record a new S3 object tag for each application revision and use S3 Inventory to locate older tags",
-    "Enable S3 Versioning and apply a lifecycle policy to expire noncurrent versions"
+    "Enable S3 Versioning on the bucket and expire noncurrent versions with a lifecycle rule for that prefix"
    ],
    "answer": [
     3
@@ -576,7 +576,7 @@
    "q": "A catalogue service reads popular product descriptions from Aurora. Editors accept brief staleness, but a campaign should not drive every repeated request to the database. Which strategy minimizes database work?",
    "qVi": "Dịch vụ danh mục đọc mô tả phổ biến từ Aurora. Biên tập viên chấp nhận dữ liệu cũ trong thời gian ngắn, nhưng chiến dịch không được khiến mọi lượt đọc lặp tới cơ sở dữ liệu. Chiến lược nào phù hợp?",
    "options": [
-    "Cache popular items in ElastiCache using cache-aside reads and a bounded expiration time",
+    "Use ElastiCache to cache popular product reads on misses, with a TTL matching the staleness limit",
     "Send popular-description reads to Aurora reader instances through the cluster reader endpoint",
     "Use RDS Proxy to reuse database sessions while issuing a SQL query for every description request",
     "Use ElastiCache cache-aside with a fixed one-day TTL and leave descriptions unchanged until expiry"
@@ -680,7 +680,7 @@
    "options": [
     "Migrate the relational schema to Aurora PostgreSQL and use its cross-AZ storage and failover",
     "Keep the commercial RDS engine in Single-AZ and restore from automated backups if its AZ fails",
-    "Use a supported RDS Multi-AZ DB instance with automatic failover to a standby",
+    "Deploy a supported RDS Multi-AZ DB instance with a synchronized standby and managed AZ failover",
     "Keep the commercial engine and promote an asynchronous same-engine read replica after an outage"
    ],
    "answer": [

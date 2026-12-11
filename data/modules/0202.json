@@ -64,7 +64,7 @@
   "ML-KEM only establishes a shared secret and cannot sign; ML-DSA only signs and cannot establish a secret. Questions often swap the two.",
   "Re-encrypting AES-256 data at rest (including KMS symmetric keys) or moving to CloudHSM adds no quantum resistance.",
   "Longer RSA keys, or switching to ECDSA/ECDH, does not help because quantum breaks them all.",
-  "An AWS endpoint supports PQ TLS but logs still show classical: the fault is on the client (SDK/TLS); there is no server or resource policy setting to turn on.",
+  "When an AWS endpoint supports hybrid PQ TLS but a connection uses classical exchange, check client support, endpoint variant and negotiation; a supported server alone does not guarantee hybrid.",
   "Site-to-Site VPN IPsec uses its own classical key exchange and does not solve the hybrid ML-KEM TLS problem."
  ],
  "flashcards": [
@@ -86,11 +86,11 @@
   },
   {
    "q": "What happens if the client does not offer hybrid ML-KEM?",
-   "a": "TLS 1.3 falls back to classical key exchange; you must update the client/SDK."
+   "a": "A classical group may be negotiated if both sides permit one; otherwise the handshake fails. Update the client/SDK and verify the negotiated group."
   },
   {
    "q": "For hybrid PQ TLS, what is automatic and what is opt-in?",
-   "a": "Automatic: AWS endpoints (KMS, S3, and so on) server-side, and CloudFront viewer connections. Opt in: ALB/NLB (choose a PQ security policy), Aurora/RDS, Transfer Family SFTP. Classic LB: not supported."
+   "a": "Automatic: AWS endpoints (KMS, S3, and so on) server-side, and CloudFront viewer connections. ALB/NLB: choose a PQ security policy; RDS/Aurora: supported engine version and client; Transfer Family SFTP: PQ SSH policy. Classic LB: not supported."
   },
   {
    "q": "Which post-quantum KMS key specs exist, and what is their usage?",
@@ -113,67 +113,67 @@
   {
    "q": "A company's trade data must stay confidential for 20 years and is served through an ALB with a TLS 1.3 policy. Security worries that traffic recorded today will be decrypted by future quantum computers. What should the solutions architect do first?",
    "options": [
-    "Re-encrypt the S3 data with a new customer managed key",
-    "Replace the RSA 2048 certificate with RSA 4096",
-    "Change the ALB listener to a security policy that supports hybrid post-quantum key exchange and update clients",
-    "Wait for pure post-quantum key exchange to be standardised"
+    "Rotate the S3 SSE-KMS key material and keep the current ALB TLS key exchange configuration",
+    "Replace the ALB RSA certificate with RSA-4096 and retain its existing TLS 1.3 policy",
+    "Set the ALB TLS policy to support hybrid post-quantum key exchange and upgrade clients that cannot negotiate it",
+    "Enforce TLS 1.3 with a classical ECDHE cipher policy and check for weak legacy protocol versions"
    ],
    "answer": [
     2
    ],
-   "explain": "This is harvest now, decrypt later: the fix is in the handshake and the ALB needs opt-in. Re-encrypting AES-256 at rest does not address it, RSA 4096 is still broken by quantum, and waiting only increases the amount of traffic collected."
+   "explain": "C giảm rủi ro thu bây giờ giải mã sau vì thay cơ chế trao đổi khóa. A xử lý lưu trữ. B đổi certificate nhưng không đổi key exchange. D TLS 1.3 vẫn có thể dùng nhóm cổ điển."
   },
   {
    "q": "Firmware for telematics devices will be in service for 15 years. Each device must verify firmware updates; the signing key must sit in a validated HSM, and the scheme must stay trustworthy if large quantum computers appear. Which approach fits?",
    "options": [
-    "ECDSA P-384 signing keys in KMS",
-    "An ML-DSA signing key in KMS, with the public key installed in each device before it ships",
-    "An ML-KEM key in KMS used to sign firmware",
-    "RSA 4096 signing keys in CloudHSM"
+    "Sign firmware digests with a KMS ECDSA key and pin its public key on the devices",
+    "Use a KMS ML-DSA signing key and embed its public verification key in the devices",
+    "Use KMS ML-KEM to establish a shared key and authenticate updates with a symmetric MAC",
+    "Sign firmware with a CloudHSM RSA-4096 key and distribute its public certificate at manufacturing"
    ],
    "answer": [
     1
    ],
-   "explain": "Signing, long life and quantum risk point to ML-DSA. ECDSA and RSA are broken by quantum (a dedicated HSM does not make RSA quantum-resistant), and ML-KEM is a KEM so it cannot sign."
+   "explain": "B đúng vì xác minh chữ ký hậu lượng tử bằng public key và KMS giữ private key. A và D chữ ký cổ điển. C trao đổi khóa và MAC không cung cấp xác minh công khai."
   },
   {
    "q": "A company wants to re-encrypt 4 PB of S3 and EBS data, currently using SSE-KMS with a symmetric customer managed key, as its first post-quantum project, while most sensitive data crosses the internet between partners and AWS. What should be advised?",
    "options": [
-    "Re-encrypt everything with a new symmetric key",
-    "Re-encrypt everything with ML-KEM keys in KMS",
-    "Move everything to a CloudHSM custom key store",
-    "Leave data at rest alone because KMS symmetric encryption is still quantum-resistant, and prioritise post-quantum key exchange for transit"
+    "Rotate the existing symmetric KMS key and rewrite every encrypted S3 object and EBS volume before upgrading TLS",
+    "Deploy ML-KEM for offline envelope key exchange and keep current partner TLS sessions classical",
+    "Move storage encryption to a CloudHSM-backed KMS key store and revisit partner transport later",
+    "Prioritize hybrid key exchange for internet traffic and retain existing symmetric encryption at rest"
    ],
    "answer": [
     3
    ],
-   "explain": "Symmetric AES-256 at rest is still strong; recorded traffic is the real risk. CloudHSM only changes where the key lives, a new key is equally strong, and ML-KEM establishes keys rather than encrypting bulk data."
+   "explain": "D đúng vì ưu tiên luồng có thể bị thu thập và giải mã sau. A và C thay cấu hình lưu trữ mà để transit cổ điển. B trao đổi qua envelope ngoài luồng không nâng cấp các TLS session đã nêu."
   },
   {
    "q": "A company wants every external entry point to offer hybrid post-quantum key exchange: a CloudFront distribution, an NLB with TLS listeners, and applications calling KMS/S3 APIs with their current SDK. Which component requires the team to configure something?",
    "options": [
-    "CloudFront viewer connections",
-    "Network Load Balancer TLS listeners",
-    "The KMS service endpoint",
-    "The S3 service endpoint"
+    "Enable HTTPS for CloudFront viewer connections and let supported clients negotiate hybrid TLS",
+    "Select a hybrid post-quantum security policy on the Network Load Balancer TLS listeners",
+    "Call the regional KMS endpoint and let the supported SDK negotiate hybrid TLS",
+    "Call the regional S3 endpoint and let the supported SDK negotiate hybrid TLS"
    ],
    "answer": [
     1
    ],
-   "explain": "CloudFront viewer connections are on by default for every security policy, and the KMS and S3 endpoints support it server-side. NLB/ALB listeners are opt-in: you must choose a PQ TLS security policy."
+   "explain": "B đúng vì NLB TLS cần chọn security policy phù hợp. A, C và D dùng hỗ trợ hybrid sẵn trên endpoint khi client thương lượng được, không cần bật nhóm hybrid phía dịch vụ."
   },
   {
    "q": "A CloudTrail audit for Secrets Manager shows that an on-premises Java application still uses classical key exchange even though the Secrets Manager endpoint supports hybrid PQ TLS. What should be done?",
    "options": [
-    "Enable post-quantum TLS in the Secrets Manager resource policy",
-    "Open a support case so AWS enables PQ TLS for the account",
-    "Upgrade the application's SDK and TLS client to a version that offers hybrid ML-KEM",
-    "Route the calls through AWS Site-to-Site VPN"
+    "Change the Java application's Secrets Manager access policy to require temporary credentials and leave TLS unchanged",
+    "Require TLS 1.3 in the existing Java TLS stack without enabling an ML-KEM key exchange group",
+    "Upgrade the Java SDK and TLS stack to offer a supported hybrid ML-KEM group and verify negotiation",
+    "Send the calls over a Site-to-Site VPN while retaining the existing application TLS negotiation"
    ],
    "answer": [
     2
    ],
-   "explain": "The server already supports it; the client must offer ML-KEM for the handshake to use it. There is no resource policy setting or support case for this, and VPN IPsec uses its own classical key exchange."
+   "explain": "C đúng vì endpoint đã sẵn, client phải cung cấp nhóm hybrid. A đổi quyền chứ không đổi TLS. B TLS 1.3 vẫn có thể là cổ điển. D VPN không đổi nhóm mà SDK đàm phán."
   }
  ],
  "sections": [
@@ -264,7 +264,7 @@
    "body": "**Hybrid** combines a classical exchange (such as ECDH) with ML-KEM. It is secure if **either one** holds: the classical part resists today's attacks, ML-KEM resists future ones. Hybrid is not a compromise but how AWS and the industry deploy ML-KEM today; AWS expects pure post-quantum exchange later.",
    "points": [
     "Negotiated in TLS 1.3.",
-    "A client that does not offer hybrid falls back to classical key exchange.",
+    "A client that does not offer hybrid may negotiate a classical group if both sides permit it; without a common group the handshake fails.",
     "That means server support is not enough; the client must support it too."
    ],
    "exam": "Hybrid is not a compromise. It is how AWS and the industry deploy ML-KEM today."
@@ -279,7 +279,7 @@
     "rows": [
      [
       "KMS, ACM, Secrets Manager, STS, IAM, S3 endpoints",
-      "On server-side; you update the client (SDK/TLS)"
+      "Supported server-side endpoints; check Region and endpoint variant and update the client (SDK/TLS)"
      ],
      [
       "CloudFront, viewer to edge",
@@ -291,7 +291,7 @@
      ],
      [
       "Aurora, RDS, Transfer Family SFTP",
-      "Opt in: upgrade the engine or change the policy"
+      "RDS/Aurora: use a supported engine version and client; Transfer Family SFTP: select a PQ SSH security policy"
      ],
      [
       "Classic Load Balancer",
@@ -462,7 +462,7 @@
     ]
    },
    "points": [
-    "An ML-KEM key establishes a shared secret: the other side calls Encapsulate with the public key, you call Decapsulate; the private key never leaves the HSM.",
+    "An ML-KEM key establishes a shared secret: the other side encapsulates using the public key locally or through KMS, and the recipient calls KMS Decapsulate; the private key never leaves the HSM.",
     "ML-KEM does not encrypt bulk data at rest and cannot sign.",
     "An ML-DSA key signs artefacts, and the key never leaves the HSM."
    ],
@@ -572,7 +572,7 @@
      },
      {
       "title": "Sign with KMS",
-      "text": "Use a compatible ML-DSA signing key and supported signing parameters. Restrict Sign permission to the release identity.",
+      "text": "Use an ML-DSA key with RAW for messages up to 4 KB or EXTERNAL_MU with the FIPS 204 64-byte representative for larger messages; an ordinary digest is not EXTERNAL_MU. Restrict Sign permission to the release identity.",
       "nodes": [
        "b",
        "c"

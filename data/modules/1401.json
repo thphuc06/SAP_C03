@@ -68,9 +68,9 @@
   "VPC peering is not transitive and has no edge-to-edge routing: a peer cannot use your NAT gateway, internet gateway, VPN, Direct Connect or gateway endpoint.",
   "A gateway endpoint (S3 and DynamoDB) cannot be reached from on-premises, a peered VPC or a Transit Gateway; an interface endpoint can.",
   "aws:SourceIp does not work for requests that arrive through a VPC endpoint (use aws:sourceVpce, aws:sourceVpc, or aws:VpcSourceIp); and a deny based on them also blocks the console.",
-  "Endpoint policies do not replace IAM or bucket policies; the request needs all of them to allow. An IAM user can still call the service from outside the VPC unless the resource policy denies it.",
+  "Endpoint policies do not replace IAM or bucket policies. The endpoint policy must permit the request; identity and resource policies are evaluated under normal same-account or cross-account rules. An IAM user can still call the service from outside the VPC unless the resource policy denies it.",
   "For zonal NAT gateways, use one per AZ and route each private subnet to its local gateway. A regional NAT gateway can expand automatically across AZs. Security groups cannot deny; use a network ACL.",
-  "PrivateLink needs a Network Load Balancer (or GWLB) on the provider side and is one-directional: the provider cannot initiate into the consumer.",
+  "For an NLB-backed PrivateLink endpoint service, the consumer initiates connections; the provider cannot initiate into the consumer. GWLB-backed inspection uses a Gateway Load Balancer endpoint, while resource endpoints can avoid a load balancer.",
   "Peering is not transitive and cannot use a peer's IGW/NAT/VPN, yet for one high-volume VPC pair it is still cheapest because it has no per-GB charge.",
   "Transit Gateway charges per GB processed: 400 TB a month between two VPCs is the reason to choose peering over TGW or PrivateLink.",
   "An attachment has exactly one association; who can see a VPC is decided by propagation.",
@@ -81,7 +81,7 @@
  "flashcards": [
   {
    "q": "How many IP addresses are reserved in each subnet?",
-   "a": "Five: the first four and the last one."
+   "a": "Normally five IPv4 addresses: the first four and the last one. BYOIP ranges have an exception for the first and last addresses."
   },
   {
    "q": "What are the minimum and maximum VPC CIDR sizes?",
@@ -89,7 +89,7 @@
   },
   {
    "q": "What makes a subnet public?",
-   "a": "A route table entry sending 0.0.0.0/0 to an internet gateway (and instances with public IPs)."
+   "a": "A direct route to an internet gateway, for example 0.0.0.0/0 or ::/0. Internet communication also needs appropriate public addressing and security rules."
   },
   {
    "q": "Which route wins when several match?",
@@ -145,7 +145,7 @@
   },
   {
    "q": "What does PrivateLink require?",
-   "a": "An NLB (or GWLB) in the service VPC and an interface endpoint (ENI) in the consumer VPC; no peering, IGW, NAT or route tables."
+   "a": "For an NLB-backed endpoint service, an NLB in the service VPC and an interface endpoint in the consumer VPC. GWLB-backed inspection uses a Gateway Load Balancer endpoint; resource endpoints support certain resources without a load balancer."
   },
   {
    "q": "How do you reach S3 privately from on-premises over Direct Connect?",
@@ -202,149 +202,149 @@
  ],
  "quiz": [
   {
-   "q": "A company runs private subnets in two Availability Zones. Instances must reach external APIs over the internet, and an AZ outage must not stop outbound access from the other AZ. The solution must be managed by AWS. What should the architect do?",
+   "q": "A company runs private subnets in two Availability Zones. Instances must reach external APIs over the internet, and an AZ outage must not stop outbound access from the other AZ. The solution must be managed by AWS. The required external APIs include destinations reachable only over IPv4. What should the architect do?",
    "options": [
-    "One NAT gateway in one public subnet, with both private route tables pointing to it",
-    "One NAT instance in an Auto Scaling group of size one",
-    "A NAT gateway in a public subnet in each AZ, with each private subnet's route table pointing to its own AZ's NAT gateway",
-    "An egress-only internet gateway attached to the VPC"
+    "Route both private subnets through one NAT gateway hosted in a public subnet in the first AZ",
+    "Deploy EC2 NAT instances in both AZs and run route-failover automation for private egress",
+    "Create a public NAT gateway per AZ and point each private subnet's IPv4 route to its local gateway",
+    "Route private-subnet IPv6 egress through an egress-only internet gateway"
    ],
    "answer": [
     2
    ],
-   "explain": "A zonal NAT gateway is highly available within one AZ, so deploying one per AZ with matching route tables protects against a single AZ failure. A regional NAT gateway is another option when selecting a new architecture. A single NAT gateway is lost with its AZ. A NAT instance is self-managed. An egress-only gateway is for IPv6."
+   "explain": "C đúng vì egress IPv4 quản lý và không phụ thuộc AZ còn lại. A có điểm lỗi chung. B cần vận hành EC2. D chưa đến API IPv4."
   },
   {
    "q": "A company has 30 VPCs in 10 accounts and a Direct Connect link to its data centre. The Prod VPCs must not communicate with the Dev VPCs, but both groups must reach a shared-services VPC and on-premises. Which design meets the requirements with the least operational complexity?",
    "options": [
-    "Full-mesh VPC peering between all VPCs",
-    "A Transit Gateway shared with AWS RAM, with a Prod route table and a Dev route table, and a Direct Connect gateway attached",
-    "A virtual private gateway in each VPC",
-    "Security groups in each VPC that deny Dev address ranges"
+    "Build a VPC peering mesh and use shared-services VPC routes for on-premises transit",
+    "Share Transit Gateway using RAM and isolate prod and dev in separate route tables with shared Direct Connect reachability",
+    "Use one virtual private gateway per VPC and maintain individual on-premises connectivity for each environment",
+    "Attach every VPC to Transit Gateway and use one propagated route table with no segmentation"
    ],
    "answer": [
     1
    ],
-   "explain": "Transit Gateway gives transitive hub-and-spoke routing, RAM sharing, and route tables that isolate Prod from Dev while sharing common services. A full mesh of 30 VPCs needs 435 peerings, is not transitive for on-premises and cannot be segmented simply. Security groups have no deny rules."
+   "explain": "B định tuyến tập trung, giữ hai segment truy cập shared/on-prem mà không vào nhau. A peering không bắc cầu qua shared-services. C vận hành nhiều kết nối và thiếu shared routing. D cho thấy route dev ở prod."
   },
   {
    "q": "Private EC2 instances reach a sensitive S3 bucket through a gateway endpoint. The security team wants the bucket to accept requests only from the company's VPC endpoints, and an engineer suggests aws:SourceIp with the VPC's private CIDR. What is the correct approach?",
    "options": [
-    "Use aws:SourceIp with the private CIDR; it works for endpoint traffic",
-    "Add a bucket policy that denies requests unless aws:sourceVpc (or aws:sourceVpce) matches the VPC (or endpoint)",
-    "Attach a network ACL to the bucket",
-    "Put the bucket behind a Network Load Balancer"
+    "Use an aws:SourceIp bucket policy condition containing the private instance subnet CIDRs",
+    "Deny S3 bucket requests whose aws:SourceVpce is outside the approved endpoint IDs",
+    "Limit the VPC gateway endpoint policy to the bucket ARN while leaving the bucket accessible on other paths",
+    "Configure the bucket policy with aws:PrincipalOrgID but leave the network origin unrestricted"
    ],
    "answer": [
     1
    ],
-   "explain": "Requests through a VPC endpoint carry the VPC and endpoint identifiers, so aws:sourceVpc or aws:sourceVpce works; aws:SourceIp does not apply to endpoint traffic and does not match private addresses. Buckets have no network ACL and cannot sit behind an NLB."
+   "explain": "B kiểm đúng context của request qua endpoint. A SourceIp không cung cấp IP riêng theo cách đó. C endpoint policy không chặn request ngoài endpoint. D tổ chức principal không chứng minh đường đi."
   },
   {
    "q": "A company wants servers in its data centre to read S3 over an existing Direct Connect connection without traversing the public internet and without using public S3 IP addresses. Which TWO actions should be taken? (Select TWO.)",
    "options": [
-    "Create an interface VPC endpoint for S3 in a VPC attached to the Direct Connect connection",
-    "Create a gateway VPC endpoint for S3 and route on-premises traffic to it",
-    "Use a private virtual interface to reach the VPC",
-    "Use a public virtual interface and allow-list S3 IP ranges",
-    "Create a VPC peering connection to the S3 service VPC"
+    "Create an S3 interface endpoint in the VPC reachable over Direct Connect",
+    "Create an S3 gateway endpoint and route the on-premises requests to its prefix list",
+    "Use a Direct Connect private VIF to reach the endpoint's private VPC addresses",
+    "Route through a Direct Connect public VIF to the regional public S3 API prefixes",
+    "Expose the VPC's NAT gateway as the on-premises path to the public S3 API"
    ],
    "answer": [
     0,
     2
    ],
-   "explain": "An S3 interface endpoint gives S3 private IPs in the VPC, and a private VIF carries on-premises traffic into that VPC. A gateway endpoint cannot be extended to on-premises, a public VIF uses public addresses, and S3 cannot be peered."
+   "explain": "A và C cung cấp lối private đến IP interface. B gateway endpoint không truy cập từ on-prem. D dùng IP public dù qua DX. E vẫn truy cập IP public."
   },
   {
    "q": "A SaaS vendor wants to give 500 customers private access to an API that runs behind a Network Load Balancer in the vendor's VPC. Customers' VPCs use overlapping CIDR ranges, and the vendor does not want to expose any other resource. What should the vendor use?",
    "options": [
-    "VPC peering with every customer",
-    "Transit Gateway shared with RAM",
-    "An AWS PrivateLink endpoint service, with customers creating interface endpoints",
-    "A Site-to-Site VPN per customer"
+    "Peer each customer VPC with the vendor and exchange routes to the service subnets",
+    "Use Transit Gateway with per-customer route tables and attach VPCs even when their CIDRs overlap",
+    "Publish a PrivateLink endpoint service backed by the NLB and accept customer interface endpoints",
+    "Configure per-customer Site-to-Site VPNs and advertise the provider's VPC CIDR into customer routing"
    ],
    "answer": [
     2
    ],
-   "explain": "PrivateLink exposes one service, works with overlapping CIDRs, needs no peering or route changes and scales to thousands of consumers. Peering and Transit Gateway fail with overlapping CIDRs and expose the whole network."
+   "explain": "C công bố riêng dịch vụ mà không trao route chung. A peering không hỗ trợ CIDR trùng. B trùng CIDR cản propagation. D trao route rộng hơn dịch vụ."
   },
   {
    "q": "VPC A and VPC B are peered. VPC B has an internet gateway and a NAT gateway. A solutions architect plans to let VPC A's private instances use VPC B's NAT gateway for internet access. What will happen?",
    "options": [
-    "It works if the route tables in both VPCs are updated",
-    "It works only with a security group reference",
-    "It does not work, because peering does not support edge-to-edge routing; use a NAT gateway in VPC A, or a Transit Gateway with an egress VPC",
-    "It works but only for IPv6"
+    "The shared design can work by propagating a default route to VPC B across the existing peering",
+    "The NAT can be shared when the source instance security group is referenced in VPC B",
+    "Peering cannot route through the peer NAT. Use local NAT or a Transit Gateway egress VPC.",
+    "A paired IPv6 route to an egress-only internet gateway in VPC B will make VPC A's egress work"
    ],
    "answer": [
     2
    ],
-   "explain": "A peering connection cannot be used to reach the peer's internet gateway, NAT device, VPN, Direct Connect or gateway endpoint. Central egress needs Transit Gateway, or a NAT in each VPC."
+   "explain": "C vì peering không thực hiện edge-to-edge. A và B route và SG không mở chức năng đó. D peering cũng không dùng IGW của VPC bên kia."
   },
   {
    "q": "Two VPCs in the same Region (analytics and a data lake) exchange about 400 TB per month. Nothing else needs to connect to either VPC, and their CIDRs do not overlap. The company wants the lowest-cost connection. Which should be used?",
    "options": [
-    "VPC peering",
-    "A Transit Gateway with both VPCs attached",
-    "AWS Cloud WAN",
-    "A PrivateLink endpoint service in front of the data lake"
+    "Peer the VPCs directly and add routes to their nonoverlapping CIDR ranges",
+    "Attach both VPCs to Transit Gateway and route the transfers through the gateway",
+    "Attach the VPCs to one Cloud WAN segment in the matching regional core network",
+    "Expose the lake as a PrivateLink service and use a processing endpoint for the transfers"
    ],
    "answer": [
     0
    ],
-   "explain": "One pair, huge volume, nothing else: peering's limits do not apply and its pricing wins (no hourly fee, no per-GB processing). Transit Gateway and PrivateLink charge per GB processed on all 400 TB each month. Cloud WAN is a global network, overkill for two VPCs in one Region."
+   "explain": "A tránh phí xử lý theo GB tại hub/endpoint, phí transfer phụ thuộc AZ. B, C và D đều thêm phí theo đường kết nối không cần cho hai VPC."
   },
   {
    "q": "A company operates in nine AWS Regions and needs production, development and shared-services segments, isolated the same way everywhere. New VPCs should join the right segment automatically from their tags. Today nine peered Transit Gateways with hand-maintained route tables have drifted apart. What should be recommended?",
    "options": [
-    "Add an automation pipeline that reconciles the nine Transit Gateway route tables",
-    "AWS Cloud WAN with segments defined in the core network policy and tag-based attachment rules",
-    "Replace Transit Gateway with a full mesh of VPC peering",
-    "A VPC Lattice service network in each Region"
+    "Use peered Transit Gateways and build a central pipeline to reconcile every regional routing table",
+    "Define Cloud WAN segments and tag-based attachment policies in one core network policy",
+    "Create a full peering mesh and maintain attachment routing from tags in each VPC's route tables",
+    "Deploy VPC Lattice service networks per Region and register the HTTP services in those networks"
    ],
    "answer": [
     1
    ],
-   "explain": "Many Regions, identical segments, configuration drift and tag-based joining are all Cloud WAN design goals: segments are declared once in the policy for every Region. A reconciliation pipeline rebuilds by hand what Cloud WAN already provides. A peering mesh has no transit and no segments. Lattice connects services, not networks, and does not span Regions as a segment."
+   "explain": "B áp segmentation tập trung theo tag. A và C tự quản nhiều route table. D chỉ kết nối dịch vụ công bố, không mô hình mạng IP chung."
   },
   {
    "q": "200 accounts keep producing VPCs with overlapping CIDRs because teams choose their own ranges, and several overlaps have blocked Transit Gateway attachments. The network team wants ranges allocated centrally per Region and environment, with size limits, and overlaps reported, with the LEAST effort. What should be implemented?",
    "options": [
-    "A shared spreadsheet of ranges, with an AWS Config rule that checks VPC CIDRs",
-    "An SCP that denies CreateVpc unless the CIDR is in an approved list",
-    "A Lambda function that deletes any new VPC whose CIDR overlaps",
-    "VPC IPAM with Organizations integration, Regional and environment pools, allocation rules, shared with RAM"
+    "Maintain approved CIDRs in a spreadsheet and run AWS Config checks against the current list",
+    "Deny VPC creates outside an SCP CIDR list and have teams choose their own allocation within it",
+    "Allow teams to assign CIDRs and use Lambda to find overlaps after creating new VPCs",
+    "Enable Organizations VPC IPAM, define regional and environment pools with allocation rules, and share them with RAM"
    ],
    "answer": [
     3
    ],
-   "explain": "The cause is teams choosing ranges, and only an allocation service removes the cause: teams allocate from the plan, rules enforce sizes, and overlaps are reported. A spreadsheet plus Config detects after the fact and the plan still lives outside AWS. An SCP with a static list must be edited for every new range and does no allocation or reporting. A deleting Lambda is destructive and still lets teams choose ranges."
+   "explain": "D tự cấp và theo dõi pool tập trung. A và B vẫn phải cấp phát tránh trùng thủ công. C phát hiện sau và không cấp range."
   },
   {
    "q": "A new EKS cluster runs in IPv6-only subnets to avoid exhausting private IPv4 space. Some pods must call a partner's pricing API, which is reachable only over IPv4 on the internet. The pods must not have IPv4 addresses. What should be configured?",
    "options": [
-    "An egress-only internet gateway with a ::/0 route",
-    "Assign public IPv4 addresses to the pods' network interfaces",
-    "Enable DNS64 on the subnets and route 64:ff9b::/96 to a NAT gateway",
-    "A PrivateLink endpoint to the partner's API"
+    "Route ::/0 through an egress-only internet gateway without a translation prefix route",
+    "Add public IPv4 addresses to the pods so each can reach the vendor's IPv4 endpoint directly",
+    "Enable DNS64 and route 64:ff9b::/96 through a public NAT gateway for NAT64",
+    "Connect to a new partner-provided IPv6 interface endpoint and stop using its IPv4 internet API"
    ],
    "answer": [
     2
    ],
-   "explain": "An IPv6-only source calling an IPv4-only destination needs translation: DNS64 synthesises IPv6 answers and the NAT gateway translates (NAT64) to IPv4. The egress-only gateway carries IPv6 only. Public IPv4 on pods breaks the stated constraint. PrivateLink requires the partner to offer an endpoint service, and this API is on the internet."
+   "explain": "C tổng hợp AAAA và dịch qua IPv4, pod vẫn IPv6. A không dịch. B cấp IPv4 cho pod. D cần partner cung cấp path khác."
   },
   {
    "q": "A company's private subnets are dual-stack. All outbound internet traffic goes through NAT gateways, which process about 300 TB per month. Most destinations, including the main SaaS providers, support IPv6. The company wants to cut NAT gateway processing charges with minimal change. What should be done?",
    "options": [
-    "Move the workloads into public subnets",
-    "Add an egress-only internet gateway and route ::/0 to it from the private subnets",
-    "Add a NAT gateway in every Availability Zone",
-    "Replace NAT gateways with NAT instances"
+    "Move workloads to public subnets and use internet gateways for all IPv4 and IPv6 connections",
+    "Add an egress-only internet gateway and route private-subnet ::/0 traffic to it",
+    "Deploy one public NAT gateway per AZ and let all traffic continue using the NAT path",
+    "Replace the NAT gateways with EC2 NAT instances and manage their scaling and patches"
    ],
    "answer": [
     1
    ],
-   "explain": "IPv6 traffic through an egress-only gateway bypasses NAT entirely, with no processing charge. Public subnets expose workloads, need public IPv4 addresses and are a large change. More NAT gateways can cut cross-AZ charges but per-GB processing is unchanged. NAT instances trade a charge for an operational burden and a bottleneck."
+   "explain": "B native IPv6 bỏ phí NAT, IPv4 vẫn có đường cũ. A đổi mô hình subnet. C chỉ giảm cross-AZ, vẫn phí xử lý. D tăng vận hành."
   }
  ],
  "sections": [
@@ -386,10 +386,10 @@
     ]
    },
    "points": [
-    "**Private ranges (RFC 1918)**: 10.0.0.0/8 (large networks), 172.16.0.0/12 (the default VPC uses 172.31.0.0/16), 192.168.0.0/16 (typical home networks). Everything else is public.",
+    "**Private ranges (RFC 1918)**: 10.0.0.0/8 (large networks), 172.16.0.0/12 (the default VPC uses 172.31.0.0/16), 192.168.0.0/16 (typical home networks). Other ranges include public and special-purpose addresses, such as link-local and loopback.",
     "A VPC CIDR block is between **/28 and /16**. Its primary CIDR cannot be changed after creation; you can **add secondary CIDR blocks**.",
     "A **subnet** is a subset of the VPC CIDR inside **one AZ**; its instances get private IPs.",
-    "AWS **reserves five addresses** in every subnet: the first four and the last one (network, VPC router, DNS, future use, broadcast).",
+    "AWS normally **reserves five IPv4 addresses** per subnet: the first four and last (network, VPC router, DNS, future use, broadcast). BYOIP ranges have an exception for the first and last addresses.",
     "Plan non-overlapping CIDRs from the start: peering, Transit Gateway and VPN all break on overlaps (Lesson 14.1 covers IPAM)."
    ],
    "exam": "Overlapping CIDRs cannot be peered or routed together. Usable addresses in a subnet are the block size minus five.\n\nDNS64 and NAT64 are the bridge for IPv6-only workloads: route 64:ff9b::/96 to a NAT gateway.",
@@ -402,7 +402,7 @@
      "rows": [
       [
        "Dual-stack subnet",
-       "IPv4 and IPv6 together; each subnet gets a /64"
+       "IPv4 and IPv6 together; IPv6 subnet prefixes range from /44 to /64 in /4 increments, within the VPC allocation"
       ],
       [
        "IPv6-only subnet",
@@ -476,7 +476,7 @@
      }
     ]
    },
-   "exam": "A subnet is public only if its route table points 0.0.0.0/0 at an internet gateway. Longest prefix match decides conflicts."
+   "exam": "A subnet is public if its route table has a direct route to an internet gateway; that route can be IPv4, IPv6, or narrower than a default route. Longest prefix match decides conflicts."
   },
   {
    "heading": "Outbound access: NAT instance, NAT gateway and IPv6",
@@ -1002,7 +1002,7 @@
     "You can **reference a peered VPC's security group** in your rules when both VPCs are in the same Region (also across accounts).",
     "50 active peerings per VPC by default, adjustable up to 125 (Lesson 14.1).",
     "**Not transitive**. A peers with B and B with C; A still cannot reach C.",
-    "**No edge-to-edge routing**: no use of a peer's internet gateway, NAT, VPN or endpoints.",
+    "**No edge-to-edge routing**: no use of a peer's internet gateway, NAT, VPN or gateway endpoints; interface endpoints can be reachable over peering.",
     "**50** active peerings per VPC by default, adjustable up to **125**. Cross-Region and cross-account work.",
     "**No per-GB processing charge.** Only normal data transfer.",
     "**Security group references** work across peering in the same Region."
@@ -1175,7 +1175,7 @@
      ]
     ]
    },
-   "exam": "Overlapping CIDRs remove every routing option. Only PrivateLink and Lattice are indifferent to addresses.",
+   "exam": "Overlapping CIDRs prevent ordinary direct routed connectivity. PrivateLink and VPC Lattice can expose supported services across overlapping VPC address ranges.",
    "body": "Plan it centrally once, or pay for overlapping CIDRs for years. Choose VPC connectivity by shape and cost; choose addressing by who picks the range."
   },
   {
@@ -1204,7 +1204,7 @@
    "points": [
     "**No edge-to-edge**: a central VPC with a NAT gateway and an internet gateway cannot serve as the internet exit for peered VPCs; use Transit Gateway or put NAT in each VPC.",
     "Also true for a Site-to-Site VPN or Direct Connect attached to one VPC: the peer cannot share it.",
-    "Inter-Region peering does not support jumbo frames (MTU 1500) and security groups cannot be referenced across Regions."
+    "Inter-Region peering supports an MTU up to 8500 bytes (9001 within a Region); security groups cannot be referenced across Regions."
    ],
    "exam": "Peered VPC wants to use the other VPC's internet gateway, NAT, VPN, Direct Connect or S3 gateway endpoint: invalid. Use Transit Gateway or per-VPC endpoints.",
    "arch": [
@@ -2330,7 +2330,7 @@
     {
      "title": "Segment spokes with two TGW route tables",
      "slide": 674,
-     "caption": "An attached VPC can reach shared services without receiving routes to other isolated spokes.",
+     "caption": "Prod and staging route tables isolate their VPC groups; reaching VPC E also requires appropriate forward and return routes.",
      "w": 16.817,
      "h": 10.46,
      "groups": [
@@ -3339,7 +3339,7 @@
      ],
      [
       "Scope",
-      "Defined at the VPC; one per service per VPC",
+      "Defined in a VPC and associated with selected route tables; a route table can have only one endpoint route per service",
       "Per subnet and AZ; deploy in several AZs"
      ],
      [
@@ -3520,7 +3520,7 @@
    "heading": "Endpoint policies",
    "body": "An **endpoint policy** is a JSON resource policy attached to the endpoint that controls which principals can use it and what they can do through it. The default policy allows everything.",
    "points": [
-    "It does **not replace or override** IAM identity policies or service resource policies such as S3 bucket policies. A request must be allowed by all of them, and any explicit deny wins.",
+    "It does **not replace or override** IAM identity policies or service resource policies such as S3 bucket policies. The endpoint policy must permit the request; identity and resource policies are evaluated under normal IAM rules. In the same account an applicable allow can come from either; cross-account access generally needs both. An explicit deny wins.",
     "Typical use: allow the endpoint to reach only one bucket (for example my_secure_bucket) or only the S3 buckets that host the Amazon Linux package repositories, so private instances can patch with no internet access.",
     "**Gap**: an IAM user behind the endpoint can still call the same service from outside the VPC. For SQS, for example, the endpoint policy limits only calls made through it.",
     "**Closing the gap**: add a queue (resource) policy that **denies any request not coming through the endpoint** using the aws:sourceVpce condition key."
@@ -3573,7 +3573,7 @@
     "**Endpoint policy**: does it allow this bucket and this action?",
     "**VPC DNS settings**: DNS resolution (enableDnsSupport) must be on so the S3 hostname resolves to the S3 address range.",
     "**Route table** of the subnet: does it contain the route to the S3 prefix list that targets the endpoint?",
-    "**Security group** outbound rules, and the network ACL, must allow traffic to S3 (the S3 prefix list on HTTPS).",
+    "**Security group** outbound rules and the network ACL must allow HTTPS to S3. A security group can use the S3 managed prefix list; a network ACL requires CIDR rules.",
     "**S3 bucket policy**: is there a deny based on aws:sourceVpce or aws:SourceIp that blocks this request?",
     "**IAM permissions** of the role or user on the instance."
    ],
@@ -3584,7 +3584,7 @@
     ],
     "rows": [
      [
-      "Name does not resolve or resolves to a public IP",
+      "Name does not resolve",
       "VPC DNS support disabled or custom DNS not forwarding"
      ],
      [

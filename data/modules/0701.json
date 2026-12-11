@@ -253,210 +253,210 @@
   {
    "q": "A company uploads image files to S3. Three independent teams (thumbnailing, virus scanning, analytics) each want to process every uploaded object at their own pace, and a team that is down for hours must not lose events. The same event type and prefix cannot have several S3 notification rules. What design should be used?",
    "options": [
-    "Configure three S3 event notifications, one for each team's queue",
-    "Send the S3 event to an SNS topic with an SQS queue per team subscribed",
-    "Send the S3 event to a single SQS queue shared by all three teams",
-    "Invoke a Lambda function that calls the three teams' APIs in sequence"
+    "Add one native S3 notification per team's queue with the same object-created event and image prefix",
+    "Publish the S3 notification to SNS and subscribe a durable SQS queue for each team",
+    "Send the S3 notification to a single SQS queue and let the three teams poll independently",
+    "Deliver S3 notifications to Lambda and call the teams' webhooks in sequence without durable per-team queues"
    ],
    "answer": [
     1
    ],
-   "explain": "SNS fan-out copies the event to every subscriber, and per-team SQS queues keep messages while a team is down. Overlapping notification rules for the same event and prefix are not allowed, a shared queue would split messages between teams, and a Lambda chain couples the teams and loses events on failure."
+   "explain": "B đúng vì fan-out một lần và đệm riêng khi một nhóm ngừng. A bộ lọc trùng bị từ chối. C worker tranh message. D nơi nhận ngừng lâu không có backlog riêng."
   },
   {
    "q": "A trading platform must publish order events so that several downstream services each receive every event, in the order each product's events occurred, with no duplicates. Which design meets this?",
    "options": [
-    "An SNS standard topic with SQS standard queue subscribers",
-    "An SNS FIFO topic with SQS FIFO queue subscribers, using the product ID as the message group ID",
-    "A single SQS standard queue with one consumer per service",
-    "An SNS topic with Lambda subscribers and content-based filtering"
+    "Publish order events to standard SNS and use a standard SQS subscription for each service",
+    "Publish to SNS FIFO with per-product message groups and use FIFO SQS subscriptions with ordered idempotent processing",
+    "Put all events in one SQS FIFO queue and let each downstream service consume from it",
+    "Fan out through standard SNS and deduplicate each product's events in a downstream Lambda consumer"
    ],
    "answer": [
     1
    ],
-   "explain": "FIFO topics support message group ordering and deduplication and deliver to SQS FIFO queues, giving ordered fan-out. Standard topics and queues may duplicate and reorder; a single queue does not copy messages to each service; Lambda subscribers do not provide ordering semantics."
+   "explain": "B có fan-out, thứ tự và dedup trong phạm vi FIFO, phía consumer xử lý lặp an toàn. A không giữ thứ tự. C không giao mỗi event cho mọi service. D dedup không phục hồi thứ tự đã đảo."
   },
   {
    "q": "A consumer reads messages from an SQS queue and occasionally hits a malformed message that makes it fail repeatedly. These messages block nothing but keep reappearing, and engineers want to inspect them, fix the code, and then reprocess them without writing replay tooling. What should be configured?",
    "options": [
-    "Lower the visibility timeout to one second",
-    "A dead-letter queue with a maximum receive count, then a redrive task after the fix",
-    "A delay queue with a 15-minute delay",
-    "A second consumer that deletes every message after two attempts"
+    "Increase visibility timeout and let malformed items stay in the same queue until the code is fixed",
+    "Set an SQS dead-letter queue and max receive count, then redrive after fixing the handler",
+    "Route repeated failures to a separate SQS queue through custom code and build a replay worker",
+    "Add a control to delete poison messages from the source after two failed processing attempts"
    ],
    "answer": [
     1
    ],
-   "explain": "A DLQ captures messages that exceed the receive count, and redrive returns them to the source without custom code. A shorter visibility timeout increases retries, a delay queue only postpones delivery, and deleting messages loses the evidence."
+   "explain": "B giữ item lỗi và replay bằng redrive. A vẫn lặp lại việc nhận. C cần viết replay. D mất dữ liệu để kiểm."
   },
   {
    "q": "A loan application workflow calls several services, then waits up to 30 days for a manager's approval before continuing, and must never run a step twice. Which orchestration should be used?",
    "options": [
-    "Step Functions Express with a synchronous execution",
-    "Step Functions Standard with a wait-for-callback task token",
-    "A Lambda function that sleeps until approval arrives",
-    "An SQS FIFO queue polled every minute by EC2"
+    "Use an Express workflow with a Wait state and synchronous execution before resuming the approval path",
+    "Use a Standard Step Functions workflow with a wait-for-task-token approval state",
+    "Chain Lambda invocations using SQS delay messages to track approval and retry work",
+    "Use an SQS FIFO approval queue and an EC2 worker that polls once per minute"
    ],
    "answer": [
     1
    ],
-   "explain": "Standard workflows run up to one year, are exactly-once, and support the callback pattern for human approval. Express is limited to 5 minutes and at-least-once or at-most-once; an on-demand Lambda invocation has a 30-minute limit; a polling EC2 loop is custom orchestration with extra operations."
+   "explain": "B chờ tới 30 ngày và Standard có ngữ nghĩa exactly-once ở workflow nếu không cấu hình retry. A Express quá ngắn. C và D phải tự giữ trạng thái với giao lại có thể lặp bước."
   },
   {
-   "q": "A bank runs an application on premises that uses IBM MQ over JMS and MQTT. It is moving to AWS within a short window and cannot rewrite the messaging code. The solution must be highly available across AZs. What should the architect choose?",
+   "q": "A bank runs an application on premises that uses IBM MQ over JMS and MQTT. It is moving to AWS within a short window and cannot rewrite the messaging code. The solution must be highly available across AZs. The clients use portable JMS and standard MQTT, and the team can change provider configuration and libraries. What should the architect choose?",
    "options": [
-    "Amazon SQS FIFO queues with the AWS SDK",
-    "Amazon SNS with HTTP endpoints",
-    "Amazon MQ in a Multi-AZ broker deployment",
-    "Amazon Kinesis Data Streams"
+    "Use Amazon SQS FIFO and replace producer and consumer transports with SQS client calls",
+    "Use Amazon SNS and subscribe HTTP endpoints to receive published application messages",
+    "Use Amazon MQ for ActiveMQ active/standby across AZs with compatible JMS and MQTT clients",
+    "Rehost IBM MQ on one EC2 broker and retain the application's existing clients and messaging configuration"
    ],
    "answer": [
     2
    ],
-   "explain": "Amazon MQ supports the open protocols and runs brokers with Multi-AZ failover, enabling a re-platform with little change. SQS, SNS and Kinesis use AWS-specific APIs and would require a rewrite."
+   "explain": "C phù hợp vì ActiveMQ hỗ trợ JMS và MQTT chuẩn và có active/standby nhiều AZ. A và B đổi giao diện messaging. D giữ client nhưng broker chỉ ở một AZ."
   },
   {
    "q": "A Lambda function with a 60-second timeout is triggered by an SQS standard queue configured with a 30-second visibility timeout. Monitoring shows many messages processed twice, and some end up in the DLQ even though the function succeeds. What should be changed?",
    "options": [
-    "Raise the function's reserved concurrency to zero",
-    "Set the queue visibility timeout to at least six times the function timeout and tune the batch size",
-    "Switch the queue to long polling with a 20-second wait",
-    "Add a DLQ to the Lambda function configuration"
+    "Set a larger Lambda reserved concurrency value while keeping the SQS visibility timeout at 30 seconds",
+    "Increase queue visibility to at least six function timeouts and tune the Lambda batch settings",
+    "Use long polling on the source queue and retain the existing visibility and batch configuration",
+    "Add a Lambda asynchronous on-failure destination and leave the source queue visibility unchanged"
    ],
    "answer": [
     1
    ],
-   "explain": "Messages reappear because the visibility timeout is shorter than the function's run time, so others pick them up again; six times the function timeout is the recommendation. Long polling changes receive behaviour, not duplicates; a function DLQ does not apply to SQS polling; zero reserved concurrency would stop the function."
+   "explain": "B giữ message ẩn đủ lúc xử lý và retry poll, cộng thêm batch window nếu dùng. A và C không sửa khoảng visibility. D Lambda poll SQS dùng redrive của source queue, không phải destination async."
   },
   {
    "q": "A payments system uses a Lambda function that reads an SQS standard queue. The function runs for 1 second and the visibility timeout is 5 minutes, but occasionally a payment is made twice. Which solution fixes the root cause?",
    "options": [
-    "Increase the visibility timeout to 15 minutes",
-    "Record the payment ID in DynamoDB with a conditional write before calling the payment API, and skip the call if the write fails",
-    "Switch to an SQS FIFO queue with content-based deduplication",
-    "Replace SQS with an SNS topic that invokes the function directly"
+    "Extend SQS visibility timeout and retain the current unkeyed payment requests",
+    "Claim a stable payment ID with a conditional DynamoDB write and reuse the ID as the downstream idempotency key",
+    "Switch to SQS FIFO content-based deduplication and keep the payment destination calls unchanged",
+    "Use SNS to invoke Lambda and keep the payment handler operating on at-least-once deliveries"
    ],
    "answer": [
     1
    ],
-   "explain": "Duplicate side effects are the consumer's job: an idempotency key based on the business ID makes every redelivery safe. The visibility timeout is already more than enough. FIFO deduplication only stops duplicate sends within 5 minutes, not redelivery after a crash. SNS is still at-least-once."
+   "explain": "B ngăn hai worker cùng xử lý và giữ một thao tác cả khi payment đã thành công trước timeout. A không loại bỏ giao trùng. C dedup của queue không xử lý side effect khi retry. D vẫn có thể gọi lại."
   },
   {
    "q": "A company has 40,000 active shipments at once, and each shipment's events must be processed in order. The SQS FIFO queue uses the fixed message group ID \"status-updates\", and the backlog grows every afternoon while Lambda concurrency is low. Which change clears the backlog while preserving the required ordering?",
    "options": [
-    "Use the shipment ID as the message group ID",
-    "Raise the Lambda function's reserved concurrency",
-    "Enable high throughput mode",
-    "Move to an SQS standard queue and sort by timestamp in the consumer"
+    "Use the shipment ID as the FIFO message group ID so different shipments process concurrently",
+    "Increase Lambda reserved concurrency while retaining the single message group ID for all shipments",
+    "Enable high-throughput FIFO with the existing constant message group ID and batch the sends",
+    "Deliver notifications through SQS standard and sort each retrieved batch by its timestamp"
    ],
    "answer": [
     0
    ],
-   "explain": "One message group delivers to one consumer at a time, so extra concurrency sits idle, and high throughput mode has nothing to spread when there is only one group. With the shipment ID, order is kept per shipment and 40,000 groups run in parallel. A standard queue loses ordering."
+   "explain": "A bảo toàn thứ tự từng shipment, tăng độ song song. B và C vẫn nối đuôi một group. D sort từng batch không giữ thứ tự sau giao lại."
   },
   {
    "q": "2,000 trucks each send telemetry readings every second. Three teams (routing, maintenance, data science) consume independently, readings from each truck must be processed in order, and data science must reprocess the previous 7 days of data. Which design fits?",
    "options": [
-    "An EventBridge custom bus with an archive, replaying events when needed",
-    "An SNS standard topic fanning out to three SQS standard queues",
-    "One SQS FIFO queue per team, with the producer writing to all three",
-    "Kinesis Data Streams partitioned by truck ID, with retention extended to 7 days"
+    "Use EventBridge archive and replay with routing rules that deliver each truck's events to the teams",
+    "Use SNS standard fan-out with a seven-day retention setting on three SQS standard queues",
+    "Write each reading to one FIFO queue per team with independent processing and deletion after successful work",
+    "Partition Kinesis Data Streams by truck ID and retain seven days of events for independent consumers"
    ],
    "answer": [
     3
    ],
-   "explain": "Several independent consumers, reprocessing history and per-entity order all point to a stream. EventBridge guarantees no ordering; SNS/SQS standard do not keep order; FIFO queues couple the producer to every team and delete messages once processed, so nothing can be replayed."
+   "explain": "D có thứ tự theo truck khi publish đúng thứ tự và đọc lại theo consumer. A replay không bảo đảm thứ tự truck. B retention không sửa ordering. C message đã xóa không replay được."
   },
   {
    "q": "A platform account publishes events to a custom bus in eu-west-1. A team in another account, in the same Region, owns an SQS queue and wants these events without creating or managing any EventBridge resources, with the LEAST operational overhead. Which solution?",
    "options": [
-    "A rule in the platform account targeting the queue directly, with a queue policy allowing the rule",
-    "A rule targeting the other account's default bus, plus a rule there targeting the queue",
-    "A Lambda function in the platform account that assumes a role and calls SendMessage",
-    "An SNS topic in the platform account with the queue subscribed to it"
+    "Target the cross-account SQS queue directly from the platform rule using a scoped execution role and queue policy",
+    "Send events to a bus in the queue account and deploy a local rule to forward them to the queue",
+    "Invoke a producer-account Lambda function that assumes a queue-account role and sends messages",
+    "Add an SNS topic in the platform account and deliver matched events through its subscription to the queue"
    ],
    "answer": [
     0
    ],
-   "explain": "Since January 2025 EventBridge supports direct cross-account targets (same Region) for SQS, Lambda, SNS, Kinesis and API Gateway: one rule and one queue policy. Bus to bus needs a rule in the receiving account. Lambda is custom code. SNS adds a service and a policy for no benefit."
+   "explain": "A chỉ cần rule gửi trực tiếp cùng Region với quyền hai phía. B bắt account nhận quản EventBridge. C thêm code và role path. D thêm topic và subscription."
   },
   {
    "q": "Order services publish to a custom bus in us-east-1, and a rule already forwards every event to a bus of the same name in us-west-2. During an EventBridge impairment in us-east-1, producers received errors and orders were lost. The business wants publishing to continue automatically in a future impairment and to return to us-east-1 automatically afterwards. What should be implemented?",
    "options": [
-    "Add a dead-letter queue to the forwarding rule",
-    "Put a Route 53 failover record in front of the EventBridge API endpoints",
-    "An EventBridge global endpoint with a Route 53 health check and event replication enabled",
-    "Have every producer publish each event to both Regions"
+    "Give the primary forwarding rule a dead-letter queue for events it cannot send to the other Region",
+    "Keep the existing forwarding and add producer retries against the original regional API endpoint",
+    "Use an EventBridge global endpoint with a Route 53 health check and event replication enabled",
+    "Publish every order to both regional buses from each producer and let consumers suppress duplicates"
    ],
    "answer": [
     2
    ],
-   "explain": "The failure happened at ingestion (PutEvents), before any rule ran, so a rule's DLQ is useless. You cannot place your own DNS record in front of AWS service endpoints. Publishing to both Regions duplicates events and pushes failover logic into every producer. A global endpoint fails ingestion over, and replication allows automatic failback."
+   "explain": "C đổi nơi nhận cả khi publish chính lỗi, replication hỗ trợ quay lại. A chỉ xử lý sau khi primary nhận event. B không đi khỏi Region lỗi. D tạo hai đường publish thay vì failover và failback tự động một endpoint."
   },
   {
    "q": "A booking website runs on an EC2 Auto Scaling group behind an ALB with sticky sessions, and shopping carts are held in instance memory. After scale-in events and deployments, customers lose their carts and are logged out. The company wants to keep scaling aggressively. Which change prevents the lost sessions?",
    "options": [
-    "Increase the target group's deregistration delay to 30 minutes",
-    "Store sessions in Amazon ElastiCache and disable stickiness",
-    "Switch to a Network Load Balancer with source IP affinity",
-    "Use larger instances so scaling happens less often"
+    "Increase the ALB deregistration delay while keeping shopping carts in each instance's memory",
+    "Store cart and login sessions in shared ElastiCache and remove dependence on ALB stickiness",
+    "Use NLB source-IP affinity so repeated requests return to the same instance while it is healthy",
+    "Set a larger ASG minimum and retain the existing sticky sessions to reduce instance churn"
    ],
    "answer": [
     1
    ],
-   "explain": "State has to leave the instance: with sessions in a shared store, any instance can serve any user. Deregistration delay only lets in-flight requests finish, and the memory is still lost. NLB source IP affinity is another form of stickiness (and worse behind shared NAT). Larger instances reduce the loss but do not remove it, and contradict the wish to scale aggressively."
+   "explain": "B dữ liệu còn khi target thay. A giữ kết nối trong thời gian drain nhưng không chuyển state. C target mất vẫn mất cart. D giảm churn không loại bỏ mất phiên."
   },
   {
    "q": "A customer portal runs active-active in eu-west-1 and us-east-1 with Route 53 latency routing. Users update session data constantly; changes must be visible in the other Region within about a second, and sessions must survive a node failure. Which session store meets these requirements?",
    "options": [
-    "An ElastiCache Global Datastore spanning both Regions",
-    "A separate ElastiCache cluster in each Region",
-    "A DynamoDB global table with TTL on the session item",
-    "An S3 bucket in each Region with Cross-Region Replication"
+    "Use ElastiCache Global Datastore with one write primary and local reads in both regions",
+    "Use a separate writable ElastiCache cluster in each Region and disable cross-Region replication",
+    "Store sessions in a DynamoDB MREC global table with per-session TTL and local reads and writes",
+    "Replicate session objects in both directions with S3 Cross-Region Replication and read them regionally"
    ],
    "answer": [
     2
    ],
-   "explain": "Global tables accept writes in both Regions, typically replicate within about a second, and are durable. Global Datastore secondaries are read-only, so session writes in the second Region fail. Separate clusters do not replicate. S3 replication is asynchronous, can take minutes, and is not a session store."
+   "explain": "C hỗ trợ ghi hai nơi, replication thường dưới một giây và lưu đa AZ. A Region phụ không ghi trực tiếp. B không chia cập nhật. D replication object không nhắm độ trễ cập nhật phiên này."
   },
   {
    "q": "A claims workflow validates a claim, waits for a surveyor's report (up to three weeks), then pays through a payments API that is not idempotent. Auditors need the execution history. Which approach is correct?",
    "options": [
-    "An asynchronous Express workflow with a Wait state",
-    "A synchronous Express workflow invoked from API Gateway",
-    "A Lambda function that polls for the report periodically",
-    "A Standard workflow using a task token callback for the report"
+    "Use an asynchronous Express workflow with a Wait state and log each survey status to CloudWatch",
+    "Use a synchronous Express workflow and wait for the report inside the request made by API Gateway",
+    "Use scheduled Lambda polling with state and audit events recorded in a DynamoDB table",
+    "Use a Standard workflow with a report callback and an audited payment task with retries disabled"
    ],
    "answer": [
     3
    ],
-   "explain": "Three weeks exceeds the 5-minute Express limit; asynchronous Express is at-least-once and could pay twice; synchronous Express has no execution history for auditors. A polling Lambda costs money and holds no durable state. Standard waits on a callback with no compute charge, runs exactly once and keeps history."
+   "explain": "D hỗ trợ chờ dài và lịch sử thực thi. Xác minh thanh toán trước khi xử lý lại kết quả không rõ. A và B quá ngắn. C phải tự giữ trạng thái và lịch sử quy trình."
   },
   {
    "q": "A team owns a Python onboarding process deployed as Lambda functions. It must pause for up to 7 days while a customer uploads documents. The team wants the whole workflow in its existing codebase and test suite, does not want to learn Amazon States Language, and must not pay for compute while waiting. Which solution needs the LEAST change?",
    "options": [
-    "Rewrite the process as a Step Functions Standard workflow with a callback",
-    "A Lambda durable function, with a step for each stage and a wait for the upload callback",
-    "Re-enqueue a message on an SQS delay queue until the documents arrive",
-    "An EventBridge Scheduler schedule that invokes the function daily to check progress"
+    "Move each stage into a Step Functions Standard workflow with an approval task token",
+    "Use Python Lambda durable steps and wait for a document upload callback without active compute",
+    "Re-enqueue status messages with SQS delay until the documents appear and resume in Lambda",
+    "Schedule daily Lambda invocations to read onboarding state from DynamoDB and check for the file"
    ],
    "answer": [
     1
    ],
-   "explain": "Durable functions keep the workflow in Python, checkpoint each step, and waits carry no compute charge. Step Functions is technically sound but forces States Language, which the team ruled out. SQS delay tops out at 15 minutes, so it becomes hundreds of re-enqueues with hand-built state. A daily check needs state stored and reloaded by hand and lags by up to a day."
+   "explain": "B giữ cùng code Python và checkpoint chờ. A đổi sang ASL. C và D phải tự nối trạng thái và trả tiền cho các lượt poll."
   },
   {
    "q": "A live tracking page receives shipment positions through an API Gateway WebSocket API, and dispatchers keep the page open all day. The page stops updating roughly every 2 hours, and quiet shipments stop updating after about 10 minutes without a position change. What should be done?",
    "options": [
-    "Request a quota increase for WebSocket connection duration and idle timeout",
-    "Increase the timeout of the Lambda function behind the $default route",
-    "Have the client send periodic heartbeat messages and reconnect automatically when closed",
-    "Replace the WebSocket API with a REST API that the page polls every second"
+    "Adjust API Gateway stage throttles and retain the page's original persistent connection code",
+    "Increase the backend Lambda timeout and let the current WebSocket connection remain open",
+    "Send WebSocket heartbeats before idle timeout and automatically reconnect and resubscribe after closure",
+    "Replace the page's WebSocket client with a scheduled REST poll to fetch the most recent position"
    ],
    "answer": [
     2
    ],
-   "explain": "2 hours and 10 minutes are fixed limits and cannot be adjusted. A heartbeat keeps quiet connections alive and auto-reconnect handles the close at 2 hours. The Lambda timeout is irrelevant because API Gateway holds the socket. Polling every second adds cost and load for a worse experience."
+   "explain": "C xử lý cả idle lẫn trần kết nối. A đổi thông lượng thay vì thời lượng. B Lambda timeout không đổi vòng đời socket. D đổi mô hình push thành nhiều request poll."
   }
  ],
  "sections": [
@@ -502,7 +502,7 @@
      ]
     ]
    },
-   "exam": "Long-running, human approval, exactly-once: Standard. High-volume, short, event-processing bursts: Express.\n\nCallbacks and .sync jobs exist only in Standard. Waiting on anything external rules Express out.",
+   "exam": "Long-running, human approval, exactly-once: Standard. High-volume, short, event-processing bursts: Express.\n\nCallbacks and .sync job integrations require Standard. Express can call supported external services with request-response integration within its five-minute limit.",
    "arch": {
     "title": "Design a Step Functions workflow",
     "slide": 433,
@@ -1182,7 +1182,7 @@
    "points": [
     "**Replay from the start**: Lambda reruns your code and substitutes stored results for completed steps.",
     "Code must be **deterministic**: no random values or clock reads outside a step.",
-    "Side effects go inside steps, so a completed step never runs again.",
+    "Put side effects inside steps and design them for retries: a step can be retried after a failure, including an uncertain external side effect.",
     "Durable execution timeout defaults to 24 hours. Asynchronous durable executions can run for up to one year. For synchronous invocation through Invoke or a function URL, set a timeout of at most 30 minutes. History retention defaults to 14 days and is configurable from 1 to 90 days.",
     "Cross-account invoke of another function is not supported."
    ],
@@ -1950,7 +1950,7 @@
    "body": "If a consumer does not finish a message before the visibility timeout, the message returns to the queue. A **redrive policy** sets **maxReceiveCount**: once a message has been received that many times without deletion, SQS moves it to a **dead-letter queue (DLQ)** for inspection.",
    "points": [
     "The DLQ of a **FIFO queue must be FIFO**; the DLQ of a **standard queue must be standard**.",
-    "Retention keeps counting from the original enqueue time, so set the DLQ retention **longer than the source queue** (up to 14 days) or the messages expire before anyone looks.",
+    "For standard queues, retention counts from the original enqueue time; for FIFO queues the timestamp resets on transfer to the DLQ. Set the DLQ retention **longer than the source queue** where possible (up to 14 days).",
     "**Redrive to source** (or to any other queue) lets you move DLQ messages back in batches after fixing the bug, with no custom code.",
     "Alarm on the DLQ depth so a poison message does not go unnoticed."
    ],
@@ -3224,12 +3224,12 @@
      [
       "FIFO topic",
       "Ordering by message group ID; deduplication ID or content-based deduplication",
-      "Subscribers are SQS FIFO queues; throughput matches SQS FIFO"
+      "Subscribers can be SQS FIFO or standard queues; standard queues may deliver out of order or more than once"
      ],
      [
       "SNS FIFO + SQS FIFO",
       "Fan-out with ordering and dedup",
-      "Choose it when many consumers need both order and no duplicates"
+      "Use it for ordered, deduplicated fan-out; exactly-once conditions include no subscription filtering and timely queue processing"
      ]
     ]
    },
@@ -3516,7 +3516,7 @@
     "head": [
      "",
      "AWS managed endpoints (Lambda, SQS, Firehose)",
-     "Customer managed endpoints (HTTP/S, email, SMS)"
+     "SMTP, SMS and mobile push endpoints"
     ],
     "rows": [
      [
@@ -3547,7 +3547,7 @@
     ]
    },
    "points": [
-    "**Custom delivery policies** are supported **only for HTTP/S** endpoints (retry counts, delays, backoff function, throttling).",
+    "**Custom delivery policies** are supported **only for HTTP/S** endpoints (retry counts, delays, backoff function, throttling); total HTTP/S retry time cannot exceed one hour.",
     "After the policy is exhausted, an undelivered message is **discarded** unless a **DLQ** is attached.",
     "A DLQ is an **SQS queue** (an SQS FIFO queue for a FIFO topic) and is attached to the **subscription**, not to the topic."
    ],
@@ -3624,14 +3624,14 @@
      {
       "from": "e",
       "to": "q",
-      "label": "Retry exhausted",
+      "label": "Delivery failed",
       "dash": true,
       "n": "3"
      },
      {
       "from": "h",
       "to": "r",
-      "label": "Retry exhausted",
+      "label": "Delivery failed",
       "dash": true,
       "n": "3"
      }
@@ -3663,7 +3663,7 @@
      },
      {
       "title": "Capture undelivered events",
-      "text": "Configure the SQS DLQ on the subscription. It receives failed deliveries after the retry policy is exhausted.",
+      "text": "Configure the SQS DLQ on the subscription. Client-side errors can go directly to the DLQ; server-side errors go there after retries are exhausted.",
       "nodes": [
        "e",
        "q",
@@ -3859,7 +3859,7 @@
   {
    "heading": "Event delivery takeaways",
    "points": [
-    "At least once everywhere. Duplicate effects are fixed in the consumer, with a business key.",
+    "Delivery guarantees vary by service and configuration. Protect side effects against retries with an idempotency key.",
     "Ordering is always scoped: message group ID or partition key, never global.",
     "Stream for many readers and replay, queue for one worker pool.",
     "Direct cross-account targets since January 2025. Cross-Region always needs a bus.",

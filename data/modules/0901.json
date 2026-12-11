@@ -67,11 +67,11 @@
  "traps": [
   "EC2 memory and disk utilisation are not built-in metrics; detailed monitoring only changes the interval to 1 minute and does not add them.",
   "S3 export (CreateExportTask) is a batch operation with delays up to 12 hours; it is the wrong answer for near-real-time delivery. Subscription filters are the right one, and allow at most 2 per log group.",
-  "CloudWatch alarms cannot invoke Lambda or Step Functions directly; use SNS or an EventBridge rule on the alarm state change.",
+  "CloudWatch alarms can invoke Lambda directly. To start a Step Functions workflow, use an EventBridge rule on the alarm state change.",
   "Metric filters are not retroactive: they count only events ingested after the filter is created.",
   "Log group retention defaults to never expire, and it is set per log group, not once for the account.",
   "EventBridge Health rules can receive both public and account-specific events. Filter using eventScopeCode. The old Personal Health Dashboard name is now AWS Health Dashboard.",
-  "Cross-account observability only views data in place; to send logs to a SIEM or archive you need subscription filters (copy and stream).",
+  "Cross-account observability lets a monitoring account query source logs and metrics; traces and metric metadata are copied. To send logs to a SIEM, use subscription filters.",
   "The X-Ray SDK and daemon are in maintenance mode with end of support in February 2027: use OpenTelemetry through ADOT for new instrumentation.",
   "CloudTrail and VPC Flow Logs are not application tracing or logs: do not pick them for application traces or logs.",
   "Logs kept for years and rarely read do not belong in CloudWatch Logs Standard or Infrequent Access; export to S3 and use a lifecycle rule to Glacier Deep Archive.",
@@ -92,7 +92,7 @@
   },
   {
    "q": "What can a CloudWatch alarm do directly?",
-   "a": "Run EC2 actions (stop, terminate, reboot, recover), an Auto Scaling policy, or notify SNS; everything else goes via EventBridge or SNS."
+   "a": "Run EC2 actions (stop, terminate, reboot, recover), an Auto Scaling policy, notify SNS, invoke Lambda, or create an OpsItem; alarm state changes also go to EventBridge."
   },
   {
    "q": "What is a composite alarm for?",
@@ -171,7 +171,7 @@
    "a": "A cluster setting with enhanced observability."
   },
   {
-   "q": "How do you see metrics, logs and traces from many accounts in one place without copying?",
+   "q": "How do you see metrics, logs and traces from many accounts in one monitoring account without building a log pipeline?",
    "a": "CloudWatch cross-account observability: a monitoring account linked to the source accounts."
   },
   {
@@ -180,7 +180,7 @@
   },
   {
    "q": "What is the cheapest way to keep logs 7 years, read rarely, with results accepted within a day?",
-   "a": "Firehose to S3, then a lifecycle rule to S3 Glacier Deep Archive (retrieval within 12 hours)."
+   "a": "Firehose to S3, then a lifecycle rule to S3 Glacier Deep Archive (standard retrieval typically within 12 hours)."
   },
   {
    "q": "How do you emit custom metrics from Lambda without calling the CloudWatch API?",
@@ -195,147 +195,147 @@
   {
    "q": "A company runs a fleet of EC2 instances and wants an alarm on memory utilisation that notifies the operations team. Dashboards show CPU and network, but no memory data. What should be done?",
    "options": [
-    "Enable detailed monitoring on the instances and alarm on the MemoryUtilization metric",
-    "Install the CloudWatch agent to publish memory as a custom metric and create an alarm that notifies an SNS topic",
-    "Create a metric filter on the VPC Flow Logs for memory events",
-    "Use AWS X-Ray to trace memory allocation"
+    "Enable EC2 detailed monitoring and use its one-minute built-in host statistics for the memory alarm",
+    "Publish memory usage with the CloudWatch agent and configure a metric alarm with an SNS action",
+    "Set a Logs Insights query over VPC Flow Logs to infer memory pressure from traffic rates",
+    "Create an X-Ray service-level latency alarm and infer memory saturation from slower requests"
    ],
    "answer": [
     1
    ],
-   "explain": "Memory is inside the guest OS and not published by EC2, so the agent must send it as a custom metric. Detailed monitoring only shortens the interval of the existing metrics. Flow Logs describe network traffic, and X-Ray traces requests, not memory."
+   "explain": "B gửi số đo bộ nhớ thật và thông báo. A detailed monitoring không thêm hệ điều hành memory. C và D dùng tín hiệu khác, không có phần trăm RAM."
   },
   {
    "q": "A bank must centralise logs from application accounts in two Regions into a log archive account, in near real time, stored in S3. New accounts join the Organization regularly, and operations wants the least manual work. Which design meets this?",
    "options": [
-    "Schedule CreateExportTask in each account every hour",
-    "Use subscription filters to a CloudWatch Logs destination in the archive account backed by Data Firehose to S3, with a destination policy allowing the Organization",
-    "Install a cron job on each instance that copies log files to an S3 bucket",
-    "Create a Lambda in each account that polls GetLogEvents"
+    "Schedule CloudWatch Logs export tasks in each account and deliver the hourly exports to the archive bucket",
+    "Use account-level subscriptions to regional archive-account destinations backed by Data Firehose writing to S3",
+    "Link each workload account to a monitoring account with CloudWatch cross-account observability and query logs centrally",
+    "Use CloudWatch Logs centralization to copy the log groups and retain them in the archive account's CloudWatch Logs"
    ],
    "answer": [
     1
    ],
-   "explain": "Subscription filters stream continuously and a destination policy with the organisation ID covers new accounts. Export tasks are batch (up to 12 hours delay, one active task at a time), cron copy and polling Lambdas are custom code to maintain and miss the managed path."
+   "explain": "B stream với độ trễ nhỏ vào S3, triển khai policy cấp account trong onboarding và ủy quyền org cho destination. A export theo lô. C không sao chép. D thiếu S3."
   },
   {
    "q": "An e-commerce site must detect a broken checkout login flow within a minute, even at 3 a.m. when almost no real users are online, and must page the on-call engineer. What should the architect use?",
    "options": [
-    "A CloudWatch alarm on the ALB request count metric",
-    "CloudWatch Synthetics canary using the GUI workflow blueprint, with an alarm on its success metric and an SNS notification",
-    "X-Ray sampling rules set to 100 percent",
-    "A CloudWatch Logs Insights query run each morning"
+    "Alarm on ALB request counts and page if checkout traffic falls below a threshold overnight",
+    "Run a one-minute CloudWatch Synthetics checkout canary and page via an SNS action on failure",
+    "Sample all real checkout requests with X-Ray and page on traced sign-in errors",
+    "Use Route 53 health checks on the storefront landing page and send SNS notifications when it fails"
    ],
    "answer": [
     1
    ],
-   "explain": "A canary exercises the flow regardless of traffic; the GUI workflow blueprint handles forms. Low traffic makes request-count alarms unreliable, X-Ray only traces real requests, and a morning Insights query is not a one-minute detection."
+   "explain": "B tạo giao dịch test cả khi không có khách. A và C phụ thuộc traffic thật. D không thử checkout login."
   },
   {
    "q": "A CloudWatch alarm for a failing queue consumer must start an AWS Step Functions workflow that runs remediation steps. How should it be connected?",
    "options": [
-    "Configure the alarm action to invoke the state machine",
-    "Create an EventBridge rule that matches the alarm's state change to ALARM and targets the state machine",
-    "Add the state machine ARN as a subscriber to the Auto Scaling policy",
-    "Use a metric filter on the alarm"
+    "Publish the alarm's state change to SNS and alert an operator to start the runbook workflow",
+    "Match the ALARM transition in EventBridge and grant its target role Step Functions StartExecution",
+    "Match incoming CloudWatch metric samples in a Lambda worker and start the workflow on every sample",
+    "Schedule the state machine to run remediation every five minutes regardless of the alarm state"
    ],
    "answer": [
     1
    ],
-   "explain": "Alarms support EC2, Auto Scaling and SNS actions directly. Anything else is reached with an EventBridge rule on the alarm state-change event, which can target Step Functions."
+   "explain": "B dùng đúng transition để kích workflow và cấp quyền gọi. A cần người bấm. C không lọc state. D không căn theo alarm."
   },
   {
    "q": "Operations wants an email whenever AWS schedules maintenance or a retirement on EC2 instances in the company's accounts. Which solution is correct?",
    "options": [
-    "A CloudWatch alarm on StatusCheckFailed",
-    "An EventBridge rule that matches AWS Health events and targets an SNS topic",
-    "A scheduled Lambda that scrapes the public Service Health Dashboard",
-    "An AWS Config rule for instance age"
+    "Create a CloudWatch status-check alarm and publish a notification when an EC2 host becomes impaired",
+    "Match account-specific AWS Health EC2 maintenance events in EventBridge and notify through SNS",
+    "Poll the public AWS Health dashboard for general service disruptions and email the list",
+    "Apply an AWS Config age rule to EC2 instances and notify when planned lifecycle thresholds are crossed"
    ],
    "answer": [
     1
    ],
-   "explain": "Maintenance and retirement are AWS Health events for the account; EventBridge matches them and SNS notifies. A status check alarm fires after something has already failed. The public view covers service health. For this requirement, match account-specific Health events using eventScopeCode. Config rules check configuration, not AWS plans."
+   "explain": "B ghi event bảo trì tài khoản kể cả trước khi lỗi. A xảy ra khi health check hỏng. C thông báo public không chứa lịch riêng. D tuổi instance không xác định retirement."
   },
   {
    "q": "A bug in a downstream consumer discarded three hours of events delivered through a custom EventBridge bus. The consumer is fixed. How can the events be processed again without asking producers to resend them? (Choose TWO.)",
    "options": [
-    "An archive had been created on the event bus before the incident",
-    "Replay the archived events for the affected time window into the bus",
-    "Use the schema registry to regenerate the events",
-    "Enable dead-letter queues retroactively on the rule",
-    "Re-run the CloudWatch alarms"
+    "Retain matching events in an EventBridge archive created before the affected interval",
+    "Replay the selected archived time range to the originating EventBridge event bus",
+    "Use EventBridge Schema Registry to regenerate example events from the stored schemas",
+    "Add a dead-letter queue to the now-fixed target rule and redrive failed target deliveries",
+    "Reissue the success and error notifications collected by CloudWatch for the same time window"
    ],
    "answer": [
     0,
     1
    ],
-   "explain": "An archive stores events as they arrive and replay re-sends a time window to the bus. The schema registry describes structure only. A dead-letter queue only captures failures after it is configured. Alarms do not store events."
+   "explain": "A và B giữ payload thật và đưa nó lại vào bus. C schema không có giá trị cũ. D không lưu lại sự kiện đã giao thành công. E alarm không phải bản ghi gốc."
   },
   {
    "q": "A retailer is adding distributed tracing to 40 services on ECS and Lambda. The lead developer proposes the X-Ray SDK and daemon, which an older project used. The company wants instrumentation it will not need to replace, and may later send traces to a second tool. What should the architect recommend?",
    "options": [
-    "The X-Ray SDK and daemon, as proposed",
-    "CloudTrail data events",
-    "VPC Flow Logs with Athena",
-    "OpenTelemetry instrumentation through ADOT, sending traces to X-Ray and CloudWatch"
+    "Use the X-Ray SDK in each service and maintain the X-Ray daemon integration per runtime",
+    "Enable CloudTrail data events and collect resource operations by request principal",
+    "Enable VPC Flow Logs on task ENIs and reconstruct network paths from logs in Athena",
+    "Instrument with AWS Distro for OpenTelemetry and export traces through the supported backends"
    ],
    "answer": [
     3
    ],
-   "explain": "ADOT and OpenTelemetry are the supported, vendor-neutral path and can export to several tools. The X-Ray SDK is in maintenance mode with end of support in February 2027; CloudTrail is API audit; Flow Logs are network records."
+   "explain": "D giữ chuẩn mở và linh hoạt đích trace. A gắn SDK cũ theo một backend. B audit API không chứa span. C metadata mạng không có trace ứng dụng."
   },
   {
-   "q": "A company has 60 workload accounts. During incidents, operators switch roles between accounts to read dashboards, logs and traces. The operations team wants one place to search and correlate all three signals across accounts, without copying the data. What should they implement?",
+   "q": "A company has 60 workload accounts. During incidents, operators switch roles between accounts to read dashboards, logs and traces. The operations team wants one place to search and correlate all three signals across accounts, without building a log-copy pipeline. What should they implement?",
    "options": [
-    "A dashboard in each account",
-    "Subscription filters sending all logs to a central account",
-    "CloudWatch cross-account observability, with a central monitoring account linked to every workload account",
-    "Amazon OpenSearch Service with every log copied in"
+    "Build separate CloudWatch dashboards in each workload account and grant responders read roles",
+    "Send each account's application logs to a central copy via CloudWatch Logs subscriptions",
+    "Link workload accounts to a monitoring account through CloudWatch cross-account observability",
+    "Index copies of workload log and trace records in a shared OpenSearch Service domain"
    ],
    "answer": [
     2
    ],
-   "explain": "Cross-account observability views metrics, logs and traces in place from one location. Per-account dashboards still mean switching accounts; subscriptions copy logs only; OpenSearch copies data and adds a cluster."
+   "explain": "C truy cập ba tín hiệu qua link mà không copy. A cần chuyển account. B và D sao chép dữ liệu và không đủ cả ba tín hiệu."
   },
   {
    "q": "A security team runs a SIEM in a dedicated security account. It needs every application log group in 60 accounts streamed to it in near real time, and new log groups must be included automatically. What should they configure?",
    "options": [
-    "Cross-account observability linking every account",
-    "Account-level subscription filters in each account, sending to a cross-account destination backed by Kinesis Data Streams in the security account",
-    "A daily export of log groups to S3",
-    "A CloudTrail organisation trail"
+    "Link all workload accounts to a monitoring account and let responders read source log groups on demand",
+    "Use account-level CloudWatch Logs subscriptions to a cross-account destination backed by central Kinesis Data Streams",
+    "Create log-group-level subscription filters for current application logs and send them to the SIEM",
+    "Export log groups to central S3 daily and import them into the security data pipeline"
    ],
    "answer": [
     1
    ],
-   "explain": "Account-level subscription filters cover every log group, new ones included, and stream to Kinesis. Cross-account observability only views data; a daily export is not near real time; CloudTrail holds API events, not application logs."
+   "explain": "B bao phủ log group mới và stream nhanh. A không cung cấp stream. C bỏ nhóm mới. D chậm đến lần export."
   },
   {
    "q": "Payment application logs must be kept for seven years. After 90 days they are read only for audits, about once a year, and auditors accept results within a day. The company wants the lowest storage cost. What should the architect design?",
    "options": [
-    "Stream logs through Firehose to S3, with a lifecycle rule moving objects to S3 Glacier Deep Archive after 90 days",
-    "Set CloudWatch Logs retention to seven years",
-    "Use the CloudWatch Logs Infrequent Access class for seven years",
-    "Store logs in S3 Glacier Instant Retrieval"
+    "Deliver logs to S3 through Firehose and transition them to Glacier Deep Archive after 90 days",
+    "Retain the application logs for seven years in CloudWatch Logs Standard",
+    "Send logs to the CloudWatch Logs Infrequent Access class and use seven-year retention",
+    "Archive the logs in S3 Glacier Instant Retrieval for the full retention period"
    ],
    "answer": [
     0
    ],
-   "explain": "Deep Archive is the lowest cost and its 12-hour retrieval meets the one-day need. Logs Infrequent Access and Standard are far more expensive over seven years; Glacier Instant pays for millisecond access nobody needs."
+   "explain": "A phù hợp đọc hiếm và chờ phục hồi, chi phí lưu thấp. B và C giữ khả năng truy vấn nóng. D trả thêm để lấy ngay."
   },
   {
    "q": "A checkout Lambda function needs custom metrics for basket value and payment provider, broken down by several dimensions. Calling the CloudWatch API on every invocation added latency and throttling errors. What should the architect recommend?",
    "options": [
-    "Batch PutMetricData calls in a background thread",
-    "Write the values to DynamoDB and graph them later",
-    "Use X-Ray annotations",
-    "Write the metrics as structured log lines in CloudWatch embedded metric format"
+    "Batch PutMetricData calls in a background thread and wait for a flush before invocation completion",
+    "Write order and payment metrics into DynamoDB and have a scheduled exporter emit CloudWatch samples",
+    "Add order value and provider to X-Ray annotations and use trace search to inspect aggregate patterns",
+    "Emit Embedded Metric Format JSON records with the required keys and dimensions in the Lambda logs"
    ],
    "answer": [
     3
    ],
-   "explain": "Embedded metric format writes logs asynchronously and CloudWatch extracts the metrics, with no API calls. A background thread may be frozen before it sends; DynamoDB builds a metrics system by hand; X-Ray annotations index traces and are not metrics."
+   "explain": "D tạo CloudWatch metrics từ log. A vẫn gọi API và đợi. B thêm lượt ghi và pipeline. C annotation không tạo chuỗi metric."
   }
  ],
  "sections": [
@@ -420,13 +420,13 @@
     "**Composite alarms** combine other alarms with AND, OR and NOT so a page fires only when several symptoms agree, which cuts alert noise.",
     "**Anomaly detection alarms** compare a metric to a learned band instead of a fixed threshold.",
     "EC2 alarm actions: **stop, terminate, reboot, recover**. Recover (for a failed system status check) moves the instance to new hardware and keeps its instance ID, private IP, Elastic IP and metadata.",
-    "Other direct actions: **EC2 Auto Scaling policy** and **SNS topic**. Alarms can also create a Systems Manager OpsItem."
+    "Other direct actions include an **EC2 Auto Scaling policy**, **SNS topic**, **Lambda function**, and Systems Manager OpsItem creation."
    ],
-   "exam": "An alarm cannot call Lambda, SQS or Step Functions directly. Go through SNS, or let EventBridge intercept the alarm state-change event."
+   "exam": "An alarm can invoke Lambda directly. For SQS or Step Functions, use SNS or an EventBridge rule on the alarm state-change event."
   },
   {
    "heading": "Alarm integrations",
-   "body": "Three direct actions, plus one indirection that opens everything else.",
+   "body": "Several direct actions are available; EventBridge routes alarm state changes to additional targets.",
    "table": {
     "head": [
      "Path",
@@ -887,7 +887,7 @@
      ],
      [
       "S3 Standard-IA, Glacier Instant",
-      "Milliseconds, Athena",
+      "Objects retrieved in milliseconds; Athena query time varies",
       "Monthly analysis"
      ],
      [
@@ -897,7 +897,7 @@
      ],
      [
       "S3 Glacier Deep Archive",
-      "Within 12 hours",
+      "Standard restore typically within 12 hours; bulk typically within 48 hours",
       "Years of retention"
      ]
     ]
@@ -1437,7 +1437,7 @@
      ],
      [
       "Data",
-      "Metrics, logs and traces; no data copied",
+      "Source logs and metric datapoints remain in place; trace data and metric metadata are copied",
       "Logs only; destination is Kinesis, Firehose or Lambda"
      ],
      [
@@ -1455,10 +1455,10 @@
   },
   {
    "heading": "Worked scenario · Observability Foundations",
-   "body": "A retailer has 60 workload accounts. During incidents, operators switch roles between accounts to read dashboards, logs and traces. The operations team wants one place to search and correlate all three signals across accounts, without copying the data.",
+   "body": "A retailer has 60 workload accounts. During incidents, operators switch roles between accounts to read dashboards, logs and traces. The operations team wants one place to search and correlate all three signals across accounts, without building a log-copy pipeline.",
    "points": [
     "**Answer:** CloudWatch cross-account observability, with a central monitoring account linked to every workload account.",
-    "**Why:** Cross-account observability lets you view metrics, logs and traces in place from one location, with no data copied. Per-account dashboards still force account switching; subscription filters copy logs only (no metrics or traces); OpenSearch copies data and adds a cluster to run."
+    "**Why:** Cross-account observability lets you view the signals in one location; source logs and metric datapoints stay in place, while traces and metric metadata are copied. Per-account dashboards still force account switching; subscription filters copy logs only (no metrics or traces); OpenSearch copies data and adds a cluster to run."
    ]
   },
   {
@@ -1893,7 +1893,7 @@
     "**Aggregate events organisation-wide:** each account's rule targets a central event bus in another account or Region; the central bus has a resource-based policy that allows the sender accounts (or PrincipalOrgID).",
     "**Replay** re-sends archived events to test a fixed target or rebuild state after a bug.",
     "The **schema registry** lets developers download generated classes (for example in Java, Python or TypeScript) that know the event structure before writing code, and tracks schema versions.",
-    "Delivery is at-least-once and not ordered: build idempotent targets (see Lesson 7.1). Event payloads can be up to 1 MB."
+    "Classic rule delivery to targets can be retried and is not ordered, so build idempotent targets; FIFO subscribers on a Custom Event Bus offer ordered delivery within an event group. Source services deliver events to EventBridge either durably or on a best-effort basis. Event payloads can be up to 1 MB."
    ],
    "exam": "Reprocess past events after a bug fix means archive and replay. Know the event structure in advance means schema registry.",
    "arch": [
@@ -2627,7 +2627,7 @@
       "ADOT and OpenTelemetry"
      ],
      [
-      "One view of all accounts, no copying",
+      "One monitoring view across accounts",
       "Cross-account observability"
      ],
      [
@@ -2654,7 +2654,7 @@
    "heading": "Scenario: tracing and cross-account views",
    "points": [
     "Adding distributed tracing to 40 services on ECS and Lambda; the lead developer proposes the X-Ray SDK and daemon from an older project, but the company wants instrumentation it will not need to replace and may later send traces to a second tool: **OpenTelemetry through ADOT, sending traces to X-Ray and CloudWatch**. The X-Ray SDK is in maintenance mode with end of support in February 2027; CloudTrail is API audit; VPC Flow Logs are network records, not request traces.",
-    "60 workload accounts, and operators switch roles between accounts to read dashboards, logs and traces; they want one place to search and correlate all three signals without copying data: **CloudWatch cross-account observability with a central monitoring account linked to every workload account**. Per-account dashboards still mean switching accounts; subscriptions copy logs only, with no metrics or traces; OpenSearch copies data and adds a cluster to run."
+    "60 workload accounts, and operators switch roles between accounts to read dashboards, logs and traces; they want one place to search and correlate all three signals without building a log-copy pipeline: **CloudWatch cross-account observability with a central monitoring account linked to every workload account**. Per-account dashboards still mean switching accounts; subscriptions copy logs only, with no metrics or traces; OpenSearch copies data and adds a cluster to run."
    ]
   },
   {
@@ -2662,7 +2662,7 @@
    "points": [
     "A SIEM in a security account needs every application log group in 60 accounts streamed in near real time, with new log groups included automatically: **account-level subscription filters** in each account, sending to a cross-account destination backed by Kinesis Data Streams in the security account. Cross-account observability only views data and does not deliver it to a SIEM; a daily export is not near real time; CloudTrail holds API events, not application logs.",
     "EKS node metrics look healthy but checkouts are slow, and engineers cannot see which pods are short of memory or throttled; they want pod and container metrics with ready-made dashboards and minimal setup: install the **CloudWatch Observability add-on to enable Container Insights with enhanced observability**. PutMetricData needs code changes in every service and gives no dashboards; detailed monitoring only makes node metrics more frequent; Flow Logs are network records, not resource use.",
-    "Payment logs must be kept for seven years, are read only for audits about once a year after 90 days, and auditors accept results within a day, at the lowest storage cost: **a Firehose stream to S3, with a lifecycle rule moving objects to S3 Glacier Deep Archive after 90 days** (retrieval within 12 hours). Logs Infrequent Access is still far more expensive than Deep Archive storage; CloudWatch Standard retention is the most expensive way to store cold logs; Glacier Instant pays for millisecond access nobody needs.",
+    "Payment logs must be kept for seven years, are read only for audits about once a year after 90 days, and auditors accept results within a day, at the lowest storage cost: **a Firehose stream to S3, with a lifecycle rule moving objects to S3 Glacier Deep Archive after 90 days** (standard retrieval typically within 12 hours). Logs Infrequent Access is still far more expensive than Deep Archive storage; CloudWatch Standard retention is the most expensive way to store cold logs; Glacier Instant pays for millisecond access nobody needs.",
     "A checkout Lambda needs custom metrics (basket value, payment provider) with several dimensions, and calling the CloudWatch API on every invocation added latency and throttling: write the metrics as **structured log lines in CloudWatch embedded metric format**. Batching PutMetricData in a background thread fails because Lambda may freeze before the thread sends; DynamoDB builds a metrics system by hand; X-Ray annotations index traces and are not metrics."
    ]
   },

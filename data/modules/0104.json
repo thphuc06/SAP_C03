@@ -55,7 +55,7 @@
    "a": "Plus (threat protection). Essentials has managed login and passkeys; Lite has only core sign-in."
   },
   {
-   "q": "Which API Gateway authorizer for an HTTP API with tokens from any OIDC issuer?",
+   "q": "Which API Gateway authorizer for an HTTP API with compatible RSA-signed tokens from an OIDC issuer?",
    "a": "JWT authorizer. Cognito authorizer is for REST APIs; IAM authorization when callers are AWS roles (SigV4)."
   },
   {
@@ -76,74 +76,74 @@
   },
   {
    "q": "IAM or Verified Permissions for 'this dispatcher may approve a shipment of value X'?",
-   "a": "Verified Permissions (an application action). IAM governs only AWS API calls."
+   "a": "Verified Permissions (an application action). IAM can authorize AWS API requests, including API Gateway invocations; Verified Permissions models fine-grained application decisions."
   }
  ],
  "quiz": [
   {
    "q": "A driver app lets drivers sign in and upload proof-of-delivery photos straight to S3 using the AWS SDK, to avoid routing files through the backend. Each driver must write only to their own prefix. What should be implemented?",
    "options": [
-    "An IAM user for each driver with an access key",
-    "A Cognito user pool with an API Gateway Cognito authorizer",
-    "A Cognito user pool for sign-in, and an identity pool whose role policy uses the identity ID as a prefix variable",
-    "An identity pool with unauthenticated access only in the app"
+    "Give each driver scoped S3 access keys after sign-in and persist them on the mobile device",
+    "Authenticate drivers in Cognito and proxy the photo upload through a Cognito-authorized API Gateway API",
+    "Use a Cognito user pool and exchange sign-in tokens for identity-pool credentials scoped per driver prefix",
+    "Allow guests to write their own identity-pool prefixes and disconnect the upload identity from driver sign-in"
    ],
    "answer": [
     2
    ],
-   "explain": "Users calling an AWS service directly is the identity pool's purpose; the policy variable confines the prefix. An IAM user per driver means long-lived keys on thousands of phones. An API Gateway authorizer protects an API, but uploads would route through the backend. Unauthenticated access cannot tell drivers apart."
+   "explain": "C đúng vì gắn credential tạm với người đã đăng nhập và tải trực tiếp theo prefix. A giữ access key dài hạn trên máy. B đưa byte qua backend. D không ràng buộc prefix với danh tính tài xế đã xác thực."
   },
   {
    "q": "The backend systems of three logistics partners will call a rate API automatically, with no people involved. Each partner must receive tokens limited to the rate endpoints, and tokens must expire within an hour. What should be done?",
    "options": [
-    "API keys in an API Gateway usage plan for each partner",
-    "Managed login pages where partners sign in",
-    "An IAM user with access keys for each partner, rotated each day",
-    "A Cognito app client per partner using the client credentials grant, with custom scopes for the rate endpoints"
+    "Use partner-specific API keys and an API Gateway usage plan with quotas for rate lookups",
+    "Use a Cognito authorization code flow and direct partner staff through the hosted sign-in page",
+    "Issue per-partner IAM access keys, rotate them daily, and sign requests with IAM authentication",
+    "Use a Cognito client credentials app client per partner with rate scopes and short-lived tokens"
    ],
    "answer": [
     3
    ],
-   "explain": "Machine to machine, expiring tokens, limited scope means client credentials. API keys never expire and are not authorisation. Managed login is for people. IAM users are long-lived credentials and make partners principals in your account."
+   "explain": "D cấp token M2M riêng đúng scope và thời hạn. A API key không phải token hết hạn ngắn. B cần người đăng nhập. C key IAM dài hạn thay vì token có hạn."
   },
   {
    "q": "A customer portal uses a Cognito user pool on the Essentials plan and faces credential-stuffing attacks with passwords leaked from other sites. The company wants extra verification only when a sign-in looks risky, and to block known compromised passwords. What should be done?",
    "options": [
-    "Add an AWS WAF rate-based rule to the sign-in endpoint",
-    "Move the user pool to the Plus plan and enable threat protection with adaptive authentication",
-    "Turn on passwordless sign-in with passkeys",
-    "Add a pre-authentication Lambda trigger that counts failed attempts"
+    "Add a WAF rate-based rule to throttle bursts of sign-in attempts from individual IP addresses",
+    "Enable Cognito Plus threat protection with adaptive authentication and compromised-credential checks",
+    "Require passkey sign-in for all users and remove the existing password-based sign-in pathway",
+    "Add a pre-authentication Lambda trigger that applies additional checks based on prior failed login attempts"
    ],
    "answer": [
     1
    ],
-   "explain": "Adaptive authentication and compromised-credential detection are Plus plan features. A WAF rate limit slows bulk attempts but cannot judge risk per sign-in or spot leaked passwords. Passkeys are strong where adopted, but existing password users remain exposed. A pre-auth trigger is custom code with no risk scoring."
+   "explain": "B hỗ trợ kiểm rủi ro và thông tin xác thực bị lộ. A rate limit không kiểm mật khẩu lộ. C đổi luồng cho mọi lượt thay vì tăng kiểm khi rủi ro. D đếm lỗi không xác minh credential bị lộ."
   },
   {
    "q": "Rules deciding which dispatchers may approve which shipments depend on the dispatcher's region, role and the shipment's value. The rules are coded separately in six microservices and have drifted apart. Auditors want to review the rules in one place, and changes must not require redeploying services. What should be recommended?",
    "options": [
-    "A shared authorisation library imported by each service",
-    "Amazon Verified Permissions, with the rules as Cedar policies and services calling it for decisions",
-    "IAM policies attached to each dispatcher's role",
-    "Cognito groups for each combination of region and role"
+    "Package the approval rules in a shared library and redeploy services when the library changes",
+    "Centralize shipment approval rules in Cedar with Amazon Verified Permissions and authorize from each service",
+    "Attach dispatcher IAM policies to permit calls to each approval API by Region and action",
+    "Create Cognito groups for region and role and hard-code shipment value limits in each service"
    ],
    "answer": [
     1
    ],
-   "explain": "Verified Permissions gives one reviewable policy store, services ask at runtime, and rule changes need no redeploy. A shared library reduces drift but every change means redeploying six services. IAM governs AWS API calls, not application objects such as a shipment's value. Cognito groups cannot express a value and multiply groups."
+   "explain": "B đánh giá vai trò, Region và giá trị theo policy thay đổi độc lập. A cần deploy lại. C quyền gọi API không tự đánh giá giá trị lô hàng. D giá trị vẫn nằm trong code."
   },
   {
    "q": "A team runs a new EKS workload entirely on AWS Fargate. Its pods need to read from one DynamoDB table and write to one SQS queue. Each pod must have only those permissions, without long-lived credentials. How should the pods obtain AWS credentials?",
    "options": [
-    "EKS Pod Identity associations for the service account",
-    "The Fargate pod execution role, with DynamoDB and SQS permissions added",
-    "IAM roles for service accounts (IRSA), using the cluster's OIDC provider",
-    "Access keys mounted from a Kubernetes secret"
+    "Associate the workload's service account with an EKS Pod Identity role for the table and queue",
+    "Add the table and queue permissions to the EKS Fargate pod execution role used to start pods",
+    "Use IRSA with the EKS cluster OIDC provider and an IAM role scoped to the service account",
+    "Put DynamoDB- and SQS-scoped IAM access keys in a Kubernetes Secret mounted in the pod"
    ],
    "answer": [
     2
    ],
-   "explain": "Pod Identity is not supported for pods on Fargate; IRSA is supported, scoped per service account, with temporary credentials. The pod execution role is used by Fargate to pull images and write logs, not by the application. Access keys in a secret are long-lived credentials, which the scenario rules out."
+   "explain": "C cấp credential tạm đúng service account trên EKS Fargate. A Pod Identity Agent không chạy trên Fargate. B role khởi chạy pod không phải quyền app. D đưa key dài hạn vào pod."
   }
  ],
  "sections": [
@@ -202,7 +202,7 @@
      [
       "Client credentials",
       "Service to service, no user",
-      "Cognito charges per token issued"
+      "Machine-to-machine pricing includes app-client and token-request charges"
      ],
      [
       "Refresh token",
@@ -211,7 +211,7 @@
      ],
      [
       "Scopes",
-      "Any token",
+      "Access token",
       "Limit what the token allows"
      ]
     ]
@@ -258,7 +258,7 @@
      ],
      [
       "JWT authorizer",
-      "Tokens from any OIDC or OAuth issuer",
+      "Compatible RSA-signed JWTs from an OIDC or OAuth issuer",
       "HTTP API, standard tokens"
      ],
      [
@@ -466,7 +466,7 @@
     "**Identity source**: a Cognito user pool or OIDC provider, so tokens become principals.",
     "**API-linked policy stores** generate a Lambda authorizer for API Gateway.",
     "Rules on attributes: region, role, amount, tenant, combined with groups.",
-    "Authorizer decisions are cached for **120 seconds** by default; revocation lags."
+    "API-linked policy stores create an authorizer with **120-second** caching by default; revocation can lag until the cache expires."
    ],
    "exam": "Verified Permissions decides application actions. IAM still decides access to AWS resources.",
    "arch": {

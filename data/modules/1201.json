@@ -63,8 +63,8 @@
  },
  "example": {
   "scenario": "A manufacturer must move 400 servers and a 20 TB Oracle database to AWS in three months. The Oracle database will become Aurora PostgreSQL. A new Direct Connect link is being provisioned for the project. Separately, a plant has a 1 TB NAS holding engineering files that staff open over SMB every day; they should keep their familiar share while the data lives in S3. The CFO wants a cost case before approval, and the programme team needs to know which servers depend on each other.",
-  "answer": "Migration Evaluator for the business case; agent-based discovery for dependencies; SCT or DMS Schema Conversion plus DMS full load and CDC for the database; MGN for the 400 servers; an S3 File Gateway at the plant.",
-  "why": "Evaluator and agent-based discovery give the cost case and the dependency map. The database changes engine, so the schema must be converted before DMS copies the data and streams changes with CDC. MGN replicates servers continuously for minimal downtime. The plant keeps its SMB share through an S3 File Gateway, with the files stored as S3 objects. A Volume Gateway would store blocks, not files, and Tape Gateway only fits tape backup software. DMS full load alone would leave the database offline for too long."
+  "answer": "AWS Transform discovery and assessment for dependencies and the business case; SCT or DMS Schema Conversion plus DMS full load and CDC for the database; MGN for the 400 servers; an S3 File Gateway at the plant.",
+  "why": "AWS Transform discovery and assessment provide the dependency map and cost case. The database changes engine, so the schema must be converted before DMS copies the data and streams changes with CDC. MGN replicates servers continuously for minimal downtime. The plant keeps its SMB share through an S3 File Gateway, with the files stored as S3 objects. A Volume Gateway would store blocks, not files, and Tape Gateway only fits tape backup software. DMS full load alone would leave the database offline for too long."
  },
  "traps": [
   "FSx File Gateway, Snow Family devices, Application Discovery Service and Migration Hub are closed to new customers. A scenario for a new account should not pick them.",
@@ -78,7 +78,7 @@
   "MGN is a replication and rehost tool, not a discovery tool.",
   "The pilot wave is not the most critical or largest application; it must be low risk, low dependency and representative.",
   "Splitting a chatty app from its database across waves causes WAN latency; a batch reader, however, can be split off.",
-  "Agentless works only for VMware; physical servers and other clouds still need the agent.",
+  "The AWS Transform discovery tool can collect from VMware, Hyper-V and reachable physical or cloud servers without installing a discovery agent on each target; detailed OS and dependency collection needs network access and suitable credentials.",
   "A VPN over the internet is encrypted but still crosses the public internet. \"Not over the internet\" means Direct Connect with private IPs and interface endpoints.",
   "A test instance is a full copy: if it is not isolated, it can process real orders or write real production data.",
   "Image Builder and user data build images or scripts for newly built servers; they are not the way to apply standard changes to replicated servers. Use post-launch actions.",
@@ -124,11 +124,11 @@
   },
   {
    "q": "What is the Snow Family rule of thumb for offline transfer?",
-   "a": "If network transfer would take more than a week, use an offline device."
+   "a": "Historically, Snow devices were suggested when transfer would take over a week. For new customers, assess Data Transfer Terminal or other available physical-transfer options."
   },
   {
    "q": "Capacities of Snowcone, Snowball Edge Storage Optimized, Compute Optimized and Snowmobile?",
-   "a": "8 TB, 80 TB, 42 TB, and 100 PB per truck."
+   "a": "Historical figures: Snowcone 8 TB, older Snowball Edge generations 80 TB and 42 TB, and Snowmobile 100 PB per truck. Snow Family is closed to new customers."
   },
   {
    "q": "Compute of Snowball Edge Compute Optimized versus Storage Optimized?",
@@ -156,7 +156,7 @@
   },
   {
    "q": "Agentless versus agent-based discovery?",
-   "a": "Agentless: an OVA appliance for VMware, inventory and performance, OS agnostic. Agent: also running processes and network connections for dependency mapping."
+   "a": "AWS Transform discovery collects VMware and Hyper-V inventory and, with suitable credentials and network access, process and connection data without installing a discovery agent on each target. Import physical servers and other workloads by CSV. The older Application Discovery Agent collects process and network data on each supported server."
   },
   {
    "q": "What do CART, Migration Evaluator and Application Migration Service each do?",
@@ -168,7 +168,7 @@
   },
   {
    "q": "How long should discovery collect data?",
-   "a": "At least 1-2 weeks, so weekly and monthly jobs appear in the data."
+   "a": "At least 1-2 weeks to capture weekly cycles; include month-end and other relevant peaks."
   },
   {
    "q": "No agents allowed and the site is air-gapped. How do you collect discovery data?",
@@ -204,7 +204,7 @@
   },
   {
    "q": "When do you use MGN agentless replication?",
-   "a": "When all sources are VMware VMs and no software is allowed in the guests: use the vCenter client appliance (snapshot-based replication)."
+   "a": "Existing MGN agentless deployments use VMware vCenter snapshot shipping. Agentless replication is unavailable for new deployments; new source servers use the replication agent or require another migration approach."
   },
   {
    "q": "Which sources does the replication agent support?",
@@ -212,7 +212,7 @@
   },
   {
    "q": "Replication must not cross the internet. How do you configure it?",
-   "a": "Private IPs over Direct Connect (or VPN), a private staging subnet, and interface endpoints for MGN, EC2 and S3."
+   "a": "Private IPs over Direct Connect, a private staging subnet, and suitable private service endpoints for MGN, EC2 and S3. A standard internet-based VPN is encrypted but still traverses the public internet."
   },
   {
    "q": "How do you stop test instances from harming production?",
@@ -283,264 +283,264 @@
   {
    "q": "A company has backup software that writes to physical tape libraries. The tape rooms are being closed. Backups should keep using the same software and procedures but be stored in AWS, with older tapes archived cheaply. What should a solutions architect recommend?",
    "options": [
-    "S3 File Gateway with an NFS share for the backup software",
-    "Volume Gateway with stored volumes",
-    "AWS Storage Gateway in Tape Gateway mode",
-    "AWS DataSync agent copying tapes to S3 Glacier"
+    "Present an S3 File Gateway NFS share and direct the backup software to write files there",
+    "Attach stored Volume Gateway iSCSI volumes and use them as block-device backup targets",
+    "Present a virtual tape library through AWS Tape Gateway and archive older virtual tapes",
+    "Use a DataSync agent to copy exported backup files to an S3 archival bucket"
    ],
    "answer": [
     2
    ],
-   "explain": "Tape Gateway presents a virtual tape library over iSCSI to existing backup software, keeps virtual tapes in S3 and archives ejected tapes to Glacier or Deep Archive. File and Volume Gateways do not emulate tape libraries, and DataSync copies files, not tape workflows."
+   "explain": "C giữ giao diện tape và archive chi phí thấp. A và B cần đổi đích phần mềm. D đòi xuất file thay quy trình tape."
   },
   {
    "q": "A regional office uses an S3 File Gateway to write design files to a bucket in us-east-1. An office in Europe must read the same files with local-speed access but must never be able to modify them. What is the MOST appropriate design?",
    "options": [
-    "Enable Cross-Region Replication to a bucket in eu-west-1 and deploy a File Gateway in Europe that reads that replica bucket",
-    "Deploy a second File Gateway in Europe on the same us-east-1 bucket and give it write access",
-    "Give the European staff an S3 pre-signed URL for every file",
-    "Copy the files nightly with an AWS Snowcone"
+    "Replicate to eu-west-1 and serve the replica data from a read-only S3 File Gateway share",
+    "Attach a writable File Gateway in Europe to the existing us-east-1 bucket",
+    "Give European staff presigned URLs for remote S3 objects and bypass local cache",
+    "Use a European File Gateway writing to a separate bucket with no replication from the original"
    ],
    "answer": [
     0
    ],
-   "explain": "CRR creates a replica, and a gateway in Europe serves it locally as read-only. A second writer on the same bucket risks conflicts and does not prevent changes. Pre-signed URLs give no file-share experience, and Snowcone is an offline device, not a nightly sync."
+   "explain": "A cache gần châu Âu và không cho ghi. B cấp write và bucket xa. C không có local cache. D không thấy dữ liệu của văn phòng nguồn."
   },
   {
-   "q": "A company must move 600 TB from a remote mining site that has a 50 Mbps satellite link. The data must be in S3 within six weeks, and the site has limited space and power. Which offline approach fits the requirement?",
+   "q": "A company must move 600 TB from a remote mining site that has a 50 Mbps satellite link. The data must be in S3 within six weeks, and the site has limited space and power. The company is an existing Snowball Edge customer eligible to order storage devices. Which offline approach fits the requirement?",
    "options": [
-    "AWS Snowball Edge Storage Optimized devices, shipped and loaded into S3",
-    "DataSync over the satellite link",
-    "Snowcone devices copying over the satellite link",
-    "A Volume Gateway with cached volumes"
+    "Ship Snowball Edge Storage Optimized devices to ingest the data offline and import it to S3",
+    "Run DataSync over the existing satellite link with a task queue and integrity checks",
+    "Stage media on a file server and use S3 Transfer Acceleration across the satellite link",
+    "Deploy a cached Volume Gateway and allow it to upload changed blocks over the satellite link"
    ],
    "answer": [
     0
    ],
-   "explain": "At 50 Mbps, 600 TB would take years; offline Snowball Edge devices (80 TB usable each) fit within weeks. DataSync and the gateway still depend on the slow link, and Snowcone has only 8 TB per device. Snow Family is now closed to new customers, so a current design would choose another bulk path, but the logic still tests the offline-transfer rule."
+   "explain": "A hợp với băng thông và dùng chương trình Snowball hiện có. B, C và D vẫn chịu trần 50 Mbps, không chuyển 600 TB trong sáu tuần."
   },
   {
    "q": "A company is migrating a 4 TB on-premises SQL Server database to Amazon Aurora PostgreSQL with minimal downtime. Which combination should be used?",
    "options": [
-    "DMS with a full-load-only task",
-    "Aurora backup restore from a native SQL Server backup",
-    "AWS Backup and restore",
-    "SCT or DMS Schema Conversion for the schema, then a DMS task with full load and CDC"
+    "Convert the schema before an AWS DMS full-load task that runs while source writes are paused",
+    "Export SQL Server tables and restore the data into PostgreSQL during the cutover window",
+    "Run AWS DMS full load and CDC against a target using unchanged SQL Server schema definitions",
+    "Convert schema and code with SCT or DMS Schema Conversion, then apply DMS full load and CDC"
    ],
    "answer": [
     3
    ],
-   "explain": "The engines differ, so the schema and code must be converted first. Full load plus CDC copies the data and then streams changes until cutover for minimal downtime. A full-load-only task is offline during the change, SQL Server backups cannot be restored into PostgreSQL, and AWS Backup does not convert engines."
+   "explain": "D chuyển engine và đưa full load ra ngoài downtime. A và B phải dừng trong lúc copy. C chưa sửa các object không tương thích."
   },
   {
-   "q": "A company has hundreds of servers across physical hosts and VMware. It needs to know which servers talk to each other so it can group them into migration waves, and it needs a cost case for management before funding. Which TWO services provide these?",
+   "q": "A company has hundreds of servers across physical hosts and VMware. It needs to know which servers talk to each other so it can group them into migration waves, and it needs a cost case for management before funding. The company already has access to Application Discovery Service and Migration Evaluator. Which TWO services provide these?",
    "options": [
-    "Application Discovery Service with the agent-based discovery agent",
-    "AWS Storage Gateway",
-    "AWS Migration Evaluator",
-    "AWS Snowball Edge",
-    "AWS Database Migration Service"
+    "Use Application Discovery Service agents to collect server inventory, utilization, and connections",
+    "Inventory datacenter storage through Volume Gateway and use block-volume statistics to infer app dependencies",
+    "Use Migration Evaluator to build a sized EC2 cost assessment and migration business case",
+    "Use VMware performance reports for all dependency planning and ignore the physical server estate",
+    "Use AWS DMS fleet assessment reports as a complete dependency graph for the server estate"
    ],
    "answer": [
     0,
     2
    ],
-   "explain": "Agent-based discovery captures running processes and network connections between systems, which is dependency mapping. Migration Evaluator builds the data-driven business case from inventory and utilisation. Storage Gateway and Snowball Edge move data, and DMS moves databases. Both discovery and the older tracking tools are now closed to new customers, with AWS Transform as the successor."
+   "explain": "A cho dữ liệu kết nối, C cho cost case. B số liệu storage không cho dependency app. D bỏ physical host và kết nối. E đánh giá DB không phủ server."
   },
   {
    "q": "A company wants to rehost 200 physical and virtual servers to EC2 with minimal downtime. The team wants to run test instances several times before the final cutover without stopping replication. Which service should be used?",
    "options": [
-    "VM Import/Export",
-    "AWS Application Migration Service (MGN)",
-    "AWS Elastic Disaster Recovery with failover only",
-    "AWS Storage Gateway with a Volume Gateway"
+    "Import VM images to EC2 and repeat the export and import for each test cycle",
+    "Replicate with AWS Application Migration Service and run multiple test launches before cutover",
+    "Replicate disks with Elastic Disaster Recovery and use permanent recovery launches as the migration workflow",
+    "Present replicated storage through Volume Gateway and provision replacement servers from independent AMIs"
    ],
    "answer": [
     1
    ],
-   "explain": "MGN replicates blocks continuously to a staging area, so test launches can repeat before a final cutover, with minimal downtime. VM Import/Export is a one-off image copy, DRS is for recovery rather than permanent migration, and Volume Gateway is for hybrid block storage."
+   "explain": "B đồng bộ block, test và cutover đúng workflow. A cần export lại và không phù hợp máy vật lý. C workflow DR không thay test/cutover MGN. D không dựng nguyên máy."
   },
   {
    "q": "A company is starting a 1,500-server migration programme in late 2026 and has never used AWS migration tooling. It needs an inventory, a dependency map, proposed waves and a business case from one service. Which solution is the best fit?",
    "options": [
-    "Application Discovery Service agents with Migration Hub",
-    "AWS Transform, with its discovery tool and assessment",
-    "A spreadsheet survey of application owners",
-    "AWS Transform MGN replication agents on every server"
+    "Install Application Discovery Service agents and build the wave plan in the legacy Migration Hub workflow",
+    "Use AWS Transform discovery, dependency analysis, and assessment for inventory, waves, and the business case",
+    "Use a central application survey and extrapolate dependencies and sizing from owners' estimates",
+    "Install AWS Transform MGN replication agents and launch test instances before collecting dependency data"
    ],
    "answer": [
     1
    ],
-   "explain": "AWS Transform covers discovery, dependencies, wave planning and the business case for a new programme. ADS and Migration Hub are closed to new customers, a spreadsheet is opinion rather than measured data, and MGN replicates servers; it is not a discovery tool."
+   "explain": "B chọn workflow discovery hiện tại cho khách mới. A công cụ cũ giới hạn khách mới. C thiếu dữ liệu đo. D đi thẳng vào replication trước khi lập kế hoạch."
   },
   {
    "q": "A dependency map shows a billing application making thousands of small queries per transaction to an Oracle database. The database is also read nightly by a reporting system. How should the solutions architect plan the waves?",
    "options": [
-    "Billing first, then the database a month later",
-    "The database first, then billing and reporting later",
-    "Billing and its database in the same wave; reporting in a later wave over hybrid connectivity",
-    "All three in separate waves, by business owner"
+    "Move the billing application first and keep its frequent queries on the hybrid link for a month",
+    "Migrate the Oracle database ahead of its billing clients and redirect their queries over Direct Connect",
+    "Migrate billing with Oracle in one wave and move the nightly reporter later over hybrid connectivity",
+    "Schedule the billing service, database, and reporting service in separate owner-specific waves"
    ],
    "answer": [
     2
    ],
-   "explain": "A chatty, latency-sensitive pair must share a wave so the link stays on the LAN. Batch reporting tolerates WAN latency, so it can be in another wave. Splitting by owner ignores the technical dependency."
+   "explain": "C giữ đường gọi dày cùng nơi, tách luồng đêm ít nhạy. A, B và D kéo dài RTT cho mỗi query billing."
   },
   {
    "q": "A regulated subsidiary's data centre has no internet access, and its security policy forbids installing software on production servers. The team still needs inventory, utilisation and network dependency data. How should the team collect discovery data?",
    "options": [
-    "Install discovery agents on each server",
-    "Deploy the discovery appliance in vCenter, collect offline, and upload the export when approved",
-    "Start replicating servers with MGN and observe traffic in AWS",
-    "Ask application owners to document dependencies"
+    "Install AWS discovery agents inside each guest and export their collected network records",
+    "Run the AWS Transform appliance in vCenter offline and export approved discovery data",
+    "Install MGN replication agents and observe dependencies from the EC2 cutover targets",
+    "Use vCenter VM and CPU inventory exports without collecting source server-to-server connections"
    ],
    "answer": [
     1
    ],
-   "explain": "An agentless appliance needs no software on each server and can work offline, with the export uploaded later. Agents are forbidden by the policy; MGN installs replication agents and migrates before assessing; owner documentation is unmeasured."
+   "explain": "B thu offline mà không cài collector trên guest. A và C cần cài phần mềm. D bỏ dữ liệu kết nối."
   },
   {
    "q": "Discovery data shows 140 servers with near-zero CPU and network activity for six months. Owners of 120 of them confirm the systems were replaced years ago. The programme must cut migration scope and cost. What should the solutions architect recommend for those 120 servers?",
    "options": [
-    "Rehost them in the last wave",
-    "Retain them on-premises",
-    "Retire them, after confirming no hidden dependencies and archiving data as required",
-    "Replatform them to managed services"
+    "Rehost all confirmed inactive servers in a late migration wave and evaluate them after cutover",
+    "Renew the servers' local capacity and preserve their unused services after the migration closes",
+    "Confirm no remaining dependencies, archive required records, and retire the 120 servers",
+    "Replatform inactive databases to managed services and retain their application tiers in standby"
    ],
    "answer": [
     2
    ],
-   "explain": "Retire removes the scope and cost entirely. Rehosting or replatforming wastes effort on dead systems; retaining keeps paying for idle servers and blocks the data centre exit."
+   "explain": "C giảm phạm vi và phí, vẫn bảo vệ data cần. A và D chuyển workload không dùng. B giữ chi phí on-prem."
   },
   {
    "q": "A company must move 300 Linux and Windows servers, a mix of physical and VMware, to EC2. Each application can be down for at most 30 minutes during cutover, and teams want to test each application in AWS several times before cutover. What should the solutions architect use?",
    "options": [
-    "AWS DataSync to copy each server's files",
-    "VM Import/Export of each server's disk image",
-    "AWS Transform MGN with replication agents, test launches, then cutover",
-    "Rebuild every server from new AMIs and reinstall applications"
+    "Use DataSync to copy individual files and create fresh EC2 instances to reinstall each service",
+    "Export runnable images from VMware and start EC2 test instances for each new image",
+    "Use AWS Transform MGN block replication, repeated test launches, and a final cutover",
+    "Build standardized replacements from AMIs and reinstall application packages as each server is migrated"
    ],
    "answer": [
     2
    ],
-   "explain": "MGN replicates continuously, allows repeated tests and cuts over in minutes, and its agent supports both physical and virtual servers. DataSync copies files, not bootable servers; VM Import/Export is a one-off copy with long downtime and VMware only; rebuilding is a slow replatform effort."
+   "explain": "C hỗ trợ physical và VMware và không dừng lâu khi test. A và D tự dựng lại host. B không bao phủ physical và không đồng bộ liên tục."
   },
   {
-   "q": "All 600 servers in a data centre are VMware virtual machines. The security team forbids installing any additional software inside guest operating systems. The servers must be rehosted to EC2 with minimal downtime. How should replication be configured?",
+   "q": "All 600 VMware VMs already replicate through an existing MGN vCenter client deployment. The security team forbids additional guest software. How should the team continue the migration?",
    "options": [
-    "Install the MGN replication agent on each VM",
-    "Deploy the MGN vCenter client appliance and use agentless replication",
-    "Use AWS Elastic Disaster Recovery agents",
-    "Use VM Import/Export"
+    "Install AWS replication agents in each VMware guest and let MGN stream changed blocks",
+    "Continue the existing MGN vCenter client snapshot replication until cutover",
+    "Install Elastic Disaster Recovery agents in the source VMware guests and plan a production recovery launch",
+    "Export VMware images without agent installation and import a new EC2 image for each migration attempt"
    ],
    "answer": [
     1
    ],
-   "explain": "Agentless replication through the vCenter appliance uses snapshots and leaves the guests untouched. The MGN agent and Elastic Disaster Recovery agent both install software in the guest; VM Import/Export has no continuous replication."
+   "explain": "B tránh cài guest và duy trì delta trước cutover. A và C cài agent guest. D phải xuất bản mới thay vì đồng bộ tự động."
   },
   {
    "q": "During the first wave, a test instance of the order service started processing real orders from the on-premises message broker, because it could reach the corporate network. The team must keep testing before cutover without this happening again. What should the solutions architect change?",
    "options": [
-    "Stop testing and cut over directly",
-    "Set the launch template for tests to an isolated subnet with no route to on-premises production systems",
-    "Launch test instances in the production subnet",
-    "Shut down the on-premises broker during tests"
+    "Switch directly to the migrated EC2 application and use live transactions to validate the first run",
+    "Put MGN test launches in an isolated subnet and configure non-production service dependencies",
+    "Launch the test instance in the production subnet with the same broker address and credentials",
+    "Shut down the existing production broker for each application test and restore it afterward"
    ],
    "answer": [
     1
    ],
-   "explain": "Test copies are full copies, so isolate them from anything real. Skipping tests removes the safety stage; a production subnet makes the problem worse; shutting down the broker causes a production outage for every test."
+   "explain": "B test được mà không lấy order thật. A bỏ thử trước. C vẫn truy cập broker. D gián đoạn dịch vụ hiện tại."
   },
   {
    "q": "Every migrated server needs the Systems Manager and CloudWatch agents and a hardening script, and 40 servers need an upgrade from an unsupported Windows Server version. The team wants this done automatically as part of each launch. What should the solutions architect configure?",
    "options": [
-    "A runbook for engineers to log in to each instance after cutover",
-    "EC2 Image Builder pipelines for every source server",
-    "MGN post-launch actions: predefined agent installs and Windows upgrade, plus a custom SSM document for hardening",
-    "User data scripts written separately for each server"
+    "Apply hardening after cutover with individual Session Manager checklists for each migration owner",
+    "Build a new AMI per source server with EC2 Image Builder and reinstall the migrated application",
+    "Use MGN post-launch install and upgrade actions plus an SSM document for hardening",
+    "Add the agent setup to the common launch template but schedule Windows upgrades separately after migration"
    ],
    "answer": [
     2
    ],
-   "explain": "Post-launch actions apply automatically to every test and cutover launch. Image Builder builds new images, while rehosted servers are replicated, not built; manual logins and per-server user data are slow and inconsistent."
+   "explain": "C tự chạy trong launch cho trường hợp hỗ trợ. A và B thêm xử lý từng máy. D thiếu nâng cấp tự động ở launch."
   },
   {
    "q": "A company must leave a co-location facility within four months. Its 2,000 VMware VMs are run by a team with mature vSphere and NSX runbooks, and the company has recently bought VMware Cloud Foundation licences. Leadership wants no change to VMs or operating procedures during the move. What should the solutions architect recommend?",
    "options": [
-    "Rehost all 2,000 VMs to EC2 with MGN",
-    "Refactor the applications to containers",
-    "Relocate to Amazon Elastic VMware Service in the company's VPC, using its VCF licences",
-    "Retain on-premises in a new facility"
+    "Rehost the virtual machines to EC2 with AWS Transform MGN and adopt EC2 networking runbooks",
+    "Convert the application VMs to ECS containers and map workloads onto Fargate during the move",
+    "Relocate the VCF workloads into Amazon EVS using the existing licenses and VPC",
+    "Migrate the unchanged VMware estate to another co-location facility outside AWS"
    ],
    "answer": [
     2
    ],
-   "explain": "EVS runs the same VMware stack and runbooks in AWS with the licences already owned, within four months. EC2 changes the operating model; refactoring is far too slow; a new facility is not a cloud migration at all."
+   "explain": "C giữ VMware tooling và thực hiện relocate lên AWS. A và B thay quy trình. D giữ data centre thay cho phương án AWS."
   },
   {
    "q": "A company is moving its 3 TB Oracle shipment database to Aurora PostgreSQL to end Oracle licensing. It has hundreds of PL/SQL procedures, and the application can be offline for no more than 15 minutes at cutover. What should the solutions architect recommend?",
    "options": [
-    "AWS DMS full load only, with the application offline during the copy",
-    "Rehost the Oracle server to EC2 with AWS Transform MGN",
-    "DMS Schema Conversion for schema and code, then a DMS task with full load and change data capture until cutover",
-    "Export to CSV, load into Aurora, and rewrite procedures manually"
+    "Convert the schema and PL/SQL with DMS Schema Conversion and perform a full load with writes offline",
+    "Use MGN to rehost the existing Oracle database and keep the application connected to Oracle on EC2",
+    "Convert and remediate schema and code with DMS Schema Conversion, then use DMS full load and CDC",
+    "Export Oracle data to CSV and load it into Aurora with source writes frozen until completion"
    ],
    "answer": [
     2
    ],
-   "explain": "An engine change needs conversion, and full load plus CDC keeps the target in sync for a short cutover. Full load only is offline far too long; rehosting Oracle keeps the licence the company wants to end; CSV and manual rewrite means long downtime and slow, error-prone conversion."
+   "explain": "C đổi engine và bắt cập nhật trước cửa sổ dừng ngắn. A và D off quá lâu. B giữ Oracle và chi phí license."
   },
   {
    "q": "A 5 TB on-premises MySQL 8.0 database must move to Amazon RDS for MySQL 8.0 with less than 10 minutes of downtime. The team prefers the engine's native replication mechanisms over row-by-row copying. What should the solutions architect use?",
    "options": [
-    "DMS Schema Conversion to PostgreSQL",
-    "DMS homogeneous data migration, using native MySQL tools for full load and ongoing replication",
-    "mysqldump with the database offline",
-    "AWS DataSync of the MySQL data directory"
+    "Use DMS Schema Conversion to change the source schema from MySQL to PostgreSQL",
+    "Use DMS homogeneous data migration with native MySQL tools for initial load and ongoing replication",
+    "Freeze writes and run mysqldump, then restore the whole dump to RDS before reopening the app",
+    "Use an AWS DMS classic full-load-and-CDC task with its managed table-copy and apply logic"
    ],
    "answer": [
     1
    ],
-   "explain": "Same engine and version: a homogeneous migration with native tools, full load then replication, and a short cutover. Converting to PostgreSQL changes the engine for no reason; an offline dump means hours of downtime for 5 TB; copying data files is not consistent and RDS does not accept raw data directories."
+   "explain": "B giữ engine và ưu tiên cơ chế native cho initial và delta. A đổi engine. C downtime toàn restore. D không phải cơ chế native được ưu tiên."
   },
   {
    "q": "A company's media archive of 2 PB of scanned documents sits in a data centre with a 1 Gbps internet link. The archive must be in Amazon S3 within six weeks. The company has never used AWS Snow Family devices. What should the solutions architect recommend?",
    "options": [
-    "Order AWS Snowball Edge devices",
-    "AWS DataSync over the existing 1 Gbps link",
-    "Copy the archive to drives and upload it at an AWS Data Transfer Terminal, then sync recent changes with DataSync",
-    "S3 Transfer Acceleration"
+    "Order Snowball Edge Storage Optimized devices and ship them back to AWS for S3 import",
+    "Transfer the archive by DataSync over the current 1 Gbps uplink with parallel task execution",
+    "Upload drives at an AWS Data Transfer Terminal, then use DataSync for changes since the export",
+    "Enable S3 Transfer Acceleration and upload the archive over the existing internet link"
    ],
    "answer": [
     2
    ],
-   "explain": "2 PB over 1 Gbps takes over half a year, so the bulk must move physically. Snowball Edge is not available to new customers, so Data Transfer Terminal replaces it, and DataSync catches up the delta. Transfer Acceleration is still limited by the 1 Gbps link."
+   "explain": "C lách trần đường truyền tại nguồn bằng terminal. A không mở cho khách mới. B và D 1 Gbps không đủ thời hạn."
   },
   {
    "q": "Forty customs brokers send files to an on-premises SFTP server that is being retired. Brokers cannot change their software, credentials or the hostname they connect to. Files must land in Amazon S3. What should the solutions architect implement?",
    "options": [
-    "An AWS Transfer Family SFTP server backed by S3, with brokers' keys imported and the hostname's DNS record pointed at it",
-    "AWS DataSync from the old SFTP server, kept running indefinitely",
-    "Ask brokers to upload with the AWS CLI",
-    "An EC2 instance running an SFTP daemon that copies to S3"
+    "Use S3-backed Transfer Family SFTP, import compatible user and host keys, and repoint the existing hostname",
+    "Keep the legacy SFTP server as the front door and copy its files to S3 with DataSync",
+    "Provide S3 presigned upload URLs and ask brokers to configure an HTTPS upload task",
+    "Provision Transfer Family with new identities and host keys and give brokers a new endpoint name"
    ],
    "answer": [
     0
    ],
-   "explain": "Transfer Family is managed SFTP into S3 and keeps the same hostname and keys. DataSync would keep the server that is being retired; the AWS CLI forces brokers to change their software; an EC2 SFTP server works but is a server to patch and scale."
+   "explain": "A giữ giao thức, identity/host key tương thích và đích DNS cũ. B cần duy trì server nghỉ. C đổi client. D đổi credentials hoặc hostname."
   },
   {
    "q": "A company is moving 400 TB of NFS file shares to Amazon EFS over a 10 Gbps Direct Connect link. Users keep working on the shares until a weekend cutover. Every file must be verified, and the cutover window is four hours. What should the solutions architect use?",
    "options": [
-    "A Storage Gateway File Gateway in front of EFS",
-    "AWS DataSync: an initial full copy, scheduled incremental tasks, and a final incremental run at cutover with verification",
-    "Custom rsync scripts on several servers",
-    "AWS Transfer Family"
+    "Present a new S3 File Gateway NFS share and direct users to it throughout the migration",
+    "Run DataSync initial and incremental copies to EFS, then verify the final changed files during cutover",
+    "Run the first complete verified DataSync copy to EFS after pausing writes at the start of cutover",
+    "Seed EFS with rsync and switch after the final incremental pass without verifying the contents"
    ],
    "answer": [
     1
    ],
-   "explain": "DataSync copies the bulk early, leaves a small final delta, and has built-in verification. File Gateway is hybrid access to S3, not a migration to EFS; rsync is custom, slower, and verification is yours to build; Transfer Family is for SFTP and FTP clients."
+   "explain": "B giảm copy trong cửa sổ, xác minh theo các pass. A đích S3 không phải EFS. C dữ liệu quá nhiều cho bốn giờ. D thiếu kiểm toàn vẹn."
   }
  ],
  "sections": [
@@ -1431,7 +1431,7 @@
      ],
      [
       "Read-only replicas",
-      "Cross-Region Replication copies the bucket to another Region; a File Gateway there serves the replica to local users",
+      "A second gateway can read the shared bucket, or use Cross-Region Replication and read the replica bucket in another Region",
       "Replica site is read-only; refresh its cache to see new files"
      ],
      [
@@ -1451,7 +1451,7 @@
      ]
     ]
    },
-   "exam": "Remote offices must read the same files but never change them: Cross-Region Replication plus a read-only File Gateway at the second site.",
+   "exam": "Remote offices must read the same files but never change them: use a read-only File Gateway share. Use a shared bucket or, for a separate Region copy, Cross-Region Replication and a gateway on the replica bucket.",
    "arch": [
     {
      "title": "Use S3 File Gateway data in AWS",
@@ -2283,7 +2283,7 @@
   },
   {
    "heading": "DMS and Schema Conversion",
-   "body": "**AWS DMS** migrates databases quickly and securely; the **source stays available** during the move, and the service is resilient and self-healing. A replication task runs on an EC2-based **replication instance** (or DMS Serverless), which sits between the source and target endpoints.\n\nChanging engine adds a conversion step before any data moves. Staying on the same engine is the lowest-risk path.\n\nDowntime is only the final catch-up.",
+   "body": "**AWS DMS** migrates databases quickly and securely; the **source stays available** during the move, and the service is resilient and self-healing. A replication task runs on an EC2-based **replication instance** (or DMS Serverless), which sits between the source and target endpoints.\n\nChanging engine adds a conversion step before any data moves. Staying on the same engine is the lowest-risk path.\n\nDowntime includes stopping writes, final catch-up, validation and switching applications; measure the full cutover.",
    "table": {
     "head": [
      "Where",
@@ -2638,12 +2638,12 @@
   },
   {
    "heading": "Discovery, readiness and business case",
-   "body": "**Application Discovery Service** gathers server inventory, utilisation and dependency information to plan a migration. It is closed to new customers and retires with AWS Migration Hub on March 31, 2027. Use AWS Transform for a new migration assessment.\n\nOlder (C02-era) exam questions use the old service names; the newer exam uses **AWS Transform** as the entry point for new migration programmes. Remember both columns so you can spot a \"stale\" answer.\n\nEach kind of data feeds a specific decision. Collect for **at least one to two weeks** so weekly and monthly jobs appear in the data.\n\nTwo routes: an **agentless collector** (one appliance, many servers) or **imports** of data you already have.\n\nDiscovery turns assumptions into an inventory, and dependencies into waves.",
+   "body": "**Application Discovery Service** gathers server inventory, utilisation and dependency information to plan a migration. It is closed to new customers and retires with AWS Migration Hub on March 31, 2027. Use AWS Transform for a new migration assessment.\n\nOlder (C02-era) exam questions use the old service names; the newer exam uses **AWS Transform** as the entry point for new migration programmes. Remember both columns so you can spot a \"stale\" answer.\n\nEach kind of data feeds a specific decision. Collect for **at least one to two weeks** to capture typical weekly cycles; include month-end or other periodic peaks when relevant.\n\nTwo routes: an **agentless collector** (one appliance, many servers) or **imports** of data you already have.\n\nDiscovery turns assumptions into an inventory, and dependencies into waves.",
    "table": {
     "head": [
      "",
-     "Agentless discovery",
-     "Agent-based discovery"
+     "Historical ADS agentless discovery",
+     "Historical ADS agent-based discovery"
     ],
     "rows": [
      [
@@ -2678,7 +2678,7 @@
     "Imports: RVTools exports and existing tool or CMDB data. Fastest start, but thinner on dependencies.",
     "Tiebreaker: if no agents are allowed or the site is air-gapped, deploy the discovery appliance on-premises and upload its export when permitted."
    ],
-   "exam": "Which servers talk to which: agent-based discovery. A quick VMware inventory: agentless. Cost case for the CFO: Migration Evaluator.\n\nMigration Hub and Application Discovery Service closed to new customers on 7 November 2025. If an answer names ADS or Migration Hub for a new programme, it is stale.\n\nMeasure, do not ask: weeks of measured data beat an opinion survey.\n\nNo agents allowed, air-gapped site: deploy the discovery appliance on-premises and upload its export.",
+   "exam": "Which servers talk to which: use AWS Transform discovery with OS credentials for agentless connection data, or agent-based discovery where supported. A quick VMware inventory: agentless. Cost case for the CFO: Migration Evaluator.\n\nMigration Hub and Application Discovery Service closed to new customers on 7 November 2025. If an answer names ADS or Migration Hub for a new programme, it is stale.\n\nMeasure, do not ask: weeks of measured data beat an opinion survey.\n\nNo agents allowed, air-gapped site: deploy the discovery appliance on-premises and upload its export.",
    "arch": [
     {
      "title": "Discovery data in Athena",
@@ -2772,7 +2772,7 @@
     {
      "title": "Migration Evaluator assessment",
      "slide": 651,
-     "caption": "Agentless discovery or imported inventory provides input for a migration business case.",
+     "caption": "Historical ADS agentless discovery or imported inventory provides input for a migration business case.",
      "w": 16.841,
      "h": 7.655,
      "nodes": [
@@ -3241,7 +3241,7 @@
     ]
    },
    "points": [
-    "Replicate: an agent or vCenter appliance streams changes.",
+    "Replicate: a guest agent streams changes; existing agentless VMware deployments use periodic vCenter snapshots.",
     "Stage: low-cost replication servers and EBS volumes in the staging area.",
     "Test: launch test instances and validate.",
     "Cut over: stop the source, final sync, launch.",
@@ -3284,11 +3284,11 @@
      [
       "When to use",
       "The default and most general",
-      "No software allowed inside VMware guests"
+      "Existing VMware agentless deployments only; unavailable for new deployments"
      ]
     ]
    },
-   "exam": "No software allowed inside VMware guests: agentless replication through the vCenter appliance."
+   "exam": "Existing MGN agentless deployments use vCenter snapshot replication. For new deployments this option is unavailable: seek an approved agent-based or alternative migration approach."
   },
   {
    "heading": "Network and staging design",
@@ -3380,8 +3380,8 @@
   {
    "heading": "Worked scenarios: server rehosting",
    "points": [
-    "300 Linux and Windows servers, physical and VMware mixed, at most 30 minutes of downtime, repeated testing wanted: MGN with replication agents. DataSync only copies files; VM Import/Export is a one-off image copy and VMware only; rebuilding is a replatform.",
-    "600 VMware VMs, nothing allowed inside the guests: agentless replication through the MGN vCenter client appliance. Elastic Disaster Recovery also uses an agent in the guest.",
+    "300 Linux and Windows servers, physical and VMware mixed, at most 30 minutes of downtime, repeated testing wanted: MGN with replication agents. DataSync only copies files; VM Import/Export is a one-off image copy without continuous replication; rebuilding is a replatform.",
+    "600 VMware VMs already in an MGN agentless deployment: continue snapshot replication through the existing vCenter client. New deployments cannot use MGN agentless replication; Elastic Disaster Recovery also uses a guest agent.",
     "A regulator forbids migration data crossing the public internet, and a 10 Gbps Direct Connect exists: private IP over Direct Connect, a private staging subnet and interface endpoints. A Site-to-Site VPN over the internet still crosses the public internet; Snowball is closed to new customers and does not replicate continuously.",
     "2,000 VMware VMs, mature vSphere and NSX runbooks, VCF licences just bought, 4 months, no operational change: Amazon EVS. Rehosting to EC2 changes the operating model, and refactoring is far too slow."
    ]
@@ -3391,7 +3391,7 @@
    "steps": [
     {
      "title": "Replicate",
-     "text": "A replication agent or vCenter appliance streams changes over private IPs on Direct Connect or VPN.",
+     "text": "A replication agent streams changes over private IPs on Direct Connect or VPN; existing agentless VMware deployments ship periodic snapshots.",
      "icon": "AWS-Direct-Connect",
      "zone": "On-premises"
     },
@@ -3423,10 +3423,10 @@
   },
   {
    "heading": "Worked scenario · Rehosting with AWS Transform MGN",
-   "body": "A company has 2,000 VMware VMs in a co-location facility it must leave within 4 months. The operations team has mature vSphere and NSX runbooks and has just bought VMware Cloud Foundation licences. Leadership wants no change to the VMs or operating procedures during the move. In another data centre, 600 VMware VMs must be rehosted to EC2 with minimal downtime, but security forbids installing any software inside the guest operating systems.",
+   "body": "A company has 2,000 VMware VMs in a co-location facility it must leave within 4 months. The operations team has mature vSphere and NSX runbooks and has just bought VMware Cloud Foundation licences. Leadership wants no change to the VMs or operating procedures during the move. In another data centre, 600 VMware VMs already use an MGN agentless deployment and must finish rehosting to EC2; security forbids additional software inside the guest operating systems.",
    "points": [
-    "**Answer:** Co-location with 2,000 VMs: relocate to Amazon Elastic VMware Service (EVS) in the company's VPC, using the existing VCF licences. Data centre with 600 VMs: AWS Transform MGN with agentless replication through the vCenter client appliance.",
-    "**Why:** EVS keeps the VMware stack and runbooks unchanged, which meets the no-operational-change requirement within 4 months; rehosting to EC2 changes the operating model, refactoring is far too slow, and a new facility is not a cloud migration. For the 600 VMs, the MGN replication agent and Elastic Disaster Recovery agents are both software inside the guest and are forbidden; VM Import/Export does not replicate continuously, so downtime would be long. Agentless replication uses vCenter snapshots and never touches the guest."
+    "**Answer:** Co-location with 2,000 VMs: relocate to Amazon Elastic VMware Service (EVS) in the company's VPC, using the existing VCF licences. Data centre with 600 VMs: continue the existing AWS Transform MGN agentless replication through the vCenter client.",
+    "**Why:** EVS keeps the VMware stack and runbooks unchanged, which meets the no-operational-change requirement within 4 months; rehosting to EC2 changes the operating model, refactoring is far too slow, and a new facility is not a cloud migration. For the 600 VMs, the MGN replication agent and Elastic Disaster Recovery agents are both software inside the guest and are forbidden; VM Import/Export does not replicate continuously, so downtime would be long. The existing agentless deployment uses vCenter snapshots without a guest agent; it is unavailable for new deployments."
    ]
   },
   {
@@ -3484,7 +3484,7 @@
      ],
      [
       "Which servers depend on each other",
-      "Agent-based Application Discovery"
+      "AWS Transform discovery with OS access, or historical ADS agent discovery"
      ],
      [
       "Business case for moving to AWS",
@@ -3524,7 +3524,7 @@
      ],
      [
       "No agents in VMware guests",
-      "Agentless replication via vCenter"
+      "Existing MGN agentless deployment only; new deployments require an alternative"
      ],
      [
       "Replication must stay private",

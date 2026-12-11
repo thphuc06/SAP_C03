@@ -42,7 +42,7 @@
    },
    {
     "title": "Authorise",
-    "text": "AgentCore Policy (Cedar) at the Gateway checks every tool call, deny by default.",
+    "text": "AgentCore Policy (Cedar) checks calls through the Gateway; ENFORCE mode applies default deny.",
     "icon": "Amazon-Bedrock-AgentCore",
     "zone": "Gateway"
    },
@@ -57,7 +57,7 @@
  "example": {
   "scenario": "A customer-service agent can issue refunds through a refund tool exposed by AgentCore Gateway. Refunds above 500 dollars must never be issued by the agent, whatever a customer writes. The limit must be enforced deterministically and be reviewable by auditors.",
   "answer": "An AgentCore Policy rule (Cedar) at the gateway denying refund tool calls with an amount above 500.",
-  "why": "The policy deterministically checks every tool call and its parameters, sits outside the model, and is readable by auditors. A system prompt is probabilistic: a crafted message can override it. A guardrail denied topic judges conversation text, not the amount parameter. Fine-tuning only makes refusal likelier, never certain."
+  "why": "An attached policy engine in ENFORCE mode checks gateway calls and parameters outside the model and is readable by auditors. Protect the tool from bypass access. A system prompt is probabilistic: a crafted message can override it. A guardrail denied topic judges conversation text, not the amount parameter. Fine-tuning only makes refusal likelier, never certain."
  },
  "traps": [
   "A system prompt, fine-tuning or temperature = 0 is not a mandatory control; the right answer always puts the control outside the model.",
@@ -66,7 +66,7 @@
   "A denied topic blocks even the questions the assistant is meant to answer, and does not check tool call parameters.",
   "Do not store passwords or use a shared service account for an agent; use outbound OAuth on the user's behalf. An IAM role does not grant access inside a SaaS service.",
   "Bedrock Agents user confirmation is approval by the chat user, not a separate reviewer hours later; an on-demand Lambda poller is limited to 30 minutes per invocation.",
-  "Prompt caching is NOT available with batch inference; it is on-demand only, and pays off only when the prefix is identical and requested often enough to stay warm (TTL about 5 minutes).",
+  "Prompt caching is not available with batch inference. Reuse stable prefixes within the supported model-specific TTL; a cache hit is not guaranteed.",
   "Intelligent prompt routing only chooses between models in the same family and needs no training; distillation needs a training investment and suits only narrow tasks.",
   "Provisioned throughput commits spend but does not remove repeated tokens or an oversized model.",
   "A SageMaker Savings Plan for an endpoint idle 90% of the time just discounts unused capacity; the right move is serverless or async inference.",
@@ -79,7 +79,7 @@
  ],
  "flashcards": [
   {
-   "q": "Which guardrail policy catches prompt injection and jailbreaks?",
+   "q": "Which guardrail policy helps detect prompt injection and jailbreak attempts?",
    "a": "The prompt attack category of content filters."
   },
   {
@@ -132,7 +132,7 @@
   },
   {
    "q": "How much does prompt caching save, and what is the TTL?",
-   "a": "Cache reads cost up to 90% less; TTL is usually 5 minutes, reset on each hit, and some models offer 1 hour. The prefix must be identical; not available with batch."
+   "a": "Cache-read discounts and TTL depend on the model; the TTL resets on a hit. Reuse a stable prefix, and note that identical requests do not guarantee a hit. Batch inference is unsupported."
   },
   {
    "q": "Intelligent prompt routing: how much does it save, and is training needed?",
@@ -205,199 +205,199 @@
  ],
  "quiz": [
   {
-   "q": "A customer chatbot on Amazon Bedrock must refuse harmful content, never give investment advice about freight futures, mask customers' phone numbers and email addresses in responses, and resist jailbreak attempts. Compliance requires these controls to hold regardless of how users phrase their requests. What should the solutions architect implement?",
+   "q": "A customer chatbot on Amazon Bedrock needs managed safeguards to filter harmful content and investment advice, mask detected phone numbers and email addresses in responses, and help detect jailbreak attempts. The team will test the safeguards and add independent controls for consequential actions. What should the solutions architect implement?",
    "options": [
-    "System prompt instructions listing each rule",
-    "AWS WAF in front of the chatbot API",
-    "A Bedrock guardrail with content filters including prompt attacks, a denied topic for investment advice, and sensitive information masking",
-    "Amazon Comprehend PII detection in a Lambda function after each response"
+    "Put instructions for content, investment advice, and customer PII in the Bedrock system prompt",
+    "Use a WAF web ACL to block abusive HTTP patterns and retain the model's current output handling",
+    "Apply Bedrock Guardrails content and prompt-attack filters, an investment advice topic deny, and PII masking",
+    "Apply Comprehend PII redaction to responses before sending them to the customer"
    ],
    "answer": [
     2
    ],
-   "explain": "Each requirement maps to a guardrail policy enforced outside the model. A system prompt can be overridden; WAF inspects HTTP, not the meaning of a conversation; Comprehend in Lambda covers PII only and is custom glue."
+   "explain": "C thực thi đủ rule ở lượt inference. A prompt có thể bị lách. B lọc web chứ không xét câu trả lời. D chỉ che PII."
   },
   {
    "q": "A company has 45 accounts where teams build generative AI features on Amazon Bedrock. An audit found some teams calling models without the company's approved guardrail. The guardrail must apply to every model inference call in every account, without relying on teams to configure it. What should the solutions architect implement?",
    "options": [
-    "A wiki page describing the guardrail standard",
-    "An SCP that denies bedrock:InvokeModel entirely",
-    "A Bedrock policy in AWS Organizations referencing the approved guardrail version, attached to the organisation root",
-    "A Config rule that reports applications without guardrails"
+    "Publish the guardrail ARN and version and require each product team to include it in its requests",
+    "Deny unguarded Bedrock calls through an SCP and require callers to supply the guardrail explicitly",
+    "Enforce the approved guardrail version through a Bedrock policy on the organization root",
+    "Report Bedrock calls made without guardrails through an audit pipeline and notify account owners"
    ],
    "answer": [
     2
    ],
-   "explain": "A Bedrock policy applies the guardrail to every inference call beneath the root with no team configuration. A wiki is a convention the audit shows is not followed; denying InvokeModel stops all AI features instead of governing them; Config reports after the fact, if it can see the calls at all."
+   "explain": "C áp lớp đã duyệt tự động ở scope hỗ trợ. A tùy đội. B chặn call thiếu cấu hình chứ không tự áp. D phát hiện sau khi chạy."
   },
   {
    "q": "An assistant answers customers' questions about whether a shipment qualifies for duty relief, based on a 60-page written customs policy. Compliance wants each answer verified against the policy's rules, with an explanation of which rule an incorrect answer breaks. Which control should the solutions architect add?",
    "options": [
-    "Contextual grounding checks with a high threshold",
-    "Setting the model temperature to zero",
-    "A denied topic for duty relief",
-    "Automated Reasoning checks built from the customs policy document"
+    "Compare answers with retrieved customs policy passages using a high contextual grounding threshold",
+    "Use deterministic decoding and return references to relevant pages alongside each answer",
+    "Configure a denied topic for duty relief and route those questions to a compliance mailbox",
+    "Derive an Automated Reasoning policy from the customs document and check answers against its rules"
    ],
    "answer": [
     3
    ],
-   "explain": "Automated Reasoning builds rules from the policy, uses formal logic, and reports valid/invalid and the rule broken. Grounding scores support from passages and does not prove rule compliance; temperature zero is more consistent, not more correct; a denied topic blocks the very questions the assistant must answer."
+   "explain": "D trả finding theo rule. A mức support không xác định quy tắc logic bị vi phạm. B decoding không kiểm logic. C từ chối cả câu đúng."
   },
   {
    "q": "A company is building a scheduling agent on AgentCore. Dispatchers sign in through the company's Okta. The agent must read and update each dispatcher's own calendar in a SaaS calendar service. The agent must only ever have the access that the signed-in dispatcher has, and must not store passwords. What should the solutions architect implement?",
    "options": [
-    "AgentCore Identity with Okta as the inbound identity provider, and outbound OAuth on the user's behalf with tokens held in the token vault",
-    "A shared calendar service account whose credentials are in Secrets Manager",
-    "Each dispatcher's password stored encrypted in DynamoDB",
-    "An IAM role for the agent with full access to the calendar API"
+    "Use AgentCore Identity with Okta inbound and user-delegated outbound OAuth, storing tokens in its vault",
+    "Store a shared calendar service-account OAuth token in Secrets Manager and allow all dispatcher sessions to use it",
+    "Use one outbound OAuth token and reuse its authorization across sessions authenticated through Okta",
+    "Use an OAuth client-credentials flow for the scheduling agent with administrative access to all calendars"
    ],
    "answer": [
     0
    ],
-   "explain": "Inbound validates the dispatcher through Okta, and outbound OAuth with consent uses only their token. A shared service account would let the agent reach every dispatcher's calendar; stored passwords are ruled out and a serious liability; IAM does not grant access inside a SaaS service."
+   "explain": "A ràng buộc quyền dispatcher và giao vault giữ token. B và D quyền chung vượt người dùng. C dùng chung một khoản cấp quyền thay vì giới hạn theo từng dispatcher."
   },
   {
    "q": "An operations agent can propose cancelling shipments. Cancellations worth more than 50,000 dollars must be approved by a duty manager, who may take several hours to respond. If nobody responds within eight hours, the request must escalate to a second manager, and every decision must be recorded with the reviewer's identity. What should the solutions architect implement?",
    "options": [
-    "Bedrock Agents user confirmation in the chat session",
-    "A Step Functions task using waitForTaskToken to an approval app, with an eight-hour timeout and a Catch that escalates",
-    "A Lambda function that polls an inbox every minute",
-    "An SNS email asking the manager to reply yes"
+    "Ask the requesting dispatcher to confirm the cancellation during the initial Bedrock agent conversation",
+    "Use Step Functions Standard with an authenticated approval callback, eight-hour timeout, and escalation",
+    "Poll a manager's shared mailbox from Lambda and accept a valid reply without recording the individual identity",
+    "Send an authenticated approval task to the duty manager and wait without an escalation deadline"
    ],
    "answer": [
     1
    ],
-   "explain": "A task token pauses for hours, escalates on timeout with Catch, and the execution history records the decision. User confirmation is approval by the chat user, not a separate manager; an on-demand Lambda poller needs custom state and is limited to 30 minutes per invocation; email has no reliable identity, timeout or record."
+   "explain": "B chờ đúng cấp, chuyển sau tám giờ và audit identity. A không đúng vai trò. C mất danh tính reviewer. D thiếu escalation."
   },
   {
    "q": "Each night, a company summarises two million customs documents with a Bedrock model. Summaries are read by analysts the next morning. The job currently runs on-demand and is the largest line on the AI bill. What should the solutions architect recommend?",
    "options": [
-    "Switch the job to the Priority service tier",
-    "Buy provisioned throughput for the overnight window",
-    "Enable prompt caching on each request",
-    "Submit the documents as a Bedrock batch inference job"
+    "Use the Bedrock Priority service tier for each nightly summary and retain individual invocation requests",
+    "Buy dedicated Bedrock Provisioned Throughput and retain the allocation between nightly runs",
+    "Enable prompt caching while sending each distinct customs document as a separate real-time request",
+    "Submit the supported model's nightly summarization workload as Bedrock batch inference with S3 delivery"
    ],
    "answer": [
     3
    ],
-   "explain": "Large volume with results needed later: batch inference is much cheaper than on-demand. Priority pays more for speed nobody needs; provisioned throughput is a pricier hourly commitment for this work; each document differs so there is little to cache, and caching is not available in batch."
+   "explain": "D dùng mô hình giá batch phù hợp kết quả ngày sau. A trả cao hơn cho realtime. B giữ capacity. C cache không loại phần lớn token đổi theo tài liệu."
   },
   {
    "q": "A customs assistant sends a 25,000-token system prompt, including the full tariff guide, with every question. Questions arrive several times a minute all day. Most of each request's input cost is the unchanging guide. What should the solutions architect recommend?",
    "options": [
-    "Use prompt caching, with a cache checkpoint after the system prompt and guide",
-    "Switch to a larger model with a bigger context window",
-    "Move the assistant to batch inference",
-    "Buy provisioned throughput"
+    "Add a Bedrock cache checkpoint after the stable tariff instructions and before the question",
+    "Use a larger context-window model and resend the complete tariff guide on every request",
+    "Submit each day's questions to Bedrock batch inference and wait for batch completion",
+    "Buy Provisioned Throughput for the model and continue processing the full tariff prefix on each call"
    ],
    "answer": [
     0
    ],
-   "explain": "The prefix is long, identical and requested often enough to stay warm, and cache reads are billed far lower. A larger model costs more per token; an interactive assistant cannot wait for a batch job; provisioned throughput commits spend without removing the repeated tokens."
+   "explain": "A giữ phản hồi online và giảm xử lý prefix lặp. B và D vẫn gửi và xử lý toàn bộ. C chuyển sang batched thay cho tương tác."
   },
   {
    "q": "A support assistant uses a large model for every question. Analysis shows most questions are simple tracking lookups, while some are complex claims disputes. The team wants lower cost without building or training anything. What should the solutions architect recommend?",
    "options": [
-    "Distil a small model from the large one",
-    "Switch every question to the smallest model",
-    "Use the Priority tier",
-    "Use Bedrock intelligent prompt routing across a small and large model in the same family"
+    "Train a distilled tracking model using labeled examples and the large model's response outputs",
+    "Send tracking and complex claims to the cheapest available model in the family",
+    "Use the Bedrock Priority service tier for all requests to the same large model",
+    "Use Bedrock intelligent prompt routing across supported models of the same family"
    ],
    "answer": [
     3
    ],
-   "explain": "Mixed difficulty and no training: routing sends simple questions to the small model and hard ones to the large model. Distillation involves training; the smallest model for everything would hurt complex disputes; the Priority tier costs more."
+   "explain": "D giảm chi theo độ phức tạp mà không train. A phải tùy biến. B mất xử lý ca khó. C ưu tiên tốc độ chứ không giảm chi."
   },
   {
    "q": "A company extracts the same 12 fields from millions of bills of lading a day. A large model does this accurately, but cost and latency are too high. The team accepts a small accuracy loss and is willing to invest in a one-off customisation. What should the solutions architect recommend?",
    "options": [
-    "Enable prompt caching for each document",
-    "Use Bedrock Model Distillation to train a smaller model on the large model's outputs for this task",
-    "Use intelligent prompt routing",
-    "Buy provisioned throughput for the large model"
+    "Cache the repeated extraction instructions but keep the large model for every shipment document",
+    "Distill a smaller Bedrock model from the large model's outputs for the fixed fields",
+    "Use intelligent prompt routing without training a classifier specific to the extraction fields",
+    "Buy Provisioned Throughput on the large model for the steady daily extraction volume"
    ],
    "answer": [
     1
    ],
-   "explain": "One narrow task at huge volume, with customisation acceptable: distillation gives a small model that runs far cheaper and faster. Each document differs so caching helps little; every request is the same difficulty so routing adds little; provisioned throughput still runs the expensive model."
+   "explain": "B giảm compute theo lượt và độ trễ khi model nhỏ học tác vụ hẹp. A chỉ giảm prefix. C không tận dụng tùy biến chuyên tác vụ. D giữ model lớn."
   },
   {
    "q": "An application in eu-west-1 calls a Bedrock model endpoint in us-east-1 directly, because it needed more capacity at peak. The team now sees inter-Region data transfer charges and higher latency. Processing anywhere within the EU is acceptable. What should the solutions architect recommend?",
    "options": [
-    "Move the application to us-east-1",
-    "Buy provisioned throughput in us-east-1",
-    "Add a VPC peering connection between the Regions",
-    "Call Bedrock in eu-west-1 using the EU geographic cross-Region inference profile"
+    "Move the application and its supporting services to us-east-1 near the current model endpoint",
+    "Buy Provisioned Throughput in us-east-1 and continue sending requests from eu-west-1",
+    "Use private cross-Region connectivity to reach the existing us-east-1 Bedrock endpoint",
+    "Invoke from eu-west-1 using a supported EU geographic cross-Region inference profile"
    ],
    "answer": [
     3
    ],
-   "explain": "The EU geographic profile means local calls, Bedrock adds EU capacity over the AWS network, priced at the source Region, and data stays in the EU. Moving to us-east-1 is a large migration that takes data out of the EU; provisioned throughput in us-east-1 keeps the cross-Region calls and charges; VPC peering is still inter-Region traffic and still charged."
+   "explain": "D giảm đường gọi xa và chia tải trong EU. A cần di chuyển app. B và C vẫn gọi xuyên Atlantic."
   },
   {
    "q": "A fintech runs a risk-scoring model on a SageMaker AI endpoint. After launching in a new market, the distribution of the input features looks quite different from the training data, but nothing alerted. The team wants an alert when production inputs drift from the training data. What should they do?",
    "options": [
-    "A CloudWatch alarm on endpoint latency",
-    "Retrain the model every week regardless",
-    "Run a Clarify bias report once at deployment",
-    "A Model Monitor data quality schedule, using a baseline from the training data and endpoint data capture, with a CloudWatch alarm"
+    "Alarm on SageMaker endpoint duration and alert when model invocation latency rises",
+    "Schedule regular retraining and replace the deployed model without comparing input distributions",
+    "Run Clarify on training data at deployment and file the resulting static bias report",
+    "Capture predictions and inputs, configure Model Monitor data quality with a training baseline, and alarm on violations"
    ],
    "answer": [
     3
    ],
-   "explain": "The data quality monitor compares captured live data with the training baseline statistics. Latency does not change when inputs drift; retraining is blind and sends no alert; a one-off bias report measures fairness at one moment, not input drift."
+   "explain": "D đo trôi dạt dữ liệu đầu vào so với baseline. A đo tốc độ. B không cảnh báo drift. C không theo dõi input sản xuất."
   },
   {
    "q": "For the same fraud model, the input distribution is already monitored. The team needs to know whether precision and recall are falling; investigators confirm fraud about two weeks after each transaction. What should they add?",
    "options": [
-    "A Model Monitor model quality schedule that merges the investigators' labels with captured predictions",
-    "A second data quality monitor",
-    "Alarms on invocation errors",
-    "An A/B test against the previous model"
+    "Join investigator labels to captured predictions in a Model Monitor quality schedule",
+    "Use another Model Monitor data quality baseline to compare incoming distributions by market",
+    "Alert on SageMaker endpoint invocation errors and compare rates against the training period",
+    "A/B test response latency for the previous model without evaluating investigator verdicts"
    ],
    "answer": [
     0
    ],
-   "explain": "Precision and recall need ground truth: the model quality monitor combines late-arriving labels with captured predictions. Data quality looks only at inputs, wrong predictions are not invocation errors, and an A/B test compares two models rather than continuously monitoring one."
+   "explain": "A tính precision, recall từ label đến sau. B input drift không cho biết model lỗi ra sao. C lỗi API không đo độ đúng. D bỏ nhãn thật."
   },
   {
    "q": "Four applications run on the same Bedrock foundation model. Spend on the model doubled last month, and finance wants to know which application caused it and which prompts are largest. Only aggregate CloudWatch token metrics are available today. What should the architect do?",
    "options": [
-    "Read CloudTrail management events",
-    "Enable X-Ray tracing on the model",
-    "Divide the bill evenly between the applications",
-    "Give each application its own tagged application inference profile, and enable model invocation logging to analyse prompt sizes"
+    "Enable CloudTrail management logging and use IAM caller fields as estimates of prompt size",
+    "Collect token metrics grouped by model ID and distribute the bill among callers using those aggregates",
+    "Enable model invocation logging for per-request sizes but keep cost allocation at the common model level",
+    "Use a tagged application inference profile per app and analyze prompt sizes from Bedrock invocation logs"
    ],
    "answer": [
     3
    ],
-   "explain": "Tagged application inference profiles attribute cost and tokens per application; invocation logging (off by default) provides the full prompts and responses. CloudTrail has no token counts or prompt contents, X-Ray gives timing rather than tokens, and an even split is guesswork."
+   "explain": "D có chiều chi phí và log token từng lượt. A không ghi prompt. B model chung không phân app. C log cho size nhưng không phân bổ billing."
   },
   {
    "q": "A customer service agent built with Strands Agents on Bedrock AgentCore sometimes calls the wrong tool and takes 40 seconds to answer. Engineers need to see each step of a run (model calls, tool calls, memory reads) with timings. What should they use?",
    "options": [
-    "Model invocation logs alone",
-    "CloudWatch generative AI observability, with the agent instrumented through OpenTelemetry",
-    "An Application Signals availability SLO",
-    "CloudTrail data events"
+    "Use Bedrock invocation logs and estimate tool latency from the time between model invocations",
+    "Instrument AgentCore runs with OpenTelemetry and view model, tool, and memory spans in CloudWatch AI observability",
+    "Add an Application Signals SLO for end-to-end request duration and monitor aggregate attainment",
+    "Enable CloudTrail Bedrock data events and group model API calls by the agent role"
    ],
    "answer": [
     1
    ],
-   "explain": "Generative AI observability gives an end-to-end trace of every step with timings. Invocation logs cover model calls only; an SLO tells you it is slow but not why; CloudTrail is API audit, not a trace of the run."
+   "explain": "B trace phân rã thành bước từng run. A không có span công cụ. C số tổng không chỉ bước chậm. D không có trace gắn các bước nội bộ."
   },
   {
    "q": "A company's policy assistant answers staff questions from a knowledge base that changes weekly. Staff say answers have become vaguer over three months, and there are no labels for production questions. The team wants continuing measurement of answer quality in production. What should they implement?",
    "options": [
-    "A stricter Bedrock guardrail",
-    "A Model Monitor data quality schedule",
-    "Sample responses from invocation logs each day and score them with a Bedrock LLM-as-a-judge evaluation, publishing scores to CloudWatch with an alarm",
-    "An alarm on output token count"
+    "Tighten Bedrock Guardrails and track how often responses are blocked as a proxy for quality",
+    "Track production input length and schema drift with a scheduled Model Monitor data quality job",
+    "Sample production responses for rubric-based Bedrock judge evaluation and publish scores and alarms to CloudWatch",
+    "Alert when model output token count falls below the current rolling average"
    ],
    "answer": [
     2
    ],
-   "explain": "With no labels, score sampled production responses with a judge model and track the scores over time. A guardrail blocks content rather than measuring quality, Model Monitor is built for structured inputs on SageMaker endpoints, and output length is not quality."
+   "explain": "C đo nội dung bằng rubric không cần label đầy đủ. A đo số vi phạm lọc. B kiểm dữ liệu chứ không chấm câu trả lời. D câu dài có thể vẫn mơ hồ."
   }
  ],
  "sections": [
@@ -435,7 +435,7 @@
      ]
     ]
    },
-   "exam": "Prompt injection and jailbreak attempts are caught by the prompt attack category of content filters."
+   "exam": "The prompt attack category helps detect prompt injection and jailbreak attempts; it cannot guarantee detection of every attack."
   },
   {
    "heading": "Applying guardrails everywhere",
@@ -658,7 +658,7 @@
    "heading": "Deciding what an agent may do",
    "points": [
     "**AgentCore Gateway** exposes tools to agents through one controlled entry point.",
-    "**AgentCore Policy** checks every tool call at the gateway, **deny by default**.",
+    "An attached **AgentCore Policy** engine checks gateway calls; **ENFORCE** mode applies default deny. LOG_ONLY observes decisions without blocking.",
     "**Cedar** rules can test the user, the tool and its parameters, such as an amount.",
     "Least privilege for the agent's own IAM role, as for any workload.",
     "Observability traces every step, for audit and evaluation."
@@ -735,7 +735,7 @@
     ],
     "rows": [
      [
-      "Block topics, mask PII, stop jailbreaks",
+      "Filter topics, mask detected PII, help detect jailbreak attempts",
       "Guardrails policies"
      ],
      [
@@ -810,7 +810,7 @@
    "points": [
     "Caches a **repeated prompt prefix**, such as a long system prompt or document.",
     "Cache reads are billed far below normal input: up to **90%** lower cost.",
-    "TTL usually **5 minutes**, reset on each hit; some models offer 1 hour.",
+    "TTL varies by model (for example, 5 minutes, 30 minutes or 1 hour) and resets on a hit; identical prefixes do not guarantee a cache hit.",
     "The prefix must be **identical**; put changing content **after** the checkpoint.",
     "On-demand only; **not available with batch inference**."
    ],

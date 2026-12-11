@@ -63,16 +63,16 @@
  "example": {
   "scenario": "A company is moving a Java web application from on-premises servers to AWS with as few code changes as possible. The small development team has no operations engineers. Releases must cause no downtime, the team wants to test each release on a full copy of production before users see it, and the production database must survive any replacement of the application environment. Nightly report generation currently blocks web requests.",
   "answer": "Elastic Beanstalk with a load balanced web tier, a separate worker tier fed by SQS for the reports (schedule in cron.yaml), RDS created outside the environment, and blue/green releases by creating a new environment and swapping environment URLs (optionally easing in with Route 53 weighted records).",
-  "why": "Beanstalk replatforms a Java app and handles servers, scaling and patches. The worker tier moves slow jobs off the web path. A database inside an environment is deleted with it, so it is created separately and shared by blue and green. Blue/green gives a full production-like copy and instant swap back; in-place modes would reuse the live instances. Building it by hand on EC2 with CodeDeploy would give the team operations work they cannot staff, and Lambda or containers would need code changes."
+  "why": "Beanstalk replatforms a Java app and handles servers, scaling and patches. The worker tier moves slow jobs off the web path. A coupled database can be deleted or snapshotted with its environment depending on its deletion policy; a separate database stays available to both environments. Blue/green gives a full production-like copy and instant swap back; in-place modes would reuse the live instances. Building it by hand on EC2 with CodeDeploy would give the team operations work they cannot staff, and Lambda or containers would need code changes."
  },
  "traps": [
   "Blue/green is not a Beanstalk deployment policy: you build a second environment and swap URLs yourself. Immutable is the built-in policy with fresh instances and quick rollback.",
-  "A database created inside a Beanstalk environment is deleted with that environment, which makes blue/green and teardown dangerous; create it outside.",
+  "A coupled Beanstalk database follows its deletion policy on termination: Delete, Snapshot or Retain. A separate database is safer for blue/green.",
   "CodeDeploy blue/green for an Auto Scaling group requires a load balancer; in-place does not, and new ASG instances also receive deployments automatically.",
   "DeletionPolicy applies on stack deletion, not on every update; use UpdateReplacePolicy when an update replaces a resource. A non-empty S3 bucket blocks stack deletion unless a custom resource empties it.",
   "CloudFormation drift detection only reports. It does not repair, and it cannot see resource types it does not support.",
   "Systems Manager needs the SSM Agent, an instance profile and a network path; opening port 22 or adding a bastion host is not the fix. SAM and Service Catalog are not on the C03 in-scope list; Incident Manager and Change Manager are closed to new customers.",
-  "NoEcho only hides the value in the console; the password is still supplied as plain text. It is no substitute for a dynamic reference or ManageMasterUserPassword.",
+  "NoEcho masks parameter values in CloudFormation views and APIs, but does not protect values placed in metadata or template outputs; a supplied password can also leak through its source. It is no substitute for a dynamic reference or ManageMasterUserPassword.",
   "Termination protection stops stack deletion, NOT an update replacing a resource.",
   "A standard change set compares template with template; only a drift-aware change set compares with actual state to revert manual edits.",
   "SDK scripts have no state, no change sets and no rollback: they are not true IaC.",
@@ -118,7 +118,7 @@
   },
   {
    "q": "Values of CloudFormation DeletionPolicy?",
-   "a": "Delete (default; RDS DBCluster defaults to Snapshot), Retain (any resource, nested stack), Snapshot (EBS, ElastiCache, RDS, Redshift)."
+   "a": "Delete (default; RDS DBCluster and standalone DBInstance default to Snapshot), Retain (any resource, nested stack), Snapshot (EBS, ElastiCache, RDS, Redshift)."
   },
   {
    "q": "When do you use a CloudFormation custom resource?",
@@ -182,7 +182,7 @@
   },
   {
    "q": "Is NoEcho safe for secrets?",
-   "a": "No: it only hides the value in the console; it is still supplied as plain text."
+   "a": "NoEcho masks parameter values in CloudFormation views and APIs but does not protect metadata, outputs or an insecure parameter source."
   },
   {
    "q": "Revert console changes to stack resources, with a preview?",
@@ -241,201 +241,201 @@
   {
    "q": "A web application on Elastic Beanstalk generates large PDF reports in the request path. Users see timeouts, and reports must also be produced nightly on a schedule. The company wants the least change to the application. What should the architect do?",
    "options": [
-    "Add a second Auto Scaling group to the web tier and increase the request timeout",
-    "Create a Beanstalk worker environment that consumes an SQS queue, and define the nightly job in cron.yaml",
-    "Move the application to AWS Lambda",
-    "Use CodeDeploy to push the report code to the web instances"
+    "Increase the Beanstalk web-tier capacity and continue generating PDF files within the HTTP request",
+    "Use an Elastic Beanstalk SQS worker environment and define the nightly work in cron.yaml",
+    "Build an event-driven Lambda report pipeline and port the web handlers to start its jobs",
+    "Add scheduled ECS report tasks and rewrite the application endpoints to submit work to the new service"
    ],
    "answer": [
     1
    ],
-   "explain": "A worker tier is built for slow background tasks and has periodic tasks via cron.yaml; the web tier stays responsive. More web instances and longer timeouts do not remove the slow work from the request path. A Lambda rewrite is a bigger change, and CodeDeploy is a deployment tool, not a task queue."
+   "explain": "B giữ handler Beanstalk, tách việc chậm khỏi request và có lịch nightly. A vẫn chờ trong HTTP. C và D cần chuyển runtime và sửa nhiều hơn."
   },
   {
    "q": "A company publishes a new version of a Lambda function behind an API. It wants 10 percent of traffic on the new version for 10 minutes, tests run automatically before and after, and the release must roll back automatically if the error alarm fires. Which approach fits?",
    "options": [
-    "Update the function code in place and watch the dashboard",
-    "Use CodeDeploy with a Lambda alias, a canary configuration, pre and post traffic hooks and an alarm",
-    "Create a Beanstalk environment and swap URLs",
-    "Use Route 53 weighted records between two Lambda ARNs"
+    "Set the Lambda alias to 10 percent and schedule a separate function to switch the remaining traffic",
+    "Use CodeDeploy Lambda 10-percent 10-minute canary shifting with pre/post traffic hooks and alarm rollback",
+    "Use CodeDeploy Lambda linear shifting and attach the release's validation hooks and error alarms",
+    "Use two function URLs with weighted Route 53 records and revert the weights from an alarm handler"
    ],
    "answer": [
     1
    ],
-   "explain": "CodeDeploy for Lambda shifts alias weight (Canary10Percent10Minutes), runs hook functions, and rolls back on alarms; SAM wires it up with DeploymentPreference. In-place updates send everything at once. Beanstalk is for EC2-based applications. Route 53 cannot target Lambda ARNs this way."
+   "explain": "B đúng vì có thời lượng canary, hook và rollback tích hợp. A thiếu kiểm thử và rollback theo alarm. C tăng theo nhiều nấc thay vì 10 rồi 100. D DNS weight không đáp ứng phân phối invocation chính xác."
   },
   {
    "q": "A CloudFormation template creates an RDS database and an S3 bucket that will contain objects. When the stack is deleted the team wants a final snapshot of the database and the bucket removed without a manual step. What should be configured?",
    "options": [
-    "DeletionPolicy Retain on both resources",
-    "DeletionPolicy Snapshot on the database, and a Lambda-backed custom resource that empties the bucket on Delete",
-    "DeletionPolicy Delete on both and a stack policy",
-    "DeletionPolicy Snapshot on the S3 bucket"
+    "Set DeletionPolicy Retain for the database and bucket and schedule another stack to remove both later",
+    "Set DeletionPolicy Snapshot on RDS and empty S3 via a Lambda-backed custom resource on stack Delete",
+    "Set Snapshot for the database and Delete for S3, leaving the bucket objects in place",
+    "Delete the RDS instance with the stack and configure a custom resource to empty every S3 object version"
    ],
    "answer": [
     1
    ],
-   "explain": "Snapshot takes a final RDS snapshot before deletion. A non-empty bucket cannot be deleted, so a custom resource that empties it on the Delete request fixes that. Retain would leave both behind. A stack policy governs updates, not deletes, and S3 buckets have no Snapshot policy."
+   "explain": "B giữ snapshot và dọn bucket trước khi xóa. A giữ resource thay vì snapshot và gỡ bucket. C bucket không rỗng xóa lỗi. D thiếu snapshot."
   },
   {
    "q": "A company uses AWS Organizations with 40 accounts and wants a baseline CloudFormation stack in three Regions of every current account and every account created later, with minimal administration. What should be used?",
    "options": [
-    "A StackSet with service-managed permissions targeting the organisational units, with automatic deployment enabled",
-    "A script that assumes a role in each account and runs create-stack",
-    "Nested stacks in the management account",
-    "A StackSet with self-managed permissions and execution roles created by hand in each new account"
+    "Enable automatic deployment on a service-managed StackSet targeting the chosen OUs and Regions",
+    "Run a scheduled account inventory script that assumes roles to deploy baseline stacks in each Region",
+    "Deploy CloudFormation nested stacks in the management account representing the workload account configuration",
+    "Use a self-managed StackSet and provision an execution role in each new account before deploying stacks"
    ],
    "answer": [
     0
    ],
-   "explain": "Service-managed StackSets with automatic deployment add new accounts in the target OUs without extra work. Scripts and self-managed roles require per-account setup. Nested stacks live in one account and Region."
+   "explain": "A tự bao phủ account mới và quyền quản lý bởi dịch vụ. B duy trì script. C nested stack vẫn tạo trong account quản lý. D cần role ở từng member."
   },
   {
-   "q": "Before Auto Scaling terminates an instance, a script must upload the instance's logs to S3. The team does not want to run SSH or keep agents polling. What is the best design?",
+   "q": "Before Auto Scaling terminates an instance, a script must upload the instance's logs to S3. The team does not want to use SSH or operate a custom polling service. What is the best design?",
    "options": [
-    "A termination lifecycle hook, an EventBridge rule on the Terminating:Wait event, and a Systems Manager Automation runbook that runs the upload and completes the action",
-    "A CloudWatch alarm on CPU that triggers a Lambda before scale-in",
-    "A cron job on every instance that uploads logs every minute",
-    "A scale-in protection setting on all instances"
+    "Use an ASG terminating hook, an EventBridge rule, and Systems Manager Automation to upload logs before completing it",
+    "Run a CPU alarm action to launch the upload during periods when scale-in is likely",
+    "Schedule a per-instance log upload through cron and rely on the most recent S3 object after termination",
+    "Enable continuous CloudWatch Logs delivery and set its export task to run after instance termination"
    ],
    "answer": [
     0
    ],
-   "explain": "The lifecycle hook pauses termination in Terminating:Wait, EventBridge detects it, and Automation (SendCommand) performs the work without SSH. A CPU alarm does not mark which instance is going away, cron wastes resources and can lose the last minute, and scale-in protection prevents scaling in."
+   "explain": "A đặt wait state đúng lúc và gọi script qua SSM đã quản lý. B CPU không bảo đảm thời điểm terminate. C có thể thiếu cuối kỳ. D export không bảo đảm upload log cục bộ trước xóa."
   },
   {
    "q": "Security requires administrators to open shell sessions on private instances without opening port 22, running a bastion host or distributing key pairs, and all session activity must be auditable. Which TWO are required? (Choose TWO.)",
    "options": [
-    "The SSM Agent running and an instance profile with Systems Manager permissions",
-    "An inbound rule for port 22 from the administrators' network",
-    "Session Manager logging to S3 or CloudWatch Logs, with CloudTrail recording StartSession",
-    "A public IP on each instance",
-    "A NAT instance acting as bastion"
+    "Register the instance as a Systems Manager managed node with a running agent and scoped instance role",
+    "Open SSH from the corporate address range and authenticate users from the host's directory",
+    "Configure Session Manager shell logging to S3 or CloudWatch Logs and audit session APIs with CloudTrail",
+    "Provision EC2 Instance Connect Endpoint and permit SSH from the endpoint's security group",
+    "Route administrators through AWS Client VPN and retain managed-user SSH certificates for each client"
    ],
    "answer": [
     0,
     2
    ],
-   "explain": "Session Manager needs the agent, the role and a network path (VPC endpoints work for private subnets), and auditing comes from session log delivery to S3 or CloudWatch Logs plus CloudTrail. Port 22, public IPs and bastions are exactly what Session Manager removes."
+   "explain": "A và C cung cấp shell qua Agent và audit danh tính/nội dung. B và D cần mở SSH. E thêm VPN và vẫn dùng khóa SSH."
   },
   {
    "q": "A platform team maintains 40 near-identical CloudFormation templates for regional depots, edited by copy and paste. They want loops, type checking, unit tests and a shared library of company components. Security reviewers still want to review the deployed CloudFormation. What should the solutions architect recommend?",
    "options": [
-    "Keep YAML templates and add more nested stacks",
-    "Write Python scripts that call the AWS SDK directly",
-    "Use the AWS CDK with a shared construct library, reviewing the synthesised templates",
-    "Create resources in the console and document them"
+    "Keep the YAML files, compose them as nested stacks, and share parameters between common templates",
+    "Use Python AWS SDK scripts to create resources with shared libraries and typed helper functions",
+    "Use a shared CDK construct library with tests and review the synthesized CloudFormation templates",
+    "Publish separate CloudFormation templates for each depot with a scheduled lint job for common settings"
    ],
    "answer": [
     2
    ],
-   "explain": "The CDK gives loops, types, tests and shared constructs, and still produces CloudFormation to review. Nested stacks help reuse but add no loops, types or tests; SDK scripts have no state, change sets or rollback; the console is not infrastructure as code."
+   "explain": "C giữ hạ tầng bằng code có test và template CF để review. A và D không cung cấp construct typed với logic dùng lại. B không sinh artifact CloudFormation."
   },
   {
    "q": "A CloudFormation template creates an Aurora cluster, and the master password is passed as a NoEcho parameter from a file in the pipeline. Auditors require that no person or file ever holds the password and that it rotates automatically. What should be changed?",
    "options": [
-    "Encrypt the parameter file with KMS",
-    "Hard-code the password in the template and restrict repository access",
-    "Store the password as a plain Parameter Store String",
-    "Set ManageMasterUserPassword so Aurora generates and rotates the password in Secrets Manager"
+    "Encrypt the password file with KMS and have the pipeline decrypt it at deployment time",
+    "Use a Secrets Manager dynamic reference to read a supplied password without setting managed rotation",
+    "Store the initial password as an encrypted Parameter Store value and pass it through a dynamic reference",
+    "Set ManageMasterUserPassword and have Aurora generate and rotate the password in Secrets Manager"
    ],
    "answer": [
     3
    ],
-   "explain": "Only a managed master password means no person or file holds the secret, and it rotates automatically. The other options still leave a file or a person setting the password, and none of them rotates it."
+   "explain": "D đúng vì Aurora quản lý secret mà không cần user giữ giá trị. A vẫn tồn tại file. B và C đưa pass có sẵn và không quay vòng tự động."
   },
   {
    "q": "Every account in a Workloads OU needs a standard set of IAM roles, CloudWatch alarms and an SNS topic in four Regions. New accounts are added weekly and must receive the baseline automatically; accounts that leave the OU should have it removed. What should be implemented?",
    "options": [
-    "A self-managed StackSet with a list of account IDs",
-    "A pipeline that deploys a stack into each account in turn",
-    "A CloudFormation StackSet with service-managed permissions targeting the OU, with automatic deployment enabled, in four Regions",
-    "A CDK app run manually by each account owner"
+    "Deploy self-managed StackSets to a fixed account ID list and use the same Regions for all deployments",
+    "Use a centrally managed CodePipeline job to deploy the baseline when each account joins the OU",
+    "Auto-deploy a service-managed OU StackSet in four Regions and delete stacks when accounts leave",
+    "Enable OU auto-deployment in a service-managed StackSet but retain stack instances when accounts leave"
    ],
    "answer": [
     2
    ],
-   "explain": "A service-managed StackSet targets the OU, deploys automatically to new accounts and removes the stacks from leavers. The other options need manual updates or are inconsistent."
+   "explain": "C cấp tài nguyên khi vào và xóa khi rời. A ID list không cập nhật membership. B chỉ triển khai, không xóa lúc rời. D giữ stack cũ."
   },
   {
    "q": "During an incident an engineer changed a production security group in the console, and a load balancer listener was deleted by hand. Both resources belong to a CloudFormation stack. The team wants the next deployment to restore the template's configuration, with a preview of what will change first. What should be used?",
    "options": [
-    "Delete and recreate the stack",
-    "A standard change set with an unchanged template",
-    "A drift-aware change set, previewed and then executed",
-    "Fix both resources by hand in the console"
+    "Delete the production stack and create a replacement directly from its last good template",
+    "Submit the unchanged template in a standard change set and review the proposed template differences",
+    "Create a drift-aware change set, review the proposed reconciliation, and execute it",
+    "Restore the security group and listener through API calls and review actual values after changes"
    ],
    "answer": [
     2
    ],
-   "explain": "A drift-aware change set compares the template with the actual state, restores and recreates resources, and offers a preview. A standard change set compares templates only, so it sees no difference; recreating the stack is disruptive."
+   "explain": "C so state hiện tại với desired và preview. A gây tái tạo stack mà không preview. B không thấy đầy đủ drift. D sửa rồi mới xem."
   },
   {
    "q": "A developer renamed a property in a template, which caused CloudFormation to replace the production RDS database and lose data. The team wants to make sure stack changes can never silently destroy the production database or its data. Choose TWO correct actions.",
    "options": [
-    "Enable termination protection only",
-    "Set both DeletionPolicy and UpdateReplacePolicy to Snapshot",
-    "Add a stack policy denying replacement of the database, and review change sets before executing",
-    "Add a CloudWatch alarm on database connections",
-    "Move the database out of CloudFormation entirely"
+    "Enable CloudFormation stack termination protection and keep the current update replacement behavior",
+    "Set DeletionPolicy and UpdateReplacePolicy to Snapshot for the supported RDS resource",
+    "Deny database replacement in the stack policy and review the change set before execution",
+    "Add RDS deletion protection and allow template updates without change-set review",
+    "Set DeletionPolicy to Retain and leave UpdateReplacePolicy unset for the existing database"
    ],
    "answer": [
     1,
     2
    ],
-   "explain": "Snapshot on both policies preserves the data, the stack policy blocks replacement, and change set review surfaces a Replacement early. Termination protection only stops stack deletion, an alarm reports the loss afterwards, and removing the database from IaC gives up its benefits."
+   "explain": "B giữ bản khôi phục khi xóa hay thay, C bảo vệ cập nhật và preview. A không bảo vệ update-replace. D vẫn có thể đổi template tạo đích mới mà chưa review. E không bảo vệ resource cũ khi thay."
   },
   {
    "q": "A new ECS service on Fargate talks to other services through ECS Service Connect. It needs canary releases, a bake time before the old revision is removed, and rollback on alarms, with as few extra services as possible. What should they use?",
    "options": [
-    "CodeDeploy blue/green for ECS",
-    "Rolling updates with minimum healthy percent of 50",
-    "Two ECS services behind Route 53 weighted records",
-    "The ECS built-in deployment controller with a canary strategy, bake time and CloudWatch alarms"
+    "Use CodeDeploy blue/green with an ALB listener pair and alarm rollback for ECS traffic shifting",
+    "Use rolling ECS deployments with circuit breaker rollback and preserve half the tasks while updating",
+    "Create two independent ECS services and gradually change Route 53 weights to distribute requests",
+    "Use ECS-native canary with Service Connect traffic shifts, bake time, and alarm rollback"
    ],
    "answer": [
     3
    ],
-   "explain": "ECS built-in deployments support canary, bake time, alarm rollback and Service Connect. CodeDeploy does not support Service Connect and adds a service; rolling has no traffic slice or bake time; Route 53 is custom and has no automatic rollback."
+   "explain": "D quản lý canary theo traffic và bake trong ECS. A thêm CodeDeploy và hạ tầng định tuyến. B thay task dần thay vì canary theo traffic. C không dùng bake và rollback quản lý."
   },
   {
    "q": "An internal service uses ECS rolling updates. A release with a bad image caused new tasks to fail health checks again and again, and the deployment kept retrying for three hours before anyone rolled back by hand. What should they enable?",
    "options": [
-    "The ECS deployment circuit breaker with rollback enabled",
-    "Blue/green deployments with twice the capacity",
-    "A longer health check grace period",
-    "A larger minimum healthy percent"
+    "Enable the ECS rolling deployment circuit breaker and configure automatic rollback on failure",
+    "Switch to a separate blue/green deployment and keep both task sets at full capacity",
+    "Increase the ALB health-check grace period while keeping the rolling failure policy disabled",
+    "Raise the ECS minimum healthy percent and continue retrying faulty tasks in the rolling deployment"
    ],
    "answer": [
     0
    ],
-   "explain": "The circuit breaker stops a failing rollout and returns to the last good revision. Blue/green is bigger than the problem needs; a longer grace period delays detection further; minimum healthy percent protects capacity but does not stop retries."
+   "explain": "A dừng trên failure và rollback về deployment tốt. B không giữ chế độ rolling. C và D đổi điều kiện chạy mà không tự rollback."
   },
   {
    "q": "200 EC2 instances in an Auto Scaling group must be replaced gradually with a new AMI, pausing at 20% for validation. If the latency alarm fires during the rollout, the group must return to the previous launch template automatically. What should they use?",
    "options": [
-    "Terminate instances in batches by hand",
-    "CodeDeploy in-place deployment",
-    "Create a second Auto Scaling group and switch DNS",
-    "Instance refresh with a checkpoint at 20%, alarms, and auto rollback enabled"
+    "Update the launch template and have operators replace groups of instances at scheduled checkpoints",
+    "Use CodeDeploy in-place deployments with a traffic limit but leave the AMI unchanged",
+    "Build an ASG using the new AMI and move all service DNS to it after health checks",
+    "Run ASG instance refresh with a 20-percent checkpoint, the latency alarm, and automatic rollback"
    ],
    "answer": [
     3
    ],
-   "explain": "Instance refresh replaces the AMI gradually, pauses at checkpoints and rolls back on alarms. Manual termination has no checkpoint or rollback logic; CodeDeploy in-place deploys code, not an AMI; a second group is blue/green, not gradual, and is more to build."
+   "explain": "D dùng rollout quản lý và khôi phục cấu hình trước khi alarm. A vận hành thủ công. B không thay AMI. C không thay dần theo tỷ lệ."
   },
   {
    "q": "A settlement service runs on EC2 behind an Application Load Balancer and is released twice a year. Each release must be tested end to end in production conditions before any customer traffic reaches it. If a problem appears, the return must be immediate; doubling capacity for a day is acceptable. Which strategy fits?",
    "options": [
-    "Canary, 5% of traffic for an hour",
-    "Rolling, one instance at a time",
-    "Blue/green with CodeDeploy, testing the green environment before shifting traffic",
-    "All at once during a maintenance window"
+    "Shift five percent of live settlement calls to the new revision for its first production validation",
+    "Deploy updates one instance at a time while the remaining hosts continue serving transactions",
+    "Use CodeDeploy blue/green, test the green tier in isolation, then shift traffic and retain blue for rollback",
+    "Stop the existing tier during a maintenance window and update all instances together"
    ],
    "answer": [
     2
    ],
-   "explain": "Blue/green lets you fully test green before any traffic and switch back instantly. Canary lets customers reach the new version before full testing; rolling mixes versions and rolls back slowly; all at once has no pre-traffic test and no fast return."
+   "explain": "C thử đầy đủ trước traffic và giữ blue sẵn quay lại. A có khách trước kiểm đủ. B và D không giữ hai môi trường song song sẵn."
   }
  ],
  "sections": [
@@ -487,7 +487,7 @@
     "**Web server tier** serves HTTP requests behind the load balancer. **Worker tier** consumes an SQS queue that Beanstalk creates (with a dead-letter queue).",
     "Offload anything slow, such as processing a video or building a zip file, to a worker so the web tier stays responsive. The two tiers scale independently.",
     "**Periodic tasks** in a worker environment are defined in a `cron.yaml` file.",
-    "If an RDS database is created inside a Beanstalk environment, it is deleted with the environment. For production, create it separately and pass the connection details.",
+    "A coupled RDS database follows its deletion policy when the environment is terminated: Delete, Snapshot or Retain. For production, create it separately and pass the connection details.",
     "Include a `cron.yaml` in the worker environment's source bundle to enqueue periodic jobs automatically in its SQS queue."
    ],
    "exam": "Long task blocks web requests: a Beanstalk worker environment with SQS, scheduled jobs via cron.yaml.",
@@ -1817,7 +1817,7 @@
      [
       "Delete",
       "Resource is deleted (the default)",
-      "RDS DBCluster is the exception: default is Snapshot. A non-empty S3 bucket cannot be deleted until emptied."
+      "RDS DBCluster and DBInstance without DBClusterIdentifier default to Snapshot. A non-empty S3 bucket cannot be deleted until emptied."
      ],
      [
       "Retain",
@@ -2140,7 +2140,7 @@
      ],
      [
       "Dynamic reference to Secrets Manager",
-      "Resolved at deploy time, never stored"
+      "Resolved at deploy time and passed to the target service; avoid use in resource identifiers"
      ],
      [
       "SSM SecureString dynamic reference",
@@ -2449,7 +2449,7 @@
       [
        "Targets",
        "List target accounts explicitly",
-       "Target OUs, not account lists"
+       "Target OUs or the organization, with optional account filters"
       ],
       [
        "Organizations",
@@ -2468,7 +2468,7 @@
   {
    "heading": "Scenario: StackSets, drift and import",
    "points": [
-    "A baseline of IAM roles, CloudWatch alarms and an SNS topic for every account in the Workloads OU, in 4 Regions, with new accounts weekly and removal when an account leaves the OU: **service-managed StackSet targeting the OU, automatic deployment enabled, 4 Regions**. A self-managed list must be updated by hand; per-account pipelines or CDK apps run by owners need constant fixing.",
+    "A baseline of IAM roles, CloudWatch alarms and an SNS topic for every account in the Workloads OU, in 4 Regions, with new accounts weekly and removal when an account leaves the OU: **service-managed StackSet targeting the OU, automatic deployment enabled with delete on account removal, 4 Regions**. A self-managed list must be updated by hand; per-account pipelines or CDK apps run by owners need constant fixing.",
     "A security group edited by hand in the console and a listener deleted by hand, with the next deployment expected to restore the template and show a preview: a **drift-aware change set** (compares the template with actual state). A standard change set with an unchanged template sees no difference and does nothing.",
     "About 200 hand-made resources (S3, IAM roles, Glue jobs) must come under CloudFormation without being deleted or recreated: use the **IaC generator** to produce templates, then **resource import** into stacks."
    ]
@@ -2478,7 +2478,7 @@
    "body": "A company has a Workloads OU with many accounts. New accounts are added every week, and the security team wants every account to have a baseline of IAM roles, CloudWatch alarms and an SNS topic in 4 Regions, removed again when an account leaves the OU. Nobody should have to take manual steps.",
    "points": [
     "**Answer:** A CloudFormation StackSet with service-managed permissions, targeting the OU, with automatic deployment enabled, in the 4 Regions.",
-    "**Why:** A service-managed StackSet follows OU membership: new accounts are deployed to automatically and leavers have the stacks removed. A self-managed StackSet with a list of account IDs needs manual updates; per-account pipelines or CDK apps run by each owner are inconsistent and easily skipped."
+    "**Why:** A service-managed StackSet follows OU membership: new accounts are deployed to automatically; configure account-removal behavior to delete rather than retain their stacks. A self-managed StackSet with a list of account IDs needs manual updates; per-account pipelines or CDK apps run by each owner are inconsistent and easily skipped."
    ]
   },
   {

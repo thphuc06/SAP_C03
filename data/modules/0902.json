@@ -93,7 +93,7 @@
   },
   {
    "q": "How do period-based and request-based SLIs differ, and when do you choose request-based?",
-   "a": "Period-based: each minute is healthy or unhealthy. Request-based: good requests over total requests. Choose request-based when traffic is low or uneven."
+   "a": "Period-based: each configured period is healthy or unhealthy. Request-based: good requests over total requests. Choose request-based when traffic is low or uneven."
   },
   {
    "q": "Planned maintenance is excluded by the agreement but is consuming error budget. What do you do?",
@@ -101,78 +101,78 @@
   },
   {
    "q": "What actions can a CloudWatch alarm trigger?",
-   "a": "An SNS topic, a Systems Manager OpsItem, an EventBridge rule (to start SSM Automation), an Auto Scaling or EC2 action, or a Lambda function."
+   "a": "Direct actions include SNS, an OpsItem, Auto Scaling or EC2 actions, and Lambda. Alarm state changes also reach EventBridge, which can start SSM Automation."
   },
   {
    "q": "A recurring problem has a known manual fix. How do you run it automatically and keep a record of each occurrence?",
-   "a": "An alarm that creates an OpsItem, plus an EventBridge rule that starts an SSM Automation runbook."
+   "a": "An alarm that creates an OpsItem, plus an EventBridge rule that starts an SSM Automation runbook; use execution history for each run, since open OpsItems can be deduplicated."
   }
  ],
  "quiz": [
   {
    "q": "An online bank has a multi-step transfer flow. After a deployment it broke at 02:00 and customers reported it at 07:30; there is almost no traffic overnight. The team wants the whole journey checked every 5 minutes, around the clock, with an alarm on failure. What should they implement?",
    "options": [
-    "CloudWatch RUM on the transfer pages",
-    "A CloudWatch Synthetics canary that scripts the whole journey, with an alarm on its success metric",
-    "A Route 53 health check on the home page",
-    "A metric filter on application error logs"
+    "Add CloudWatch RUM to the transfer pages and page on browser-reported completion failures",
+    "Run a five-minute CloudWatch Synthetics transfer journey and alarm on canary failures",
+    "Check the online bank's home page with Route 53 and page when the endpoint is unreachable",
+    "Filter application error logs and page on transfer exceptions emitted by customer transactions"
    ],
    "answer": [
     1
    ],
-   "explain": "A canary runs on a schedule even with no users and checks the whole journey. RUM needs real users; a home page health check can stay green while transfers fail; a metric filter only sees errors the app logs and needs traffic."
+   "explain": "B chủ động thử toàn luồng không cần khách. A và D cần lượt thực tế. C home page không chứng minh transfer thành công."
   },
   {
    "q": "Canaries in eu-west-1 show fast page loads, but customers in Brazil and India complain that the site is slow on mobile. The team needs actual page-load times and JavaScript errors, broken down by country, browser and device. What should they add?",
    "options": [
-    "More canaries in eu-west-1",
-    "X-Ray tracing on the back end",
-    "CloudWatch RUM, with its web client added to the site",
-    "Application Load Balancer access logs"
+    "Run Synthetics mobile-browser canaries in several Regions and compare their synthetic load times",
+    "Add OpenTelemetry spans to the backend and label requests with incoming user-agent attributes",
+    "Deploy CloudWatch RUM web instrumentation and segment browser timings and JavaScript errors",
+    "Analyze ALB logs for target response duration and group records by country and user agent"
    ],
    "answer": [
     2
    ],
-   "explain": "RUM collects real browser sessions with country, browser, device, load time and JavaScript errors. More canaries in the same Region are still not real users; X-Ray sees only the back end; ALB logs show server timing, with no rendering or JavaScript errors."
+   "explain": "C đo trong browser người thật. A vẫn probe giả lập. B và D thiếu thời gian render và lỗi client."
   },
   {
    "q": "A service promises 99.9% availability over a rolling 28 days. A static alarm on any 5xx minute keeps paging on-call for brief spikes. The team wants pages only when the promise is genuinely at risk. Which solution fits best?",
    "options": [
-    "Anomaly detection on the 5xx count",
-    "Raise the static threshold until the pages stop",
-    "A dashboard reviewed each morning",
-    "An Application Signals SLO with burn-rate alarms on a long and a short window, joined in a composite alarm"
+    "Alert on unusually high 5xx counts using CloudWatch anomaly detection on the error count",
+    "Increase the static error-count threshold and alarm on a single five-minute period",
+    "Page whenever the rolling SLO attainment first falls below 99.9 percent",
+    "Combine short- and long-window Application Signals SLO burn rates in a composite alarm"
    ],
    "answer": [
     3
    ],
-   "explain": "Burn-rate alarms measure how fast the error budget is spent; the long window confirms real loss, the short window confirms it is still happening, and the composite alarm joins them. Anomaly detection only flags what is unusual; a higher threshold is arbitrary; a dashboard sends no alerts."
+   "explain": "D phát hiện tiêu budget liên tục ở nhiều cửa sổ trước vượt mục tiêu. A và B không đo tốc độ tiêu budget. C báo quá muộn sau vi phạm."
   },
   {
    "q": "A partner API receives about 20 requests per minute overnight. With a period-based availability SLI, one failed request marks a whole minute unhealthy, so overnight attainment looks far worse than the share of requests that actually failed. What should they change?",
    "options": [
-    "Use a request-based SLI that counts good requests against total requests",
-    "Switch to a latency SLI",
-    "Use a 5-minute period",
-    "Exclude the night from the SLO"
+    "Calculate request-based availability as successful requests divided by eligible requests",
+    "Measure request-based performance as the proportion of requests under the latency objective",
+    "Increase the period-based SLI to five-minute windows while keeping its failure criteria",
+    "Measure period-based availability during business hours and exclude all nighttime traffic"
    ],
    "answer": [
     0
    ],
-   "explain": "A request-based SLI reflects the real failure ratio when traffic is low. A 5-minute period lets one failure spoil five minutes; latency is a different measure; excluding the night hides real failures from the objective."
+   "explain": "A mỗi lỗi chỉ ảnh hưởng lượt tương ứng. B đo latency thay vì thành công. C vẫn quy lỗi thành cả chu kỳ. D bỏ user ban đêm."
   },
   {
    "q": "EC2 batch servers regularly fill their temporary volume. Each time an engineer is paged, logs in and runs the same cleanup commands. The team wants the cleanup to run automatically, with a record of each occurrence for review. Which solution should they choose?",
    "options": [
-    "A disk-usage alarm that sends an SNS email to the whole team",
-    "Replace the instances every night",
-    "A disk-usage alarm that creates a Systems Manager OpsItem, and an EventBridge rule on the alarm that starts an SSM Automation cleanup runbook",
-    "Double the volume size"
+    "Page on a disk alarm through SNS and have operators create review records after cleanup",
+    "Run the SSM cleanup document on a fixed schedule and keep Systems Manager execution history",
+    "Create an OpsItem from the disk alarm and use EventBridge to start cleanup automation; review its execution history",
+    "Start a cleanup automation from the alarm and maintain one shared OpsItem for all runs"
    ],
    "answer": [
     2
    ],
-   "explain": "The OpsItem records each occurrence, and EventBridge plus SSM Automation runs the known fix automatically. Email is still manual, nightly replacement disrupts batch jobs and ignores the trigger, and a bigger volume only delays the problem."
+   "explain": "C tạo hồ sơ mỗi lần và tự sửa. A người sửa. B không phản ứng alarm. D gộp mất hồ sơ sự kiện riêng."
   }
  ],
  "sections": [
@@ -228,7 +228,7 @@
      [
       "Frequency",
       "Runs every few minutes, any hour",
-      "Every real session"
+      "Sampled real sessions (100% by default)"
      ],
      [
       "Content",
@@ -414,7 +414,7 @@
      ],
      [
       "Period-based SLI",
-      "Each minute healthy or unhealthy"
+      "Each configured period is healthy or unhealthy"
      ],
      [
       "Request-based SLI",
@@ -663,7 +663,7 @@
   },
   {
    "heading": "Scenario 6: automating a repeated manual fix",
-   "body": "EC2 batch servers regularly fill their temporary volume; an engineer is paged, logs in and runs the same cleanup commands. Solution: a **disk-usage alarm that creates a Systems Manager OpsItem**, plus an **EventBridge rule on the alarm** that starts an **SSM Automation runbook** to clean up. Every occurrence leaves a record in OpsCenter for review.",
+   "body": "EC2 batch servers regularly fill their temporary volume; an engineer is paged, logs in and runs the same cleanup commands. Solution: a **disk-usage alarm that creates a Systems Manager OpsItem**, plus an **EventBridge rule on the alarm** that starts an **SSM Automation runbook** to clean up. Review each automation execution in its execution history. OpsCenter may deduplicate repeated alarms into an existing open OpsItem.",
    "points": [
     "SNS email to the whole team: still manual, and noisier",
     "Replace the instances every night: disrupts batch jobs and ignores the trigger",

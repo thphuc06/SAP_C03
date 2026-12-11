@@ -29,7 +29,7 @@
   "steps": [
    {
     "title": "Ingest",
-    "text": "Devices send readings to Kinesis Data Streams, which holds and orders them by device.",
+    "text": "Devices send readings to Kinesis Data Streams using device IDs as partition keys; strict producer order needs ordered writes.",
     "icon": "Amazon-Kinesis-Data-Streams",
     "zone": "Ingest"
    },
@@ -66,7 +66,7 @@
  },
  "traps": [
   "Lambda cannot run for hours or hold a large disk; AWS Batch is the answer for long container jobs, with EC2 for jobs that may run beyond the Fargate duration guidance, and a multi-node parallel job does not work with Spot.",
-  "EMR task nodes hold no HDFS data, so Spot belongs there; Spot on the primary or core nodes risks losing the cluster or its data. HDFS is scratch space; long-term data goes to S3 through EMRFS.",
+  "EMR task nodes hold no HDFS data, so Spot fits there; Spot on primary or core nodes risks cluster availability or HDFS data. Keep long-term data in S3, accessed using S3A or EMRFS.",
   "Redshift snapshots are incremental and restore into a new cluster; copying an encrypted snapshot to another Region needs a snapshot copy grant for a KMS key in the destination Region.",
   "Spectrum runs through a Redshift cluster or Redshift Serverless workgroup. Athena can query S3 directly without a Redshift compute layer.",
   "QuickSight users and groups exist inside QuickSight (not IAM), and a shared dashboard exposes the underlying data unless row-level or column-level security is set.",
@@ -100,7 +100,7 @@
   },
   {
    "q": "Where should EMR keep permanent data?",
-   "a": "In S3 via EMRFS. HDFS on EBS or instance store is scratch space that ends with the cluster."
+   "a": "In S3 using S3A or EMRFS. HDFS on EBS or instance store is scratch space that ends with the cluster."
   },
   {
    "q": "Uniform instance groups or instance fleets?",
@@ -199,147 +199,147 @@
   {
    "q": "A media company must transcode 30,000 video files each night. Each transcode runs 30 to 90 minutes in a custom container, can be restarted if interrupted, and should cost as little as possible with no cluster to administer. What should the solutions architect choose?",
    "options": [
-    "Lambda functions triggered by S3 uploads",
-    "AWS Batch with a managed compute environment using Spot Instances, with job retries",
-    "An Amazon EMR cluster running Spark with On-Demand core nodes",
-    "A fleet of EC2 instances running cron jobs in an Auto Scaling group"
+    "Run each full transcode in a Lambda container image triggered by its S3 object event",
+    "Submit the transcodes to AWS Batch managed EC2 Spot compute with retries for interrupted jobs",
+    "Run the batch in an EMR cluster with persistent On-Demand Spark core nodes",
+    "Run the custom containers as scheduled cron jobs on a self-managed EC2 Spot fleet"
    ],
    "answer": [
     1
    ],
-   "explain": "Batch runs containers with no time limit, sizes and removes capacity itself, and Spot with retries suits restartable jobs. On-demand Lambda stops at 30 minutes. Some Lambda Managed Instances invocations reach 90 minutes, but the existing image must still be Lambda-compatible. EMR is for big-data frameworks and needs cluster management, and cron on an Auto Scaling group means you build the scheduling and scaling yourself."
+   "explain": "B chạy job dài trong container với Spot và quản lý compute. A thời gian một invocation không bao phủ toàn dải. C trả On-Demand và duy trì cụm. D tự quản worker scheduler."
   },
   {
    "q": "An engineering firm runs a computational fluid dynamics simulation that needs 64 instances exchanging messages constantly and finishing as one job. Network latency between nodes is critical. Which configuration is correct?",
    "options": [
-    "An AWS Batch array job on Spot Instances spread across three AZs",
-    "An AWS Batch multi-node parallel job on On-Demand EC2 in a cluster placement group",
-    "Lambda functions invoked in parallel from Step Functions",
-    "A Batch job on Fargate Spot with 64 tasks"
+    "Use an AWS Batch array job with independent replicas across a multi-AZ EC2 Spot fleet",
+    "Run a Batch multi-node parallel job on On-Demand EC2 in a cluster placement group",
+    "Launch independent Lambda invocations with a Step Functions Map state for simulation partitions",
+    "Schedule 64 single-node Batch jobs on EC2 and place them in one queue with identical priorities"
    ],
    "answer": [
     1
    ],
-   "explain": "Tightly coupled work is the multi-node mode: one job with a main node and children, which does not work with Spot and is best in a cluster placement group for low latency. Array jobs are independent copies, Lambda is neither long-running nor tightly coupled, and Fargate Spot is not used for multi-node jobs."
+   "explain": "B hỗ trợ nhiều node của cùng job và placement giảm RTT. A và D chia thành job độc lập. C không cấp cụm MPI các node cùng giao tiếp."
   },
   {
    "q": "A company's Amazon Redshift cluster is encrypted with a KMS key in eu-west-1. For disaster recovery, snapshots must be copied automatically to us-east-1, where a separate KMS key will encrypt them. What must the solutions architect do?",
    "options": [
-    "Enable cross-Region snapshot copy; Redshift reuses the eu-west-1 key automatically in us-east-1",
-    "Create a snapshot copy grant for a KMS key in us-east-1 and enable cross-Region snapshot copy on the cluster using the grant",
-    "Make the eu-west-1 key a multi-Region key and attach it to the cluster",
-    "Export the snapshots to S3 with UNLOAD and replicate the bucket"
+    "Enable Redshift cross-Region snapshot copy using the source Region key ARN as the destination key",
+    "Create a Redshift snapshot copy grant for the destination KMS key in us-east-1 and enable cluster snapshot copy",
+    "Create a related KMS multi-Region replica and omit a Redshift snapshot copy grant on the destination side",
+    "Run periodic UNLOAD of selected tables into S3 and replicate the resulting exports to us-east-1"
    ],
    "answer": [
     1
    ],
-   "explain": "KMS keys are Regional. For an encrypted cluster, Redshift needs a snapshot copy grant for a key in the destination Region to perform the encryption operations there, and cross-Region copy is configured with that grant. The source key is not usable in the destination, a multi-Region key is not how Redshift snapshot copy is set up, and UNLOAD exports data rather than a snapshot."
+   "explain": "B cho Redshift dùng khóa đích tạo snapshot mã hóa. A khóa KMS theo Region. C key liên quan không thay copy grant. D UNLOAD không tạo tự động bản snapshot cluster."
   },
   {
    "q": "A retail company's Redshift cluster serves executive dashboards that run in seconds, but at 9 a.m. hundreds of analysts arrive and long ETL queries delay the short dashboard queries. Which TWO actions address this with the least change?",
    "options": [
-    "Configure workload management queues so short dashboard queries run in their own queue ahead of long-running queries",
-    "Enable concurrency scaling on the dashboard queue to add transient clusters during bursts",
-    "Move the data to Amazon Athena",
-    "Permanently double the number of nodes with a classic resize",
-    "Turn on enhanced VPC routing"
+    "Route short dashboard queries into a dedicated Redshift WLM queue with appropriate priority",
+    "Enable concurrency scaling for eligible queries on the dashboard workload queue",
+    "Move the dashboard queries out to Athena and reconfigure their data sources and joins",
+    "Permanently double Redshift nodes with a resize while keeping a shared queue for all workloads",
+    "Send all queries to a dedicated ETL queue and let the database run them in arrival order"
    ],
    "answer": [
     0,
     1
    ],
-   "explain": "WLM separates short queries from long ones, and concurrency scaling adds capacity just for bursts of concurrent queries (billed per second beyond the free allowance). Athena does not suit hundreds of sustained dashboard users, doubling the nodes pays for peak capacity all day and does not isolate short queries, and enhanced VPC routing only changes the network path for COPY and UNLOAD."
+   "explain": "A cách ly dashboard, B thêm công suất burst. C đổi stack. D chi phí thường trực và vẫn tranh queue. E dashboard vẫn chờ sau ETL."
   },
   {
    "q": "A company queries 4 TB of uncompressed CSV logs in S3 with Amazon Athena every day, and the cost is high. Queries usually filter by date and read only a few columns. What is the most effective way to cut cost?",
    "options": [
-    "Move the data to Amazon Redshift",
-    "Use Athena federated queries",
-    "Convert the data to partitioned, compressed Parquet with an AWS Glue job and register it in the Data Catalog",
-    "Increase the number of small files to parallelise reads"
+    "Load the daily CSV logs into a new Redshift cluster and point the existing reports to it",
+    "Query the same uncompressed CSV data through an Athena federated connector",
+    "Use Glue to write date-partitioned Parquet and register the compressed data in Athena",
+    "Split the CSV dataset into smaller objects and leave it unpartitioned in Athena"
    ],
    "answer": [
     2
    ],
-   "explain": "Athena charges per data scanned. Columnar Parquet with compression reads only the needed columns, and partitioning by date skips unrelated prefixes. Redshift adds a cluster for a pattern Athena handles, federated queries are for other data sources, and many small files increase overhead rather than lower it."
+   "explain": "C lọc ngày bỏ partition và đọc đúng cột nén. A cần hệ khác và tải dữ liệu thêm. B vẫn quét dữ liệu tương tự. D chia file không cắt byte."
   },
   {
    "q": "A data team runs a Spark job once a night over 20 TB in S3. The job tolerates lost nodes. The team wants the lowest cost and wants to avoid Spot shortages in a single instance type. Which EMR design fits best?",
    "options": [
-    "A long-running cluster of On-Demand instances storing the data in HDFS",
-    "A transient cluster using instance fleets with several instance types, On-Demand primary and core nodes, Spot task nodes, reading and writing S3 through EMRFS",
-    "A cluster with all nodes on Spot Instances of one instance type",
-    "An always-on Redshift cluster"
+    "Keep an EMR cluster of On-Demand instances running all day and retain intermediate data in HDFS",
+    "Use a transient EMR instance fleet with On-Demand primary and core, diversified Spot task nodes, and S3 storage",
+    "Submit the job to a transient EMR cluster with every worker drawn from one Spot instance type",
+    "Keep a transient EMR fleet with all worker nodes On-Demand across several compatible instance families"
    ],
    "answer": [
     1
    ],
-   "explain": "A nightly job suits a transient cluster that ends after the steps; S3 holds the data, so nothing is lost when it terminates. Fleets let EMR diversify across types for Spot supply, and Spot task nodes hold no HDFS data. A long-running On-Demand cluster pays for idle hours, an all-Spot single-type cluster can lose the primary or find no capacity, and Redshift does not run Spark jobs."
+   "explain": "B tắt cluster khi xong, giảm phí task và tránh pool đơn. A trả idle. C phụ thuộc một loại Spot. D tránh thiếu Spot bằng giá On-Demand nhưng không tận dụng được job chịu gián đoạn."
   },
   {
    "q": "A 150 TB Parquet data lake on S3 is partitioned by date. A GDPR requirement demands deleting individual customers; today partitions are rewritten nightly, and several ingestion jobs writing concurrently cause conflicts. What should be done?",
    "options": [
-    "Convert the datasets to Apache Iceberg tables and use row-level DELETE",
-    "Keep Parquet and run a Glue job that rewrites partitions every night",
-    "Filter deleted customers at read time with S3 Object Lambda",
-    "Load the whole lake into Redshift and delete there"
+    "Convert to Iceberg with transactional commits, run row DELETE, and expire snapshots under the deletion policy",
+    "Keep loose Parquet files and rewrite customer partitions nightly with each ingestion job committing separately",
+    "Apply a customer filter in Athena views while preserving the full original rows in the S3 data lake",
+    "Load the lake into Redshift and delete rows from the warehouse while leaving the S3 datasets intact"
    ],
    "answer": [
     0
    ],
-   "explain": "Iceberg provides ACID transactions and a row-level DELETE that touches only the affected files, safe with concurrent writers. Rewriting partitions is the expensive process in use today. Object Lambda only hides data rather than deleting it. Moving to Redshift abandons the open lake that other engines read."
+   "explain": "A hỗ trợ giao dịch commit và xóa row, cần expire bản cũ khi được phép. B vẫn có nguy cơ ghi đè cùng partition. C che khi đọc nhưng không xóa. D bản gốc còn trong S3."
   },
   {
    "q": "A team tried Iceberg in a general purpose bucket, but query performance fell as small files accumulated. They do not want to build or schedule maintenance jobs. What should be recommended?",
    "options": [
-    "Schedule EMR jobs to compact files and expire snapshots",
-    "Store the tables in an Amazon S3 table bucket",
-    "Switch back to plain Parquet",
-    "Move the data to DynamoDB"
+    "Use an EMR scheduler to compact Iceberg files and expire snapshots on a defined cadence",
+    "Store Iceberg in an Amazon S3 table bucket with managed compaction and snapshot maintenance",
+    "Keep Iceberg in the general-purpose bucket and tune Athena query concurrency on the same files",
+    "Replace the table with Parquet exports rewritten in a bespoke weekly compaction pipeline"
    ],
    "answer": [
     1
    ],
-   "explain": "S3 Tables runs compaction and snapshot cleanup automatically. EMR jobs are exactly what the team will not build. Going back to Parquet gives up the reasons for adopting Iceberg. DynamoDB is a key-value database, not an analytics table store."
+   "explain": "B giao bảo trì cho S3 Tables. A và D phải dựng hoặc lên lịch job. C không xử lý file nhỏ và snapshot."
   },
   {
    "q": "A central data account holds 600 tables. Forty consumer accounts in the organisation need access according to each table's sensitivity: public, internal or restricted. New tables are added weekly and must be shared correctly without anyone editing grants. What should be implemented?",
    "options": [
-    "S3 bucket policies granting each account access to table prefixes",
-    "Lake Formation named-resource grants for every table to every account",
-    "Lake Formation LF-tags on tables, with tag expressions granted to consumer accounts",
-    "Copy each permitted table into each consumer account"
+    "Grant access by account in S3 bucket policies and add the prefixes for each newly published table",
+    "Create Lake Formation named-resource grants covering each existing table and consumer account",
+    "Assign sensitivity LF-tags and grant Lake Formation permissions through LF-tag expressions",
+    "Copy authorized tables to each consumer account from an approved manifest whenever the data refreshes"
    ],
    "answer": [
     2
    ],
-   "explain": "LF-tags: tag the table once and access follows its classification, so new tables inherit it. Named grants mean thousands of grants, and every new table needs new ones. Bucket policies give object-level access with no column or row control, and hit policy size limits at this scale. Forty copies are hard to keep in step and govern."
+   "explain": "C tự áp grant theo tag lúc thêm bảng. A và B phải chỉnh grant/danh sách. D cần vận hành bản sao."
   },
   {
    "q": "Two companies want to know how many customers they share and the shipment volume by region. Each has its customer data in its own AWS account. Neither may see the other's customer records, and results must never identify an individual. Which solution meets these requirements?",
    "options": [
-    "A Lake Formation cross-account share of each company's customer table",
-    "An AWS Clean Rooms collaboration with aggregation analysis rules and a minimum aggregation threshold",
-    "Exchange hashed email addresses through a shared S3 bucket",
-    "Redshift data sharing between the two companies' warehouses"
+    "Share both raw customer tables with Lake Formation and restrict each external consumer to read permissions",
+    "Use AWS Clean Rooms with aggregate analysis rules and a minimum aggregation threshold",
+    "Share hashed emails in a common S3 bucket and let each company run its own customer-level join",
+    "Use Redshift data sharing for the source views and allow partners to run arbitrary SQL"
    ],
    "answer": [
     1
    ],
-   "explain": "Clean Rooms returns aggregated results and raw records never leave either account. Lake Formation sharing and Redshift data sharing give the partner readable access to the records it must not see. Hashes of common data like emails can be reversed by matching."
+   "explain": "B giữ raw riêng, chỉ trả aggregate đủ lớn. A quyền đọc vẫn lộ row. C trao đổi định danh khách dưới dạng hash. D arbitrary query có thể trả row hoặc nhóm cá nhân."
   },
   {
    "q": "About 300 analysts use dashboards over shipment data all working day, with complex joins across eight large tables. The dashboards run on Athena against the lake. Query charges have tripled and dashboards are slow. What should be done?",
    "options": [
-    "Create more Athena workgroups to spread the load",
-    "Serve the dashboards from Amazon Redshift, using Spectrum for older history in the lake",
-    "Run Presto on a long-running Amazon EMR cluster",
-    "Index the tables in Amazon OpenSearch Service"
+    "Split the existing Athena scans across workgroups and retain all dashboard queries over the same source files",
+    "Serve curated dashboard tables from Amazon Redshift and use Spectrum for older lake history",
+    "Run Presto on a persistent EMR cluster and continue joining the full S3 tables per dashboard read",
+    "Denormalize the tables into a custom OpenSearch indexing pipeline and rewrite the dashboard queries"
    ],
    "answer": [
     1
    ],
-   "explain": "Sustained concurrency and complex joins are a warehouse workload, and Spectrum means the lake is not abandoned. Workgroups only organise and limit spend; each query still scans the same. Presto on EMR rebuilds a warehouse that you tune and operate. OpenSearch is for search and log analytics, not relational joins."
+   "explain": "B giảm quét lặp, phù hợp SQL joins nhiều người dùng. A workgroup không đổi byte quét. C vẫn quét lặp và tự duy trì cluster. D phải dựng pipeline denormalization, không giữ join SQL như thiết kế."
   }
  ],
  "sections": [
@@ -805,7 +805,7 @@
   },
   {
    "heading": "Multi-node parallel jobs and Batch versus Lambda",
-   "body": "A **multi-node parallel job** is one job spread over several EC2 instances at once, for **tightly coupled** work such as HPC and distributed training: one **main node** and many **child nodes**. It does not run on Spot and is not available on Fargate; put the instances in a **cluster placement group** so they share a rack and AZ for low latency.",
+   "body": "A **multi-node parallel job** is one job spread over several EC2 instances at once, for **tightly coupled** work such as HPC and distributed training: one **main node** and many **child nodes**. It does not run on Spot and is not available on Fargate; put the instances in a **cluster placement group** to place them close together in one AZ for low latency.",
    "table": {
     "head": [
      "",
@@ -1260,12 +1260,12 @@
     ]
    },
    "points": [
-    "**Storage**: HDFS on EBS or instance store is **scratch** and disappears with the cluster; **EMRFS** reads and writes **S3** for permanent data, with S3 server-side encryption. EMR can also read DynamoDB.",
+    "**Storage**: HDFS on EBS or instance store is **scratch** and disappears with the cluster; **S3A** reads and writes **S3** for permanent data by default from EMR 7.10; older releases use EMRFS. S3 server-side encryption is available. EMR can also read DynamoDB.",
     "A cluster runs inside a **VPC in a single AZ**; core data is replicated within it.",
     "**Transient cluster**: starts, runs its steps, terminates. **Long-running cluster**: stays up for many jobs or services such as HBase.",
     "Use S3 for input and output so a transient cluster loses nothing."
    ],
-   "exam": "Spark, Hive or HBase on petabytes: EMR. Persistent data belongs in S3 through EMRFS, not HDFS.",
+   "exam": "Spark, Hive or HBase on petabytes: EMR. Persistent data belongs in S3 using S3A or EMRFS, not HDFS.",
    "arch": {
     "title": "EMR scratch and durable storage",
     "slide": 493,
@@ -1376,7 +1376,7 @@
      {
       "from": "d",
       "to": "s",
-      "label": "EMRFS",
+      "label": "S3A / EMRFS",
       "both": true,
       "n": "3"
      }
@@ -1419,7 +1419,7 @@
      },
      {
       "title": "Persist beyond the cluster",
-      "text": "EMRFS accesses S3 independently of the instance lifecycle, so durable data remains available when the cluster ends.",
+      "text": "S3A or EMRFS accesses S3 independently of the instance lifecycle, so data stored in S3 remains available when the cluster ends.",
       "nodes": [
        "d",
        "s"
@@ -1965,12 +1965,12 @@
      [
       "What is shared",
       "Access to data",
-      "Results, not rows"
+      "Query results governed by analysis rules"
      ],
      [
       "Consumer sees",
       "Can read the shared rows",
-      "Neither side sees the other's raw records"
+      "Permitted results can include row-level values under a list or custom rule"
      ],
      [
       "Controls",
@@ -1989,7 +1989,7 @@
      ]
     ]
    },
-   "exam": "If a partner must never see your raw records, sharing access is wrong. Clean Rooms shares only permitted results."
+   "exam": "If a partner must not see raw records, configure Clean Rooms analysis rules to restrict outputs to suitable aggregates; list or custom rules can permit row-level results."
   },
   {
    "heading": "Redshift: the warehouse",
@@ -3651,7 +3651,7 @@
     "An **S3 event notification** triggers a Lambda function that puts work on an **SQS queue**.",
     "A second Lambda function, running about every minute, pulls from the queue and runs **Athena** queries or CTAS jobs that write curated results to a **reporting bucket**.",
     "**QuickSight** reads the reporting bucket through Athena; a provisioned **Redshift** cluster is an alternative for sustained warehouse workloads. Redshift Serverless is also available if you need warehouse capabilities without provisioned nodes.",
-    "When idle nothing runs and nothing is billed (Athena queries on demand).",
+    "Athena charges for queries when run; other components can still incur storage, stream, dashboard or provisioned-capacity charges while the pipeline is idle.",
     "Lambda processes batches from each Kinesis shard."
    ],
    "exam": "Use Athena and AWS Quick Sight for on-demand SQL and dashboards. For warehouse capabilities without a provisioned cluster, consider Redshift Serverless.",
@@ -4120,7 +4120,7 @@
      ],
      [
       "Data lives in",
-      "S3 through EMRFS (long term), HDFS on EBS (scratch), DynamoDB",
+      "S3 through S3A or EMRFS (long term), HDFS on EBS (scratch), DynamoDB",
       "Must be in S3 (or federated)",
       "Loaded into the warehouse, plus S3 through Spectrum"
      ],
@@ -4295,7 +4295,7 @@
     "Athena for occasional queries; Redshift for concurrent dashboards.",
     "MSK for existing Kafka; Kinesis for AWS-native; AppFlow for SaaS."
    ],
-   "exam": "This whole module is new to the professional exam. Older SAP courses do not teach it."
+   "exam": "Choose the analytics and governance service by the workload, access pattern and sharing requirements."
   },
   {
    "heading": "Additional services",

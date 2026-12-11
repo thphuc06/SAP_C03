@@ -66,7 +66,7 @@
   "DynamoDB Streams keep changes for 24 hours only. A longer or multi-consumer requirement means Kinesis Data Streams for DynamoDB.",
   "DAX does not help writes or strongly consistent reads, which go through to the table. It is also not a general cache: other sources need ElastiCache.",
   "TTL deletion is not instant and consumes no write capacity; expired items can still be returned until removed. It is not a precise timer.",
-  "Global tables resolve conflicting writes with last writer wins. The table needs streams, and strong multi-Region consistency is a separate mode.",
+  "MREC global tables resolve conflicting writes with last writer wins and use Streams for replication. MRSC is a separate mode and does not require Streams.",
   "OpenSearch is not a primary database and is not serverless by default: a standard domain needs node sizing and multi-AZ planning, while OpenSearch Serverless is a separate option."
  ],
  "flashcards": [
@@ -116,7 +116,7 @@
   },
   {
    "q": "Global tables: what do they give and what do they need?",
-   "a": "Active-active multi-Region replicas with local writes, last writer wins, and Streams enabled. Strong consistency across Regions is a separate mode."
+   "a": "Active-active multi-Region replicas with local writes. MREC uses last writer wins and Streams; MRSC offers strong cross-Region reads and does not require Streams."
   },
   {
    "q": "PITR window and restore behaviour?",
@@ -147,82 +147,82 @@
   {
    "q": "A retail app uses DynamoDB to store orders with order_id as the partition key. A new reporting feature needs to list all orders for a customer, sorted by order date, with eventually consistent reads. The table already holds billions of items and cannot be recreated. What should be done?",
    "options": [
-    "Add a local secondary index with customer_id and order_date",
-    "Add a global secondary index with customer_id as the partition key and order_date as the sort key",
-    "Run a Scan with a filter on customer_id",
-    "Export the table to S3 every night and query it with Athena for the app"
+    "Create an LSI keyed by order date under the existing order-ID partitions",
+    "Add a GSI with customer_id as the partition key and order_date as the sort key",
+    "Run a DynamoDB Scan with a customer filter and sort returned records in the reporting service",
+    "Export the table to S3 each night and query it using Athena for current customer order reports"
    ],
    "answer": [
     1
    ],
-   "explain": "A GSI can be added at any time with a different partition key and sort key, and has its own capacity. An LSI must be defined at table creation and keeps the original partition key. A Scan reads the whole table, which is slow and costly at this size. A nightly export gives stale data and is not an application query path."
+   "explain": "B đúng vì index mới trên bảng đang chạy cho Query có thứ tự. A LSI giữ khóa phân vùng hiện có và không thêm vào bảng cũ. C quét tỷ mục. D dữ liệu trễ tới lần export."
   },
   {
    "q": "A gaming company sees a DynamoDB table throttled by a small set of extremely popular items that are read millions of times per second. Reads can be eventually consistent, and developers want microsecond latency without changing application logic beyond the client library. What should be used?",
    "options": [
-    "Increase the provisioned write capacity",
-    "Place ElastiCache for Redis in front and rewrite the data access layer",
-    "Place a DynamoDB Accelerator cluster in front of the table",
-    "Enable DynamoDB Streams on the table"
+    "Add DynamoDB read capacity to the table and keep applications querying the existing hot keys",
+    "Add ElastiCache for Valkey and implement a cache-aside read layer for the popular items",
+    "Deploy a DAX cluster and use its compatible DynamoDB client for eventual-consistency reads",
+    "Add DynamoDB global table replicas and route applications to read through the nearest Region"
    ],
    "answer": [
     2
    ],
-   "explain": "DAX is a write-through, in-memory cache that speaks the DynamoDB API, so the change is a client swap and hot keys are served from memory. Write capacity does not help a read problem. ElastiCache would work but means rewriting the access layer. Streams capture changes and do not speed up reads."
+   "explain": "C cache microsecond với đổi client. A hot partition vẫn có giới hạn. B thêm logic cache. D giảm đường mạng, không tạo cache microsecond."
   },
   {
    "q": "A compliance team needs every item change in a DynamoDB table retained for 90 days, and two separate systems must consume the changes independently: one loads them to S3 and one runs real-time analytics. Which approach meets this?",
    "options": [
-    "DynamoDB Streams with a Lambda function for each system",
-    "Kinesis Data Streams for DynamoDB with retention set to 90 days, a Firehose delivery to S3 and a second consumer for analytics",
-    "TTL with an export to S3 every month",
-    "A global table in a second Region"
+    "Use DynamoDB Streams with two Lambda mappings and consume directly from the stream for the retention window",
+    "Use Kinesis Data Streams for DynamoDB with 90-day retention, Firehose archival, and an analytics consumer",
+    "Export the DynamoDB table to S3 each month and use each export as the feed for both consumers",
+    "Enable a DynamoDB global table and let both applications query the current state from another Region"
    ],
    "answer": [
     1
    ],
-   "explain": "DynamoDB Streams keep data only 24 hours. Kinesis Data Streams for DynamoDB supports configurable retention and multiple consumers such as Firehose and Flink. TTL deletes data and does not capture changes. A global table replicates data but does not give a change log with retention."
+   "explain": "B lưu thay đổi đủ kỳ và nhiều consumer. A stream giữ 24 giờ. C snapshot bỏ thay đổi giữa các lần export. D chỉ nhân bản trạng thái mới nhất."
   },
   {
    "q": "A product catalogue in DynamoDB needs free-text search with relevance ranking and filters on many attributes. Search results should show new items within seconds, and the team wants to minimise code to maintain. Which is the best design?",
    "options": [
-    "Create a GSI for every filter combination and use PartiQL for text search",
-    "Run a nightly Scan of the table and load an OpenSearch domain",
-    "Enable the zero-ETL integration from DynamoDB to Amazon OpenSearch Service using OpenSearch Ingestion and query OpenSearch for search",
-    "Move the catalogue to RDS and add full-text indexes"
+    "Build DynamoDB GSIs for common attributes and use exact-key queries for catalogue searches",
+    "Scan the catalogue nightly and upload its current item documents to an OpenSearch index",
+    "Use DynamoDB zero-ETL with OpenSearch Ingestion and query the resulting search index",
+    "Use Streams to trigger a custom Lambda parser that maintains the OpenSearch index and deletes"
    ],
    "answer": [
     2
    ],
-   "explain": "A managed stream-based integration keeps OpenSearch current within seconds with no custom indexing code, while DynamoDB remains the record. Many GSIs cost a lot and still offer no relevance ranking. A nightly Scan is stale and consumes read capacity. Moving to RDS discards the DynamoDB scale the catalogue relies on."
+   "explain": "C hỗ trợ full-text có độ liên quan và đồng bộ quản lý. A không có full-text xếp hạng. B dữ liệu trễ. D cần duy trì handler."
   },
   {
    "q": "Application logs from 300 EC2 instances are written to CloudWatch Logs. The security team wants them searchable in OpenSearch Dashboards within seconds with the least operational effort, and does not want to manage agents. Which solution fits?",
    "options": [
-    "A subscription filter on the log groups that delivers to OpenSearch through an AWS-managed Lambda function",
-    "Install Logstash on every instance",
-    "Export log groups to S3 every day and load them into OpenSearch",
-    "Stream the logs to DynamoDB Streams and index them from there"
+    "Create a CloudWatch Logs subscription filter for near-real-time delivery to OpenSearch using the Lambda integration",
+    "Install Logstash agents on source EC2 instances and forward their log files to OpenSearch Service",
+    "Export CloudWatch log groups to S3 each night and bulk index the archived files",
+    "Query logs through Logs Insights and export on-demand CSV results for loading into OpenSearch Dashboards"
    ],
    "answer": [
     0
    ],
-   "explain": "A CloudWatch Logs subscription filter pushes new events as they arrive and requires no agents. Logstash on every instance is exactly the operational work to avoid. A daily export is not within seconds. DynamoDB Streams is for table changes, not log groups."
+   "explain": "A đúng vì lấy từ log group sẵn, không cài agent và stream nhanh. B cần agent. C và D không cập nhật trong vài giây."
   },
   {
    "q": "A company stores sessions and shopping data in DynamoDB and needs these results: expire cart items automatically after seven days at no write cost, and be able to recover from an accidental bulk delete to a time ten minutes ago. Which features should be enabled? (Choose 2.)",
    "options": [
-    "Time to Live on an epoch-time attribute",
-    "DynamoDB Streams with a one-week retention",
-    "Point-in-time recovery",
-    "A DAX cluster",
-    "A global table"
+    "Set DynamoDB TTL on a per-item Unix epoch expiry attribute for the cart records",
+    "Send item expiry work to Lambda and delete keys using the DynamoDB BatchWriteItem API",
+    "Enable DynamoDB point-in-time recovery for the session and shopping table",
+    "Create an on-demand backup once daily and use the most recent backup after a bulk delete",
+    "Replicate the table to a second Region and query a replica after the application deletes items"
    ],
    "answer": [
     0,
     2
    ],
-   "explain": "TTL removes expired items without consuming write capacity. PITR restores the table to any second in the retention window into a new table. Streams retain only 24 hours and do not restore data. DAX is a read cache. A global table replicates deletes to the other Region, so it does not protect against accidental deletion."
+   "explain": "A và C tự dọn TTL không phí ghi nguồn và khôi phục mốc cần. B thao tác xóa có phí. D thời điểm snapshot có thể cách quá mười phút. E replica cũng nhận xóa."
   }
  ],
  "sections": [
@@ -383,7 +383,7 @@
     ]
    },
    "points": [
-    "Queries can only use the partition key (and sort key) of the table or of an index; there is no ad hoc filtering like a relational database.",
+    "Query uses the partition key and optional sort key of the table or an index. A filter expression can refine the results after items are read, but does not reduce read capacity consumed.",
     "Choose which attributes to project into the index to keep it small.",
     "A throttled GSI can back-pressure writes on the base table: size GSI capacity to match."
    ],
@@ -397,7 +397,7 @@
     "**Conditional writes** and atomic counters give optimistic locking and safe increments.",
     "**Transactions** (TransactWriteItems, TransactGetItems) give all-or-nothing across up to 100 items, at twice the capacity cost.",
     "**Batch** operations (BatchGetItem, BatchWriteItem) group calls for speed but are not atomic.",
-    "Strongly consistent reads are not available on GSIs or in other Regions of a global table."
+    "Strongly consistent reads are unavailable on GSIs. With MREC, a strong read may miss a recent write in another Region; MRSC supports strong reads across replicas."
    ],
    "exam": "All-or-nothing across several items or tables: DynamoDB transactions. SQL syntax over DynamoDB: PartiQL, not a different engine."
   },

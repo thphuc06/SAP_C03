@@ -72,7 +72,7 @@
   "OAI does not support SSE-KMS and is legacy. If the question says encrypted with KMS, the answer is OAC.",
   "A CloudFront signed URL covers one file; it does not cover a directory of HLS segments. Signed cookies do. An S3 pre-signed URL bypasses CloudFront entirely.",
   "Geo restriction works by country only. A custom header or WAF geo rule is needed for finer rules, and Route 53 geolocation routing does not stop anybody from fetching content.",
-  "CloudFront Functions and Lambda@Edge cannot both run on the same viewer event. Lambda@Edge origin events run only on cache misses, so they cannot be used for per-request logic that must run on every hit.",
+  "A cache behavior cannot combine CloudFront Functions and Lambda@Edge on viewer events. Lambda@Edge origin events run only on cache misses, so they cannot be used for per-request logic that must run on every hit.",
   "Node-based Memcached has no replication or snapshots. Serverless Memcached supports backups, while Valkey and Redis OSS provide replicated node-based caches with automatic failover. ElastiCache always needs application changes, while DAX needs only a client swap."
  ],
  "flashcards": [
@@ -138,7 +138,7 @@
   },
   {
    "q": "Lazy loading or write-through?",
-   "a": "Lazy loading: cache only what is read, can be stale, miss costs extra trips. Write-through: always fresh, double the write cost, may cache unread data. Use a TTL with both."
+   "a": "Lazy loading: cache only what is read, can be stale, miss costs extra trips. Write-through: updates the cache on writes, adds write work and may cache unread data; handle failures and other writers to avoid stale entries. Use a TTL with both."
   },
   {
    "q": "Which S3 request rate per prefix, and what extra limit with SSE-KMS?",
@@ -153,82 +153,82 @@
   {
    "q": "A company serves software installers from a private S3 bucket encrypted with SSE-KMS. Downloads must go only through CloudFront, and the bucket must not be public. The distribution currently uses an origin access identity and users receive 403 errors on encrypted objects. What should be changed?",
    "options": [
-    "Make the bucket public and rely on signed URLs",
-    "Replace the OAI with an origin access control, update the bucket policy to trust the distribution, and allow the KMS key to be used by CloudFront",
-    "Add a custom header and use the S3 website endpoint as the origin",
-    "Enable S3 Transfer Acceleration for the bucket"
+    "Keep OAI and grant the CloudFront distribution conditional access in the KMS key policy",
+    "Replace OAI with OAC, grant the distribution S3 read access, and permit KMS decryption",
+    "Use an S3 website origin with request headers restricting readers to a CloudFront cache behavior",
+    "Replicate the assets to a private SSE-S3 bucket and use OAI on that copy for viewer downloads"
    ],
    "answer": [
     1
    ],
-   "explain": "OAC supports SSE-KMS, signs requests with SigV4 and keeps the bucket private; the OAI is legacy and cannot read KMS-encrypted objects. A public bucket lets people bypass CloudFront. A website endpoint is a custom origin where OAC does not apply. Transfer Acceleration speeds uploads and does not control access."
+   "explain": "B cho CloudFront ký yêu cầu và đọc SSE-KMS từ bucket riêng. A OAI không hỗ trợ tích hợp SSE-KMS này. C website không nhận OAC và không giữ origin riêng kiểu cần. D đưa luồng download sang bản mã hóa khác thay vì giữ origin SSE-KMS."
   },
   {
    "q": "An application runs behind an internet-facing ALB in public subnets and is fronted by CloudFront with AWS WAF. Penetration testers reach the ALB DNS name directly and bypass the WAF rules. The team wants the least change while keeping the ALB public. Which solution works?",
    "options": [
-    "Have CloudFront add a secret custom header, and add an ALB listener rule that forwards only requests with that header",
-    "Add a network ACL that allows the published CloudFront IP ranges and review them each month",
-    "Move the WAF web ACL from CloudFront to the ALB",
-    "Enable Shield Advanced on the ALB"
+    "Add a secret origin header in CloudFront and forward from the ALB only when a listener rule matches it",
+    "Allow the CloudFront origin-facing managed prefix list at the ALB and accept requests from any distribution",
+    "Add an AWS WAF web ACL to the ALB in count mode and preserve the existing CloudFront rules",
+    "Set the ALB listener to authenticate all viewer requests with a new OIDC integration"
    ],
    "answer": [
     0
    ],
-   "explain": "A secret origin header, optionally combined with the managed prefix list in the security group, makes the ALB accept only requests that went through CloudFront. Hand-maintained IP lists in network ACLs go stale and need constant care. Moving the WAF does not stop direct hits on the CloudFront path. Shield protects from DDoS and does not restrict who can call the origin."
+   "explain": "A kiểm header bí mật tại ALB và từ chối request không qua origin đã cấu hình. B cho phép cả distribution khác. C chỉ đếm request tại ALB mà không chặn đường trực tiếp. D thêm tích hợp xác thực cho người dùng thay vì bảo vệ riêng đường vào origin."
   },
   {
    "q": "A streaming company hosts a members-only video library. Each video is split into hundreds of HLS segment files that the player requests one after another. Only paying members must be able to fetch them, and the segment URLs in the manifest must not change per user. What should be used?",
    "options": [
-    "A CloudFront signed URL generated for every segment",
-    "S3 pre-signed URLs for each segment",
-    "CloudFront signed cookies issued after the member logs in",
-    "CloudFront geo restriction with an allow list"
+    "Generate per-segment CloudFront signed URLs and insert them into each member's HLS manifest",
+    "Generate S3 presigned GET links and make the manifest reference them instead of CloudFront segment URLs",
+    "Issue CloudFront signed cookies for the selected path after verifying the viewer's membership",
+    "Use a CloudFront geographic allow-list and serve a common unsigned manifest to qualifying countries"
    ],
    "answer": [
     2
    ],
-   "explain": "Signed cookies authorise a path or a set of files with a single credential, so the manifest URLs stay constant. Signed URLs would mean one URL per segment, and S3 pre-signed URLs bypass CloudFront and its cache. Geo restriction filters by country, not by who has paid."
+   "explain": "C dùng cùng URL và áp quyền cho cả dãy file. A và B phải thay URL theo phiên. D nơi truy cập không chứng minh đã trả tiền."
   },
   {
    "q": "A payment page posts a credit card number through CloudFront to a web tier on EC2, which forwards the order to a separate payment service. Security requires that the web servers and their logs never see the card number in clear text, and only the payment service can read it. What should be configured?",
    "options": [
-    "Require HTTPS between viewers and CloudFront",
-    "CloudFront field-level encryption on the card number field, with the private key held by the payment service",
-    "An AWS WAF rule that masks the field",
-    "Server-side encryption with KMS on the web tier EBS volumes"
+    "Require TLS between viewers and CloudFront and TLS again from CloudFront to the web origin",
+    "Use CloudFront field-level encryption and give the decryption private key to the payment service",
+    "Enable KMS encryption at rest for web server logs and preserve the application's original request fields",
+    "Encrypt the card field in the web application before forwarding the order to the payment service"
    ],
    "answer": [
     1
    ],
-   "explain": "Field-level encryption encrypts the field at the edge with a public key, so everything between the edge and the payment service sees ciphertext. HTTPS ends at CloudFront or the ALB, after which the web tier sees clear text. WAF does not rewrite request bodies. EBS encryption protects data at rest on disks, not in the application path."
+   "explain": "B mã hóa field tại edge trước web tier. A TLS kết thúc nên web vẫn thấy plaintext. C log có thể ghi plaintext trước mã hóa ổ. D web phải đọc plaintext để mã hóa."
   },
   {
    "q": "A site needs these edge behaviours: normalise query strings to improve the cache hit ratio on every viewer request, and call a token endpoint during the origin request to authorize the origin fetch. Viewer access is enforced separately. Which design fits? (Choose 2.)",
    "options": [
-    "CloudFront Functions on the viewer request to normalise the cache key",
-    "Lambda@Edge on the origin request to call the token endpoint",
-    "CloudFront Functions on the origin request to call the token endpoint",
-    "Lambda@Edge on the viewer request for the cache key, with CloudFront Functions on the same viewer request event",
-    "Lambda@Edge on the viewer response to normalise the cache key"
+    "Normalize query strings in a viewer-request CloudFront Function before the cache lookup",
+    "Run Lambda@Edge at origin request to call the token endpoint for origin fetches",
+    "Call the token endpoint from a viewer-request Lambda@Edge function for every cache hit and miss",
+    "Normalize the query strings in an origin-request Lambda@Edge function after the cache lookup",
+    "Rewrite query strings in a CloudFront viewer-response function before returning the cached response"
    ],
    "answer": [
     0,
     1
    ],
-   "explain": "Cache key work is cheap string handling that must run on every request: CloudFront Functions on the viewer request. Lambda@Edge can call the token endpoint during the required origin request event. CloudFront Functions can call an origin configured on the same distribution, but run only on viewer events. A cache behavior cannot use both runtimes for viewer events. A viewer response runs after the cache lookup, too late for the cache key."
+   "explain": "A và B đúng vì chuẩn hóa trước cache và gọi mạng tại origin fetch. C làm thêm lượt auth ở viewer hit. D và E đổi query sau thời điểm tra cache nên không gộp key."
   },
   {
    "q": "A gaming company needs a cache in front of its relational database for a global leaderboard. The cache must survive the loss of a node and an Availability Zone without losing the data set, support sorted rankings, and take snapshots for recovery. Which choice meets this?",
    "options": [
-    "ElastiCache for Memcached with several nodes",
-    "Node-based ElastiCache for Valkey 9.0 or later with synchronous durability, Multi-AZ failover and snapshots",
-    "DynamoDB Accelerator in front of the database",
-    "CloudFront with a long TTL"
+    "Use ElastiCache for Valkey with asynchronous durability, Multi-AZ replicas, and scheduled snapshots",
+    "Use node-based ElastiCache for Valkey 9+ with synchronous durability, Multi-AZ failover, and snapshots",
+    "Use a Multi-AZ ElastiCache Memcached cluster and distribute leaderboard keys among its cache nodes",
+    "Expose the relational leaderboard through CloudFront and serve cached results with long TTLs"
    ],
    "answer": [
     1
    ],
-   "explain": "Valkey sorted sets support rankings. Synchronous durability commits acknowledged writes to the Multi-AZ log, and snapshots provide recovery points. Node-based Memcached lacks sorted sets, replicas and snapshots. DAX only caches DynamoDB, not a relational database. CloudFront caches HTTP content and cannot compute rankings."
+   "explain": "B lưu ghi đồng bộ và hỗ trợ sorted sets cùng snapshot. A ghi đã ACK có thể mất khi lỗi. C thiếu sorted sets và khả năng phục hồi cần. D cache HTTP không cung cấp cập nhật bảng xếp hạng bền."
   }
  ],
  "sections": [
@@ -1489,7 +1489,7 @@
       {
        "from": "s",
        "to": "c",
-       "label": "Trusted signer",
+       "label": "Configure trusted public key",
        "n": "2",
        "route": "hv"
       },
@@ -1831,8 +1831,8 @@
     ]
    },
    "points": [
-    "You can use both on one distribution, but ==not both on the same viewer event==: a viewer request or response uses one or the other.",
-    "Origin events run only on a cache miss; viewer events run on every request.",
+    "A cache behavior can combine CloudFront Functions on viewer events with Lambda@Edge on origin events, but cannot combine the two on viewer events.",
+    "Origin events run on cache misses. Viewer-request functions run before cache lookup; viewer-response functions also run on cache hits but do not run for origin HTTP errors of 400 or higher.",
     "A cache behavior can use CloudFront Functions for viewer events and Lambda@Edge for origin events. If Lambda@Edge handles either viewer event, that behavior cannot use CloudFront Functions for its viewer events."
    ],
    "exam": "Cheap, sub-millisecond header or URL tweaks: CloudFront Functions. For viewer logic, CloudFront Functions can call a configured origin on the same distribution. Use Lambda@Edge for arbitrary network destinations, SDKs, request bodies, origin events or longer processing.",
@@ -2952,12 +2952,12 @@
    "body": "Caching is only safe with a plan for stale data. The cache needs an **invalidation strategy** so that old values do not linger.",
    "points": [
     "**Lazy loading (cache-aside)**: read the cache; on a miss, read the database and write the result to the cache. Only requested data is cached, but a miss costs three trips and data can go stale.",
-    "**Write-through**: write the database and the cache together. Data is never stale, but every write pays double and unread data fills the cache.",
+    "**Write-through**: write the database and the cache together. This reduces staleness when all writes update both stores, but failures or other writers can leave stale entries; every write adds work and unread data fills the cache.",
     "**TTL** on every key bounds staleness in both patterns; add jitter so many keys do not expire at the same moment.",
     "**Session store**: sessions go into ElastiCache so any instance can serve a user who logged in on another. This keeps the app tier stateless (see Lesson 7.1).",
     "Cache hit goes straight back to the user; a miss reads RDS and writes the cache."
    ],
-   "exam": "Relieve a read-heavy RDS: lazy loading with a TTL. Never stale, tolerate extra write cost: write-through.",
+   "exam": "Relieve a read-heavy RDS: lazy loading with a TTL. Reduce staleness with coordinated writes and tolerate extra write cost: write-through.",
    "arch": [
     {
      "title": "Cache-aside with ElastiCache",

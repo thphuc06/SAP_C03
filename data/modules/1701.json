@@ -27,7 +27,7 @@
   "why": "The question contains two pairs. ML-KEM vs ML-DSA: verifying origin means a signature, so ML-DSA; ML-KEM only establishes shared secrets. SCP vs RCP: principals outside the organization, and surviving a misconfigured bucket policy, call for a limit that follows the resource, so RCP; an SCP only limits the organization's own identities. Each pair eliminates two options, leaving one answer."
  },
  "traps": [
-  "RAG vs customisation: facts that keep changing, or a need for citations, mean RAG; fine-tuning only changes behaviour or style. This is the most-missed pair.",
+  "For frequently changing facts and source citations, prefer RAG; fine-tuning can change behavior or encode knowledge but does not itself maintain current, attributable sources.",
   "ML-KEM vs ML-DSA: KEM = key exchange that keeps data secret; DSA = signature that proves origin.",
   "SCP vs RCP: an SCP attaches to the identity side, an RCP to the resource side; both only set maximums, grant nothing, and do not affect the management account.",
   "Hook vs Config rule: a Hook only sees changes made through CloudFormation at deployment; anything created by hand in the console or CLI needs Config.",
@@ -92,7 +92,7 @@
   },
   {
    "q": "How do pilot light and warm standby differ?",
-   "a": "Pilot light: the core is off. Warm standby: running at reduced scale, takes traffic immediately, then scales up."
+   "a": "Pilot light keeps the critical core running and starts or scales other components on recovery. Warm standby keeps the whole system running at reduced scale."
   },
   {
    "q": "Route 53 failover or Global Accelerator when clients allow-list fixed IPs or ignore DNS TTLs?",
@@ -111,82 +111,82 @@
    "a": "Config rule. A Hook only runs at deployment through CloudFormation and never sees console or CLI changes."
   },
   {
-   "q": "Canary or blue/green for the smallest initial exposure? For the fastest return?",
-   "a": "Smallest exposure: canary. Fastest return: blue/green."
+   "q": "How does a canary traffic shift relate to blue/green deployment?",
+   "a": "Canary shifts a small fraction of traffic first; blue/green uses separate environments and can use canary, linear, or all-at-once traffic shifts."
   }
  ],
  "quiz": [
   {
    "q": "An insurer has a claims agent built with LangGraph that holds conversations lasting up to an hour. It wants to run the agent on managed AWS infrastructure without rewriting it. The agent must answer from policy documents that change weekly, and cite the clause it used. Which combination should the solutions architect choose?",
    "options": [
-    "Fine-tune a model on the documents each week, and rebuild the agent in Bedrock Agents",
-    "A Bedrock knowledge base for retrieval, with the existing agent hosted on AgentCore Runtime",
-    "A Bedrock knowledge base, and rebuild the agent in Bedrock Agents",
-    "Fine-tune a model each week, with the existing agent hosted on AgentCore Runtime"
+    "Fine-tune the model after each policy revision and rebuild the LangGraph workflow as a Bedrock Agent",
+    "Host the existing LangGraph agent on AgentCore Runtime and use a synced Bedrock knowledge base with clause citations",
+    "Use a synced Bedrock knowledge base but rewrite the LangGraph orchestration as Bedrock Agents action groups",
+    "Run LangGraph on AgentCore Runtime and publish a newly fine-tuned model when the documents change"
    ],
    "answer": [
     1
    ],
-   "explain": "Two pairs: RAG vs customisation (facts change weekly and citations are needed: RAG) and Bedrock Agents vs AgentCore (an existing LangGraph agent with long sessions: AgentCore Runtime). Fine-tuning gives no citations and no weekly updates; Bedrock Agents would force a rewrite."
+   "explain": "B giữ agent, dùng nguồn mới và trích clause. A và C yêu cầu viết lại. D fine-tune không cấp nguồn trích theo tài liệu."
   },
   {
    "q": "A payments processor needs recovery in a second Region within 10 minutes. The recovery Region must be running and able to accept traffic immediately, then scale up. Card networks connect to fixed IP addresses on their allow-lists, and some of their systems ignore DNS TTLs. Which design should the solutions architect choose?",
    "options": [
-    "Pilot light in the second Region, with Route 53 failover records",
-    "Warm standby, with Route 53 failover records",
-    "Pilot light in the second Region, with Global Accelerator",
-    "Warm standby in the second Region, with Global Accelerator in front of both Regions"
+    "Keep a continuously replicated data tier and use Route 53 failover once applications launch",
+    "Run a warm standby stack and switch the Route 53 failover hostname when the primary fails",
+    "Use Global Accelerator with a recovery endpoint that launches the application tier on failover",
+    "Run a warm standby and use Global Accelerator with health-checked endpoints in both Regions"
    ],
    "answer": [
     3
    ],
-   "explain": "Pilot light vs warm standby: a Region that is running and takes traffic immediately is warm standby. Route 53 failover vs Global Accelerator: allow-listed fixed IPs and systems that ignore DNS TTLs rule out DNS failover, so Global Accelerator (fixed anycast IPs). Pilot light has its core off, so it cannot take traffic at once."
+   "explain": "D stack sẵn nhận traffic và IP cố định. A thiếu app đang chạy và phụ thuộc DNS. B giữ app nhưng phụ thuộc cache DNS. C có IP nhưng stack chưa sẵn."
   },
   {
    "q": "A retailer runs 12 teams on one shared EKS cluster with GPU nodes. Finance will start billing each team for its share, so teams must accept the allocation as fair. Finance also wants to hear about unusual spikes in any team's spend, without setting a threshold for each team. What should the solutions architect recommend?",
    "options": [
-    "Tag each node group by team, and set AWS Budgets per team",
-    "Split cost allocation data for EKS, and AWS Budgets per team",
-    "A showback dashboard of node costs, and Cost Anomaly Detection",
-    "Split cost allocation data for EKS, and Cost Anomaly Detection monitors by team cost category"
+    "Tag the shared node groups by team and configure automated anomaly detection on the resulting tags",
+    "Enable EKS split cost allocation data and create fixed AWS Budgets thresholds for each team",
+    "Allocate node costs by equal team share and monitor the team's spending with Cost Anomaly Detection",
+    "Use EKS split cost allocation and detect anomalies from per-team CUR 2.0 spend histories"
    ],
    "answer": [
     3
    ],
-   "explain": "Showback vs chargeback: billing needs allocation from measured usage (split cost allocation data), not a visibility dashboard. Budgets vs Cost Anomaly Detection: no per-team thresholds means Cost Anomaly Detection. Tagging node groups cannot separate teams on shared nodes."
+   "explain": "D dùng split cost allocation để phân bổ CPU, bộ nhớ và accelerator theo pod, rồi chạy phát hiện bất thường theo lịch trên tổng chi của từng team từ CUR 2.0. Dữ liệu chia theo pod không có trong Cost Explorer để dùng trực tiếp với monitor chuẩn. A gắn tag node không chia đúng pod. B đòi ngưỡng tĩnh. C chia đều bỏ qua tài nguyên thực."
   },
   {
    "q": "A device maker must sign firmware so that devices can verify its origin, and the signatures must resist future quantum attacks. Unreleased firmware sits in S3. No principal outside the organization may ever read it, even if a developer misconfigures a bucket policy. Which combination should the solutions architect choose?",
    "options": [
-    "An ML-KEM key in AWS KMS, and a resource control policy limiting access to the organization",
-    "An ML-DSA key in AWS KMS, and a service control policy on developer accounts",
-    "An ML-DSA key in AWS KMS for signing, and a resource control policy limiting access to the organization",
-    "An ML-KEM key in AWS KMS, and a service control policy on developer accounts"
+    "Encapsulate a shared secret with KMS ML-KEM and apply an S3 RCP excluding external identities",
+    "Sign with an AWS KMS ML-DSA key and use an SCP on the developer accounts to restrict S3 operations",
+    "Sign with KMS ML-DSA and deny external principals on the S3 buckets through an Organizations RCP",
+    "Sign with a KMS RSA key and deny external principals through an Organizations RCP on S3"
    ],
    "answer": [
     2
    ],
-   "explain": "ML-DSA is the signature that proves origin (ML-KEM establishes keys and does not sign). An RCP sets the maximum access to a resource, including for principals outside the organization; an SCP only limits the organization's own identities, so it cannot block outsiders."
+   "explain": "C chữ ký PQ xác minh công khai và RCP chặn người gọi ngoài. A ML-KEM để trao đổi khóa, không ký. B SCP không hạn chế principal ngoài. D RSA không chống lượng tử."
   },
   {
    "q": "A retailer and an advertiser want to measure how many of the retailer's customers saw a campaign. Neither may see the other's customer records. Separately, the retailer's own analysts may only query certain columns of the customer tables in its data lake. What should the solutions architect use for each need?",
    "options": [
-    "Lake Formation for both needs",
-    "AWS Clean Rooms for both needs",
-    "Share the S3 bucket with the advertiser, and IAM policies for analysts",
-    "AWS Clean Rooms with the advertiser, and Lake Formation column permissions for analysts"
+    "Share the customer tables across the two companies via Lake Formation and apply internal column permissions",
+    "Run both joint analytics and internal queries in Clean Rooms under shared aggregate analysis rules",
+    "Use Clean Rooms for campaign overlap and give retailer analysts direct S3 access to the base files",
+    "Use AWS Clean Rooms for private overlap analysis and Lake Formation column grants for internal analysts"
    ],
    "answer": [
     3
    ],
-   "explain": "Lake Formation vs Clean Rooms: a partner who gets only permitted results and no records means Clean Rooms. Internal analysts needing column-level access in the data lake means Lake Formation. Sharing the bucket exposes raw data, IAM cannot filter columns, and Clean Rooms for internal users is the wrong tool."
+   "explain": "D bảo vệ hàng nguồn ở hợp tác và phân cột cho query nội bộ. A share vẫn cấp đọc hàng. B ép aggregate cho nhu cầu nội bộ theo cột. C S3 đọc file gốc không giới hạn cột."
   }
  ],
  "sections": [
   {
    "heading": "The mindset: every pair has one divider",
-   "body": "For each pair, **one property** decides which side to pick. Once you know the divider, the detailed definitions of the two sides barely matter. Most exam questions are one of about thirty pairs.",
-   "exam": "For each pair, one property decides."
+   "body": "A useful distinction can narrow a choice, but verify every requirement and the capabilities of each option. The pairs below are revision aids, not exhaustive rules.",
+   "exam": "Use the distinctions as clues, then check all scenario requirements."
   },
   {
    "heading": "Domain 1: architecture",
@@ -315,7 +315,7 @@
     "rows": [
      [
       "Pilot light vs warm standby",
-      "Core off vs running, scaled down"
+      "Core running, other components off vs entire system running at reduced scale"
      ],
      [
       "Route 53 failover vs Global Accelerator",
@@ -358,7 +358,7 @@
       "Drift-aware change set vs Config remediation"
      ],
      [
-      "Canary vs blue/green",
+      "Canary vs all-at-once traffic shift",
       "Smallest exposure vs fastest return"
      ],
      [
@@ -390,8 +390,8 @@
   {
    "heading": "Composite 1-2: AI agent and DR",
    "points": [
-    "**A LangGraph agent holds conversations of up to an hour, must answer from policy documents that change weekly and cite the clause, and should run on managed AWS infrastructure without a rewrite**: a Bedrock knowledge base (RAG: changing facts plus citations) with the existing agent hosted on AgentCore Runtime. Fine-tuning gives no citations and no weekly updates; rebuilding in Bedrock Agents is a rewrite. Two pairs: RAG vs customisation, Bedrock Agents vs AgentCore.",
-    "**Recovery in a second Region within 10 minutes; that Region must already be running and take traffic immediately, then scale up; card networks connect to fixed allow-listed IPs and some systems ignore DNS TTLs**: warm standby plus Global Accelerator. Pilot light has its core off, so it cannot take traffic at once; Route 53 failover returns new IPs and is broken by DNS caching. Two pairs: pilot light vs warm standby, DNS failover vs anycast."
+    "**A LangGraph agent holds conversations of up to an hour, must answer from policy documents that change weekly and cite the clause, and should run on managed AWS infrastructure without a rewrite**: a Bedrock knowledge base (RAG: changing facts plus citations) with the existing agent hosted on AgentCore Runtime. Fine-tuning alone does not supply current retrieved evidence or reliable source attribution; rebuilding in Bedrock Agents is a rewrite. Two pairs: RAG vs customisation, Bedrock Agents vs AgentCore.",
+    "**Recovery in a second Region within 10 minutes; that Region must already be running and take traffic immediately, then scale up; card networks connect to fixed allow-listed IPs and some systems ignore DNS TTLs**: warm standby plus Global Accelerator. Pilot light keeps its critical core running but must start or scale the remaining application components before taking traffic; Route 53 failover returns new IPs and is broken by DNS caching. Two pairs: pilot light vs warm standby, DNS failover vs anycast."
    ],
    "exam": "Two pairs: RAG versus customisation, and Bedrock Agents versus AgentCore. Two pairs: pilot light versus warm standby, and DNS failover versus anycast."
   },
@@ -399,7 +399,7 @@
    "heading": "Composite 3-4: EKS cost and deploy plus monitor",
    "points": [
     "**12 teams share one EKS cluster with GPU nodes; finance will bill each team, so teams must accept the allocation, and finance wants to hear about unusual spend spikes per team without setting a threshold for each**: split cost allocation data for EKS (measures real usage, allocates fairly) plus Cost Anomaly Detection monitors by team cost category. Tagging node groups cannot separate teams on shared nodes; showback is not a bill teams accept; Budgets need thresholds. Two pairs: showback vs chargeback, Budgets vs Cost Anomaly Detection.",
-    "**Release a new booking API exposed to as few real customers as possible at first, rolling back automatically if errors rise; also learn within minutes if the overnight booking journey breaks, when almost nobody is online**: canary deployment with alarm rollback plus a CloudWatch Synthetics canary on the journey. Blue/green moves everyone at the same time; RUM is silent at night. Two pairs: canary vs blue/green, Synthetics vs RUM."
+    "**Release a new booking API exposed to as few real customers as possible at first, rolling back automatically if errors rise; also learn within minutes if the overnight booking journey breaks, when almost nobody is online**: canary deployment with alarm rollback plus a CloudWatch Synthetics canary on the journey. An all-at-once traffic shift exposes everyone at once; blue/green can also shift traffic gradually; RUM is silent at night. Two pairs: canary vs blue/green, Synthetics vs RUM."
    ],
    "exam": "Two pairs: showback versus chargeback, and Budgets versus Cost Anomaly Detection. Two pairs: canary versus blue/green, and Synthetics versus RUM."
   },
@@ -415,7 +415,7 @@
    "heading": "What to carry out of this lesson",
    "points": [
     "Name the pair before reading the options. Most questions are one of about thirty.",
-    "Learn the divider, not two definitions.",
+    "Learn the divider and enough detail to verify the requirements.",
     "Composite questions resolve independently. Two pairs leave one answer.",
     "If both members still seem right, re-read the requirement, not the options."
    ],

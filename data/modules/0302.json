@@ -66,15 +66,15 @@
  },
  "traps": [
   "The ECS instance profile is shared by every task on the host. For least privilege per task use the task role; the task execution role is only for pulling images, writing logs and reading secrets.",
-  "Reserved concurrency both guarantees and caps a function, and costs nothing. Provisioned concurrency is the paid feature that removes cold starts. They are different tools.",
+  "Reserved concurrency both guarantees and caps a function, and costs nothing. Provisioned concurrency is the paid feature that reduces cold starts for pre-initialized environments. They are different tools.",
   "Placing a Lambda function in a VPC removes its internet access. A public subnet does not fix it: use private subnets with a NAT gateway and, for a fixed IP, an Elastic IP.",
-  "Lambda Event Functions require a compatible image and finish within 30 minutes on demand. Lambda Managed Instances allow up to 90 minutes for eligible asynchronous or event-source-mapping invocations. Use ECS, Fargate or Batch for arbitrary containers or jobs that exceed the applicable limit.",
+  "Lambda Event Functions can use ZIP packages or compatible container images and run for up to 30 minutes on default compute. Lambda Managed Instances allow up to 90 minutes for eligible asynchronous or event-source-mapping invocations; Amazon MQ and DocumentDB mappings are exceptions and require a maximum function timeout of 14 minutes. Use ECS, Fargate or Batch for arbitrary containers or jobs that exceed the applicable limit.",
   "ECS Anywhere runs ECS tasks on your servers with the control plane in AWS and needs a stable link. EKS Anywhere is a whole Kubernetes cluster you operate and can run disconnected.",
-  "Asynchronous Lambda retries mean duplicates are possible: idempotency is your job. A DLQ only receives events after the retries are used up.",
-  "Fargate has no GPU support, and neither does Lambda: if you need a GPU and do not want to patch hosts, choose ECS Managed Instances, not an automated AMI pipeline (still your job).",
+  "Asynchronous Lambda retries mean duplicates are possible: idempotency is your job. A DLQ can receive discarded events after retry or age limits, and Lambda exposes delivery-failure metrics to monitor the failure path.",
+  "Fargate has no GPU support. ECS Managed Instances support GPU containers without host patching; Lambda Managed Instances also support GPU-accelerated Event Functions.",
   "Raising the HPA minimum replicas adds pods, not nodes, and adding more single-type node groups does not fix poor packing; Karpenter with a diverse NodePool does.",
   "Target tracking on CPU is wrong when the service mostly waits on an external API: CPU stays low while latency rises and the task count never changes. Use ALBRequestCountPerTarget.",
-  "Provisioned concurrency prevents throttling but bills 24/7; reserved concurrency guarantees capacity (and caps other functions) for free. Raising the account limit does not isolate any function.",
+  "Provisioned concurrency pre-initializes environments but does not prevent throttling; it is billed while configured and can be scheduled. Reserved concurrency guarantees and caps a function's capacity at no additional charge. Raising the account limit alone does not isolate any function.",
   "Basic scanning sees only OS packages and never rescans; to keep a nightly tag movable, use tag immutability with an exclusion, not no immutability."
  ],
  "flashcards": [
@@ -116,7 +116,7 @@
   },
   {
    "q": "Which EKS storage options work on Fargate?",
-   "a": "EFS only; EBS, FSx for Lustre and FSx for NetApp ONTAP work with EC2 nodes through CSI drivers."
+   "a": "EFS is available as statically provisioned persistent storage; each Fargate pod also has ephemeral storage. EBS, FSx for Lustre and FSx for NetApp ONTAP work with EC2 nodes through CSI drivers."
   },
   {
    "q": "What does App Runner do?",
@@ -128,11 +128,11 @@
   },
   {
    "q": "What are the main Lambda limits?",
-   "a": "128 MB to 10 GB memory, 30-minute on-demand timeout and up to 90 minutes with eligible Lambda Managed Instances invocations. Up to 10 GB /tmp, 50 MB direct ZIP upload and 250 MB unzipped, 10 GB container image, 6 MB buffered synchronous request or response, and 1,000 concurrent executions per Region by default (adjustable)."
+   "a": "Default compute: 128 MB to 10 GB memory and up to 30 minutes; up to 10 GB /tmp, 50 MB direct ZIP upload, 250 MB unzipped, and a 10 GB image. Lambda Managed Instances support up to 90 minutes for eligible asynchronous and event-source-mapping invocations, excluding Amazon MQ and DocumentDB mappings, which require a maximum timeout of 14 minutes; Managed Instances have different memory and GPU-image limits. Buffered synchronous payloads are 6 MB each; default Regional concurrency is 1,000 (adjustable)."
   },
   {
    "q": "What is the difference between reserved and provisioned concurrency?",
-   "a": "Reserved guarantees and caps capacity for a function at no charge. Provisioned keeps environments warm to remove cold starts and is billed."
+   "a": "Reserved guarantees and caps capacity for a function at no charge. Provisioned pre-initializes environments to reduce cold starts and is billed while configured; excess traffic can spill over and throttle at concurrency limits."
   },
   {
    "q": "How many times does Lambda retry an asynchronous invocation, and where do failures go?",
@@ -199,147 +199,147 @@
   {
    "q": "An order-processing service runs as ECS tasks on EC2 instances. Different tasks on the same instance write to different S3 buckets, and a security review requires that a compromised task can reach only its own bucket. What should be configured?",
    "options": [
-    "Add S3 permissions for all buckets to the EC2 instance profile",
-    "Give each task definition its own task IAM role scoped to its bucket",
-    "Store long-lived access keys for each bucket in task environment variables",
-    "Use the task execution role to grant bucket access"
+    "Give the container instance profile write permissions to the union of the S3 buckets used by tasks",
+    "Assign each task definition a dedicated task role scoped to the S3 bucket it needs",
+    "Run all tasks under the same task role with write permissions to every workload bucket",
+    "Put each workload's S3 permissions in its ECS task execution role instead of its task role"
    ],
    "answer": [
     1
    ],
-   "explain": "A task role gives permissions to one task's code and nothing else. The instance profile is shared by every task on the host, so a compromised task would reach all buckets. Long-lived keys are a security problem and need rotation. The execution role is for pulling images, writing logs and reading secrets, not for application access."
+   "explain": "B đúng vì thông tin xác thực app cấp theo task. A chia quyền qua instance. C một task có quyền bucket của task khác. D execution role dành cho ECS agent, không cấp vào app."
   },
   {
    "q": "A company runs Kubernetes in its data centres with Helm charts, and local rules forbid cluster management from depending on an Internet connection. The company wants the same Kubernetes distribution that EKS uses, with optional visibility from the AWS console when connected. Which solution fits?",
    "options": [
-    "ECS Anywhere with the EXTERNAL launch type",
-    "Amazon EKS with Fargate profiles in an AWS Region",
-    "Amazon EKS Anywhere, optionally connected with EKS Connector",
-    "AWS App Runner with a VPC connector"
+    "Deploy ECS Anywhere external instances and replace the Kubernetes workload manifests with ECS definitions",
+    "Move the workloads to a regional Amazon EKS cluster and run supported pods on Fargate",
+    "Run Amazon EKS Anywhere locally and connect with EKS Connector for optional console visibility",
+    "Run an EKS managed control plane with Hybrid Nodes in the data centre over a WAN link"
    ],
    "answer": [
     2
    ],
-   "explain": "EKS Anywhere runs Kubernetes clusters on premises using EKS Distro, can operate disconnected, and the EKS Connector adds console visibility. ECS Anywhere needs a stable Region connection and does not run Kubernetes. EKS on Fargate runs in AWS only. App Runner is a managed web service, not a Kubernetes platform."
+   "explain": "C đúng vì Kubernetes quản trị cục bộ và có thể đăng ký quan sát khi online. A đổi orchestrator. B và D cần truy cập control plane vùng."
   },
   {
    "q": "A latency-sensitive API runs on Lambda behind API Gateway. Traffic is quiet overnight, then jumps at 8 am. The first requests of the morning are slow because of cold starts. The company wants consistent latency at the lowest additional cost. What should be done?",
    "options": [
-    "Set reserved concurrency equal to the expected peak",
-    "Configure provisioned concurrency, scheduled with Application Auto Scaling for the morning peak",
-    "Increase the function timeout to 15 minutes",
-    "Move the function to a VPC"
+    "Set reserved concurrency on the morning API's Lambda function and leave invocation initialization on demand",
+    "Schedule provisioned concurrency for the Lambda alias through Application Auto Scaling before the morning peak",
+    "Keep provisioned concurrency at the peak setting through both overnight and morning hours",
+    "Use reactive provisioned concurrency target tracking that waits for the first morning burst before scaling"
    ],
    "answer": [
     1
    ],
-   "explain": "Provisioned concurrency keeps initialised environments ready, and scheduling it for the busy window limits the paid time. Reserved concurrency guarantees and caps capacity but does not remove cold starts. A longer timeout does not affect start-up latency. Placing a function in a VPC does not improve cold starts."
+   "explain": "B làm nóng đúng khung và giảm phí ngoài giờ. A dành quota nhưng không pre-initialize. C trả thêm ban đêm. D phản ứng sau nhóm lượt chậm đầu tiên."
   },
   {
    "q": "A Lambda function in a VPC private subnet reads from a private RDS database and must call a partner's REST API. The partner only accepts calls from a single static IP address. The function currently times out when calling the partner. What should the architect do?",
    "options": [
-    "Move the function to a public subnet",
-    "Route the private subnet through a NAT gateway with an Elastic IP and give the partner that address",
-    "Create an interface VPC endpoint for the partner API",
-    "Remove the function from the VPC and make the database public"
+    "Place the Lambda function in a public subnet and route its outbound traffic to the internet gateway",
+    "Route the Lambda private subnet through a NAT gateway with an Elastic IP and allow-list that IP",
+    "Connect the function through an interface endpoint to a partner PrivateLink service rather than the public REST path",
+    "Route each Lambda subnet through a separate NAT gateway, with distinct Elastic IPs allocated across AZs"
    ],
    "answer": [
     1
    ],
-   "explain": "A VPC function has no internet path of its own: a NAT gateway in a public subnet provides one, and its Elastic IP is a fixed source address the partner can allow-list. A function in a public subnet still gets no public IP. An interface endpoint works only for services supported by PrivateLink. A public database is a security regression."
+   "explain": "B giữ DB riêng và xuất hiện bằng một EIP. A Lambda ENI không có public IP. C đòi partner cung cấp endpoint riêng thay cho public API. D partner thấy nhiều IP."
   },
   {
    "q": "Thousands of concurrent Lambda invocations connect to an RDS for PostgreSQL database during sales events. The database reports 'too many connections' and failovers cause long errors. The team wants to fix this with the least code change. What should be implemented?",
    "options": [
-    "Increase the instance class of the database only",
-    "Create an RDS Proxy for the database and connect the function to the proxy endpoint",
-    "Set provisioned concurrency to 1,000 on the function",
-    "Write each result to DynamoDB instead of RDS"
+    "Increase the RDS instance class and continue opening a database session for each Lambda invocation",
+    "Put RDS Proxy in front of PostgreSQL and point Lambda connections at the proxy endpoint",
+    "Use Lambda provisioned concurrency and keep one direct database session per execution environment",
+    "Implement an application-managed connection pooling service on ECS and have the functions call it"
    ],
    "answer": [
     1
    ],
-   "explain": "RDS Proxy pools and shares connections, supports IAM authentication and shortens failover impact, with only an endpoint change. A larger instance raises the connection limit but not the underlying churn. Provisioned concurrency increases the number of environments, which can make the problem worse. Moving to DynamoDB is a redesign."
+   "explain": "B giảm nối DB vật lý và hỗ trợ failover với đổi endpoint nhỏ. A không pool. C vẫn mở nhiều kết nối. D phải phát triển tầng trung gian."
   },
   {
-   "q": "A function processes S3 object-created events asynchronously. Occasionally it throws an error, and the company must not lose any event and must be able to inspect failed ones later. Which TWO actions should be taken?",
+   "q": "A function processes S3 object-created events asynchronously. Occasionally it throws an error, and the company must retain events discarded after processing failures and inspect them later. Which TWO actions should be taken?",
    "options": [
-    "Configure an on-failure destination or dead-letter queue (SQS) on the function",
-    "Make the function code idempotent",
-    "Switch to synchronous invocation by calling the function from the S3 console",
-    "Set reserved concurrency to zero",
-    "Increase the function memory to 10 GB"
+    "Set a Lambda on-failure destination or SQS dead-letter queue for asynchronous processing failures",
+    "Make processing idempotent using an event or object identity stable across retries",
+    "Catch exceptions and return success to preserve normal asynchronous invocation throughput",
+    "Retry failed events for the maximum supported age without a failure destination or dead-letter queue",
+    "Move results to a higher-memory Lambda handler while keeping the current failure configuration"
    ],
    "answer": [
     0,
     1
    ],
-   "explain": "After the retries (three attempts in total) a failed asynchronous event goes to the DLQ or on-failure destination, where it can be inspected and replayed. Because retries can run the code more than once, processing must be idempotent. S3 events are asynchronous by design. Reserved concurrency of zero stops the function entirely. More memory does not preserve failed events."
+   "explain": "A lưu nguồn lỗi để xem và phát lại, B giúp phát lại an toàn. C báo success khiến Lambda không nhận failure. D hết tuổi vẫn mất sự kiện lỡ. E memory không có đường giữ failure."
   },
   {
    "q": "A company is moving 40 microservices from a self-managed Kubernetes cluster in its data centre to AWS. Teams deploy with Helm charts and rely on two Kubernetes operators. The platform team is three people and wants to stop patching, scaling and replacing worker nodes. Which solution has the LEAST operational overhead?",
    "options": [
-    "Rewrite the services as ECS task definitions on Fargate",
-    "Amazon EKS with self-managed node groups and Cluster Autoscaler",
-    "Amazon EKS Auto Mode",
-    "Kubernetes installed on EC2 instances with a custom AMI pipeline"
+    "Convert the service deployments into ECS task definitions and run the tasks on Fargate",
+    "Run a regional EKS control plane and self-managed EC2 node groups scaled with Cluster Autoscaler",
+    "Use Amazon EKS Auto Mode for managed node provisioning, scaling, and lifecycle operations",
+    "Keep the Kubernetes controllers on EC2 and add a custom AMI patching and replacement pipeline"
    ],
    "answer": [
     2
    ],
-   "explain": "Helm and operators keep it on Kubernetes (EKS); wanting to stop node operations means Auto Mode. An ECS rewrite is large new work. EKS with self-managed nodes still means patching and scaling nodes. Self-installed Kubernetes adds control plane operations on top."
+   "explain": "C giữ Kubernetes và để AWS quản lý node. A buộc thay Helm và operators. B và D giữ việc vá và thay node."
   },
   {
    "q": "A route optimisation service runs containerised inference on ECS and needs NVIDIA GPU instances. It runs on ECS with EC2 Auto Scaling groups and a hand-built AMI patching process. The company wants to stop managing AMIs and host patching while keeping GPU instances. What should be recommended?",
    "options": [
-    "Keep ECS on EC2 and automate AMI builds with a scheduled pipeline",
-    "Move the service to ECS on Fargate with GPU-enabled task sizes",
-    "ECS Managed Instances with a capacity provider specifying GPU instance types",
-    "Package the model as a Lambda container image"
+    "Use ECS on EC2 with a scheduled Image Builder pipeline that publishes and rolls out GPU AMIs",
+    "Move compatible parts of the service onto Fargate and run inference on a separate GPU fleet",
+    "Use ECS Managed Instances with a capacity provider selecting supported NVIDIA GPU instance types",
+    "Move the workloads to EKS on a self-managed GPU node group and retain its custom image pipeline"
    ],
    "answer": [
     2
    ],
-   "explain": "Managed Instances: AWS provisions and patches the GPU instances you specify. An automated AMI pipeline is still the company's patching process. Fargate does not offer GPUs, and neither does Lambda."
+   "explain": "C giữ GPU và ECS mà không tự vá host. A vẫn phải duy trì AMI. B vẫn cần fleet GPU riêng. D chưa loại công vận hành host."
   },
   {
    "q": "A quoting service runs on ECS behind an ALB, with target tracking on average CPU at 60 percent. Each request mostly waits on a partner pricing API. At peak, response times triple while CPU stays near 25 percent and the task count never increases. Which change makes the service scale with demand?",
    "options": [
-    "Lower the CPU target to 20 percent",
-    "Target tracking on ALBRequestCountPerTarget",
-    "A scheduled action that doubles tasks at peak hours",
-    "Double the CPU and memory of each task"
+    "Lower the CPU target and keep ECS scaling based on average CPU utilization for each service",
+    "Configure ECS target tracking for ALBRequestCountPerTarget on the service's load-balancer target group",
+    "Schedule more desired tasks during known peak hours and keep desired count fixed between scheduled changes",
+    "Raise task CPU and memory reservations while leaving the service's CPU scaling target unchanged"
    ],
    "answer": [
     1
    ],
-   "explain": "Low CPU with rising latency means the service is waiting; scaling on requests per target tracks the real load. A lower CPU target is still the wrong signal and over-provisions off-peak. Scheduled scaling helps only the known peak and guesses the size. Bigger tasks add CPU to a service that is not using its CPU."
+   "explain": "B đúng vì số request theo target đo nhu cầu dù task chờ I/O. A và D dựa CPU không phản ánh tải. C không theo demand thực."
   },
   {
    "q": "In one AWS account, a nightly Lambda batch job scales to thousands of concurrent executions, and during that window the customer-facing checkout function is throttled. Checkout needs up to 300 concurrent executions. The company wants the fix to be as cost-effective as possible. Which solution?",
    "options": [
-    "Configure 300 provisioned concurrency on the checkout function",
-    "Request a higher account concurrency limit",
-    "Set reserved concurrency of 300 on checkout and a reserved cap on the batch function",
-    "Schedule the batch job for a time with no checkout traffic"
+    "Use provisioned concurrency to pre-initialize 300 checkout environments throughout the nightly window",
+    "Raise the account concurrency quota to cover the latest measured batch and checkout peaks together",
+    "Reserve 300 checkout executions and cap the batch function's reserved concurrency",
+    "Run nightly processing on a different schedule and keep both Lambda functions in the shared quota pool"
    ],
    "answer": [
     2
    ],
-   "explain": "Starvation between functions is a reservation problem: reserved concurrency guarantees checkout's capacity and caps the batch, at no charge. Provisioned concurrency also protects checkout but bills for 300 warm environments around the clock. A higher account limit just lets the batch grow into the new headroom. An online checkout has no reliably quiet hour, and nothing enforces a schedule."
+   "explain": "C giữ phần riêng không phí provisioned và giới hạn batch. A thêm phí làm nóng không cần. B và D không dành riêng capacity."
   },
   {
    "q": "The security team requires that container images already running in production are re-evaluated whenever new vulnerabilities are published, including vulnerabilities in Python libraries. Release tags must never be overwritten, but developers need a nightly tag they can move every day. Which Amazon ECR configuration meets these requirements?",
    "options": [
-    "Basic scanning with scan on push, and mutable tags",
-    "Enhanced scanning on push only, and tag immutability on every tag",
-    "Basic scanning triggered daily by EventBridge Scheduler, and tag immutability on every tag",
-    "Enhanced scanning with continuous scan, and tag immutability with an exclusion for the nightly tag"
+    "Use basic scan-on-push and enforce tag immutability with an exclusion for the nightly tag",
+    "Use Inspector enhanced scan-on-push and enforce tag immutability for release and nightly tags",
+    "Use enhanced continuous scanning while setting the whole repository to allow mutable tags",
+    "Use ECR enhanced continuous scanning and tag immutability with a nightly-tag exclusion"
    ],
    "answer": [
     3
    ],
-   "explain": "Language libraries plus continuous re-evaluation mean enhanced continuous scanning (Inspector); a movable tag among fixed ones means an immutability exclusion. Basic scanning does not see Python packages and does not rescan; immutability on every tag stops the nightly tag from moving; scanning on push only does not rescan afterwards."
+   "explain": "D có cập nhật CVE hệ điều hành lẫn package và chỉ cho ghi đè nightly. A không quét lại liên tục và thiếu quét thư viện. B không quét khi CVE mới và khóa nightly. C cho ghi đè release."
   }
  ],
  "sections": [
@@ -1225,7 +1225,7 @@
     "rows": [
      [
       "Tasks (service)",
-      "Application Auto Scaling: target tracking, step, scheduled",
+      "Application Auto Scaling: target tracking, step, scheduled, predictive",
       "CPU and memory tracked in CloudWatch at the service level"
      ],
      [
@@ -1898,7 +1898,7 @@
      [
       "AWS Fargate",
       "No nodes at all; each pod runs in its own isolated environment",
-      "No daemonsets or GPUs; EFS only for storage"
+      "No DaemonSets or GPUs; EFS for persistent storage, plus pod ephemeral storage"
      ],
      [
       "EKS Auto Mode",
@@ -1910,7 +1910,7 @@
    "points": [
     "**Storage** uses CSI drivers and a **StorageClass**: EBS, EFS (the only one that works on Fargate), FSx for Lustre and FSx for NetApp ONTAP.",
     "A cluster lives in one Region: for several Regions deploy **one cluster per Region**.",
-    "Pods get AWS permissions through **IAM roles for service accounts** or EKS Pod Identity, not the node role.",
+    "Pods get AWS permissions through **IAM roles for service accounts** or, on supported Linux EC2 nodes, EKS Pod Identity. Fargate pods use IRSA, not EKS Pod Identity.",
     "Collect logs and metrics with **CloudWatch Container Insights**.",
     "A typical layout puts nodes in private subnets across three AZs, with public and private load balancers in front and NAT gateways for egress.",
     "A multi-AZ EKS cluster can place nodes and Pods in private subnets. A Kubernetes Service can use an internet-facing load balancer in public subnets or an internal load balancer in private subnets."
@@ -3085,19 +3085,19 @@
     "rows": [
      [
       "Memory",
-      "128 MB to 10,240 MB (10 GB)"
+      "Default compute: 128 MB to 10,240 MB (10 GB); Managed Instances: 2,048 MB to 32,768 MB"
      ],
      [
       "CPU",
-      "Scales with memory, cannot be set directly: about 1 vCPU at 1,769 MB and up to 6 vCPUs at 10,240 MB"
+      "Default compute: scales with memory, about 1 vCPU at 1,769 MB and up to 6 vCPUs at 10,240 MB"
      ],
      [
       "Timeout",
-      "30 minutes on demand and for synchronous Lambda Managed Instances. Up to 90 minutes for eligible asynchronous and event-source-mapping invocations on Managed Instances."
+      "30 minutes on default compute and for synchronous Lambda Managed Instances. Up to 90 minutes for eligible asynchronous and event-source-mapping invocations on Managed Instances; Amazon MQ and DocumentDB mappings are exceptions and require a maximum function timeout of 14 minutes."
      ],
      [
       "/tmp ephemeral storage",
-      "512 MB by default, up to 10,240 MB"
+      "512 MB by default, up to 10,240 MB; GPU-accelerated Managed Instances support up to 32,768 MB"
      ],
      [
       "Deployment package",
@@ -3105,7 +3105,7 @@
      ],
      [
       "Container image size",
-      "10 GB"
+      "10 GB; GPU-accelerated Managed Instances support up to 32 GB"
      ],
      [
       "Payload, synchronous",
@@ -3130,7 +3130,7 @@
   },
   {
    "heading": "Concurrency and throttling",
-   "body": "**Concurrency** is the number of function instances running at the same moment. The account default is **1,000 per Region**, shared by all functions. Requests beyond the limit are **throttled**.",
+   "body": "**Concurrency** is the number of in-flight function invocations at the same moment. On default compute, each execution environment handles one invocation at a time; Managed Instances can process multiple invocations per environment. The account default is **1,000 per Region**, shared by all functions. Requests beyond the limit are **throttled**.",
    "table": {
     "head": [
      "Setting",
@@ -3150,7 +3150,7 @@
      ],
      [
       "Provisioned concurrency",
-      "Keeps environments initialised and ready, removing cold starts",
+      "Keeps environments initialised and ready to reduce cold starts; spillover can still cold start",
       "Billed while configured"
      ],
      [
@@ -3172,7 +3172,7 @@
     "**Provisioned concurrency** keeps environments initialised. Billed while configured.",
     "SnapStart cuts cold starts for Java, Python and .NET without provisioning."
    ],
-   "exam": "Guarantee or limit one function: reserved. Remove cold-start latency: provisioned. Account-wide limit reached: Service Quotas.\n\nReserved concurrency is about who gets capacity. Provisioned concurrency is about cold-start latency.",
+   "exam": "Guarantee or limit one function: reserved. Reduce cold-start latency: provisioned. Account-wide limit reached: Service Quotas.\n\nReserved concurrency is about who gets capacity. Provisioned concurrency is about cold-start latency.",
    "arch": {
     "title": "Lambda concurrency and throttling",
     "slide": 223,
@@ -3369,7 +3369,7 @@
     ]
    },
    "points": [
-    "A **dead-letter queue** (SQS or SNS) or an **on-failure destination** (SQS, SNS, Lambda or EventBridge) captures events that finally fail. Destinations can also report success.",
+    "A **dead-letter queue** (SQS or SNS) or an **on-failure destination** (SQS, SNS, Lambda, EventBridge or S3) retains discarded events or invocation records. Destinations can also report success; S3 is failure-only. Monitor delivery failures.",
     "**S3 to SNS to Lambda** starts immediately and runs in parallel, one function per event. **S3 to SQS to Lambda** adds a short delay but buffers, batches and smooths bursts, and protects a downstream database."
    ],
    "exam": "Async failures must not be lost: DLQ or on-failure destination and idempotent code. Smooth a burst or batch work: put SQS in front.",
@@ -3901,7 +3901,7 @@
    "heading": "Lambda in a VPC, fixed IPs and RDS Proxy",
    "body": "A default function runs in an AWS-managed network. It can reach the internet and public AWS endpoints, but **not private resources in your VPC**. Attach it to your VPC subnets and a security group to reach a private RDS instance. Then it **loses direct internet access**.",
    "points": [
-    "Internet from a VPC function needs a **NAT gateway** in a public subnet, and the function must be in **private subnets**. Being in a public subnet does not give a function a public IP.",
+    "IPv4 internet access from a VPC function can use a **NAT gateway** in a public subnet, with the function in **private subnets**. Dual-stack functions can use IPv6 through an egress-only internet gateway. Being in a public subnet does not give a function a public IP.",
     "Reach AWS services privately with **VPC endpoints**: a gateway endpoint for S3 and DynamoDB, interface endpoints for the rest.",
     "CloudWatch Logs delivery works without NAT or an endpoint, because logging is handled by the Lambda service.",
     "**Fixed outbound IP**: place the function in a private subnet that routes through a NAT gateway with an **Elastic IP**. A partner can allow-list that address.",
@@ -4148,7 +4148,7 @@
       },
       {
        "title": "Use NAT Gateway + IGW for internet egress",
-       "text": "A VPC-attached Lambda has no public IP, so reaching External APIs (or public AWS endpoints) requires a NAT Gateway in a public subnet and an IGW.",
+       "text": "For IPv4, a VPC-attached Lambda can reach external APIs through a NAT gateway in a public subnet and an IGW. Dual-stack IPv6 can use an egress-only internet gateway.",
        "nodes": [
         "lam_vpc",
         "nat",

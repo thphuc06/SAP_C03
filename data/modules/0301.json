@@ -71,7 +71,7 @@
   "A cluster placement group stays inside one AZ, so it is the fastest option and the least available one. Do not choose it for a design that must survive an AZ or a rack failure.",
   "A spread placement group allows only 7 running instances per AZ per group. Hundreds of Kafka or Cassandra nodes are a partition placement group question.",
   "RAM is not an EC2 metric. Memory and disk-space alarms need the CloudWatch agent or a custom metric.",
-  "Recovery fixes a failed system status check on one instance and keeps its IPs; Auto Scaling replacement gives a new instance with new addresses. Instances with instance-store volumes are not recovered.",
+  "Recovery fixes a failed system status check on one instance and keeps its IPs; Auto Scaling replacement gives a new instance with new addresses. Some supported instance types can recover with instance-store volumes attached at launch, but their instance-store data is lost.",
   "A health check that queries the database can make every instance fail together and trigger a mass replacement, so keep checks shallow.",
   "Spot is not bid-and-win any more: you pay the current price, and a lowestPrice strategy concentrates risk. Long workloads should diversify across pools."
  ],
@@ -153,82 +153,82 @@
   {
    "q": "A company runs a 200-node Apache Kafka cluster on EC2. The brokers use rack-aware replication, and a hardware rack failure must never take down every replica of a partition. The team wants AWS placement to support this. Which placement strategy should be used?",
    "options": [
-    "A cluster placement group in one Availability Zone",
-    "A spread placement group with all 200 instances",
-    "A partition placement group, with each partition mapped to a rack-awareness domain",
-    "No placement group, relying on multiple Availability Zones only"
+    "Use a cluster placement group in one AZ and replicate Kafka partitions across brokers in that group",
+    "Use spread placement groups for selected high-priority brokers and deploy remaining brokers outside those groups",
+    "Use an EC2 partition placement group and map its hardware partitions to Kafka rack-awareness domains",
+    "Distribute brokers across AZs and use a single broker rack identifier for each service deployment"
    ],
    "answer": [
     2
    ],
-   "explain": "Partition groups place instances in separate sets of racks, scale to hundreds of instances and expose the partition number in metadata for rack-aware software. A cluster group concentrates instances on the same rack area. A spread group allows only 7 instances per AZ per group. Multiple AZs help, but they do not give per-rack isolation inside an AZ."
+   "explain": "C cho biết ranh giới rack để Kafka đặt replica trên phần cứng tách biệt. A ưu tiên đặt gần. B không áp tách rack cho mọi broker. D phân tán instance nhưng Kafka không dùng đúng ranh giới khi gán replica."
   },
   {
    "q": "A research lab runs a weather simulation using MPI across 64 Linux nodes. Run time is dominated by node-to-node message latency, and all nodes read a shared input data set stored in Amazon S3. Which design gives the best performance?",
    "options": [
-    "Instances in an Auto Scaling group across three AZs, with S3 accessed directly and enhanced networking",
-    "Instances in a cluster placement group with EFA, and an FSx for Lustre file system linked to the S3 bucket",
-    "Instances in a spread placement group with EBS io2 volumes on every node",
-    "Lambda functions invoked in parallel, coordinated by Step Functions"
+    "Deploy EFA-enabled workers across AZs and stream input objects separately from the S3 bucket",
+    "Run EFA-enabled Linux nodes in a cluster placement group with FSx for Lustre linked to S3",
+    "Use a partition placement group with one provisioned EBS io2 input copy per worker",
+    "Use a cluster placement group with ENA interfaces and stage shared data through FSx for Lustre"
    ],
    "answer": [
     1
    ],
-   "explain": "A tightly coupled MPI job needs the lowest inter-node latency (cluster placement group plus EFA) and a shared high-throughput file system (FSx for Lustre linked to S3). Spreading across AZs raises latency. Spread groups are limited to 7 instances per AZ and give no latency benefit. Lambda is not suited to tightly coupled MPI and is limited to 30 minutes per on-demand invocation."
+   "explain": "B đúng vì EFA và cụm đặt gần giảm RTT, Lustre cung cấp dữ liệu chung hiệu năng cao. A thêm khoảng cách AZ. C ưu tiên cách ly thay vì RTT. D không có EFA cho MPI."
   },
   {
    "q": "A critical legacy application runs on a single EC2 instance with an Elastic IP and no Auto Scaling group is allowed. When the underlying host fails the instance must come back automatically on new hardware with the same private IP, Elastic IP and instance ID. What should the solutions architect configure?",
    "options": [
-    "A CloudWatch alarm on StatusCheckFailed_Instance with the reboot action",
-    "A CloudWatch alarm on StatusCheckFailed_System with the EC2 recover action",
-    "An Auto Scaling group of minimum and maximum size 1 with an ELB health check",
-    "An EventBridge rule that runs a Lambda function to launch a new instance from an AMI"
+    "Set a CloudWatch StatusCheckFailed_Instance alarm to reboot the guest OS on failed instance reachability",
+    "Use a StatusCheckFailed_System CloudWatch alarm with the EC2 recover action for the supported instance",
+    "Launch a replacement with a singleton Auto Scaling group and reassign the Elastic IP after launch",
+    "Trigger a Lambda function to launch a new instance from an AMI and attach the existing Elastic IP"
    ],
    "answer": [
     1
    ],
-   "explain": "The system status check detects host failure, and the recover action restarts the same instance on new hardware keeping its ID and addresses. A reboot does not leave a failed host. An Auto Scaling group would replace the instance with a different instance, and an Auto Scaling group was ruled out. A custom Lambda launch creates a new instance with new identifiers."
+   "explain": "B phục hồi host với instance ID và địa chỉ giữ nguyên. A reboot không dời host lỗi. C trái điều kiện ASG và tạo ID mới. D đổi ID."
   },
   {
    "q": "A media company runs a transcoding queue on EC2 for many hours a day. Jobs are retried safely if interrupted. The company wants the lowest cost while keeping interruptions rare and keeping a small baseline of capacity that is never reclaimed. Which configuration meets the requirements?",
    "options": [
-    "An Auto Scaling group with a mixed instances policy, an On-Demand base, and Spot using priceCapacityOptimized across many instance types and AZs",
-    "An Auto Scaling group using a single instance type on Spot with lowestPrice",
-    "Standard Reserved Instances for the whole peak fleet",
-    "Dedicated Hosts with Spot pricing"
+    "Use a mixed-instance ASG with an On-Demand base and price-capacity-optimized Spot across types and AZs",
+    "Use mixed-instance Spot across compatible instance types and keep the minimum capacity entirely on Spot",
+    "Purchase Reserved Instances for peak concurrent demand and run the baseline and bursts on On-Demand instances",
+    "Use a fixed On-Demand base with lowest-price Spot constrained to one instance type and one AZ"
    ],
    "answer": [
     0
    ],
-   "explain": "A mixed instances group provides an On-Demand base that is never interrupted and Spot above it, drawn from deep pools across types and AZs to reduce interruptions. A single type with lowestPrice concentrates risk in one pool. Reserved Instances for peak waste money when load varies. Dedicated Hosts do not support a Spot price."
+   "explain": "A giữ phần nền không bị reclaim và phân tán pool Spot. B không có nền đảm bảo. C trả cam kết đỉnh ngay cả lúc không chạy. D pool đơn lẻ làm tăng rủi ro gián đoạn."
   },
   {
    "q": "A team publishes a new AMI every month for an Auto Scaling group of 40 instances behind an ALB. They want the group to replace every instance with the new AMI using the group's own feature, keeping at least 80 percent of capacity in service. Which TWO actions accomplish this?",
    "options": [
-    "Create a new launch template version that references the new AMI",
-    "Start an instance refresh with a minimum healthy percentage of 80",
-    "Suspend the ReplaceUnhealthy process and terminate instances by hand",
-    "Edit the existing launch configuration in place",
-    "Add a terminating lifecycle hook that updates the AMI"
+    "Create a launch template version that refers to the new AMI and select it for the refresh",
+    "Start an Auto Scaling instance refresh configured with an 80-percent minimum healthy level",
+    "Lower desired capacity and terminate instances in batches after changing the AMI version",
+    "Publish a new launch template version and rely on ordinary scaling to replace existing instances",
+    "Add a launch lifecycle hook to patch the current image during startup without changing the launch template"
    ],
    "answer": [
     0,
     1
    ],
-   "explain": "A change to the AMI requires a new launch template version, and Instance Refresh then replaces instances in batches while keeping the stated minimum healthy percentage. Manual termination with a suspended process is not a managed rollout. Launch configurations are immutable and legacy. A lifecycle hook runs code at termination; it cannot change the AMI."
+   "explain": "A và B đổi nguồn boot và thay dần theo ngưỡng. C không dùng refresh quản lý và giảm capacity. D instance cũ không bảo đảm được thay hết. E vẫn boot từ AMI cũ."
   },
   {
    "q": "An Auto Scaling group behind an ALB uses a health endpoint that runs a query against the shared RDS database. During a 30-second database failover, the group terminated nearly every instance and the site was down for ten minutes while replacements booted. What should be changed?",
    "options": [
-    "Switch the group to EC2 status checks only and remove the ELB health check",
-    "Make the health endpoint shallow, so it checks only the instance and application process, and keep a sensible grace period",
-    "Lower the health check grace period to zero so replacements are marked healthy sooner",
-    "Add a terminating lifecycle hook to delay termination"
+    "Disable ELB health checks and depend on the EC2 status checks for all automatic replacements",
+    "Keep ELB health checks with a shallow application endpoint and a suitable startup grace period",
+    "Keep the database query in the health endpoint and reduce the startup grace period",
+    "Attach a termination lifecycle hook to pause unhealthy instance replacement while it drains requests"
    ],
    "answer": [
     1
    ],
-   "explain": "A health check that depends on a shared downstream resource fails on every instance when that resource blips, causing a mass replacement. A shallow check keeps instances in service. EC2 status checks only would stop detecting a hung application. A zero grace period lets unready instances be judged too early. A hook delays termination but does not stop it."
+   "explain": "B chẩn đoán lỗi riêng từng instance mà không đuổi cả fleet do shared dependency. A bỏ phát hiện lỗi process. C vẫn fail chung khi DB chuyển. D chỉ trì hoãn termination đã quyết định."
   }
  ],
  "sections": [
@@ -280,7 +280,7 @@
     ]
    },
    "points": [
-    "**Burstable T instances** earn CPU credits while idle and spend them above the baseline. Out of credits means the CPU is throttled to baseline.",
+    "**Burstable T instances** earn CPU credits while idle and spend them above the baseline. In standard mode, an empty credit balance throttles CPU to baseline; unlimited mode can keep bursting and may incur surplus-credit charges.",
     "**T unlimited mode** keeps bursting past the credit balance and charges for the surplus, so a busy T instance can cost more than an M or C.",
     "A trailing **g** (for example m7g) means Graviton, **a** means AMD, **i** means Intel, **d** means local NVMe, **n** means more network bandwidth."
    ],
@@ -709,7 +709,7 @@
       },
       {
        "title": "High-throughput 10 Gbps inter-node traffic",
-       "text": "With Enhanced Networking (ENA) enabled, peer instances achieve 10 Gbps single-flow bandwidth and high aggregate throughput.",
+       "text": "Enhanced Networking (ENA) provides high aggregate throughput; actual single-flow bandwidth depends on instance and network configuration.",
        "nodes": [
         "e1",
         "e2",
@@ -1486,7 +1486,7 @@
    },
    "points": [
     "Batch is off the C03 in-scope list (Lesson 0.1), so treat it as background knowledge rather than a first answer for new designs.",
-    "ParallelCluster scales compute nodes with the job queue and removes them when idle, so the cluster costs almost nothing between runs."
+    "ParallelCluster scales compute nodes with the job queue and removes idle nodes. The head node, storage and other retained resources still incur charges."
    ],
    "exam": "Schedule jobs and launch EC2 for them automatically: Batch. Build a classic HPC cluster from a config file: ParallelCluster."
   },
@@ -1853,7 +1853,7 @@
     "Notifications go through **EventBridge, SNS or SQS**; your automation calls `complete-lifecycle-action` to continue.",
     "The configurable **heartbeat timeout** defaults to one hour. An instance can wait up to the smaller of 48 hours and 100 times the heartbeat timeout. Configure whether a timeout results in **CONTINUE** or **ABANDON**.",
     "**Scaling processes** can be suspended individually: Launch, Terminate, HealthCheck, ReplaceUnhealthy, AZRebalance, AlarmNotification, ScheduledActions, AddToLoadBalancer, InstanceRefresh. Suspend ReplaceUnhealthy or Terminate while you investigate a failing instance.",
-    "Putting an instance in **Standby** removes it from service for debugging without replacement."
+    "Putting an instance in **Standby** removes it from service for debugging. Decrement desired capacity to avoid a replacement, or retain desired capacity to launch one."
    ],
    "diagram": {
     "caption": "A terminate hook holds the instance until cleanup finishes.",
@@ -2508,7 +2508,7 @@
    "points": [
     "You pay the **current Spot price** for the pool, which moves slowly with supply and demand. Setting a **maximum price** is optional and defaults to the On-Demand price.",
     "On reclaim you get a **2-minute warning** through instance metadata and an EventBridge event. The instance is **terminated, stopped or hibernated** according to the request.",
-    "A **rebalance recommendation** arrives earlier when an instance is at elevated risk, so the app can move work ahead of time.",
+    "A **rebalance recommendation** signals elevated risk and may arrive before or with the interruption notice, so act promptly.",
     "Request types: **one-time** (gone once interrupted) or **persistent** (the request is refilled when capacity returns).",
     "Good for batch jobs, data analysis, CI, rendering, stateless web workers behind a load balancer. **Not for critical jobs or databases.**",
     "**Diversify** across instance types and AZs: each type in each AZ is a separate Spot pool with its own price and interruption history.",
@@ -2578,7 +2578,7 @@
    },
    "points": [
     "The fleet stops launching when it reaches the **target capacity or the maximum total price**.",
-    "A **mixed instances ASG** sets an **On-Demand base** capacity, then a percentage of On-Demand above it, with the rest on Spot. The base is the part that is never interrupted.",
+    "A **mixed instances ASG** sets an **On-Demand base** capacity, then a percentage of On-Demand above it, with the rest on Spot. The base uses On-Demand capacity rather than Spot; it can still fail or be replaced.",
     "**Capacity rebalancing** launches a replacement when a Spot instance gets a rebalance recommendation, before the old one is interrupted.",
     "**EC2 Fleet** supports one-time `instant` and `request` fleets and `maintain` fleets that replace interrupted Spot capacity. Spot Fleet is the legacy API."
    ],

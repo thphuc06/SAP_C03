@@ -62,18 +62,18 @@
  "example": {
   "scenario": "A company is moving from five accounts to over a hundred. Auditors require that no workload runs outside two EU Regions, that every EC2 instance carries Project and CostCenter tags, and that all new accounts start from an approved baseline. Staff sign in with the corporate Active Directory. The existing admin team can currently disable the controls inside their own accounts.",
   "answer": "Use AWS Control Tower with Account Factory for the baseline, attach an SCP to the workload OUs that denies requests outside the two Regions (NotAction for global services) and denies ec2:RunInstances when the required tags are missing, and give staff access through IAM Identity Center with AD as the source and permission sets assigned to groups.",
-  "why": "SCPs sit above account administrators, so they cannot switch them off; per-account IAM policies could be edited by the same admins. A tag policy alone would validate values but not force tags to exist, so the Null condition in an SCP deny does the enforcement. Control Tower and Account Factory give the repeatable baseline and controls. Identity Center replaces per-account SAML setup and IAM users. Keep workloads out of the management account, because SCPs never apply there."
+  "why": "SCPs sit above account administrators, so they cannot switch them off; per-account IAM policies could be edited by the same admins. Basic tag-policy enforcement validates supplied values but does not require missing keys across all API paths, so a Null condition in an SCP deny enforces creation-time tags. Control Tower and Account Factory give the repeatable baseline and controls. Identity Center replaces per-account SAML setup and IAM users. Keep workloads out of the management account, because SCPs never apply there."
  },
  "traps": [
   "SCPs never apply to the management account and never affect service-linked roles, so a payer-account workload is not restricted by any SCP.",
   "An SCP grants nothing: with FullAWSAccess removed and no allow at every level, even administrators in a member account are blocked. Allowlists need an Allow at each level of the path.",
-  "A tag policy validates keys and values that are applied, but it does not force a tag to exist. Requiring tags at creation needs an SCP or IAM Deny with a Null condition.",
+  "Basic tag policy compliance checks supplied tags; required-tag rules can also be enforced in supported IaC tools. To reject untagged API requests generally, use an SCP or IAM Deny with a Null condition.",
   "ForAllValues on aws:TagKeys also passes when a request has no tags, so on its own it does not enforce required tags.",
-  "A trust or share between accounts is not a copy: RAM shares are Regional, subnets cannot be shared from the default VPC, and security groups are never shared. Use AZ IDs, not AZ names.",
+  "A trust or share between accounts is not a copy: RAM shares are Regional; subnets and security groups in a default VPC cannot be shared. Eligible non-default security groups can be shared within the organization. Use AZ IDs, not AZ names.",
   "An invited account does not get OrganizationAccountAccessRole automatically; accounts created through Organizations do.",
   "SCPs and RCPs only limit and never grant; an IAM or resource policy allow is still required.",
   "SCPs and RCPs do not apply to the management account (or service-linked roles): attaching directly to the management account does not help; move workloads to member accounts.",
-  "An SCP does not limit principals outside the organisation; to restrict every caller you need an RCP.",
+  "An SCP does not limit outside principals; an RCP can restrict callers of supported member-account resources, except service-linked roles.",
   "A permissions boundary or per-account IAM policy is not a sturdy guardrail: an admin can create a role without the boundary or remove the policy.",
   "An SCP deny listing today's APIs can be bypassed by a new API; to keep a service setting durable, use a declarative policy.",
   "Detective controls (Config) report after creation; to fail before creation with a reason in the deployment, you need a proactive control (CloudFormation hooks)."
@@ -145,7 +145,7 @@
   },
   {
    "q": "What can and cannot be shared with RAM for VPC subnets?",
-   "a": "Subnets within the same organization can be shared; the default VPC and security groups cannot. Participants manage only their own resources."
+   "a": "Subnets and eligible non-default security groups can be shared within the organization; the default VPC and default security groups cannot. Participants manage their own resources."
   },
   {
    "q": "Customer-managed or AWS-managed prefix list: which can be shared?",
@@ -153,7 +153,7 @@
   },
   {
    "q": "SCP or RCP to force every request to an S3 bucket (partners included) to use TLS?",
-   "a": "An RCP, because it applies to every caller reaching your resources; an SCP only constrains your own principals."
+   "a": "An RCP applies to callers reaching supported member-account resources, including partners, with exceptions such as service-linked roles; an SCP only constrains your own principals."
   },
   {
    "q": "What does an SCP limit, and what does an RCP limit?",
@@ -200,147 +200,147 @@
   {
    "q": "A company attaches an SCP to the root of its organization that denies every action except Amazon S3 and CloudWatch. The finance team notices administrators in the management account are still launching EC2 instances. What explains this?",
    "options": [
-    "SCPs apply only to member accounts that have been invited, not created",
-    "SCPs do not restrict the management account, so workloads there are unaffected",
-    "The SCP must also be attached to every individual account",
-    "Service-linked roles override explicit denies in an SCP"
+    "The administrators use an IAM role in the account with ec2:RunInstances in its permissions policy",
+    "The EC2 launches occur in the management account, whose principals are outside SCP scope",
+    "The EC2 launch occurs through an inherited member OU policy that grants EC2 actions",
+    "The launches run through an AWS service's service-linked role created for its own operations"
    ],
    "answer": [
     1
    ],
-   "explain": "SCPs never apply to the management account. Attaching to the root already covers all member accounts, so option C is unnecessary and option A is wrong. Service-linked roles are unaffected by SCPs but that does not explain administrator launches. The lasting fix is to run workloads in member accounts."
+   "explain": "B đúng vì principal tài khoản quản lý không bị SCP giới hạn. A một role có Allow không vượt SCP khi thuộc phạm vi. C allow OU không thắng root deny. D stem nói quản trị viên gọi, không phải service-linked role."
   },
   {
    "q": "A security team must ensure no workload account in the organization can use Regions other than eu-west-1 and eu-central-1. IAM, Route 53 and CloudFront must keep working. Account administrators must not be able to remove the control. What should be done?",
    "options": [
-    "Attach an IAM policy denying other Regions to every administrator in each account",
-    "Attach an SCP to the workload OUs that denies actions when aws:RequestedRegion is not one of the two Regions, using NotAction for global services",
-    "Use a tag policy listing the two Regions",
-    "Enable AWS Config rules that terminate resources in other Regions"
+    "Attach a Region deny identity policy to the current administrator roles and exempt IAM, Route 53, and CloudFront",
+    "Use an OU SCP denying unapproved aws:RequestedRegion values, with NotAction for required global services",
+    "Deploy Region compliance rules with AWS Config and terminate noncompliant resources via Systems Manager Automation",
+    "Deny all requests outside the two approved Regions with an SCP, even requests to global service endpoints"
    ],
    "answer": [
     1
    ],
-   "explain": "An SCP sits above account administrators so they cannot remove it, and NotAction exempts global services. IAM policies inside each account can be edited by those administrators. Tag policies govern tags, and Config rules react after the fact."
+   "explain": "B chặn tập trung mà giữ điểm cuối global. A admin cục bộ vẫn có thể thay policy và principal khác không bị chặn. C tạo trước rồi mới phát hiện. D chặn dịch vụ global."
   },
   {
    "q": "All EC2 instances in member accounts must carry the Project and CostCenter tags. An instance launched without them must fail to launch. Which solution meets this?",
    "options": [
-    "A tag policy that defines the Project and CostCenter keys",
-    "An SCP that denies ec2:RunInstances when aws:RequestTag/Project or aws:RequestTag/CostCenter is missing (Null condition)",
-    "A Config rule that tags instances after they launch",
-    "A Budgets alert when untagged spend is detected"
+    "Use required tag keys in an Organizations tag policy and activate its enforcement hook for CloudFormation stacks",
+    "Deny ec2:RunInstances in separate SCP statements when either required aws:RequestTag key is missing",
+    "Deploy AWS Config required-tags checks and remediate with a Systems Manager tagging runbook",
+    "Use an Organizations basic tag policy to enforce Project and CostCenter casing on supported EC2 tags"
    ],
    "answer": [
     1
    ],
-   "explain": "Only a preventive Deny with a Null condition stops the launch. A tag policy standardises keys and values of tags that are applied but does not require tags to exist. A Config rule and Budgets are detective."
+   "explain": "B đúng vì mỗi Null riêng chặn bất kỳ tag nào thiếu ngay tại API. A chỉ áp đường CloudFormation. C sửa sau launch. D kiểm tag đã gửi chứ không buộc gửi tag thiếu."
   },
   {
    "q": "Five application teams, each in its own AWS account, need their EC2 instances, an ALB and databases to communicate with low latency over private IP addresses. One network team manages the VPC. Teams must not see or change each other's resources. The company wants to avoid peering or Transit Gateway. What should be used?",
    "options": [
-    "VPC peering between five VPCs",
-    "Share the private subnets from the network team's account using AWS RAM",
-    "Create IAM users in the network account for each team",
-    "A Transit Gateway shared through RAM with attachments per team"
+    "Peer the team VPCs and centralize route planning and network ACL configuration with a shared platform team",
+    "Share centrally managed private subnets through AWS RAM and scope each participant's resource permissions",
+    "Move every team into the network owner's account and separate workloads by IAM role and subnet",
+    "Share a Transit Gateway through AWS RAM and attach each team's account-owned VPC"
    ],
    "answer": [
     1
    ],
-   "explain": "Subnet sharing puts every team's resources in one VPC (private IPs, referenceable security groups) while each team manages only its own resources. Peering and Transit Gateway add the connectivity layers the company wants to avoid, and IAM users give no network sharing."
+   "explain": "B giữ account tài nguyên riêng trong một VPC chung. A cần peering. C bỏ ranh giới tài khoản. D cần Transit Gateway."
   },
   {
    "q": "A company with 80 accounts in an organization uses on-premises Active Directory. Developers need read-only access to production and broad access to development. Admins want to manage access centrally, with MFA, and without creating IAM users. What should be implemented?",
    "options": [
-    "IAM users in each account with group policies",
-    "A separate SAML provider and roles configured in each of the 80 accounts",
-    "IAM Identity Center connected to the AD, with permission sets assigned to groups for each OU",
-    "Cognito user pools with an identity pool"
+    "Create dedicated IAM users in each account and manage MFA and role mappings through a central script",
+    "Deploy IAM SAML providers and production and development roles into each account with StackSets",
+    "Connect AD to IAM Identity Center and assign MFA-backed production and development access by group",
+    "Federate Active Directory to Cognito and issue app tokens for a shared developer console"
    ],
    "answer": [
     2
    ],
-   "explain": "Identity Center is the managed way to give workforce users access across many accounts, using AD as the identity source and permission sets mapped to groups per OU. Per-account IAM users or SAML providers do not scale. Cognito is for application users."
+   "explain": "C đúng vì giữ xác thực tập trung và permission set khác nhau tại các account. A tạo IAM users. B vẫn quản trị kiểm quyền dựa trên role ở mỗi account. D cấp token ứng dụng thay vì account SSO."
   },
   {
    "q": "A company using AWS Control Tower wants to prevent creating access keys for the root user in every account and also to be alerted when MFA for the root user is not enabled. Which TWO control types implement these requirements?",
    "options": [
-    "A preventive control implemented with an SCP",
-    "A detective control implemented with AWS Config",
-    "A proactive control implemented with Amazon Macie",
-    "A detective control implemented with AWS Shield",
-    "A preventive control implemented with a Lambda function"
+    "Use a Control Tower preventive control backed by an SCP that denies root access-key creation",
+    "Use a Control Tower detective AWS Config control that reports root accounts without MFA",
+    "Configure a proactive CloudFormation Hook that checks resources in templates for missing MFA tags",
+    "Use a Macie detective control to identify credentials stored as sensitive data inside S3 objects",
+    "Detect root access-key creation through CloudTrail and revoke the key with a remediation workflow"
    ],
    "answer": [
     0,
     1
    ],
-   "explain": "Preventive controls are SCPs and block the action (no root access keys); detective controls use AWS Config rules and report non-compliance (root MFA missing). Macie and Shield are not control mechanisms, and Lambda is only a remediation target."
+   "explain": "A và B bao phủ chặn cấp key và báo MFA thiếu. C Hook không xét cấu hình root MFA. D Macie không kiểm trạng thái root. E xử lý sau khi key đã tạo."
   },
   {
    "q": "A company creates about 20 new AWS accounts a month. Platform engineers manage infrastructure with Terraform and want account requests reviewed as pull requests. Each new account must land in the right OU with the standard logging baseline, guardrails and customisations automatically. What should be proposed?",
    "options": [
-    "CloudFormation StackSets deployed to each account after it is created manually",
-    "AWS Control Tower with Account Factory for Terraform, placing accounts in OUs with their controls",
-    "A Lambda function that calls the Organizations CreateAccount API",
-    "One shared account per team, with IAM roles for each project"
+    "Create accounts through Control Tower and run post-creation baseline StackSets from an operator checklist",
+    "Use Control Tower Account Factory for Terraform with git-reviewed requests and target OU customizations",
+    "Create member accounts from an Organizations Lambda workflow and place them in OUs without further setup",
+    "Provision Terraform-managed project roles inside existing accounts and share the same landing-zone baseline"
    ],
    "answer": [
     1
    ],
-   "explain": "Account vending plus Terraform pull requests means AFT. StackSets after manual creation has a manual step and does not set the OU or controls. A Lambda CreateAccount only creates the account; baseline and controls must be built separately. Shared accounts break the account boundary."
+   "explain": "B đúng vì workflow Terraform thúc đẩy cấp tài khoản, baseline và customize theo OU. A tách thao tác vận hành thủ công. C tạo account mà không đăng ký baseline và guardrails đầy đủ. D không cấp account mới."
   },
   {
    "q": "A company wants to guarantee that no account in its Sandbox OU shares AMIs or EBS snapshots publicly, and that new EC2 instances must use IMDSv2. The control must keep working if EC2 adds new APIs that could change these settings, and account administrators must not be able to override it. What should be used?",
    "options": [
-    "An SCP that denies the current sharing and metadata API actions",
-    "IAM permissions boundaries on every role in the Sandbox accounts",
-    "AWS Config rules with automatic remediation",
-    "A declarative policy for EC2 attached to the Sandbox OU"
+    "Deny the currently documented EC2 sharing and metadata-setting actions by SCP on the Sandbox OU",
+    "Require permissions boundaries on the Sandbox IAM roles to block the known EC2 settings APIs",
+    "Deploy AWS Config rules that detect or remediate public snapshot sharing and instance metadata drift",
+    "Attach an EC2 declarative policy to Sandbox enforcing public sharing blocks and IMDSv2"
    ],
    "answer": [
     3
    ],
-   "explain": "A declarative policy sets the service configuration directly whichever API is called. An SCP covers only current APIs; permissions boundaries are per role and admins can create roles without one; Config remediation is detective and leaves a gap."
+   "explain": "D đúng vì policy áp trạng thái dịch vụ, không phụ thuộc API hiện tại. A không tự bao phủ API mới. B admin có thể còn đường khác và vẫn phụ thuộc danh sách API. C phát hiện sau khi cấu hình sai."
   },
   {
    "q": "Security requires that nobody in member accounts, including account administrators, can stop CloudTrail, leave the organisation, or use Regions outside the EU, except for one break-glass role exempt from the Region restriction. How should this be implemented?",
    "options": [
-    "IAM policies in each account that deny those actions",
-    "SCPs attached at the root denying the actions, with the Region deny excluding the break-glass role through aws:PrincipalArn",
-    "An RCP denying the actions on all resources",
-    "Permissions boundaries on every administrator role"
+    "Apply deny identity policies for CloudTrail, Organizations, and Region access to member-account administrator roles",
+    "Attach root SCPs denying trail stop, organization exit, and non-EU calls, and exempt the break-glass ARN from the Region deny",
+    "Apply RCPs that restrict external access to supported services and require region-scoped resource sharing",
+    "Apply IAM permissions boundaries to administrator roles with denies for CloudTrail and Organizations actions"
    ],
    "answer": [
     1
    ],
-   "explain": "These are actions by your own principals, admins included, with a named exception: an SCP with aws:PrincipalArn. Admins can remove IAM policies; an RCP limits access to resources, while leaving the organisation and using Regions are principal actions; boundaries are bypassed by creating new roles."
+   "explain": "B đúng vì SCP bao phủ principal thành viên và ngoại lệ riêng cho deny Region. A và D có thể bỏ sót principal. C RCP không thực thi giới hạn toàn bộ API trên principal member."
   },
   {
    "q": "An SCP denying every Region outside the EU is attached at the organisation root and works correctly in member accounts. An audit finds EC2 instances running in a US Region in the management account. What should be recommended?",
    "options": [
-    "Attach the SCP directly to the management account",
-    "Add an RCP with the same Region restriction",
-    "Rewrite the SCP as a declarative policy",
-    "Move the workloads into member accounts and use the management account only to administer the organisation"
+    "Attach a narrower Region SCP directly to the management account while leaving the workloads there",
+    "Configure a Region-based RCP at the root and rely on it to limit management account workloads",
+    "Assign restrictive policies to selected management-account roles and retain all application workloads there",
+    "Move workloads to member accounts governed by the SCP and reserve the management account for Organizations administration"
    ],
    "answer": [
     3
    ],
-   "explain": "Organizations guardrails never apply to the management account however they are attached; the same goes for RCPs. A declarative policy cannot express a Region restriction and does not address the root cause."
+   "explain": "D đúng vì workload vào phạm vi SCP. A và B không có hiệu lực ở management account. C không đưa workload dưới trần quyền tổ chức và có thể bỏ sót principal."
   },
   {
    "q": "Teams deploy with CloudFormation. Security wants non-compliant resource properties (an unencrypted database, a public load balancer in production) rejected before creation, and developers must see which control failed right in the deployment. Which Control Tower control should be enabled?",
    "options": [
-    "Detective controls based on AWS Config rules",
-    "Preventive controls implemented with SCPs",
-    "Security Hub CSPM standards with findings sent to developers",
-    "Proactive controls implemented with CloudFormation hooks"
+    "Enable Control Tower detective controls that report unencrypted or internet-facing resources in AWS Config",
+    "Use SCP preventive controls to deny selected AWS creation APIs across the production OU",
+    "Aggregate noncompliance in Security Hub CSPM and send findings back to the deployment owner",
+    "Use Control Tower proactive controls backed by CloudFormation Hooks that fail noncompliant resource provisioning"
    ],
    "answer": [
     3
    ],
-   "explain": "Proactive controls check properties before creation and fail the stack naming the control. Detective controls and Security Hub report only after creation; SCPs see few resource properties and return a generic denial error."
+   "explain": "D đúng vì kiểm thuộc tính trước khi cấp tài nguyên và phản hồi vào deployment. A và C thấy sau khi cấp. B giới hạn API và điều kiện hỗ trợ, không kiểm các thuộc tính template và phản hồi theo control như Hook."
   }
  ],
  "sections": [
@@ -1262,7 +1262,7 @@
      [
       "Reach",
       "Follows your principals everywhere",
-      "Limits every caller, including outsiders"
+      "Limits callers including outsiders, except service-linked roles"
      ],
      [
       "Limitation",
@@ -1591,7 +1591,7 @@
   },
   {
    "heading": "IAM policy evaluation logic",
-   "body": "AWS checks all policies that apply to a request in a fixed order. Think of it as a series of gates; failing any gate ends the evaluation.",
+   "body": "AWS evaluates applicable policy types together. The following is a teaching checklist: resource-based grants can change which implicit denies apply.",
    "table": {
     "head": [
      "Order",
@@ -1621,18 +1621,18 @@
      ],
      [
       "5",
-      "**Identity-based policy** (user, group, role) allows it?",
-      "Implicit deny"
+      "**Identity-based policy**: does it grant the requested action?",
+      "Required for identity-based grants; some same-account resource grants stand alone"
      ],
      [
       "6",
-      "**Permissions boundary** allows it?",
-      "Implicit deny"
+      "**Permissions boundary**: does it limit this grant?",
+      "Implicit deny limits identity grants and role ARN grants, not every direct resource grant"
      ],
      [
       "7",
-      "**Session policy** (if one was passed) allows it?",
-      "Implicit deny"
+      "**Session policy**: does it limit this grant?",
+      "Implicit deny limits identity grants and role ARN grants, not every direct session grant"
      ],
      [
       "Else",
@@ -1643,11 +1643,11 @@
    },
    "points": [
     "Default is **implicit deny**: with no Allow, the request fails.",
-    "**Within one account** a resource policy or an identity policy alone can grant access (permissions boundaries and SCPs still cap it).",
+    "**Within one account**, a resource policy or identity policy can grant access, subject to applicable limits. A resource grant to a role ARN is limited by implicit denies in the boundary or session policy; direct grants to user or role-session ARNs have different rules.",
     "**Across accounts** both the caller's identity policy and the target's resource policy (or a role trust) must allow.",
-    "An SCP never grants. Even an SCP allow needs a matching IAM Allow."
+    "An SCP never grants. Access must also be granted by an applicable identity or resource policy."
    ],
-   "exam": "Permissions are the intersection of SCP, boundary and session policy with the identity policy; a Deny anywhere defeats an Allow elsewhere."
+   "exam": "Identity-based permissions are limited by applicable SCPs, boundaries and session policies. Same-account resource grants have distinct rules; explicit Deny wins."
   },
   {
    "heading": "Restricting tags with IAM policies and SCPs",
@@ -1754,7 +1754,7 @@
     ]
    },
    "points": [
-    "**Tag policy vs SCP**: a tag policy governs the **values and format** of tags that are applied; an SCP can **require** tags exist at creation. Use both.",
+    "**Tag policy vs SCP**: basic tag policy enforcement governs supplied tag values and format; required keys can also be enforced through supported IaC integrations. An SCP can require tags on supported create API requests.",
     "**Effective policy**: the combined result after inheritance down the tree.",
     "Declarative and resource control policies are covered in Lesson 1.2."
    ],
@@ -1823,7 +1823,7 @@
    },
    "points": [
     "**Permission set**: a collection of one or more IAM policies. Assigning a permission set to a user or group for an account makes Identity Center create an **IAM role** in that account for them to assume.",
-    "Assign **groups**, not individuals, to **accounts or OUs**; one permission set (say ReadOnlyAccess) can be reused across many accounts.",
+    "Assign users or groups to **accounts** using permission sets; groups simplify administration, and one permission set can be reused across many accounts.",
     "**Application assignments**: single sign-on to SAML 2.0 apps such as Salesforce, Box and Microsoft 365; you supply the URLs, certificates and metadata.",
     "**ABAC**: fine-grained access from user attributes (cost centre, title, locale) stored in the identity store; define permissions once, then change access by editing attributes.",
     "Identity Center is configured from the **management account** (or a delegated administrator). It is the **managed replacement for per-account SAML federation**; see Lesson 1.1 for SCIM, account instances and multi-Region."
@@ -1837,10 +1837,10 @@
     "**Sign-in**: the user is authenticated against the identity source (built-in, AD or external IdP), with MFA if configured.",
     "**Portal**: shows each assigned account with its permission sets (for example Developers can use ReadOnlyAccess in Dev and FullAccess in a sandbox) and the SAML applications.",
     "**Access**: picking an account and permission set gives short-lived role credentials for the console or the CLI.",
-    "In a typical layout the Developers group is assigned **ReadOnlyAccess** in production accounts and a broader permission set in development accounts. Assignments are made per account or per OU through the management account.",
+    "In a typical layout the Developers group is assigned **ReadOnlyAccess** in production accounts and a broader permission set in development accounts. Assignments are made per account; OUs help organize the accounts displayed for selection.",
     "One **DB Admins** permission set can be assigned to the same group in both Dev and Prod; each account gets its own IAM role from it, scoped to RDS and Aurora."
    ],
-   "exam": "Different people need different power in different accounts: separate permission sets assigned to groups per OU or account.",
+   "exam": "Different people need different power in different accounts: separate permission sets assigned to users or groups for each account.",
    "arch": [
     {
      "title": "Identity Center access paths",
@@ -2272,7 +2272,7 @@
        ]
       },
       {
-       "title": "Apply ReadOnlyAccess to Production OU",
+       "title": "Apply ReadOnlyAccess to production accounts",
        "text": "ReadOnlyAccess is assigned to Prod Account A and Prod Account B inside OU (Production).",
        "nodes": [
         "ro",
@@ -2296,7 +2296,7 @@
        ]
       },
       {
-       "title": "Apply FullAccess to Development OU",
+       "title": "Apply FullAccess to development accounts",
        "text": "FullAccess is assigned to Dev Account A and Dev Account B inside OU (Development).",
        "nodes": [
         "fa",
@@ -2664,8 +2664,8 @@
       ]
      },
      {
-      "title": "Directory trust with AD Connector",
-      "text": "AD Connector establishes a two-way trust/proxy connection back to Corporate Active Directory over the private link.",
+      "title": "AD Connector directory proxy",
+      "text": "AD Connector proxies directory requests to Corporate Active Directory over the private link; it does not establish a directory trust.",
       "nodes": [
        "o",
        "a"
@@ -2722,7 +2722,7 @@
    "body": "A company shares S3 buckets and SQS queues in its member accounts with many partner AWS accounts. Security wants every request to these resources to use TLS, whether it comes from a company principal or a partner, and does not want to edit each bucket and queue policy.",
    "points": [
     "**Answer:** An RCP attached at the organisation or OU that denies requests to S3 and SQS when aws:SecureTransport is false.",
-    "**Why:** An RCP applies to every caller reaching your resources, partners included, and is managed centrally. An SCP only constrains the company's own principals, so partner requests are unaffected. An AWS Config rule is only detective and each policy would still need fixing. A VPC endpoint policy covers only traffic through your own endpoint."
+    "**Why:** An RCP applies to callers reaching supported member-account resources, including partners, but not service-linked roles, and is managed centrally. An SCP only constrains the company's own principals, so partner requests are unaffected. An AWS Config rule is only detective and each policy would still need fixing. A VPC endpoint policy covers only traffic through your own endpoint."
    ]
   },
   {
@@ -2943,7 +2943,7 @@
     "rows": [
      [
       "**VPC subnets**",
-      "Only within the same organization; not the default VPC; security groups are not shared"
+      "Only within the same organization; not the default VPC; eligible security groups can also be shared"
      ],
      [
       "AWS Transit Gateway",

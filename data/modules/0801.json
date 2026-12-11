@@ -25,7 +25,7 @@
   "steps": [
    {
     "title": "Produce",
-    "text": "Devices and applications put records with the SDK, the KPL or the Kinesis Agent; the partition key (device ID) spreads load and keeps per-device order.",
+    "text": "Devices and applications write records using the SDK or a producer library. A device ID partition key maps records to a shard; serial PutRecord calls with SequenceNumberForOrdering preserve strict producer order.",
     "icon": "AWS-IoT-Core",
     "zone": "Sources"
    },
@@ -43,7 +43,7 @@
    },
    {
     "title": "Deliver",
-    "text": "Firehose buffers the raw and the aggregated data, converts it to Parquet and writes to S3 and OpenSearch.",
+    "text": "Separate Firehose delivery streams write Parquet to S3 and send data to OpenSearch; each stream has one destination.",
     "icon": "Amazon-Data-Firehose",
     "zone": "Deliver"
    },
@@ -57,11 +57,11 @@
  },
  "example": {
   "scenario": "A logistics company has 40,000 trucks sending GPS and engine telemetry every second, about 8 MB/s in total. Per-truck order must be kept. A routing service and a fraud service each need to read the whole feed with sub-second latency, and an engineer must be able to replay the last 7 days after a bug. All data must also be archived in S3 as Parquet for Athena, with as little code as possible.",
-  "answer": "Kinesis Data Streams (at least 8 shards, truck ID as partition key, 7-day retention) with enhanced fan-out for the two consumers, and Amazon Data Firehose reading the stream to write Parquet to S3.",
-  "why": "Order per truck and replay need a stream; 8 MB/s needs at least 8 shards at 1 MB/s each. Two consumers that both need low latency and full throughput share 2 MB/s per shard in classic mode, so each is registered for enhanced fan-out. Firehose gives a no-code archive with Glue-based Parquet conversion. Firehose alone cannot replay or serve two readers, SQS has no replay and no per-key order at this scale, and MSK would add cluster operations with no Kafka requirement."
+  "answer": "Kinesis Data Streams (at least 40 provisioned shards, truck ID as partition key, 7-day retention), serial ordered writes per truck, with enhanced fan-out for the two consumers, and Amazon Data Firehose reading the stream to write Parquet to S3.",
+  "why": "Order per truck and replay need a stream; 8 MB/s needs at least 8 shards by byte rate, but 40,000 unaggregated records per second needs at least 40 shards at 1,000 records/s each. Add headroom for uneven keys and bursts. Two consumers that both need low latency and full throughput share 2 MB/s per shard in classic mode, so each is registered for enhanced fan-out. Firehose gives a no-code archive with Glue-based Parquet conversion. Firehose alone cannot replay or serve two readers, SQS has no replay and no per-key order at this scale, and MSK would add cluster operations with no Kafka requirement."
  },
  "traps": [
-  "Firehose is near real time and has no replay or storage of its own, so it never answers 'replay the last week' or 'sub-second delivery'. Data Streams cannot write to S3 by itself.",
+  "Firehose is near real time and has no independent replayable log, so it does not answer 'replay the last week' or 'sub-second delivery'. Data Streams cannot write to S3 by itself.",
   "Adding classic consumers does not add read throughput: they share 2 MB/s per shard. Only enhanced fan-out gives each consumer its own 2 MB/s per shard.",
   "Ordering holds per partition key within a shard, not across the stream. A hot partition key throttles one shard, and adding shards does not fix it.",
   "Kinesis records cannot be deleted or edited; they expire. Retention up to 365 days is a Data Streams feature, not a Firehose one.",
@@ -91,7 +91,7 @@
   },
   {
    "q": "KPL, Kinesis Agent or SDK for producers?",
-   "a": "KPL batches, aggregates, compresses and retries; the Agent ships log files (to Streams or Firehose); the SDK is the simple direct call."
+   "a": "KPL batches, aggregates and retries; the Agent ships log files (to Streams or Firehose); the SDK is the simple direct call."
   },
   {
    "q": "Where does KCL keep its checkpoints?",
@@ -99,7 +99,7 @@
   },
   {
    "q": "How do you fix a hot shard caused by one partition key?",
-   "a": "Use a higher-cardinality key or add a random suffix for the large key; more shards alone will not help."
+   "a": "Use more distinct partition keys. A suffix can distribute a hot logical key, but the application must reconstruct any order it needs across shards."
   },
   {
    "q": "Firehose destinations?",
@@ -115,7 +115,7 @@
   },
   {
    "q": "Streams or Firehose for replay and several consumers?",
-   "a": "Data Streams. Firehose has no storage, no replay and is fully managed, with automatic scaling."
+   "a": "Data Streams. Firehose has no independent replayable log and is fully managed, with automatic scaling; Direct PUT records are retained for up to 24 hours while delivery is retried."
   },
   {
    "q": "What replaced Kinesis Data Analytics?",
@@ -142,86 +142,86 @@
   {
    "q": "An advertising platform ingests 10 MB/s of clickstream records into Kinesis Data Streams. Three independent applications (bidding, fraud scoring and reporting) must each read the entire feed with latency under a second. With classic consumers the applications are repeatedly delayed and fall behind. What should the solutions architect do?",
    "options": [
-    "Add more classic consumers to each application",
-    "Provision at least 10 shards and register each application as an enhanced fan-out consumer",
-    "Replace the stream with a Firehose delivery stream per application",
-    "Raise the retention period to 7 days"
+    "Increase polling throughput with additional classic Kinesis consumers sharing each shard's read limit",
+    "Provision at least ten Kinesis shards and register each application for enhanced fan-out",
+    "Deliver the raw stream to S3 using Firehose and let each application poll the delivery prefixes",
+    "Raise Kinesis retention and keep all three classic consumers using the same shared read capacity"
    ],
    "answer": [
     1
    ],
-   "explain": "Classic consumers share 2 MB/s per shard, so three readers of a 10 MB/s feed cannot all keep up. Enhanced fan-out gives each registered consumer its own 2 MB/s per shard, and 10 MB/s of writes needs at least 10 shards. More classic consumers divide the same bandwidth, Firehose is buffered near real time with no replay, and retention does not change read throughput."
+   "explain": "B đáp ứng ghi 10 MB/s trước headroom và cấp băng thông đọc riêng. A vẫn chia hạn mức shard. C buffer trễ hơn một giây. D tăng giữ dữ liệu chứ không tăng thông lượng đọc."
   },
   {
    "q": "A company wants application logs from several thousand instances in S3 as Parquet, with sensitive fields masked on the way. The team has no appetite to run servers or manage scaling, and a delay of a few minutes is acceptable. Which solution has the least operational effort?",
    "options": [
-    "Kinesis Data Streams with a KCL application on EC2 writing Parquet files to S3",
-    "Amazon Data Firehose with a Lambda transformation for masking and record format conversion to Parquet using the Glue Data Catalog",
-    "A Lambda function triggered by each log line that appends to an S3 object",
-    "Managed Service for Apache Flink writing to S3 with a custom sink"
+    "Read Kinesis with a KCL fleet on EC2 and perform redaction and Parquet conversion in each worker",
+    "Use Data Firehose with Lambda masking and Glue Data Catalog based conversion to Parquet",
+    "Deliver buffered JSON to S3 with Firehose and schedule a separate Glue masking and conversion job",
+    "Develop a managed Flink application with a custom masking and Parquet S3 sink"
    ],
    "answer": [
     1
    ],
-   "explain": "Firehose is serverless, buffers for near-real-time delivery, supports Lambda transformation and converts JSON to Parquet with a Glue schema. The KCL application on EC2 and the custom Flink job both add code or clusters to manage, and appending to S3 objects from Lambda cannot be done (objects are immutable) and would be expensive per line."
+   "explain": "B dùng buffering và conversion quản lý với một bước transform nhỏ. A vận hành EC2. C dữ liệu nhạy cảm ghi thô trước masking. D phải duy trì ứng dụng và sink riêng."
   },
   {
    "q": "A retailer runs an on-premises Kafka cluster with Kafka Connect sinks and producers that send messages of up to 8 MB. The company wants to move to AWS with the minimum of application changes and less cluster administration. What should the solutions architect recommend?",
    "options": [
-    "Kinesis Data Streams with a larger shard count",
-    "Amazon SQS standard queues",
-    "Amazon MSK, with the broker message size setting raised and MSK Connect for the sinks",
-    "Amazon Data Firehose with direct PUT"
+    "Provision Kinesis shards for ingress and change both Kafka clients and sinks to Kinesis APIs",
+    "Use SQS with large-message payload references and migrate Kafka consumers to queue polling",
+    "Use Amazon MSK with larger broker message limits and run the sinks through MSK Connect",
+    "Use Amazon MSK with broker settings unchanged and move all compatible sinks to MSK Connect"
    ],
    "answer": [
     2
    ],
-   "explain": "Existing Kafka clients and connectors point to MSK, and its message size is configurable beyond the 1 MB default, while MSK Connect replaces self-run Kafka Connect. Kinesis Data Streams can accept an occasional 8 MB record with the right settings but uses a different API, SQS cannot take 8 MB messages and Firehose caps records at about 1 MB."
+   "explain": "C giữ Kafka protocol và hỗ trợ khung 8 MB khi chỉnh broker, producer, consumer tương ứng. A và B đổi giao diện. D giới hạn message size cũ có thể từ chối payload lớn."
   },
   {
    "q": "A stream keyed by customer ID has 8 shards. Throttling errors appear on just one shard while the others run below 20 percent. One large customer produces most of the traffic. What is the best fix?",
    "options": [
-    "Double the shard count with UpdateShardCount",
-    "Switch the consumers to enhanced fan-out",
-    "Add a random suffix to the partition key for the large customer so its records spread over several shards, and merge them downstream",
-    "Enable KMS server-side encryption"
+    "Increase total shard count with UpdateShardCount and continue partitioning by the same customer ID",
+    "Register enhanced fan-out consumers and keep the producer's hot partition key unchanged",
+    "Shard the large customer's partition key with a suffix and combine its records downstream",
+    "Split the hot shard into smaller hash ranges and leave all records keyed by the same customer ID"
    ],
    "answer": [
     2
    ],
-   "explain": "One key maps to one hash value and so one shard, so more shards cannot help. Spreading the large customer across derived keys distributes the write load. Fan-out concerns reading, and encryption does not change throughput."
+   "explain": "C tạo nhiều hash để phân tải ghi. A và D một key vẫn vào một shard. B tăng băng thông đọc thay vì giải lệch ghi."
   },
   {
    "q": "A game studio needs a live leaderboard and a trigger that raises an alert when a player's score rises by more than 500 percent within a five-minute sliding window. Events arrive in a Kinesis data stream. The old design used a Kinesis Data Analytics SQL application. Which approach should be used for the new design?",
    "options": [
-    "A Lambda function per record that stores state in memory",
-    "Amazon Data Firehose with a one-minute buffer",
-    "A Managed Service for Apache Flink application with sliding windows, writing to a stream or OpenSearch",
-    "Amazon SQS with a worker fleet"
+    "Process each record with Lambda and store the latest score increase without keeping window history",
+    "Deliver events to S3 with Data Firehose and have analysts query buffered output periodically",
+    "Run Managed Service for Apache Flink with keyed sliding windows, state, and a leaderboard and alert output",
+    "Queue game events in SQS and update one DynamoDB score value for each player"
    ],
    "answer": [
     2
    ],
-   "explain": "Windowed, stateful, continuous computation on a stream is the job of Flink. The SQL-only application type was discontinued in January 2026, so a new design should use Managed Service for Apache Flink. Lambda keeps no durable state between invocations, Firehose only delivers, and a queue offers no windowing."
+   "explain": "C tính tỷ lệ trong cửa sổ trượt theo player và phát kết quả live. A và D không giữ lịch sử cửa sổ. B chỉ đệm và lưu."
   },
   {
    "q": "An application produces 3,000 messages per second of 1 KB each. They must be processed by Lambda and the raw messages archived in S3, at the lowest cost. A proposal writes them into DynamoDB and processes the table's stream. Which design is cheaper and meets the need?",
    "options": [
-    "Kinesis Data Streams with 3 shards, a Lambda consumer, and Amazon Data Firehose delivering to S3",
-    "DynamoDB with 3,000 write capacity units and DynamoDB Streams, as proposed",
-    "A 10-shard Kinesis stream with enhanced fan-out",
-    "SNS topic with an SQS queue and a Lambda writing each message to S3"
+    "Use Kinesis Data Streams for ingestion, a Lambda consumer, and Firehose archival to S3",
+    "Provision DynamoDB write capacity for every event and use its stream to invoke the Lambda processor",
+    "Provision a ten-shard Kinesis stream and pay for dedicated fan-out capacity for the consumers",
+    "Fan out via SNS and SQS and write a separate S3 object from Lambda for every raw message"
    ],
    "answer": [
     0
    ],
-   "explain": "3,000 messages of 1 KB is 3 MB/s, which three shards carry at far lower cost than 3,000 WCU of DynamoDB. Data Streams cannot write to S3 itself, so Firehose handles the archive. A 10-shard stream is over-provisioned and fan-out is not needed for one consumer, and the SNS and SQS path would call S3 once per message."
+   "explain": "A có thể bắt đầu ba shard theo throughput lý thuyết cùng key phân đều và thêm headroom nếu cần. B trả ghi bảng dù chỉ cần stream. C cấp thừa shard và fan-out. D phát sinh S3 PUT theo từng message."
   }
  ],
  "sections": [
   {
    "heading": "The streaming family and who does what",
-   "body": "Streaming services split into **ingest and store**, **compute** and **deliver**. Records are copied synchronously across **three Availability Zones** as soon as they are accepted, so a single AZ failure never loses accepted data.",
+   "body": "Streaming services split into **ingest and store**, **compute** and **deliver**. Kinesis Data Streams stores records across multiple Availability Zones for durability.",
    "table": {
     "head": [
      "Service",
@@ -422,12 +422,13 @@
   },
   {
    "heading": "Data Streams: shards, partition keys, retention",
-   "body": "A stream is a set of **shards**; each shard is an ordered sequence of records. A record carries a **partition key**, which is hashed to pick the shard, so every record with the same key lands in the same shard and keeps its order. ==Ordering is guaranteed per shard only==, never across the whole stream.",
+   "body": "A stream is a set of **shards**; each shard is an ordered sequence of accepted records. With the default partition-key distribution, a key hashes to a shard. ==Ordering is per shard==, never across the whole stream. To preserve strict producer order, use serial PutRecord calls with SequenceNumberForOrdering; PutRecords can reorder records, especially after partial failures.",
    "points": [
     "**Retention** is 24 hours by default and can be raised to **365 days**; beyond 24 hours is billed extra.",
     "Records are **immutable**: nothing can be edited or deleted, they only expire.",
     "**Replay** is built in: a consumer can re-read from any point still inside the retention window (an older timestamp, a sequence number, TRIM_HORIZON or LATEST).",
     "**Many applications** can read the same stream independently, each at its own position.",
+    "On-demand streams can use **AUTO distribution** for workloads that do not need partition-key ordering. Kinesis ignores producer-supplied keys in this mode.",
     "A record defaults to a maximum of **1 MiB** (data blob plus partition key). Set the stream's maximum record size to allow bursts of records up to **10 MiB**. `PutRecords` supports up to 500 records and 10 MiB total per request, including partition keys.",
     "Encryption in transit is TLS; server-side encryption at rest uses **KMS** (optional on the stream).",
     "When a shard is split or merged, the parent shard still has to be read to the end before its children, to keep ordering."
@@ -636,7 +637,7 @@
      [
       "Kinesis Producer Library (KPL)",
       "Producer",
-      "Batching, aggregation, compression, retries; Java with a native C++ core"
+      "Batching, aggregation, retries; Java with a native C++ core"
      ],
      [
       "Kinesis Agent",
@@ -842,7 +843,7 @@
    "heading": "Hot shards, throttling and duplicates",
    "points": [
     "**Hot shard**: one partition key (or a few) takes a shard's full 1 MB/s while others sit idle. Adding shards does not help if the traffic is one key.",
-    "Fix with a **higher-cardinality partition key** (device ID instead of region), or add a random suffix for a very large tenant and merge downstream.",
+    "Use a **higher-cardinality partition key** such as device ID instead of region. A suffix can spread a large tenant across shards. If consumers still need per-tenant order, give records explicit sequence identifiers and reconstruct the order downstream.",
     "Producers should **batch (KPL aggregation), retry with exponential backoff and jitter** after ProvisionedThroughputExceeded.",
     "Delivery is **at least once**: producer retries and consumer restarts can duplicate records, so consumers must be idempotent (see Lesson 7.1).",
     "**Lambda consumers**: a failing batch blocks its shard, so use bisect-on-error, a maximum record age and an on-failure destination; raise the **parallelization factor** (up to 10 per shard) for throughput.",
@@ -852,7 +853,7 @@
   },
   {
    "heading": "Amazon Data Firehose: delivery without code",
-   "body": "**Amazon Data Firehose** (formerly Kinesis Data Firehose) is a fully managed, serverless delivery stream. It scales automatically, needs no shards and is billed on the data that passes through. Data is delivered in **near real time**, because records are buffered first.",
+   "body": "**Amazon Data Firehose** (formerly Kinesis Data Firehose) is a fully managed, serverless delivery stream. It scales automatically, needs no shards and is billed on the data that passes through. Data is generally delivered in **near real time** using buffering hints; supported destinations can use a zero-second hint.",
    "table": {
     "head": [
      "Direction",
@@ -881,11 +882,11 @@
      ]
     ]
    },
-   "exam": "Land streaming data in S3, Redshift, OpenSearch or Splunk with no servers: Firehose. A record is at most about 1 MB.",
+   "exam": "Land streaming data in S3, Redshift, OpenSearch or Splunk with no servers: Firehose. Direct PUT records are at most 1,000 KiB; limits depend on the source.",
    "arch": {
     "title": "Firehose sources and destinations",
     "slide": 471,
-    "caption": "Firehose can consume multiple source types and deliver to managed or HTTP destinations.",
+    "caption": "Firehose supports several source and destination types; each delivery stream selects one destination.",
     "w": 17.728,
     "h": 11.0,
     "groups": [
@@ -1146,10 +1147,10 @@
     "**Lambda transformation**: Firehose invokes your function with a batch; each record must come back as Ok, Dropped or ProcessingFailed with the same record ID. Blueprints exist for common cases.",
     "**Format conversion**: JSON can be converted to **Parquet or ORC** using a schema from the Glue Data Catalog, which cuts Athena scan costs.",
     "**Compression** (gzip, Snappy, ZIP) and **dynamic partitioning** (prefixes such as customer and date) shape the S3 layout.",
-    "Failed transformations and failed deliveries go to the **S3 backup or error prefix** so nothing is silently lost.",
+    "Failed transformations and some failed deliveries go to the **S3 backup or error prefix**. Destination and backup failures are retried; records can be lost if the relevant retention period expires.",
     "With buffering hints of 32 MiB and 60 seconds, a busy stream can reach the size hint first. At low traffic, the interval usually determines when Firehose delivers a batch."
    ],
-   "exam": "Real-time flush from a stream to S3 means Lambda or a KCL app; Firehose always buffers.",
+   "exam": "Firehose usually buffers; a zero-second buffering hint is available for supported destinations, but delivery still takes a few seconds and dynamic partitioning cannot use it.",
    "arch": {
     "title": "Firehose buffering and backup",
     "slide": 473,
@@ -1309,7 +1310,7 @@
      [
       "Storage and replay",
       "1 to 365 days; replay supported",
-      "None; no replay"
+      "Temporary delivery retention; no independent replay"
      ],
      [
       "Consumers",
@@ -1339,7 +1340,7 @@
     "**Serverless and automatic scaling**; billed per **KPU** (one vCPU and 4 GB) hour, not cheap for always-on jobs.",
     "Access to sources and sinks is controlled with an **IAM role**; Lambda can be used to pre-process input.",
     "The **SQL-only Kinesis Data Analytics** product (input stream, reference table, error stream) is **discontinued**: no new applications since 15 Oct 2025, and applications deleted from 27 Jan 2026. Use Flink (Flink SQL or Studio) instead.",
-    "Flink supports event-time **windows** (tumbling, sliding, session) and exactly-once state, which Lambda cannot do natively."
+    "Flink supports event-time **windows** (tumbling, sliding, session) and exactly-once state. Lambda also supports stateful tumbling windows per shard, with at-least-once processing."
    ],
    "exam": "Continuous windowed aggregation or anomaly detection on a stream: Managed Service for Apache Flink. Simple per-record logic: Lambda.",
    "arch": [

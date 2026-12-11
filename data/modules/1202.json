@@ -70,7 +70,7 @@
   "Amazon MQ is for JMS/AMQP clients that cannot change; MSK uses the Kafka protocol; SQS and EventBridge are different APIs and need client changes.",
   "Refactor Spaces is a stale answer for new customers; an ALB, API Gateway or CloudFront router is enough.",
   "Reserved Instances discount the Windows licence but do not remove it; to remove it, move to Linux (AWS Transform for .NET).",
-  "The AWS Mainframe Modernization managed runtime is closed to new customers; replatform on the self-managed runtime.",
+  "AWS Mainframe Modernization managed and self-managed experiences are closed to new customers. Consider a vendor-direct self-managed runtime for replatforming.",
   "Refactor keeps the batch structure (only the language changes); to turn batch into real-time you must reimagine.",
   "Unit tests or row counts do not prove end-to-end equivalence; you need functional tests on real data, in JCL order.",
   "If the mainframe stays, choose Augment (CDC replication): do not migrate first, query Db2 directly for analytics, or use nightly FTP extracts.",
@@ -91,7 +91,7 @@
   },
   {
    "q": "A self-managed ActiveMQ or RabbitMQ whose clients cannot change?",
-   "a": "Amazon MQ (keeps the JMS/AMQP protocols, managed, highly available)."
+   "a": "Amazon MQ with the matching broker engine and compatible client and protocol. Validate supported features and choose an appropriate availability configuration."
   },
   {
    "q": "Where should self-managed Kafka go?",
@@ -127,7 +127,7 @@
   },
   {
    "q": "Exit hardware fast, keep COBOL, no code change, new customer?",
-   "a": "Replatform on the self-managed Rocket runtime (EC2); the managed runtime is closed to new customers."
+   "a": "Consider a vendor-direct self-managed Rocket runtime on EC2; both AWS Mainframe Modernization experiences are closed to new customers."
   },
   {
    "q": "COBOL to Java with logic preserved, automated?",
@@ -166,132 +166,132 @@
   {
    "q": "A company runs a self-managed MySQL 8.0 cluster on EC2 for its booking system. Two DBAs spend most of their time on patching, backups and replica failover. The application must not be rewritten. What should the solutions architect recommend?",
    "options": [
-    "Refactor the data layer to DynamoDB",
-    "Automate patching on EC2 with Systems Manager",
-    "Rehost the cluster with AWS Transform MGN",
-    "Replatform to Amazon Aurora MySQL"
+    "Replace the MySQL data model with DynamoDB and update application access patterns",
+    "Apply Systems Manager Patch Manager to EC2 and retain self-managed database backups and replication",
+    "Rehost the current MySQL EC2 fleet with AWS Transform MGN and keep its existing operations",
+    "Replatform to Aurora MySQL, validate compatible SQL and drivers, and switch the database endpoint"
    ],
    "answer": [
     3
    ],
-   "explain": "Aurora MySQL is MySQL-compatible and manages patching, backups and failover, removing the operational burden with no application change. DynamoDB requires a rewrite; Systems Manager only automates patching and leaves backups and failover self-managed; rehosting moves nothing off the DBAs because the cluster is already on EC2."
+   "explain": "D giữ app và giảm vận hành database. A đổi data layer. B chỉ giảm việc vá OS. C giữ nguyên quản backup và failover."
   },
   {
    "q": "A company wants to replace its customer portal monolith gradually. The tracking pages should move first to a new service, while every other page keeps running on the monolith. Customers must not notice any change of URL, and the team wants to move one feature at a time. What should the solutions architect implement?",
    "options": [
-    "Rewrite the whole portal, then switch DNS",
-    "Create AWS Migration Hub Refactor Spaces environments",
-    "Put an Application Load Balancer in front of the monolith, and add a path rule sending /tracking to the new service",
-    "Give the new service its own domain name"
+    "Move all portal pages to the replacement and redirect the existing hostname in a single DNS cutover",
+    "Use Route 53 weights to split all requests for the existing hostname between old and new stacks",
+    "Keep the hostname on an ALB and route /tracking to the new service, with other paths on the monolith",
+    "Publish the tracking service under a separate domain and leave the remaining pages at their established URLs"
    ],
    "answer": [
     2
    ],
-   "explain": "This is the strangler fig pattern: a router in front, moving one path at a time. A big-bang rewrite is the opposite of one feature at a time; Refactor Spaces is closed to new customers; a new domain would let customers see the change."
+   "explain": "C chỉ chuyển tính năng cần và giữ URL. A big bang. B DNS không xét path. D đổi URL."
   },
   {
    "q": "Depot systems publish messages to a self-managed ActiveMQ broker using JMS and AMQP. The broker crashes several times a year and nobody wants to maintain it. The depot systems cannot be changed this year. What should the solutions architect recommend?",
    "options": [
-    "Amazon MQ for ActiveMQ in an active/standby deployment",
-    "Amazon MSK",
-    "Amazon SQS with code changes in each depot system",
-    "Amazon EventBridge"
+    "Deploy an active/standby Amazon MQ for ActiveMQ broker with compatible JMS and AMQP endpoints",
+    "Deploy Amazon MSK and replace depot JMS clients with Kafka producers and consumers",
+    "Deploy an Amazon MQ ActiveMQ single-instance broker and connect the existing JMS and AMQP clients",
+    "Rehost ActiveMQ in an EC2 Auto Scaling group and manage broker upgrades and state recovery"
    ],
    "answer": [
     0
    ],
-   "explain": "Amazon MQ keeps the same JMS and AMQP protocols and is managed and highly available. MSK uses the Kafka protocol; SQS and EventBridge have different APIs, so the depot systems would need changes."
+   "explain": "A giữ protocol và HA quản lý. B đổi client. C vẫn một broker/AZ. D tự quản broker."
   },
   {
    "q": "A new tracking service needs shipment data that the monolith stores in its own relational schema. The monolith's schema changes often and is poorly documented. The new service must not break when the schema changes. How should the new service get the data?",
    "options": [
-    "Query the monolith's database tables directly",
-    "Publish shipment events from the monolith, via change data capture, through an anti-corruption layer into the service's own data store",
-    "Copy the monolith's tables to the new service nightly",
-    "Call the monolith's stored procedures"
+    "Query the monolith's tables directly through a replica using the current shipment schema",
+    "Feed shipment changes through an anti-corruption layer into the tracking service's own data store",
+    "Copy monolith tables nightly and map their column names directly into the tracking app",
+    "Expose stored procedures whose result types mirror the monolith's internal relational model"
    ],
    "answer": [
     1
    ],
-   "explain": "The new service owns its data and translates the old model at the boundary, so schema changes are absorbed. Direct queries and stored procedures couple the service to the monolith's internals; a nightly copy gives stale data and is still bound to the old schema."
+   "explain": "B dịch CDC sang contract ổn định, tách schema vật lý. A và C phụ thuộc trực tiếp schema. D contract đổi cùng bảng bên trong."
   },
   {
    "q": "A company has 60 ASP.NET applications on .NET Framework running on Windows Server EC2 instances. Windows licensing is a large share of their cost. The team wants to modernise the portfolio consistently and run the applications on Linux. What should the solutions architect recommend?",
    "options": [
-    "Rehost the instances with AWS Transform MGN",
-    "Buy Reserved Instances for the Windows servers",
-    "Rewrite each application in Java by hand",
-    "Use AWS Transform for .NET to port the applications to cross-platform .NET for Linux"
+    "Rehost the applications as Windows EC2 workloads with AWS Transform MGN and standard AMIs",
+    "Purchase EC2 Reserved Instances for the existing Windows hosts and retain the current binaries",
+    "Rewrite each ASP.NET application in Java and build a separate modernization pipeline for each team",
+    "Port the portfolio with AWS Transform for .NET and run it on cross-platform .NET on Linux"
    ],
    "answer": [
     3
    ],
-   "explain": "AWS Transform for .NET ports applications to Linux automatically and consistently across the portfolio. Rehosting is still Windows and still licensed; a manual Java rewrite is slow, risky and inconsistent; Reserved Instances discount the licence cost but do not remove it."
+   "explain": "D tự động hóa porting cùng hướng và bỏ runtime Windows. A và B vẫn Windows. C rewrite thủ công theo từng app."
   },
   {
    "q": "A billing system runs on 2 million lines of COBOL with CICS and Db2. The last COBOL developers retire next year and the teams work in Java. The business logic must be preserved exactly and the company wants as much automation as possible. What should the solutions architect recommend?",
    "options": [
-    "Rewrite the application in Java by hand from interviews",
-    "Replatform the COBOL onto an emulating runtime",
-    "AWS Transform for mainframe to analyse, decompose and refactor the COBOL to Java",
-    "Buy a SaaS billing product"
+    "Reimplement the billing rules in Java based on interviews and build independent workflow tests afterward",
+    "Replatform the COBOL batches and transactions to a compatible emulator and keep maintaining their COBOL logic",
+    "Use AWS Transform mainframe analysis and automated refactoring, then verify the Java output against legacy behavior",
+    "Replace the system with a SaaS billing workflow and migrate customers to the provider's standard rules"
    ],
    "answer": [
     2
    ],
-   "explain": "Skills are leaving, teams use Java, logic must be preserved and automation is wanted: refactor with AWS Transform. A manual rewrite is slow and loses logic nobody can explain; replatform keeps COBOL nobody can maintain; SaaS does not preserve the company's own logic."
+   "explain": "C chuyển sang Java và giúp đối chứng hành vi. A ít tự động. B giữ COBOL. D có thể đổi nghiệp vụ."
   },
   {
    "q": "A company has never used AWS Mainframe Modernization. Its mainframe hardware lease ends in nine months, the operations team has deep COBOL skills and there is no budget to change application code this year. What should the company do?",
    "options": [
-    "Replatform onto the self-managed Rocket runtime from AWS Mainframe Modernization on EC2",
-    "Reimagine the whole estate as microservices",
-    "Use the AWS Mainframe Modernization managed runtime environment",
-    "Sign a new five-year mainframe lease"
+    "Replatform to the vendor-direct self-managed Rocket runtime on EC2 and validate current COBOL compatibility",
+    "Use AWS Transform to reimagine billing as Java microservices before migrating the rest of the estate",
+    "Enroll as a new customer of the AWS Mainframe Modernization Managed Runtime Environment",
+    "Extend the existing mainframe lease and postpone evaluation of a compatible replatform runtime"
    ],
    "answer": [
     0
    ],
-   "explain": "Fast exit, no code change and still open to new customers: the self-managed replatform runtime. Reimagine takes far too long and changes code; the managed runtime is closed to new customers; a new lease abandons the migration."
+   "explain": "A giữ hướng replatform, dùng kênh vendor cho khách mới. B đòi đổi code ngay. C managed experience không nhận khách mới. D không giải quyết rời phần cứng."
   },
   {
    "q": "A company will keep its mainframe for at least three more years. The analytics team wants shipment data from Db2 for z/OS in AWS within minutes of each change. Running analytical queries on the mainframe is expensive and slows transactions. What should the solutions architect recommend?",
    "options": [
-    "Nightly file extracts sent by FTP to S3",
-    "Run the analytics queries directly against Db2 from AWS",
-    "Migrate the whole mainframe first",
-    "Change data capture replication from Db2 for z/OS into AWS data stores"
+    "Send nightly Db2 unload files to S3 and catalog each day's shipment data for analytics",
+    "Let AWS analytics clients query the operational Db2 for z/OS tables through the existing private link",
+    "Migrate all transactions off the mainframe before starting a native AWS analytics store",
+    "Stream change data capture from Db2 for z/OS into a supported AWS data store for analytics"
    ],
    "answer": [
     3
    ],
-   "explain": "Augment: CDC brings changes to AWS within minutes and analytics runs off the mainframe. Nightly extracts are a day old, migrating first takes years, and direct queries create exactly the expensive load the business wants to avoid."
+   "explain": "D lấy thay đổi trong vài phút, tránh query phân tích trên nguồn. A trễ tới hôm sau. B giữ tải trên nguồn. C đổi phạm vi sang toàn mainframe."
   },
   {
    "q": "A mainframe handles booking, tracking and invoicing as CICS transactions called by web and partner systems. AWS Transform has decomposed the code into these three domains. The company wants to move one domain at a time while the others keep running on the mainframe. What should be implemented?",
    "options": [
-    "A single weekend cutover of all three domains",
-    "Expose the transactions as APIs through API Gateway, switch each domain's routes to its modernised service when ready, and keep data in step with CDC",
-    "Run a full copy of the system on AWS in parallel for two years",
-    "Freeze all mainframe changes until modernisation completes"
+    "Coordinate a weekend cutover for all three domains and freeze client requests until the new stack is ready",
+    "Use API Gateway to switch domain routes one at a time and replicate necessary state through CDC",
+    "Run both complete stacks and split every partner's traffic between them by DNS weight",
+    "Keep the mainframe serving every domain until all three replacements and their data are ready"
    ],
    "answer": [
     1
    ],
-   "explain": "This is the strangler fig for mainframes: APIs in front, domains moved behind them, CDC keeping data in step. A single cutover is a big bang, a two-year parallel run doubles cost and effort, and a freeze stops the business."
+   "explain": "B tách theo domain và giữ dữ liệu đồng bộ. A và D yêu cầu chuyển đồng loạt. C DNS không chọn theo domain nghiệp vụ."
   },
   {
    "q": "A batch settlement application has been refactored from COBOL to Java. Auditors require evidence that every batch job produces identical results to the mainframe before cutover. The batch jobs run in a strict scheduler sequence. What should the solutions architect recommend?",
    "options": [
-    "Rely on the Java unit tests produced during refactoring",
-    "Ask users to check a sample of reports after cutover",
-    "Use AWS Transform's generated test plans, data collection scripts and automated functional tests, following the scheduler sequence",
-    "Compare row counts between the two databases once"
+    "Use the generated Java unit tests to check each routine independently of scheduled execution",
+    "Have users compare several output reports after the Java service takes over the settlement cycle",
+    "Replay matching inputs with the generated functional tests and reconcile outputs in the original job order",
+    "Compare table row counts between platforms after a representative batch day without checking settlement amounts"
    ],
    "answer": [
     2
    ],
-   "explain": "Functional tests with real data, the same cases and the same sequence give repeatable evidence. Unit tests do not prove end-to-end equivalence, checking after cutover is too late, and equal row counts can hide different values."
+   "explain": "C kiểm thứ tự và đầy đủ kết quả trước cutover. A unit không chứng minh chuỗi batch. B kiểm sau cutover. D row count không chứng minh số tiền và logic."
   }
  ],
  "sections": [
@@ -888,14 +888,14 @@
     "rows": [
      [
       "Managed runtime environment (Rocket)",
-      "Closed; use the self-managed runtime"
+      "Closed to new customers; consider vendor-direct or AWS Transform offerings"
      ],
      [
       "Self-managed partner capabilities",
       "Closed; vendor-direct or AWS Transform"
      ],
      [
-      "Self-managed runtime for Rocket replatform",
+      "Vendor-direct self-managed Rocket runtime for replatform",
       "Available"
      ],
      [
@@ -939,7 +939,7 @@
      ],
      [
       "Exit hardware fast, keep COBOL",
-      "Replatform on self-managed runtime"
+      "Consider vendor-direct self-managed runtime"
      ],
      [
       "Mainframe stays; cloud needs its data",
@@ -962,7 +962,7 @@
    "points": [
     "2 million lines of COBOL with CICS and Db2, COBOL developers retiring, teams use Java, logic must be preserved exactly, maximum automation: AWS Transform for mainframe to analyse, decompose and refactor COBOL to Java. A manual rewrite from interviews is slow and loses logic; replatform keeps COBOL nobody can maintain; SaaS does not preserve the custom logic.",
     "Overnight customs duty batch, business wants instant quotes, rules stay the same: reimagine, extracting the duty rules into real-time services. Refactor is still batch; an hourly batch is not instant.",
-    "Hardware lease ends in 9 months, strong COBOL team, no budget to change code, never used AWS Mainframe Modernization: replatform onto the self-managed Rocket runtime on EC2. The managed runtime is closed to new customers.",
+    "Hardware lease ends in 9 months, strong COBOL team, no budget to change code, never used AWS Mainframe Modernization: consider a vendor-direct self-managed Rocket runtime on EC2. Both AWS service experiences are closed to new customers.",
     "Mainframe stays at least 3 more years, analytics needs Db2 for z/OS data within minutes: CDC replication into AWS data stores. Nightly extracts are a day old; querying Db2 directly is expensive on the mainframe.",
     "Settlement batch refactored to Java, auditors need proof that every batch job gives identical results before cutover, jobs run in strict scheduler order: AWS Transform generated test plans, data collection scripts and functional tests, following the scheduler sequence. Unit tests or row counts do not prove equivalence.",
     "Booking, tracking and invoicing are CICS transactions: expose them through API Gateway, switch each domain's routes to its modernised service when ready, and keep data in step with CDC."

@@ -36,7 +36,7 @@
  "flashcards": [
   {
    "q": "CloudFront Functions or Lambda@Edge for adding security headers and redirects at millions of requests per second?",
-   "a": "CloudFront Functions (viewer request/response, sub-millisecond, runs on every request, cheap)."
+   "a": "CloudFront Functions (viewer request/response, sub-millisecond and inexpensive); viewer-response events do not run for origin HTTP errors of 400 or higher."
   },
   {
    "q": "When is Lambda@Edge required?",
@@ -56,7 +56,7 @@
   },
   {
    "q": "Cognito: when do you need a separate user pool per tenant?",
-   "a": "When tenants need different MFA policies, branding or identity providers: pool-level settings cannot vary by attribute."
+   "a": "When tenants need distinct pool-level settings such as required MFA policies or separate user directories. A shared pool can support multiple identity providers and app-client branding."
   },
   {
    "q": "How do you enforce tenant isolation outside application code on a shared DynamoDB table?",
@@ -85,69 +85,69 @@
  ],
  "quiz": [
   {
-   "q": "A customer site on CloudFront serves several million requests per second at peak. The company must add security headers to every response and redirect legacy tracking URLs to /shipments, with as little latency and cost as possible. What should be implemented?",
+   "q": "A customer site on CloudFront serves several million requests per second at peak. The company must add security headers to responses and redirect legacy tracking URLs to /shipments, with as little latency and cost as possible. What should be implemented?",
    "options": [
-    "Lambda@Edge functions on the origin request and origin response events",
-    "CloudFront Functions on the viewer request and viewer response events",
-    "Listener rules on the origin's Application Load Balancer",
-    "A Lambda function behind API Gateway that rewrites each request"
+    "Use Lambda@Edge on origin request and response to rewrite URLs and append headers before caching",
+    "Use a viewer-request CloudFront Function for redirects and a response headers policy for security headers",
+    "Use an ALB redirect rule and set response headers at the origin after CloudFront cache misses",
+    "Apply a CloudFront response headers policy and keep legacy routing unchanged in the edge behavior"
    ],
    "answer": [
     1
    ],
-   "explain": "Simple header and redirect logic at very high volume is the textbook CloudFront Functions case: sub-millisecond, scales to millions per second, runs on every request and response. Origin events run only on cache misses, so cached responses miss the headers, and cost more. ALB rules only see cache misses, and redirects would travel all the way to the Region. API Gateway and Lambda add a regional hop and per-request cost."
+   "explain": "B dùng Function để redirect trước cache lookup và response headers policy để thêm header cho viewer. A và C không xử lý đầy đủ khi cache hit. D thêm header nhưng không redirect URL cũ."
   },
   {
    "q": "A mobile app requests proof-of-delivery photos in several sizes. Originals are stored once in Amazon S3. Resized versions should be created on first request and cached at the edge. The resizing uses a third-party image library and must fetch the original from S3. How should the resizing be implemented?",
    "options": [
-    "A CloudFront Function on the viewer request event",
-    "A Lambda@Edge function on the origin response event",
-    "A nightly job that pre-generates every size for every photo",
-    "S3 Object Lambda access points"
+    "Use a viewer-request CloudFront Function to normalize the size parameter and forward to the original image",
+    "Use a Lambda@Edge origin-response function to fetch and resize the S3 original on a cache miss",
+    "Pre-generate every image dimension nightly with AWS Batch and store each version in S3",
+    "Use an ECS image resizing service invoked for every viewer request with CloudFront caching disabled"
    ],
    "answer": [
     1
    ],
-   "explain": "The image library and required origin-response event rule out CloudFront Functions, which can only run at viewer events and make bounded calls to configured origins. Lambda@Edge on the origin response runs only on a cache miss, can use the library and fetch from S3, and the result is cached. A nightly job creates sizes nobody requests and new photos wait until the next night. S3 Object Lambda is not an edge cache pattern."
+   "explain": "B tạo ảnh theo yêu cầu và cache output. A Function không fetch S3 hay chạy thư viện xử lý ảnh này. C không đợi lượt đầu và tạo cả bản không dùng. D tính lại mỗi lần."
   },
   {
    "q": "A pooled tier stores all tenants' shipments in one DynamoDB table with tenantId as the partition key, and Lambda functions currently filter by tenant in application code. After a near miss, the security team wants tenant isolation enforced outside the application code, without a policy or table per tenant. What should be implemented?",
    "options": [
-    "Mandatory code review for every query that touches the table",
-    "A separate DynamoDB table for each tenant",
-    "Assume a role with a TenantID session tag, using a policy with dynamodb:LeadingKeys set to that tag",
-    "A separate customer managed KMS key for each tenant"
+    "Use a shared DynamoDB read-write IAM role and validate the tenant partition key in each Lambda handler",
+    "Provision one DynamoDB table per customer and assign each tenant a separate table policy",
+    "Use an assumed role with a TenantID session tag and a dynamodb:LeadingKeys condition matching that tag",
+    "Encrypt tenant data with separate KMS keys and let the shared role access the common table partition keys"
    ],
    "answer": [
     2
    ],
-   "explain": "IAM rejects any request outside the tenant's partition, with one shared policy, so it survives an application bug. Code review still relies on application code. A table per tenant turns the pool tier into a bridge model, which the team ruled out. A KMS key per tenant encrypts at rest but does not stop a valid session from reading another tenant's items."
+   "explain": "C IAM ràng buộc thao tác với khóa tenant mà tái sử dụng policy. A cô lập trong code. B tạo bảng riêng. D encryption không giới hạn truy vấn hàng và cần key mỗi tenant."
   },
   {
    "q": "A pooled tier uses one SQS standard queue for report-generation jobs from all tenants. When one large tenant submits a bulk import, other tenants' jobs wait for hours. The company wants fair processing across tenants without changing the consumer code or creating a queue per tenant. What should be done?",
    "options": [
-    "Convert to a FIFO queue using the tenant ID as the message group ID",
-    "Double the consumer fleet during bulk imports",
-    "Create a separate queue for each tenant and poll them in rotation",
-    "Send each message with the tenant ID as its message group ID on the existing standard queue"
+    "Move jobs to one FIFO queue and make each tenant a separate FIFO message group",
+    "Scale the shared group of workers based on total visible messages during imports",
+    "Keep individual per-tenant standard queues and have a dispatcher rotate polling across them",
+    "Set MessageGroupId to the tenant ID on the standard queue to use SQS fair queuing"
    ],
    "answer": [
     3
    ],
-   "explain": "SQS fair queues turn on when a message group ID is set on a standard queue: SQS serves quieter tenants first, on the same queue, with consumers unchanged. FIFO adds ordering and throughput limits nobody asked for. More consumers shorten the wait but are not fair and cost more. A queue per tenant is explicitly ruled out."
+   "explain": "D dùng fair queues so với dwell time của các tenant không đổi consumer. A đổi sang FIFO và tuần tự hóa mỗi nhóm thay vì fair behavior trên standard. B chưa cô lập noisy neighbor. C tạo queue riêng và đổi polling."
   },
   {
-   "q": "Enterprise customers of a SaaS each require sign-in through their own SAML identity provider, and two of them require different MFA rules from everyone else. Smaller customers sign in with a username and password, and the company wants their onboarding kept simple. Which Amazon Cognito design meets these requirements?",
+   "q": "Enterprise customers of a SaaS each require a separate Cognito user directory, with SAML sign-in through their own identity provider. Smaller customers sign in with a username and password, and the company wants their onboarding kept simple. Which Amazon Cognito design meets these requirements?",
    "options": [
-    "One user pool for all customers, with a custom:tenantID attribute",
-    "One identity pool per customer",
-    "A user pool per enterprise customer, and one shared pool with a tenant attribute for smaller customers",
-    "One user pool with a group per customer"
+    "Use one user pool with separate SAML providers and one pool-wide MFA setting for every tenant",
+    "Give each enterprise an identity pool and let shared Cognito user-pool settings govern MFA",
+    "Use dedicated user pools for enterprise tenants and a tenant-aware shared user pool for smaller customers",
+    "Use separate Cognito app clients and groups in the same user pool but retain a common MFA policy"
    ],
    "answer": [
     2
    ],
-   "explain": "MFA is a pool-level setting, so different MFA rules cannot live in one user pool, and groups do not change that. Identity pools issue AWS credentials; they do not authenticate users or set MFA. The hybrid design keeps onboarding simple for the small customers."
+   "explain": "C tạo directory và IdP riêng cho từng enterprise, đồng thời chia sẻ pool cho khách nhỏ. A và D dùng chung directory. B identity pool cấp AWS credentials, không tạo user directory riêng."
   }
  ],
  "sections": [
@@ -229,7 +229,7 @@
     "Origin selection per request, from a function, for routing tenants or versions.",
     "Reject bad requests at the edge so invalid tokens never reach the origin.",
     "Lambda@Edge is deployed from us-east-1 and replicated outwards.",
-    "Origin events run only on a cache miss; viewer events run on every request and response."
+    "Origin events run on cache misses. Viewer-request functions run before cache lookup; viewer-response functions can run on cache hits, but not when the origin returns HTTP 400 or higher."
    ],
    "exam": "The cheapest request is the one your origin never sees."
   },
@@ -326,8 +326,8 @@
      ],
      [
       "MFA / branding",
-      "Same MFA and branding for all",
-      "MFA policy set per tenant; own branding and identity providers"
+      "Pool-wide MFA; branding can vary by app client",
+      "Independent MFA policy and directory; own branding and identity providers"
      ],
      [
       "Enforcement",
@@ -336,7 +336,7 @@
      ]
     ]
    },
-   "exam": "Settings that live at pool level, such as MFA, cannot vary by attribute. Different MFA rules mean different pools."
+   "exam": "For local users, pool-level required MFA settings cannot vary by tenant attribute; separate pools can enforce different pool policies. Federated users authenticate at their identity provider, which must enforce their MFA."
   },
   {
    "heading": "Enforcing isolation on pooled data",
@@ -529,7 +529,7 @@
     "**Lambda tenant isolation mode**: pass a tenant ID on invoke; environments never cross tenants.",
     "A FIFO queue is not a fairness tool. It orders, and it limits throughput."
    ],
-   "exam": "Fair queues keep standard-queue throughput while stopping one tenant's backlog delaying the rest. A message group ID on a standard queue means fairness; on a FIFO queue it means ordering."
+   "exam": "Fair queues retain standard-queue throughput and prioritize quiet tenants when a noisy neighbor consumes disproportionate capacity. A message group ID on a standard queue means fairness; on a FIFO queue it means ordering."
   },
   {
    "heading": "CloudFront SaaS Manager",

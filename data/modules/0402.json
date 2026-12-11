@@ -153,82 +153,82 @@
   {
    "q": "A company stores user-generated documents averaging 2 MB. Some stay hot for years, others are never read again after a week, and nobody can predict which. Retrieval fees are unacceptable and the team has no time to tune lifecycle rules. Which storage choice is best?",
    "options": [
-    "S3 Standard-IA with a lifecycle rule to Glacier after 30 days",
-    "S3 One Zone-IA",
-    "S3 Intelligent-Tiering",
-    "S3 Glacier Instant Retrieval"
+    "Move uploads to S3 Standard-IA and set a fixed transition to Glacier after the first month",
+    "Keep all documents online in S3 One Zone-IA and use its normal per-GB retrieval pricing",
+    "Use S3 Intelligent-Tiering without enabling asynchronous archive tiers for the documents",
+    "Transition all objects to S3 Glacier Instant Retrieval and keep using existing object URLs"
    ],
    "answer": [
     2
    ],
-   "explain": "Unpredictable access with no retrieval fees and no tuning is Intelligent-Tiering: it moves objects automatically and never charges retrieval. Standard-IA and Glacier Instant charge per GB retrieved, and a fixed rule would mis-handle objects that stay hot. One Zone-IA is for re-creatable data and also charges retrieval."
+   "explain": "C đưa object vào tầng theo hoạt động mà không cần điều chỉnh và không phí lấy. A cần lịch cố định và có phí retrieval. B và D có phí truy xuất."
   },
   {
    "q": "A regulator requires that at least 99.9 percent of eligible new objects uploaded to a bucket in eu-west-1 are replicated to a bucket in eu-central-1 within 15 minutes over each billing month, with proof of replication performance. Which configuration meets this?",
    "options": [
-    "Same-Region Replication with a Lambda function that copies objects",
-    "Cross-Region Replication with S3 Replication Time Control on versioned buckets",
-    "Cross-Region Replication without RTC, since replication is normally under 15 minutes",
-    "Daily S3 Batch Operations copy jobs"
+    "Use cross-Region replication metrics and alert when replication latency exceeds 15 minutes",
+    "Use S3 Cross-Region Replication with Replication Time Control and replication metrics",
+    "Set standard S3 Cross-Region Replication between the two versioned buckets",
+    "Copy source objects each day using an S3 Inventory manifest and Batch Operations"
    ],
    "answer": [
     1
    ],
-   "explain": "RTC adds an SLA commitment to replicate 99.9 percent of eligible objects within 15 minutes per Region pair over a billing month, with metrics and events, and both buckets must be versioned. Regular CRR has no time guarantee. SRR cannot reach another Region. Daily jobs cannot meet 15 minutes."
+   "explain": "B đúng vì RTC cung cấp SLA, số liệu và event cho ngưỡng 15 phút. A có quan sát nhưng không có SLA. C không có cam kết thời gian. D lịch ngày lỡ thời hạn."
   },
   {
    "q": "An application writes about 12,000 objects per second into a single prefix of an S3 bucket and receives 503 Slow Down responses. What should be done?",
    "options": [
-    "Enable S3 Transfer Acceleration on the bucket",
-    "Spread the writes across several key prefixes, retrying with exponential backoff",
-    "Switch the bucket to Standard-IA",
-    "Ask AWS Support to raise the per-bucket request limit"
+    "Enable S3 Transfer Acceleration and keep the same key layout for all writes",
+    "Distribute uploads across independently partitioned key prefixes and retry 503s with exponential backoff",
+    "Use multipart upload with increased parallelism and retain the single hot key prefix",
+    "Put uploads through SQS and throttle S3 writes below the current prefix's observed capacity"
    ],
    "answer": [
     1
    ],
-   "explain": "Each prefix supports at least 3,500 write requests per second, and prefixes are unlimited, so spreading writes across at least four prefixes gives the headroom. Transfer Acceleration is about distance, not request rate. The storage class does not change request limits, and the limit is per prefix, not a raised bucket quota."
+   "explain": "B tăng thông lượng qua phân tán tải và xử lý scale dần. A giảm khoảng cách mạng, không đổi phân vùng. C thêm request vào prefix nóng. D giảm tốc độ ghi thay vì đạt nhu cầu."
   },
   {
    "q": "Remote offices upload 8 GB video files to a bucket in us-east-1 over the public internet. Uploads are slow and often fail near the end, forcing a restart. Which TWO changes help the most?",
    "options": [
-    "Use multipart upload so parts are sent in parallel and failed parts are retried alone",
-    "Enable S3 Transfer Acceleration and upload through the accelerate endpoint",
-    "Use byte-range fetches when uploading",
-    "Move the bucket to Glacier Instant Retrieval",
-    "Use S3 Select to compress the files"
+    "Use S3 multipart uploads with parallel parts and independent part retries",
+    "Enable S3 Transfer Acceleration and upload to the bucket's accelerate endpoint",
+    "Use a multipart upload on one producer stream and restart the upload whenever a part fails",
+    "Compress and stage the file in each remote office before uploading over the same direct internet path",
+    "Send a complete 8 GB file to the accelerate endpoint as a single PUT request"
    ],
    "answer": [
     0,
     1
    ],
-   "explain": "Multipart is required above 5 GB and gives parallelism and resumability, and Transfer Acceleration shortens the long public-internet path through the nearest edge location. Byte-range fetches apply to downloads. A storage class does not change upload speed, and S3 Select filters data on read and does not compress."
+   "explain": "A và B giảm gửi lại và tối ưu đường WAN. C vẫn gửi lại cả upload. D không khắc phục đứt đường truyền và restart. E vượt giới hạn một PUT."
   },
   {
    "q": "A photo service must make a thumbnail when a .jpg is uploaded. A second team also wants the same upload events sent to a Step Functions workflow and a Kinesis stream, filtered on object size, with the ability to replay events after a bug. What is the best design?",
    "options": [
-    "Configure native S3 event notifications to an SNS topic with a size filter",
-    "Enable EventBridge notifications on the bucket and create rules with content filters for each target",
-    "Poll the bucket with ListObjects every minute from Lambda",
-    "Use S3 Select to read the metadata of new objects"
+    "Route native S3 notifications to separate consumers filtered on object suffix, without archiving the events",
+    "Enable S3 events in EventBridge, archive them, and use size or suffix rules for the supported targets",
+    "Use scheduled S3 list operations to publish recently modified keys into Kinesis",
+    "Send upload events to EventBridge and match each target's suffix and size filters without an archive"
    ],
    "answer": [
     1
    ],
-   "explain": "EventBridge can filter on object size and name, send to many targets such as Step Functions and Kinesis, and archive and replay events. Native notifications only filter on prefix and suffix and go to SNS, SQS or Lambda. Polling is wasteful and delayed. S3 Select reads object contents, not events."
+   "explain": "B đúng vì lọc theo metadata và có archive để replay. A không giữ lịch sử và lọc kích thước theo yêu cầu. C poll có thể không thấy từng event. D chưa có archive replay."
   },
   {
    "q": "A company stores millions of objects and needs an API that returns all objects uploaded by a given customer within a date range, plus the total bytes stored per customer, in milliseconds. Which solution fits?",
    "options": [
-    "Use ListObjectsV2 with prefixes per customer and sum object sizes in the application",
-    "An S3 event invokes Lambda, which writes each object's attributes to DynamoDB; the API queries DynamoDB",
-    "Use S3 Select on each object to read its metadata",
-    "Enable Storage Class Analysis and query its report"
+    "List S3 objects using each customer's prefix, filter the result to the dates, and sum sizes in the API",
+    "Index uploads in DynamoDB by customer and date, with paginated queries and maintained per-customer byte totals",
+    "Store new object metadata in OpenSearch with an index refresh every night and query the index for the requested range",
+    "Query S3 Inventory reports in Athena and group the observed object sizes by the customer's prefix"
    ],
    "answer": [
     1
    ],
-   "explain": "S3 has no index, so an event-driven DynamoDB index gives millisecond queries by customer and date, and totals can be aggregated there. Listing and summing is slow at this size. S3 Select filters inside a single object. Storage Class Analysis recommends class transitions and says nothing about per-customer queries."
+   "explain": "B cho query theo khóa và tổng tính trước, tránh quét lại. A phải liệt kê và cộng nhiều object. C dữ liệu trễ đến lúc cập nhật index. D báo cáo theo lịch và truy vấn scan không đáp ứng phản hồi mili giây."
   }
  ],
  "sections": [

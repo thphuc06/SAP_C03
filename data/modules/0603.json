@@ -23,7 +23,7 @@
  ],
  "example": {
   "scenario": "A company is building a multi-Region payments ledger. Losing any acknowledged write in a Regional failure is unacceptable, and a read in any Region must return the latest balance. The team accepts higher write latency, and the table has no TTL or transactions.",
-  "answer": "DynamoDB global tables with multi-Region strong consistency (MRSC) across three Regions.",
+  "answer": "DynamoDB global tables with multi-Region strong consistency (MRSC) across three Regions, using strongly consistent reads.",
   "why": "Zero data loss plus the latest read everywhere is MRSC, and the scenario even removes its two restrictions (no TTL or transactions) and accepts the write latency. Eventual consistency (MREC) has an RPO of a few seconds and reads can be stale in another Region. Aurora Global Database replicates asynchronously, so RPO is not zero. A single-Region table with PITR only restores from backup and serves nothing in other Regions."
  },
  "traps": [
@@ -49,7 +49,7 @@
   },
   {
    "q": "RPO of zero and latest-write reads in every Region with DynamoDB?",
-   "a": "Global tables MRSC: exactly three Regions (or two plus a witness); no TTL, LSIs or transactions; slower writes; mode cannot be changed."
+   "a": "Global tables MRSC: exactly three Regions (or two plus a witness); use strongly consistent reads; no TTL, LSIs or transactions; slower writes; mode cannot be changed."
   },
   {
    "q": "What are MREC's RPO and conflict handling?",
@@ -100,93 +100,93 @@
   {
    "q": "A tracking database is MySQL on Amazon RDS. Read traffic will grow tenfold, needing around ten read replicas, and failover must complete within about 30 seconds. The team also wants storage to grow without intervention. Which solution should be recommended?",
    "options": [
-    "RDS for MySQL Multi-AZ with ten read replicas",
-    "Amazon Aurora MySQL with Aurora Replicas",
-    "Migrate the data to Amazon DynamoDB",
-    "An RDS Multi-AZ DB cluster with two readable standbys"
+    "Scale reads with RDS PostgreSQL replicas and use Multi-AZ failover for the writer",
+    "Move to Aurora MySQL and add Aurora Replicas with managed failover and automatic storage growth",
+    "Model tracking records as DynamoDB items and replace the MySQL query interface",
+    "Migrate to an RDS for MySQL Multi-AZ DB cluster with two readable standby instances"
    ],
    "answer": [
     1
    ],
-   "explain": "Many readers, fast failover and self-growing storage on MySQL are all Aurora architecture properties (readers on shared storage that are also failover targets). RDS with ten read replicas lags asynchronously, each replica has its own storage and is not an automatic failover target. DynamoDB means rewriting a relational application for a read-scaling problem. A Multi-AZ DB cluster has only two readable standbys, which cannot serve tenfold read growth."
+   "explain": "B giữ MySQL, hỗ trợ số reader và lưu tự mở rộng. A đổi engine và failover không đáp ứng mục tiêu. C đổi giao diện. D có hai reader không đủ mười."
   },
   {
    "q": "A database server needs a 4 TiB volume with a sustained 40,000 IOPS. Millisecond latency is acceptable, and the volume is attached to one instance. The company wants the lowest-cost volume that meets the requirement. Which EBS volume type should be chosen?",
    "options": [
-    "io2 Block Express with 40,000 provisioned IOPS",
-    "Throughput Optimized HDD (st1)",
-    "Several gp2 volumes striped with RAID 0",
-    "gp3 with 40,000 provisioned IOPS"
+    "Provision an io2 Block Express volume with 40,000 IOPS for the same database host",
+    "Use a 4 TiB st1 volume and tune throughput for the database's random I/O workload",
+    "Create a 4 TiB aggregate using a gp2 RAID stripe and rely on burst credits for 40,000 IOPS",
+    "Provision 40,000 IOPS on a 4 TiB gp3 volume attached to a supported Nitro instance"
    ],
    "answer": [
     3
    ],
-   "explain": "Since September 2025 gp3 reaches up to 80,000 IOPS, so 40,000 IOPS fits comfortably in gp3 at lower cost. io2 Block Express meets it at a higher price, for latency and features nobody asked for. st1 is a hard disk for sequential throughput, nowhere near 40,000 IOPS. Striped gp2 is the old workaround, with more volumes to manage and IOPS tied to size."
+   "explain": "D đáp ứng IOPS bền và latency cần với chi phí thấp hơn io2. A đắt hơn cho hiệu năng cần. B HDD không đủ IOPS. C burst không duy trì mức này."
   },
   {
    "q": "A rate catalogue lives in DynamoDB. During peak hours the same items are read thousands of times per second, and the application needs microsecond read latency. The development team wants to avoid writing caching logic. What should be added?",
    "options": [
-    "An ElastiCache for Valkey cluster with lazy loading in the application",
-    "A DynamoDB Accelerator (DAX) cluster, with the application using the DAX client",
-    "More provisioned read capacity on the table",
-    "DynamoDB global tables in a second Region"
+    "Add ElastiCache for Valkey and implement application-side cache-aside writes and expiration",
+    "Deploy DynamoDB Accelerator and replace the SDK client with the compatible DAX client",
+    "Increase provisioned DynamoDB read capacity for the busiest access paths",
+    "Add a DynamoDB global replica near the application's large user base"
    ],
    "answer": [
     1
    ],
-   "explain": "DynamoDB, microsecond latency and no caching code all point to DAX: an API-compatible cache that only needs a client swap. ElastiCache with lazy loading is exactly the caching logic the team wants to avoid. More read capacity adds throughput but latency stays at millisecond level. Global tables are for multi-Region availability, not microsecond reads."
+   "explain": "B có cache microsecond mà không viết logic riêng. A cần code cache. C và D vẫn đọc table SSD theo đường DynamoDB, không có latency cache."
   },
   {
    "q": "A billing application runs on Windows and needs SMB file shares joined to Active Directory. A Linux analytics cluster must read the same files over NFS. The storage must be fully managed and highly available. Which storage should be chosen?",
    "options": [
-    "Amazon FSx for Windows File Server",
-    "Amazon EFS",
-    "Amazon FSx for NetApp ONTAP",
-    "S3 File Gateway"
+    "Use Multi-AZ FSx for Windows File Server and mount its AD-integrated SMB shares from Windows clients",
+    "Deploy Regional Amazon EFS and mount its NFS shares on the analytics workers",
+    "Deploy a Multi-AZ FSx for NetApp ONTAP volume with SMB, AD, and NFS access to the same files",
+    "Provision separate SMB and NFS S3 File Gateway shares that write to separate S3 prefixes"
    ],
    "answer": [
     2
    ],
-   "explain": "Two protocols on the same data (SMB and NFS, with AD) is the defining requirement, and multiprotocol access is ONTAP's strength. FSx for Windows has SMB and AD but no NFS for the Linux cluster. EFS is NFS for Linux with no SMB for Windows. S3 File Gateway is a hybrid gateway appliance, not managed shared storage in AWS."
+   "explain": "C một volume dùng cả SMB và NFS với HA quản lý. A thiếu NFS. B thiếu SMB/AD. D không truy cập chung cùng tập file qua hai giao thức."
   },
   {
    "q": "A company is building a multi-Region payments ledger on DynamoDB. Losing any acknowledged write in a Regional failure is unacceptable, and a read in any Region must return the latest balance. The team accepts higher write latency, and the table has no TTL or transactions. Which design meets these requirements?",
    "options": [
-    "DynamoDB global tables with multi-Region eventual consistency",
-    "DynamoDB global tables with multi-Region strong consistency across three Regions",
-    "Aurora Global Database with write forwarding",
-    "A single-Region DynamoDB table with point-in-time recovery"
+    "Use a DynamoDB MREC global table and request strongly consistent reads against the local replica",
+    "Deploy DynamoDB MRSC global tables in a supported Region set and issue strongly consistent reads",
+    "Use Aurora Global Database with write forwarding and route reads to local asynchronously replicated clusters",
+    "Keep the DynamoDB table in one Region with PITR and export backups elsewhere"
    ],
    "answer": [
     1
    ],
-   "explain": "RPO of zero plus the latest read in every Region is MRSC (three Regions, or two plus a witness; it trades write latency and excludes TTL, LSIs and transactions). MREC has an RPO of a few seconds and reads can be stale. Aurora Global Database replicates asynchronously to secondaries, so RPO is not zero. PITR restores from backup; nothing serves other Regions."
+   "explain": "B dùng quorum giảm mất ghi đã ACK và đọc mạnh. A local strong không buộc nhất quán đa Region. C đổi engine và read replica mặc định có lag. D không giữ khả dụng hay RPO 0 khi mất Region."
   },
   {
    "q": "An auction platform records live bid rankings with Valkey sorted sets. It wants rapid reads and must recover acknowledged updates after a node failure. The team wants one managed primary datastore without maintaining a second copy in an external database. Which design meets the requirements?",
    "options": [
-    "Keep the sorted sets in ElastiCache and rebuild them from daily snapshots.",
-    "Use Amazon MemoryDB with a replica in a separate Availability Zone.",
-    "Keep a DynamoDB table behind DAX and send the existing Valkey commands to DAX.",
-    "Use ElastiCache for Memcached and spread keys across nodes."
+    "Run Valkey sorted sets on ElastiCache with asynchronous durability and restore snapshots for recovery",
+    "Use Amazon MemoryDB for the sorted sets and add a replica in a different AZ",
+    "Store bids in DynamoDB and use DAX from an application that translates each sorted-set command",
+    "Use Valkey with a single node and rebuild the leaderboard after replacement from a nightly snapshot"
    ],
    "answer": [
     1
    ],
-   "explain": "MemoryDB supports the required sorted sets and durably records writes in a Multi-AZ transaction log. With daily snapshots, writes since the last snapshot can be lost. DAX accepts DynamoDB API operations rather than Valkey commands. Memcached lacks Valkey sorted sets and the required durable write path."
+   "explain": "B ghi vào log đa AZ của MemoryDB và giữ giao diện sorted set. A ghi chưa bền có thể mất. C cần dịch giao diện và logic ranking. D chỉ phục hồi mốc snapshot."
   },
   {
-   "q": "A product recommendation service already keeps operational data in Amazon MemoryDB. The team has generated embeddings and wants to retrieve similar products without synchronizing another datastore. Product attributes and vectors should stay together. Which design should the team use?",
+   "q": "A product recommendation service already keeps operational data in Amazon MemoryDB. The team has generated embeddings and wants to retrieve similar products without synchronizing another datastore. Product attributes and vectors should stay together. Online queries must avoid computing distances against every stored vector. Which design should the team use?",
    "options": [
-    "Use DynamoDB Accelerator to look up the nearest embeddings.",
-    "Configure an ElastiCache Memcached node to index each product vector.",
-    "Use Amazon MemoryDB vector search to index embeddings stored with the products.",
-    "Write embeddings only to a MemoryDB snapshot and query it at runtime."
+    "Copy the embeddings into a separate OpenSearch vector index and keep product attributes in MemoryDB",
+    "Store each vector as a string in MemoryDB and have the application scan and compute distance for every record",
+    "Use MemoryDB vector indexes on embeddings stored alongside product attributes",
+    "Use MemoryDB exports to train a similarity model and persist its serving index separately in S3"
    ],
    "answer": [
     2
    ],
-   "explain": "MemoryDB vector search indexes embeddings in the working database and can retrieve similar vectors. DAX caches DynamoDB requests and does not perform similarity search. Memcached does not provide a vector index. Snapshots are for recovery and do not serve live queries."
+   "explain": "C thực hiện truy vấn gần nhất qua vector index và giữ thuộc tính tại cùng nơi. A và D cần dữ liệu dẫn xuất ở kho khác. B phải so khoảng cách với toàn bộ sản phẩm."
   }
  ],
  "sections": [
@@ -350,7 +350,7 @@
      [
       "Replication",
       "Typically under a second; last writer wins on conflicts",
-      "Reads always return the latest write"
+      "Strongly consistent reads return the latest write; GSI reads remain eventually consistent"
      ],
      [
       "RPO",
@@ -364,7 +364,7 @@
      ]
     ]
    },
-   "exam": "RPO of zero and read-your-latest-write in any Region means MRSC. The mode cannot be changed later."
+   "exam": "RPO of zero and read-your-latest-write in any Region means MRSC with strongly consistent reads. The mode cannot be changed later."
   },
   {
    "heading": "Storage by access pattern",

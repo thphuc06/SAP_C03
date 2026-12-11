@@ -27,9 +27,9 @@
   "why": "Overlapping CIDRs rule out VPC peering and Transit Gateway (they cannot route the overlap and would expose whole networks). PrivateLink with an NLB handles the overlap but cannot authorise each call against a specific IAM role. Lattice does not care about CIDRs, exposes just the one service, and IAM decides who may call it."
  },
  "traps": [
-  "ALB and CloudFront have changing IPs: if partners must allow-list IPs, it has to be an NLB with Elastic IPs (and a proprietary TCP protocol rules out every HTTP option anyway).",
+  "ALB and CloudFront have changing IPs. An NLB with Elastic IPs or Global Accelerator can provide fixed addresses; a proprietary TCP protocol also rules out HTTP-only front ends.",
   "HTTP API is cheaper but has no usage plans, WAF, caching or private endpoints. Adding CloudFront solves WAF only, not quotas.",
-  "Service Connect is for ECS only. If workloads run on EKS, Lambda or several accounts you need Lattice. Conversely, for ECS only in one account and Region, Lattice is unnecessary cost.",
+  "Service Connect connects ECS services, including services in different accounts using a shared namespace and suitable VPC connectivity. For mixed compute or identity-based service access, consider VPC Lattice.",
   "Transit Gateway connects networks and does not authorise by IAM; it cannot route overlapping CIDRs.",
   "App Mesh, and AWS Batch/App Runner (see Lesson 3.2), are no longer in scope: if App Mesh appears in an answer, discard it."
  ],
@@ -68,7 +68,7 @@
   },
   {
    "q": "Which protocol does a Lattice resource configuration support, and how is the resource identified?",
-   "a": "TCP only; identified by RDS ARN, IP address, domain name or CIDR range."
+   "a": "TCP for ordinary resource endpoints; CIDR resource configurations also support DNS over UDP through tunnel endpoints. Identify resources by RDS ARN, IP, domain name or CIDR."
   },
   {
    "q": "Status of AWS App Mesh?",
@@ -83,67 +83,67 @@
   {
    "q": "A company offers a shipment-status service to partners over a proprietary TCP protocol. Several partners' firewalls only allow outbound traffic to explicitly allow-listed IP addresses, and the service must see each partner's real source IP for auditing. Which front end should be used?",
    "options": [
-    "An Application Load Balancer with AWS WAF",
-    "An API Gateway Regional REST API",
-    "A Network Load Balancer with an Elastic IP address in each Availability Zone",
-    "Amazon CloudFront in front of an Application Load Balancer"
+    "Put the service behind an ALB and forward the client address using an HTTP header",
+    "Use a Regional API Gateway REST API and log the requester IP in its access logs",
+    "Use an NLB TCP listener with Elastic IPs per AZ and enable client source IP preservation on the target group",
+    "Use an NLB with static addresses and disable client IP preservation without enabling Proxy Protocol"
    ],
    "answer": [
     2
    ],
-   "explain": "A proprietary TCP protocol removes every HTTP option (ALB, API Gateway, CloudFront). An NLB carries raw TCP, has fixed addresses for the allow-list, and preserves the client source IP."
+   "explain": "C đúng vì hỗ trợ TCP riêng, IP đích cố định và IP nguồn thật. A và B dùng HTTP thay cho protocol TCP. D bỏ tín hiệu IP khách khỏi kết nối."
   },
   {
    "q": "A company is publishing a rate-quote API to 200 partner companies. Each partner has a contracted monthly request quota and a per-second throttle, and the security team requires AWS WAF in front of the API. The backend is a set of Lambda functions. Which solution meets these requirements?",
    "options": [
-    "An HTTP API with a JWT authoriser for each partner",
-    "A REST API with an API key and usage plan per partner, and AWS WAF associated with the stage",
-    "An Application Load Balancer with Lambda targets and AWS WAF",
-    "An HTTP API behind Amazon CloudFront, with AWS WAF on the distribution"
+    "Use a Regional API Gateway HTTP API with JWT audiences identifying individual partners",
+    "Use an API Gateway REST API stage with WAF and assign per-partner API keys and usage plans",
+    "Use a WAF-protected ALB with Lambda targets and set a common Web ACL rate limit for requests",
+    "Put CloudFront and AWS WAF in front of an HTTP API with stage-level request throttling"
    ],
    "answer": [
     1
    ],
-   "explain": "A quota and throttle per client is a usage plan, and usage plans exist only on REST APIs; WAF attaches to the stage. HTTP APIs have no usage plans (JWT only authenticates), an ALB has no concept of per-client quotas, and CloudFront solves WAF but not quotas."
+   "explain": "B đúng vì quản quota tháng và tốc độ theo key với WAF. A JWT xác thực nhưng không có usage plan. C và D rate limit chung không quản quota mỗi đối tác."
   },
   {
    "q": "EKS microservices used to run on AWS App Mesh (now discontinued) across three AWS accounts, and several also call Lambda functions. Security wants every service-to-service call authorised against IAM, and the platform team does not want sidecar proxies to maintain. What should replace App Mesh?",
    "options": [
-    "A self-managed Istio installation on each cluster",
-    "ECS Service Connect with a shared AWS Cloud Map namespace",
-    "A VPC Lattice service network shared through AWS RAM, with auth policies on each service",
-    "A Transit Gateway connecting the three VPCs, with security groups between services"
+    "Run Istio sidecars in each EKS cluster and maintain cross-account mesh configuration and certificates",
+    "Attach the EKS VPCs to Transit Gateway and authorize traffic with security groups between application tiers",
+    "Share a VPC Lattice network through RAM and apply IAM auth policies to service and Lambda calls",
+    "Share PrivateLink services between accounts and restrict accepted connections with endpoint permissions"
    ],
    "answer": [
     2
    ],
-   "explain": "Lattice supports EKS and Lambda targets, multiple accounts, IAM auth policies and no sidecars. Self-managed Istio is all sidecars and all yours to run. Service Connect is for ECS only. Transit Gateway is network reachability only, and security groups cannot authorise against IAM."
+   "explain": "C đúng vì auth policy theo request và không phải vận hành sidecar. A cần vận hành proxy. B và D kiểm kết nối mạng chứ không xác thực mọi request với IAM."
   },
   {
    "q": "25 ECS services run in one account and Region, and each service has its own internal ALB so other services can reach it. The company wants service discovery, automatic retries and per-service traffic metrics, and to remove the internal load balancers, with the LEAST operational overhead and cost. What should be implemented?",
    "options": [
-    "AWS Cloud Map DNS-based service discovery with no proxy",
-    "ECS Service Connect in a single namespace",
-    "Keep the internal load balancers and add AWS X-Ray tracing",
-    "A VPC Lattice service network with each ECS service registered"
+    "Register ECS tasks in Cloud Map for DNS discovery and have applications implement retries and traffic metrics",
+    "Enable ECS Service Connect for the services in a shared namespace and use its managed proxies",
+    "Keep the per-service ALBs and instrument the request paths with OpenTelemetry and X-Ray",
+    "Register services with VPC Lattice and incur the additional service and data-processing charges"
    ],
    "answer": [
     1
    ],
-   "explain": "Everything is ECS in one account and Region, so Service Connect gives discovery, retries and free CloudWatch metrics with no load balancers. Cloud Map DNS has no retries or metrics, and clients see stale DNS on scale-in. Keeping the ALBs contradicts the requirement. Lattice works but adds per-service and per-request charges for reach that is not needed."
+   "explain": "B đúng vì discovery, retry và metric gắn ECS mà bỏ ALB. A tự viết retry và metric. C giữ ALB. D thêm lớp dịch vụ tính phí không cần cho một namespace ECS."
   },
   {
    "q": "Analytics jobs on EKS in an analytics account must query an Amazon RDS for PostgreSQL database in the data account. The VPC CIDRs overlap and VPC peering is not permitted. The database has no load balancer in front of it, and its IP changes on failover. Which solution provides private access with the LEAST operational overhead?",
    "options": [
-    "A Network Load Balancer targeting the database's IP, exposed with PrivateLink, plus a Lambda function to update the target on failover",
-    "A Transit Gateway between the two accounts",
-    "A VPC Lattice resource configuration for the database ARN, with a resource gateway, shared through AWS RAM",
-    "Make the database publicly accessible and restrict it with a security group"
+    "Expose an NLB as a PrivateLink service and use a Lambda job to update RDS IP targets after failover",
+    "Attach the VPCs to Transit Gateway and translate overlapping addresses with NAT appliances",
+    "Share a VPC Lattice resource configuration for the RDS ARN through AWS RAM with a resource gateway",
+    "Make the RDS endpoint publicly accessible and allow the analytics account's NAT egress CIDRs"
    ],
    "answer": [
     2
    ],
-   "explain": "A resource configuration identifies the database by ARN, so failover is handled, and it is shared privately through RAM. NLB with PrivateLink works, but the failover script is exactly the overhead the question warns about. Transit Gateway cannot route overlapping CIDRs. A public database fails the private-access requirement."
+   "explain": "C dùng resource endpoint riêng và không bám IP đích. A phải tự theo dõi IP failover. B cần NAT và quản route. D đưa DB lên public."
   }
  ],
  "sections": [
@@ -297,7 +297,7 @@
      ],
      [
       "Scope",
-      "Within one Region/account (namespace can be shared with RAM)",
+      "Within one Region; a RAM-shared namespace supports multiple accounts, with connectivity between VPCs",
       "Crosses VPCs and accounts, no peering"
      ],
      [
@@ -308,7 +308,7 @@
      [
       "Features",
       "Retries, outlier detection, free metrics",
-      "IAM auth policies on each request"
+      "IAM auth policies on HTTP(S) requests; TLS passthrough permits anonymous principals only"
      ]
     ]
    },
@@ -670,12 +670,12 @@
      [
       "Protocols",
       "Any port, any protocol",
-      "HTTP, HTTPS and gRPC; TCP via resources"
+      "HTTP, HTTPS, gRPC and TLS passthrough services; TCP resources and DNS over UDP for CIDR tunnel endpoints"
      ],
      [
       "Control",
       "Security groups and NACLs do the filtering",
-      "IAM decides who may call what"
+      "IAM auth policies govern supported HTTP(S) service calls; TLS passthrough has different restrictions"
      ]
     ]
    },
@@ -687,8 +687,8 @@
     "A resource configuration exposes a **TCP** resource to other VPCs and accounts.",
     "Identify the resource by RDS ARN, IP address, domain name or CIDR range.",
     "**Resource gateway**: network interfaces in the provider VPC that receive the traffic.",
-    "Shared with RAM; reached via a service network or a resource endpoint.",
-    "TCP only, and block transitive sharing so a consumer cannot re-share it."
+    "Shared with RAM; ordinary configurations use a service network or resource endpoint, while CIDR configurations use a tunnel endpoint.",
+    "Resource and service-network endpoints use TCP. CIDR configurations use tunnel endpoints and can additionally carry DNS over UDP; consumers cannot re-share a resource shared with them."
    ],
    "exam": "A database in another account, no load balancer in front, overlapping CIDRs: a Lattice resource configuration."
   },

@@ -124,7 +124,7 @@
   },
   {
    "q": "What do 429, 502 and 504 mean from API Gateway?",
-   "a": "429 throttle or quota exceeded; 502 bad or incompatible Lambda proxy output; 504 integration timeout (29 s)."
+   "a": "429 throttle or quota exceeded; 502 bad or incompatible Lambda proxy output; 504 integration timeout (configured timeout; quota depends on API type)."
   },
   {
    "q": "Which authentication options does API Gateway offer?",
@@ -147,80 +147,80 @@
   {
    "q": "A partner will only allow connections from two fixed IP addresses to an HTTPS service. The service uses an ALB with path-based rules routing /orders and /refunds to separate ECS services. The company wants to keep the path rules and avoid operating proxies. What should the solutions architect do?",
    "options": [
-    "Assign Elastic IP addresses to the ALB",
-    "Create an NLB with an Elastic IP in each AZ and register the ALB as its target",
-    "Replace the ALB with a CLB and use Elastic IPs",
-    "Create a Route 53 alias record to the ALB and give the partner its resolved addresses"
+    "Create an NLB with AWS-assigned IP addresses and register the existing ALB as its target",
+    "Create an NLB with Elastic IPs in two AZs and register the existing ALB as its target",
+    "Replace the ALB with a two-AZ NLB with Elastic IPs and attach the ECS tasks directly",
+    "Create a Route 53 alias for the ALB and give the partner the IPs returned at setup"
    ],
    "answer": [
     1
    ],
-   "explain": "An ALB cannot have Elastic IPs, but an NLB can and can forward to an ALB target group, so path rules are unchanged. The CLB has no static addresses or path rules. ALB addresses change, so the resolved IPs on an alias record would break."
+   "explain": "B giữ path rules và IP cố định không proxy tự quản. A địa chỉ không do đội giữ khi thay load balancer. C bỏ định tuyến đường dẫn của ALB. D IP ALB trả từ DNS có thể thay đổi."
   },
   {
    "q": "A UDP-based game backend runs on instances: 2 in one AZ and 8 in another, behind an NLB. Monitoring shows the 2 instances are overloaded while the 8 are almost idle. The team wants the load evenly spread. What is the best change?",
    "options": [
-    "Enable cross-zone load balancing on the NLB and accept inter-AZ data charges",
-    "Replace the NLB with an ALB",
-    "Enable sticky sessions on the NLB",
-    "Switch the target group to IP targets"
+    "Enable NLB cross-zone load balancing so each node can distribute traffic across all healthy targets",
+    "Keep cross-zone off and distribute each AZ's UDP traffic among targets local to the node",
+    "Add more targets in the AZ with eight instances and leave target distribution zonal",
+    "Recreate the target group with IP targets and retain the existing cross-zone setting"
    ],
    "answer": [
     0
    ],
-   "explain": "Cross-zone is off by default on an NLB, so each AZ node sends half of the traffic to its own AZ. Enabling it spreads connections over all 10 targets, at an inter-AZ data cost. An ALB does not carry UDP. Stickiness makes imbalance worse. IP targets do not change zonal distribution."
+   "explain": "A đúng vì mỗi node thấy mọi target. B còn lệch do mỗi AZ có số node khác nhau. C tăng độ lệch. D kiểu đăng ký không đổi mức phân phối chéo AZ."
   },
   {
    "q": "Mobile clients upload videos of up to 500 MB to an API that is implemented with Amazon API Gateway and Lambda. Uploads fail for any file above 10 MB. How should the architect fix this with the least change?",
    "options": [
-    "Increase the API Gateway payload limit through a support case and set the Lambda memory to 10 GB",
-    "Enable API Gateway caching",
-    "Have the API return a pre-signed S3 URL and let the client upload straight to the bucket",
-    "Move the API to a Regional endpoint"
+    "Split videos into chunks the API accepts and add Lambda logic to assemble each upload",
+    "Add API Gateway caching for metadata calls but keep posting video bytes to the Lambda integration",
+    "Return an S3 presigned URL from the API and have the client upload the video directly",
+    "Move to a Regional REST API and continue sending each 500 MB request as one Lambda payload"
    ],
    "answer": [
     2
    ],
-   "explain": "The 10 MB payload is a hard limit, and caching or endpoint type does not change it. A pre-signed URL moves the large transfer to S3 and keeps the API for control calls only."
+   "explain": "C tránh gửi file qua hạn mức API. A cần thêm protocol chunk và bộ ghép. B cache không đổi giới hạn upload. D vẫn có giới hạn payload."
   },
   {
    "q": "An edge-optimized REST API with a buffered integration invokes a Lambda function that generates reports and takes about 90 seconds. Clients receive 504 errors although the function succeeds. What should be changed?",
    "options": [
-    "Increase the Lambda timeout to 15 minutes",
-    "Enable the API Gateway cache with a 1-hour TTL",
-    "Raise the account throttling limit",
-    "Accept the request, return 202, run the report asynchronously and notify the client (for example over a WebSocket API)"
+    "Extend the Lambda timeout and retain the edge-optimized API's buffered integration timeout",
+    "Cache completed report responses on the REST API but keep generating cache misses in the same request",
+    "Move the report work to an SQS worker and keep the HTTP connection waiting for its completion",
+    "Return 202 with a report job ID, generate asynchronously, and notify the client when ready"
    ],
    "answer": [
     3
    ],
-   "explain": "The buffered edge-optimized REST API stops waiting after at most 29 seconds, so a longer Lambda timeout does not help; the function finishes but the client has already gotten a 504. Caching does not make a first call faster, and throttling is unrelated. An asynchronous pattern with push or polling for the result fits."
+   "explain": "D trả nhanh trong ngưỡng và cho biết kết quả sau. A Lambda không quyết định timeout gateway. B miss còn timeout. C giữ kết nối chờ quá lâu."
   },
   {
    "q": "Internal microservices in several accounts must call a private API Gateway REST API. Internet access must be impossible, and only requests from the company's VPC endpoints may succeed. Which configuration meets this?",
    "options": [
-    "An edge-optimized API with a WAF IP rule",
-    "A Regional API with API keys",
-    "A private API reached through an interface VPC endpoint, with a resource policy that allows only the approved aws:SourceVpce values",
-    "A Regional API behind CloudFront with origin access control"
+    "Publish an edge-optimized API and use AWS WAF to restrict calls to the corporate egress address range",
+    "Use a Regional REST API with IAM authentication and make callers sign each request",
+    "Use a private REST API with execute-api interface endpoints and restrict its policy by aws:SourceVpce",
+    "Create a private REST API and let its policy allow any VPCE with an authenticated organization principal"
    ],
    "answer": [
     2
    ],
-   "explain": "Private APIs are reachable only through an interface endpoint, and the resource policy limits which endpoints or VPCs (including other accounts) may call. Edge and Regional APIs have public endpoints. API keys do not authenticate. CloudFront in front would again be internet-facing."
+   "explain": "C đảm bảo đường riêng và chỉ endpoint đã duyệt. A và B vẫn có endpoint Internet. D không giới hạn đúng danh sách VPC endpoint."
   },
   {
    "q": "A mobile and web application must show data that comes from DynamoDB, an Aurora database and a third-party HTTP API in one screen. The client should fetch only the fields it needs, receive live updates and keep working offline with later sync. Which service fits?",
    "options": [
-    "Amazon API Gateway REST API with three Lambda integrations",
-    "AWS AppSync with a GraphQL schema and resolvers per data source",
-    "Application Load Balancer with Lambda targets",
-    "Amazon API Gateway WebSocket API with polling Lambda functions"
+    "Use API Gateway REST resources for each backend and have clients poll the three paths separately",
+    "Use AppSync GraphQL resolvers and subscriptions, with offline caching and sync in the client",
+    "Use an ALB Lambda target for an aggregated JSON document and have the client periodically refresh it",
+    "Use API Gateway WebSocket routes for live messages and fetch complete source records on each subscription"
    ],
    "answer": [
     1
    ],
-   "explain": "GraphQL with resolvers over several data sources, real-time subscriptions and offline sync is what AppSync provides. REST over Lambdas returns fixed responses and needs custom sync logic. An ALB has no data-source model or sync. A WebSocket API would need custom code for each source."
+   "explain": "B hỗ trợ chọn field, ghép nguồn và cập nhật live, client quản offline và đồng bộ cho backend phù hợp. A cần nhiều request và polling. C trả schema cố định và polling. D không hỗ trợ query field và đồng bộ offline theo thiết kế nêu."
   }
  ],
  "sections": [
@@ -814,7 +814,7 @@
    "points": [
     "Handles **millions of requests per second** and is designed for low latency and sudden spikes. Supported listener protocols also include `TCP_UDP`, `QUIC` and `TCP_QUIC`, subject to listener configuration requirements.",
     "**One static IP per enabled AZ**, and you may assign your own **Elastic IP** per AZ. This is how a partner firewall can allow-list you.",
-    "Preserves the **client source IP** towards instance and IP targets, and can attach **security groups**.",
+    "Can preserve the **client source IP**, subject to protocol, target type and network path; TCP/TLS IP targets have preservation disabled by default. NLBs can attach **security groups**.",
     "Fronts a **PrivateLink** endpoint service, exposing a service to other VPCs and accounts.",
     "Can have an **ALB as a target**: static IPs in front, Layer 7 routing behind. Global Accelerator is the other route to static IPs.",
     "**Zonal DNS names**: the Regional name returns the address of every node; a name such as `us-east-1a.<nlb-name>...` returns one AZ's node. Use it to keep calls inside an AZ and save latency and data transfer charges. The application must implement the logic."
@@ -1051,7 +1051,7 @@
     "Combines a **transparent network gateway** (single entry and exit for traffic) with a **load balancer** that spreads flows across the appliances.",
     "Works at **Layer 3**, on IP packets, and wraps them in **GENEVE on port 6081** so the appliance sees the original packet.",
     "You steer traffic with **route tables** pointing at a GWLB endpoint; the appliances send it back through the same path.",
-    "Target group: instances or IP addresses. It scales, health-checks and replaces appliances for you."
+    "Target group: instances or IP addresses. GWLB health-checks appliances and distributes flows; use an Auto Scaling group configured with ELB health checks to replace unhealthy instances."
    ],
    "exam": "Third-party inspection fleet, scalable and transparent: GWLB. Not NLB, which terminates traffic at its own address.",
    "arch": {
@@ -2083,7 +2083,7 @@
    "body": "Amazon API Gateway publishes Lambda functions, HTTP back ends and AWS service APIs as managed APIs. It is serverless, scales on its own and handles versioning, authorisation, throttling, API keys, request and response transformation, OpenAPI import and CORS. Lesson 3.3 compares REST and HTTP APIs; WebSocket APIs are covered later in this lesson.",
    "points": [
     "REST request payloads are limited to **10 MB**. Buffered integrations default to a maximum of **29 seconds**. Regional and private REST APIs can request a higher buffered timeout, which can reduce the account’s Regional throttle quota. Supported REST proxy integrations can use streaming for longer responses.",
-    "**Stages** (dev, test, prod, as many as you like) hold deployments; a history of deployments allows **rollback**, and a stage can take a **canary** share of traffic, for example 5% to the new version.",
+    "**Stages** (dev, test, prod) hold deployments; the default quota is 10 stages per API and can be raised; a history of deployments allows **rollback**, and a stage can take a **canary** share of traffic, for example 5% to the new version.",
     "**Stage variables** point one API definition at different back ends, such as a Lambda alias per stage.",
     "For a large upload, have the API issue an **S3 presigned URL** and let the client upload directly to S3. The file bypasses API Gateway's 10 MB request payload limit."
    ],
@@ -2839,7 +2839,7 @@
    "heading": "Throttling, usage plans and errors",
    "body": "Throttling is hierarchical: the **account** has a per-Region request rate (default 10,000 requests per second with a 5,000-request token bucket in most Regions. Some Regions default to 2,500 and 1,250. The request-rate quota is adjustable, while API Gateway sets the token bucket capacity), and stage, method and per-client limits sit under it. Beyond them, API Gateway answers **429**, and clients must retry with backoff. To sell or meter access, use a **usage plan** with **API keys**.",
    "points": [
-    "A **usage plan** says which API stages and methods a client may call, how fast (throttle rate and burst) and how much (a **quota** per day, week or month).",
+    "A **usage plan** associates API stages with per-key throttle and quota targets. Limits are best-effort, not hard ceilings; use an authorizer or IAM for access control.",
     "**API keys** are strings you give to customers; they identify and meter clients, they do **not** authenticate them.",
     "Lambda's own concurrency (default 1,000 per Region, soft) is a second limit behind the gateway."
    ],
@@ -2868,7 +2868,7 @@
      [
       "502",
       "Bad gateway",
-      "Incompatible output from a Lambda proxy integration; occasionally out-of-order invocations under heavy load"
+      "A Lambda function error or an incompatible Lambda proxy response"
      ],
      [
       "503",

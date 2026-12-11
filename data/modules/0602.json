@@ -143,82 +143,82 @@
   {
    "q": "A serverless application uses Lambda functions to query an RDS for PostgreSQL database. During traffic spikes the functions fail with TooManyConnections errors, and the database CPU is low. The team wants a managed fix without changing the engine. What should the solutions architect do?",
    "options": [
-    "Move the database to a larger instance class",
-    "Create an RDS Proxy for the database and have the Lambda functions, attached to the VPC, connect through it",
-    "Enable Multi-AZ so the standby handles the extra connections",
-    "Add read replicas and use the replica endpoints for writes"
+    "Move PostgreSQL to a larger RDS instance and raise its permitted database connection count",
+    "Create RDS Proxy and target its VPC endpoint from the Lambda functions",
+    "Deploy RDS PostgreSQL Multi-AZ while connecting every Lambda invocation directly to the primary",
+    "Put PgBouncer on an EC2 fleet and change the Lambda connection string to its load balancer"
    ],
    "answer": [
     1
    ],
-   "explain": "The problem is connection count, not CPU. RDS Proxy pools and reuses connections. A bigger instance only raises the limit modestly; a Multi-AZ standby serves no traffic; replicas cannot take writes."
+   "explain": "B pool kết nối quản lý và giữ engine. A tăng trần không pool. C standby không chia kết nối. D đội tự quản pool."
   },
   {
    "q": "A company runs RDS for PostgreSQL in a single AZ. It needs the database to fail over automatically if an AZ becomes unavailable, and it also needs to offload heavy reporting queries from the primary. Which TWO actions meet both requirements?",
    "options": [
-    "Enable Multi-AZ on the database",
-    "Create one or more read replicas and direct the reports to them",
-    "Point the reporting tool at the Multi-AZ standby endpoint of an instance deployment",
-    "Increase the automated backup retention to 35 days",
-    "Create a cross-Region read replica and use it as the failover target for AZ outages"
+    "Enable RDS Multi-AZ so the primary can fail over to a standby in a different AZ",
+    "Create RDS read replicas and route the heavy reporting connections to their endpoints",
+    "Use an asynchronous PostgreSQL read replica as the automatic replacement for a failed primary",
+    "Increase automated backup retention and restore a new DB instance after an AZ failure",
+    "Route reports to the same Multi-AZ primary using a separate database connection pool"
    ],
    "answer": [
     0,
     1
    ],
-   "explain": "Multi-AZ gives automatic failover; read replicas take the read load. The standby of an instance deployment is not readable. Backup retention helps recovery, not failover. A cross-Region replica needs a manual promotion and is not an AZ failover mechanism."
+   "explain": "A phục hồi tự động, B giảm read tải primary. C replica không tự làm primary cho cấu hình đó. D yêu cầu restore. E không tách xử lý report."
   },
   {
    "q": "An Aurora MySQL cluster has two large replicas and four small ones. Long analytical queries must run only on the large replicas so that the small ones keep serving short transactional reads. What is the simplest design?",
    "options": [
-    "Point the analytics tool at the reader endpoint",
-    "Create a separate Aurora cluster for analytics",
-    "Create a custom endpoint containing the large replicas and use it for analytics",
-    "Use the instance endpoint of one large replica"
+    "Connect the analytics tool to the built-in Aurora reader endpoint across all read replicas",
+    "Build a dedicated Aurora analytics cluster and continuously replicate the selected databases into it",
+    "Create an Aurora custom endpoint limited to the two large replicas and use it for analytics",
+    "Connect to one large replica's instance endpoint and leave the other large replica out of analytic routing"
    ],
    "answer": [
     2
    ],
-   "explain": "A custom endpoint groups chosen instances behind one name. The reader endpoint spreads connections over all replicas. A new cluster duplicates data. A single instance endpoint loses load balancing and failover."
+   "explain": "C phân tải đúng tập hai reader mà không thêm cluster. A có reader nhỏ. B tốn cluster và pipeline. D bỏ mất replica lớn thứ hai."
   },
   {
    "q": "A gaming company uses Aurora MySQL in us-east-1. Players in Europe need low-latency reads, and the business needs a disaster recovery plan for a Regional failure with replication lag under a second and recovery in a few minutes. Which solution meets this?",
    "options": [
-    "Aurora Global Database with a secondary Region in Europe",
-    "An RDS for MySQL cross-Region read replica promoted manually",
-    "Daily snapshots copied to the European Region",
-    "A second Aurora cluster loaded each night with the S3 import feature"
+    "Deploy Aurora Global Database with a European secondary for local reads and regional recovery",
+    "Use a cross-Region Aurora MySQL binlog replica and plan a manual promotion after failure",
+    "Copy daily Aurora snapshots to Europe and restore a read cluster from the latest copy",
+    "Run a second Aurora cluster with nightly S3 imports of the production data"
    ],
    "answer": [
     0
    ],
-   "explain": "Global Database replicates at the storage layer with typical lag under a second and promotes a secondary Region in a few minutes. Snapshots and nightly loads have far worse RPO, and the manual RDS replica path is slower and less reliable."
+   "explain": "A dùng replication mức storage độ trễ thấp thông thường và có đường chuyển vùng nhanh. B độ trễ apply binlog không đáp ứng mục tiêu dưới một giây đáng tin. C và D mất thay đổi giữa các lượt."
   },
   {
    "q": "A company wants to move a production RDS for MySQL database to Aurora with as little downtime as possible. The application is write-heavy and cannot be offline for the duration of a full restore. What should be done?",
    "options": [
-    "Take a snapshot and restore it as an Aurora cluster, then switch the application",
-    "Export with mysqldump and import into Aurora",
-    "Create an Aurora read replica of the RDS instance, wait for zero lag, then promote it and repoint the application",
-    "Enable Multi-AZ and fail over to Aurora"
+    "Restore an RDS snapshot to Aurora and prevent new source writes throughout the restore",
+    "Export MySQL through mysqldump and import the frozen dataset into the Aurora cluster at cutover",
+    "Create an Aurora read replica, quiesce source writes, confirm zero lag, and promote it",
+    "Restore the source snapshot to Aurora while writes continue and switch without a final sync"
    ],
    "answer": [
     2
    ],
-   "explain": "The Aurora replica stays in sync with the RDS source, so cutover is only the promotion and a DNS change. A snapshot restore misses later writes and mysqldump is slow. Multi-AZ keeps the same engine and cannot fail over to Aurora."
+   "explain": "C nạp trước, chỉ dừng ngắn để xác minh hết lag và promote. A và B dừng dài. D mất ghi sau snapshot."
   },
   {
    "q": "A software vendor must move an on-premises application to AWS. The application requires an Oracle Real Application Clusters (RAC) database. The company prefers managed services where possible. What should the solutions architect recommend?",
    "options": [
-    "Amazon RDS for Oracle with Multi-AZ, which supports RAC",
-    "Oracle on Amazon EC2 instances with the RAC configuration, accepting self-management",
-    "Aurora PostgreSQL, since it is also a clustered engine",
-    "RDS for Oracle with read replicas in three AZs"
+    "Deploy Amazon RDS for Oracle in Multi-AZ with an Oracle standby managed by AWS",
+    "Host Oracle RAC on supported EC2 infrastructure and operate the cluster and its shared storage",
+    "Replatform to Aurora PostgreSQL and use its writer and reader cluster endpoints",
+    "Use RDS Custom for Oracle in Multi-AZ with managed standby failover and keep its standard topology"
    ],
    "answer": [
     1
    ],
-   "explain": "RDS for Oracle does not support RAC because you lack control of the hosts. EC2 gives that control. Multi-AZ and replicas are different from RAC, and Aurora PostgreSQL is a different engine that would require a migration."
+   "explain": "B hỗ trợ kiến trúc RAC khi thiết kế compute, mạng và storage phù hợp. A và D standby không phải RAC. C đổi engine."
   }
  ],
  "sections": [
@@ -656,7 +656,7 @@
     "**Failover pattern**: a Route 53 health check calls a `/health-db` route on the application, or a CloudWatch alarm watches a database metric. The alarm triggers EventBridge or an SNS topic, a Lambda function **promotes the replica**, and DNS is updated to the new writer.",
     "After promotion the new primary has no Multi-AZ standby or replicas until you add them."
    ],
-   "exam": "RDS cross-Region DR is a manual promotion: alarm, promote, repoint DNS. Automatic Regional failover with seconds of lag points to Aurora Global Database.",
+   "exam": "RDS cross-Region DR is a manual promotion: alarm, promote, repoint DNS. Aurora Global Database provides managed cross-Region failover that you initiate, with typically sub-second replication lag.",
    "arch": {
     "title": "Promote a cross-Region replica",
     "slide": 417,

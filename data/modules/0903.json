@@ -58,7 +58,7 @@
  "traps": [
   "Immediate, fixed-interval retries make an outage worse: you need exponential backoff with jitter, plus idempotency.",
   "Longer timeouts or bigger instances do not stop a slow dependency from cascading: you need short timeouts plus a circuit breaker.",
-  "Provisioned concurrency only pre-warms and gives no isolation: a bulkhead is reserved concurrency (plus maximum concurrency on the SQS event source).",
+  "Provisioned concurrency pre-warms capacity but does not cap the noisy function: use reserved concurrency for the critical function and maximum concurrency on the SQS event source.",
   "Passing EC2 status checks does not mean the app is alive: the ASG needs the ELB health check type.",
   "Target tracking reacts after the load arrives: for a cyclical peak with slow warm-up, add predictive scaling."
  ],
@@ -112,67 +112,67 @@
   {
    "q": "A grocery chain's checkout service calls a third-party payment provider. When the provider slows to 30-second responses, checkout threads fill up waiting and the whole site stops responding. The team wants a provider problem to degrade checkout, not take down the site. What should the solutions architect recommend?",
    "options": [
-    "Increase the client timeout to 60 seconds",
-    "Retry each failed call five times immediately",
-    "Short timeouts and a circuit breaker that stops calling the provider when it fails, returning a fallback such as queueing the payment",
-    "Move checkout to larger instances"
+    "Raise payment request timeouts so long calls can complete without being retried",
+    "Retry the payment call with a fixed interval on every failing checkout worker",
+    "Apply short timeouts, open a circuit breaker on provider failures, and route work to an approved fallback",
+    "Increase checkout fleet capacity while preserving current timeouts and its shared request thread pool"
    ],
    "answer": [
     2
    ],
-   "explain": "Short timeouts fail fast, the circuit breaker stops calling the failing dependency, and the fallback degrades gracefully. A longer timeout makes threads wait even longer, immediate retries multiply load on the struggling provider, and larger instances just have more threads to fill."
+   "explain": "C ngăn tích tụ luồng và hạ cấp checkout. A giữ luồng lâu hơn. B lặp tải lúc provider lỗi. D giới hạn pool vẫn có thể cạn."
   },
   {
    "q": "After a brief DynamoDB throttling event, 2,000 order workers all retried exactly one second later, causing a second, larger spike, then a third. Some orders were also recorded twice. What should the solutions architect change?",
    "options": [
-    "Remove retries entirely",
-    "Retry every 100 milliseconds instead",
-    "Request a higher table throughput only",
-    "Use exponential backoff with jitter for retries, and make order writes idempotent with a client token"
+    "Disable retries on throttled writes and report those orders as failed to the caller",
+    "Retry with a capped fixed interval and preserve the same order ID in the retry request",
+    "Use jittered backoff while generating a new transaction token for every retry",
+    "Use jittered exponential backoff and retain the original idempotency token on a retry"
    ],
    "answer": [
     3
    ],
-   "explain": "Backoff with jitter spreads retries out of step, and idempotency makes duplicates harmless. Removing retries turns brief throttles into failed orders, faster retries make the waves arrive sooner, and more throughput alone fixes neither the retry waves nor the duplicates."
+   "explain": "D phân tán thời điểm và giữ nguyên danh tính thao tác. A bỏ khả năng qua lỗi tạm. B vẫn đồng bộ thời gian. C token mới cho phép ghi trùng."
   },
   {
-   "q": "A grocery chain runs checkout and a nightly catalogue import as Lambda functions in the same account. Last night the import scaled to the account's concurrency limit, and checkout requests were throttled. Checkout must always have capacity, whatever the import does. What should the solutions architect configure?",
+   "q": "A grocery chain runs checkout and a nightly catalogue import as Lambda functions in the same account; the import consumes an SQS queue. Last night the import scaled to the account's concurrency limit, and checkout requests were throttled. Checkout must always have capacity, whatever the import does. What should the solutions architect configure?",
    "options": [
-    "Provisioned concurrency on the import function",
-    "Reserved concurrency for checkout, and a maximum concurrency on the import's SQS event source",
-    "Raise the account concurrency limit only",
-    "Move checkout to EC2"
+    "Configure provisioned concurrency on the nightly import and keep checkout in the shared concurrency pool",
+    "Reserve Lambda concurrency for checkout and cap the nightly import's SQS event-source concurrency",
+    "Request a larger regional concurrency quota and let both functions scale without a reserved share",
+    "Place the import on a Lambda alias with its own invocation routing but keep the shared quota"
    ],
    "answer": [
     1
    ],
-   "explain": "This is a bulkhead: reserved concurrency guarantees checkout its share, and maximum concurrency caps the import. Provisioned concurrency pre-warms the wrong function and sets no limit, a higher limit still lets the import grow into it, and moving to EC2 is a large change for an isolation problem."
+   "explain": "B dành phần checkout và chặn import ăn quá phần. A ưu tiên khởi tạo import. C và D vẫn tranh pool."
   },
   {
    "q": "An application on EC2 in an Auto Scaling group sometimes deadlocks. The instance stays up and passes EC2 status checks, but stops answering requests. The Application Load Balancer marks it unhealthy, but the Auto Scaling group never replaces it. The team wants such instances replaced automatically. What should the solutions architect change?",
    "options": [
-    "Enable EC2 automatic recovery",
-    "A CloudWatch alarm that reboots the instance on high CPU",
-    "Set the Auto Scaling group health check type to ELB, with a suitable grace period",
-    "Use a larger instance type"
+    "Enable AWS EC2 automatic recovery for host hardware failures and keep Auto Scaling EC2 health checks",
+    "Configure a CPU anomaly alarm to reboot affected EC2 instances when the metric exceeds its baseline",
+    "Use ELB health checks on the Auto Scaling group with an appropriate health-check grace period",
+    "Let ALB drain unhealthy targets and leave instance replacement controlled by EC2 status checks"
    ],
    "answer": [
     2
    ],
-   "explain": "With the EC2 health check type, the group only looks at status checks. Switching to ELB lets the group replace instances the load balancer finds unhealthy. Auto recovery acts on hardware and system failures only, a deadlock may not raise CPU, and instance size is irrelevant."
+   "explain": "C chuyển tín hiệu app lỗi tới ASG để thay. A kiểm hạ tầng. B CPU không xác định deadlock. D chỉ đổi traffic, không thay target."
   },
   {
    "q": "A company has 200 accounts. Launches keep failing when a team hits a service quota, such as Elastic IP addresses or Lambda concurrency, and a quota request is raised by hand. The platform team wants warnings as usage nears a quota, and quotas adjusted automatically based on usage. What should the solutions architect use?",
    "options": [
-    "A weekly review of Trusted Advisor service limit checks",
-    "A Lambda function that requests the maximum for every quota",
-    "Ask teams to raise requests earlier",
-    "Service Quotas automatic quota management, with notifications"
+    "Review Trusted Advisor quota checks on a schedule and track requests in the platform team's queue",
+    "Schedule Lambda to submit increase requests for every quota as soon as resources are provisioned",
+    "Create usage alarms for each supported service and have operators submit increases from alerts",
+    "Enable Service Quotas automatic quota management and notifications for supported quotas"
    ],
    "answer": [
     3
    ],
-   "explain": "Automatic quota management alerts near limits and adjusts by usage, at no charge. A weekly review is manual and infrequent, requesting the maximum is unjustified and removes useful guard rails, and asking teams to request earlier is still manual."
+   "explain": "D cảnh báo và có khả năng tăng trong phạm vi hỗ trợ. A chậm theo lịch và làm tay. B bỏ qua trạng thái cần tăng và giới hạn API. C cần người gửi."
   }
  ],
  "sections": [
@@ -627,7 +627,7 @@
   },
   {
    "heading": "Scenario 3: bulkhead with Lambda",
-   "body": "Checkout and a nightly catalogue import both run as Lambda functions in the same account. The import scaled to the account concurrency limit and checkout was throttled. Requirement: checkout must always have capacity. Solution: **reserved concurrency for checkout** (a guaranteed share) and **maximum concurrency on the import's SQS event source** (a ceiling).",
+   "body": "Checkout and a nightly catalogue import both run as Lambda functions in the same account; the import consumes an SQS queue. The import scaled to the account concurrency limit and checkout was throttled. Requirement: checkout must always have capacity. Solution: **reserved concurrency for checkout** (a guaranteed share) and **maximum concurrency on the import's SQS event source** (a ceiling).",
    "points": [
     "Provisioned concurrency on the import: pre-warms the wrong function and sets no limit",
     "Raise the account limit only: the import can still grow to use it all",
@@ -657,7 +657,7 @@
   },
   {
    "heading": "Scenario 6: Service Quotas",
-   "body": "With 200 accounts, launches keep failing when a team hits a service quota (Elastic IP addresses, Lambda concurrency) and a quota request is raised by hand. The platform team wants warnings as usage nears a quota, and quotas adjusted automatically based on usage: **Service Quotas automatic quota management with notifications** (no charge).",
+   "body": "With 200 accounts, launches keep failing when a team hits a service quota (Elastic IP addresses, Lambda concurrency) and a quota request is raised by hand. The platform team wants warnings as usage nears a quota, and supported quotas monitored and eligible quotas adjusted based on usage: **Service Quotas automatic quota management with notifications** (no charge). Only a subset of adjustable quotas supports automatic adjustment; check support in each account and Region.",
    "points": [
     "Weekly Trusted Advisor review: manual and infrequent",
     "Lambda that requests the maximum for every quota: unjustified requests, removes useful guard rails",

@@ -62,25 +62,25 @@
   ]
  },
  "example": {
-  "scenario": "A company runs 30 member accounts in AWS Organizations. Development accounts regularly exceed their monthly allowance because engineers leave large instance fleets running. Finance wants each account's spend capped automatically: at 100% of the budget, new resource launches in the development OU must stop without waiting for anyone to read an email. Finance also wants per-project cost reports from a Project tag that engineers already apply.",
-  "answer": "Activate the Project tag as a cost allocation tag in the management account, and create an AWS Budgets cost budget for each development account with a budget action that attaches a restrictive SCP to the development OU at the threshold.",
-  "why": "Activation is what makes the existing tag usable for reports (up to 24 hours later). A budget action runs automatically when the threshold is breached and can apply an SCP, so the limit enforces itself. A CloudWatch billing alarm only notifies, and a Trusted Advisor check only reports. Cost Explorer forecasts help planning but cannot stop launches. Buying Savings Plans lowers price but does not cap total spend."
+  "scenario": "A company runs 30 member accounts in AWS Organizations. Development accounts regularly exceed their monthly allowance because engineers leave large instance fleets running. Finance wants to reduce overspend: after an account exceeds its budget, new resource launches in that account should stop automatically without waiting for anyone to read an email. Finance also wants per-project cost reports from a Project tag that engineers already apply.",
+  "answer": "Activate the Project tag as a cost allocation tag in the management account, and create an AWS Budgets cost budget for each development account with a budget action that attaches a restrictive SCP to the affected member account when the threshold is detected.",
+  "why": "Activation is what makes the existing tag usable for reports (up to 24 hours later). A budget action can apply an SCP to the affected account automatically when a breach is detected. Standard budget data is delayed, so this is not a real-time spending cap and existing resources may continue incurring charges. A CloudWatch billing alarm only notifies, and a Trusted Advisor check only reports. Cost Explorer forecasts help planning but cannot stop launches. Buying Savings Plans lowers price but does not cap total spend."
  },
  "traps": [
   "A tag on a resource is not a cost allocation tag until it is activated in the Billing console of the management account, and it takes up to 24 hours to appear. It is not applied backwards unless the backfill option is used (see Lesson 11.1).",
   "Trusted Advisor reports service limits but cannot raise them. Use Service Quotas or a support case to change a quota, and a CloudWatch alarm from Service Quotas to be warned early.",
   "AWS Business Support+ is the entry commercial plan for full Trusted Advisor checks and the Support API. Legacy Developer Support provides the core checks.",
-  "Savings Plans and regional RIs give a discount, not capacity. Only a zonal RI or a Capacity Reservation holds capacity in an AZ.",
+  "Savings Plans and regional RIs give a discount, not capacity. A zonal RI or a Capacity Reservation holds matching capacity in an AZ.",
   "Only Standard RIs can be sold on the Reserved Instance Marketplace. Convertible RIs can be exchanged but not sold, and Savings Plans can only be returned within 7 days.",
   "Budgets alert unless a budget action is configured. Neither Budgets nor Cost Explorer changes anything on its own without that action.",
-  "A Savings Plan/RI does not hold capacity. If the question demands guaranteed launches, you need a Capacity Reservation (the Savings Plan is only the discount layer on top).",
+  "A Savings Plan or regional RI does not hold capacity; a zonal RI or a matching Capacity Reservation can reserve it.",
   "Savings Plans cannot be resold on the Marketplace and cannot be exchanged: only Convertible RIs can be exchanged, and only Standard EC2 RIs can be sold. A small Savings Plan bought by mistake can be returned within 7 days.",
   "A Compute Savings Plan does NOT cover databases; databases need a Database Savings Plan.",
   "Spot is only reliable when diversified across instance types and AZs; a design that asks for exactly one instance type is a red flag.",
   "Buying a 1-year RI/Savings Plan for a 3-day need is the opposite of certainty: use a future-dated Capacity Reservation.",
   "Tag on the resource but missing in Cost Explorer = not activated; no re-tagging needed. Activation is done in the management account, not in each member account.",
   "Backfill covers up to 12 months and only where the tag already existed. A cost category does not replace activation, because tag rules need the tag in the billing data.",
-  "A tag policy standardises values but does not block untagged creation. AWS Config detects only after creation. Only an SCP that denies on aws:RequestTag blocks the create call itself.",
+  "A tag policy standardises values; supported required-tag enforcement can validate IaC deployments. An SCP using aws:RequestTag can block supported create API calls, including direct console and CLI requests; Config detects existing gaps.",
   "RTC (15 minutes) is an extra per-GB charge. Drop it if a recovery point of a few hours is acceptable.",
   "Same-Region Replication does not survive a Regional outage. Cutting cost does not mean switching off DR.",
   "Cost Explorer is interactive, aggregated analysis. For SQL over hourly line items with resource IDs, use CUR 2.0 through Data Exports plus Athena.",
@@ -104,7 +104,7 @@
   },
   {
    "q": "Which support plans give full Trusted Advisor checks and API access?",
-   "a": "Business, Enterprise On-Ramp and Enterprise. Basic and Developer have only the core checks."
+   "a": "Business Support+ and Enterprise provide full checks and API access; eligible legacy Business and Enterprise On-Ramp plans also do during migration. Basic and Developer provide core checks."
   },
   {
    "q": "Response time for a production system down on Business support? For a business-critical system down on Enterprise?",
@@ -220,7 +220,7 @@
   },
   {
    "q": "What are cost categories for?",
-   "a": "They group accounts, tags and services into business units by rule. They apply to history, so reorganisations need no re-tagging, and they show in Cost Explorer, Budgets and CUR."
+   "a": "They group accounts, tags and services into business units by rule. Changes apply from the current month by default, with eligible retroactive dates selectable, and category values show in Cost Explorer, Budgets and CUR."
   },
   {
    "q": "What should the Owner tag contain?",
@@ -283,277 +283,277 @@
   {
    "q": "A company tags every resource with a Project key. Finance now wants cost reports in Cost Explorer grouped by Project across 25 accounts, but the key does not appear as a grouping option. What should the solutions architect do?",
    "options": [
-    "Create an AWS Budgets cost budget filtered on the Project tag in each member account",
-    "Enable Project as a user-defined cost allocation tag in the management account's Billing and Cost Management console",
-    "Run Tag Editor in each Region to re-apply the Project tag to every resource",
-    "Create a tag policy that requires the Project key in the organization"
+    "Create a separate AWS Budget in each account using its current cost dimensions",
+    "Activate Project as a user-defined cost allocation tag in the management account's Billing console",
+    "Reapply the Project tag using Tag Editor and wait for Cost Explorer data to refresh",
+    "Enforce a Project tag policy across OUs and use the Organizations tag compliance report"
    ],
    "answer": [
     1
    ],
-   "explain": "A tag is invisible to cost reports until it is activated as a cost allocation tag, and activation is done in the management account. It then takes up to 24 hours to appear. Budgets would also depend on activation. Re-applying tags changes nothing, and a tag policy standardises tags but does not activate them."
+   "explain": "B bật chiều tag cho billing hợp nhất. A không kích hoạt. C tag đã có nhưng chưa xuất vào cost. D kiểm quản trị tag chứ không bật chi phí."
   },
   {
-   "q": "An organization wants spend in the Sandbox OU to be limited automatically. When any sandbox account's monthly cost budget reaches 100%, the account must be prevented from launching new resources, with no manual step. What is the MOST operationally efficient approach?",
+   "q": "An organization wants to reduce overspend in the Sandbox OU. When a budget update detects that a sandbox account has crossed its monthly cost threshold, the account should be prevented from launching new resources without a manual step. What is the MOST operationally efficient approach?",
    "options": [
-    "A CloudWatch billing alarm that sends an email to the account owner",
-    "A Trusted Advisor cost optimization check refreshed daily",
-    "A Cost Explorer saved report with a forecast",
-    "An AWS Budgets cost budget with an automatically executed budget action that attaches a restrictive SCP"
+    "Send actual cost alerts to an SNS topic and ask owners to pause new sandbox deployments",
+    "Use Trusted Advisor recommendations and schedule a daily review of savings opportunities",
+    "Create a Cost Explorer forecast report for the Sandbox OU and publish it to finance",
+    "Set an automatic AWS Budgets action at 100 percent to attach a restrictive SCP to the sandbox account"
    ],
    "answer": [
     3
    ],
-   "explain": "Budget actions run automatically at a threshold and can attach an SCP to an OU or account, so enforcement needs no human. An alarm, a Trusted Advisor check and a Cost Explorer report only inform; none can change permissions."
+   "explain": "D tự áp deny cho create API được hỗ trợ. A chỉ báo. B và C không chặn API."
   },
   {
    "q": "A steady workload runs on m5 instances today. Next year the team will move half of it to Fargate and may shift some capacity to another Region. The company will commit for three years and wants the largest discount that still allows these changes. What should be purchased?",
    "options": [
-    "A Compute Savings Plan",
-    "An EC2 Instance Savings Plan for the m5 family",
-    "Three-year Standard Reserved Instances for m5",
-    "Zonal Reserved Instances in one Availability Zone"
+    "Buy a three-year Compute Savings Plan sized to stable spend across EC2 and Fargate",
+    "Buy a three-year EC2 Instance Savings Plan scoped to the m5 family and its present Region",
+    "Buy three-year Standard Reserved Instances matching the current EC2 application footprint",
+    "Buy zonal Standard Reserved Instances to keep the current m5 availability and discount"
    ],
    "answer": [
     0
    ],
-   "explain": "Only the Compute Savings Plan follows the spend to Fargate and across Regions and families. The EC2 Instance plan and Standard RIs are locked to one family (and Region), and RIs do not cover Fargate. Zonal RIs are the least flexible."
+   "explain": "A áp với usage đủ điều kiện qua dịch vụ và Region. B giới hạn EC2 family và Region. C và D không dịch sang Fargate."
   },
   {
    "q": "A company bought three-year Standard Reserved Instances for a project that was cancelled after eight months. It also holds a Compute Savings Plan for other workloads. The company wants to recover part of the cost of the unused reservations. What should it do?",
    "options": [
-    "Return the Standard RIs to AWS within the same month",
-    "Exchange the Standard RIs for Convertible RIs and sell those",
-    "List the Standard Reserved Instances for sale on the Reserved Instance Marketplace",
-    "Sell the Compute Savings Plan on the Reserved Instance Marketplace"
+    "Modify eligible Standard RIs to cover a different instance size within the same family",
+    "Move the unused reservation discount under consolidated billing to eligible instance usage in another account",
+    "List the eligible unused Standard RIs for sale on the EC2 Reserved Instance Marketplace",
+    "Apply the existing Compute Savings Plan to more eligible workloads and leave the RI contracts unchanged"
    ],
    "answer": [
     2
    ],
-   "explain": "Standard RIs can be sold on the Reserved Instance Marketplace. Standard RIs cannot be exchanged (only Convertible RIs can), and Convertible RIs cannot be sold. RIs are not returned to AWS, and Savings Plans cannot be sold; only a recent mistaken plan can be returned within 7 days."
+   "explain": "C có thể thu hồi giá trị từ giao dịch bán. A và B tận dụng nếu còn nhu cầu nhưng không bán. D giảm chi khác nhưng không thu lại RI."
   },
   {
-   "q": "Compute Optimizer is enabled across 40 accounts, but its EC2 recommendations ignore memory, and several instances are known to be memory-bound. The team wants memory-aware right-sizing recommendations. Which TWO actions should be taken?",
+   "q": "Compute Optimizer is enabled across 40 accounts, but its EC2 recommendations ignore memory, and several instances are known to be memory-bound. The team wants memory-aware right-sizing recommendations. The accounts were enrolled independently, and the platform team also needs a central view across the organization. Which TWO actions should be taken?",
    "options": [
-    "Install and configure the CloudWatch agent on the instances to publish memory utilisation",
-    "Enable Trusted Advisor full checks to replace Compute Optimizer",
-    "Opt in to Compute Optimizer from the management account so all member accounts are analysed",
-    "Replace Compute Optimizer with Cost Explorer rightsizing recommendations only",
-    "Create a Service Quotas alarm for instance memory"
+    "Configure the CloudWatch agent on EC2 to publish supported memory utilization metrics to Compute Optimizer",
+    "Enable Trusted Advisor utilization checks and compare the proposed changes using the CPU reports",
+    "Enable organization-wide Compute Optimizer access and review recommendations from the delegated central account",
+    "Use Cost Explorer rightsizing reports without adding guest metrics to the observed EC2 utilization",
+    "Use EC2 Detailed Monitoring to collect more frequent CPU measurements during each import window"
    ],
    "answer": [
     0,
     2
    ],
-   "explain": "Compute Optimizer cannot see memory unless the CloudWatch agent publishes it, and opting in from the management account covers every account in the organization. Trusted Advisor does not do ML rightsizing, Cost Explorer rightsizing is not memory-aware by default, and Service Quotas tracks quotas, not instance memory."
+   "explain": "A thêm số RAM, C xem tập trung đủ các tài khoản. B, D và E vẫn thiếu bộ nhớ guest."
   },
   {
    "q": "A platform team's accounts occasionally fail to deploy because the Lambda concurrent executions quota was reached. The company has only Basic support and wants an alert when usage passes 80% of the quota so that it can request an increase in time. What should the architect configure?",
    "options": [
-    "A Trusted Advisor service limit check with CloudWatch alarms",
-    "A weekly Trusted Advisor email to the platform team",
-    "A CloudWatch alarm created from the Service Quotas console on the Lambda concurrency usage, notifying an SNS topic",
-    "An AWS Budgets usage budget for Lambda"
+    "Configure Trusted Advisor service limit alerts using a support tier that permits the required automation",
+    "Check service limits on a weekly schedule and notify owners if the last reported usage passes 80 percent",
+    "Create a Service Quotas CloudWatch usage alarm for Lambda concurrency at 80 percent and notify SNS",
+    "Set a Lambda request-count budget and treat that threshold as concurrent utilization"
    ],
    "answer": [
     2
    ],
-   "explain": "Service Quotas publishes usage metrics, and an alarm at 80% notifies SNS with no support plan needed. Trusted Advisor's full check set and API require an eligible paid support plan such as Business Support+; the weekly email covers core checks only and would be too slow. A usage budget measures consumption units over a period, not the live quota level."
+   "explain": "C đo quota hiện dùng và báo qua SNS không phụ thuộc support cao hơn. A đòi gói hỗ trợ phù hợp. B chờ lịch. D request tổng không phải số concurrent."
   },
   {
    "q": "A company spends a steady 40 dollars an hour on EC2 across three Regions, plus Fargate and Lambda. Over the next year it plans to move most EC2 workloads to Fargate. Finance wants the largest discount that will still apply after the migration. Which purchase option should the solutions architect recommend?",
    "options": [
-    "EC2 Instance Savings Plans for each family and Region",
-    "Standard Reserved Instances for the current instance types",
-    "Spot Instances for all EC2 workloads",
-    "A Compute Savings Plan sized to the steady hourly spend"
+    "Buy EC2 Instance Savings Plans for the instance families in each current AWS Region",
+    "Purchase Standard Reserved Instances matching the steady EC2 fleet before it moves",
+    "Run all present EC2 workloads on diversified Spot and keep Fargate and Lambda on demand",
+    "Commit the steady eligible hourly spend to a Compute Savings Plan"
    ],
    "answer": [
     3
    ],
-   "explain": "A Compute Savings Plan covers EC2, Fargate and Lambda in any Region, so the discount survives the migration. EC2 Instance plans are stranded when workloads leave EC2, Standard RIs lock to instance types being retired, and Spot is not a commitment and does not suit every workload."
+   "explain": "D giữ chiết khấu khi dịch EC2 sang Fargate và Lambda. A và B ràng buộc EC2. C Spot không phải cam kết áp qua các dịch vụ."
   },
   {
    "q": "A company holds a Compute Savings Plan. Next month, a three-day peak-season sale will need 200 extra instances of a specific type in two Availability Zones. Leadership requires certainty that the instances will launch on those days. What should the solutions architect do?",
    "options": [
-    "Rely on the Compute Savings Plan to secure the capacity",
-    "Buy one-year zonal Reserved Instances for the 200 instances",
-    "Create future-dated On-Demand Capacity Reservations for the three days in both AZs",
-    "Request Spot capacity for the sale"
+    "Keep the existing Compute Savings Plan and launch the required instances On-Demand on the first morning",
+    "Buy regional Standard Reserved Instances for the sale capacity and use them in the two requested AZs",
+    "Secure matching On-Demand Capacity Reservations in both AZs before the sale and keep them active through it",
+    "Request diversified EC2 Spot capacity for instances across the sale's two Availability Zones"
    ],
    "answer": [
     2
    ],
-   "explain": "A future-dated Capacity Reservation holds capacity for exactly the days needed, and the Savings Plan still discounts that usage. A Savings Plan does not hold capacity; one-year zonal RIs to cover three days are wasteful; Spot can be reclaimed, which contradicts the certainty requirement."
+   "explain": "C giữ chỗ khi đã được cấp ở hai AZ. Nếu dùng future-dated phải tôn trọng cam kết tối thiểu theo family, không mặc định ba ngày. A và B chỉ chiết khấu. D Spot có thể không được cấp."
   },
   {
    "q": "A company runs Aurora PostgreSQL provisioned clusters and DynamoDB in two Regions. Over the next year it will move several clusters to Aurora Serverless v2 and may add a third Region. Finance wants a commitment discount that keeps applying through these changes. Which purchase option should the solutions architect recommend?",
    "options": [
-    "Reserved DB instances for the current Aurora instance classes",
-    "A Compute Savings Plan",
-    "A Database Savings Plan sized to the steady database spend",
-    "DynamoDB reserved capacity only"
+    "Purchase Aurora Reserved DB Instances for the present engine, Region, and provisioned classes",
+    "Purchase a Compute Savings Plan sized to the hourly database spend across both Regions",
+    "Purchase a Database Savings Plan for the stable spend across eligible Aurora and DynamoDB configurations",
+    "Reserve DynamoDB capacity in both Regions and keep the Aurora workloads at on-demand rates"
    ],
    "answer": [
     2
    ],
-   "explain": "A Database Savings Plan follows spend across Aurora, DynamoDB, serverless and Regions. Reserved DB instances are tied to instance classes that become serverless; a Compute SP does not cover database services; DynamoDB reserved capacity alone leaves Aurora uncovered."
+   "explain": "C đi theo usage đủ điều kiện khi đổi capacity mode và Region. A không bao phủ toàn bộ dịch chuyển. B không áp dịch vụ DB nêu. D thiếu Aurora."
   },
   {
-   "q": "Yesterday, an engineer bought a one-year EC2 Instance Savings Plan with a commitment of 30 dollars an hour, for the wrong instance family. Finance asks what can be done. What should the solutions architect advise?",
+   "q": "Yesterday, an engineer bought a one-year EC2 Instance Savings Plan with a commitment of 30 dollars an hour, for the wrong instance family. Finance asks what can be done. The purchase occurred in the same UTC calendar month, and the account has not used its available returns. What should the solutions architect advise?",
    "options": [
-    "Return the Savings Plan, since it is within seven days, in the same month, and under 100 dollars an hour",
-    "Sell it on the Reserved Instance Marketplace",
-    "Exchange it for a Compute Savings Plan",
-    "Nothing; Savings Plans can never be cancelled"
+    "Return the eligible Savings Plan within the seven-day and same-UTC-month return window",
+    "List the one-year commitment as an EC2 Standard Reserved Instance on the RI Marketplace",
+    "Ask to modify the plan's covered family while keeping the same EC2 Instance Savings Plan contract",
+    "Keep the plan for its full term and apply it to matching instances launched for other workloads"
    ],
    "answer": [
     0
    ],
-   "explain": "A recent, small Savings Plan can be returned if it meets all three conditions (within 7 days, same calendar month, at most 100 dollars an hour). The Marketplace only takes Standard EC2 RIs; exchanges apply to Convertible RIs; the 'never cancelled' answer is out of date."
+   "explain": "A đúng vì mức cam kết đủ điều kiện, còn hạn và hạn mức trả. B marketplace dành cho Standard RI. C không đổi family trên plan đã mua. D giữ chi phí khi có thể trả."
   },
   {
    "q": "A data science team must fine-tune a forecasting model on 16 GPU instances for two weeks, starting on the first of next month. The run cannot be interrupted, and the team does not need the GPUs afterwards. What should the solutions architect recommend?",
    "options": [
-    "Spot GPU instances with checkpointing",
-    "EC2 Capacity Blocks for ML for the two-week window",
-    "A one-year EC2 Instance Savings Plan for the GPU family",
-    "On-Demand Instances launched on the day"
+    "Reserve a diversified GPU Spot pool and use periodic checkpoints to restart after interruptions",
+    "Buy EC2 Capacity Blocks for ML matching the required GPU capacity and two-week period",
+    "Buy a one-year EC2 Instance Savings Plan and request matching On-Demand GPUs on the start date",
+    "Launch On-Demand GPU instances at the beginning of the training window without reserving capacity"
    ],
    "answer": [
     1
    ],
-   "explain": "Capacity Blocks for ML reserve GPUs for exactly the window, from a future date. Spot can be interrupted; a Savings Plan discounts a year of spend for two weeks of use and holds no capacity; On-Demand gives no guarantee that scarce GPUs will be available."
+   "explain": "B giữ loại GPU và thời gian cần khi block được cấp. A có thể gián đoạn. C chiết khấu không giữ chỗ. D không chắc đủ GPU lúc bắt đầu."
   },
   {
    "q": "A company's resources have carried a CostCentre tag for 8 months, but the tag does not appear in Cost Explorer. Finance wants costs grouped by CostCentre, including the last 6 months. What should the solutions architect do?",
    "options": [
-    "Activate CostCentre as a cost allocation tag in the management account and request a backfill for the past 6 months",
-    "Re-tag every resource with a new key",
-    "Activate the tag in each member account",
-    "Create a cost category without activating the tag"
+    "Activate CostCentre as a cost allocation tag and request a six-month tag backfill in Billing",
+    "Replace CostCentre with a standardized tag key and use Cost Explorer for new spend",
+    "Use Tag Editor to confirm the tag values in every account without enabling cost allocation tags",
+    "Activate CostCentre for new billing data and group monthly costs in a Cost Category without backfill"
    ],
    "answer": [
     0
    ],
-   "explain": "The tags already exist but were never activated, so activate them in the management account and backfill (up to 12 months). Re-tagging is unnecessary; activation is done in the management account; a cost category based on tags needs the tag in the billing data."
+   "explain": "A dùng dữ liệu giá trị tag đã có để tạo lịch sử. B key mới chưa có ở kỳ cũ. C chỉ kiểm inventory. D thiếu dữ liệu lùi."
   },
   {
    "q": "Cost reports show Environment values of prod, Production, PRD and live for the same thing. Teams tag through the console, the CLI and infrastructure as code. The company wants one approved set of values across the organization, and non-compliant values blocked on supported resources. What should the solutions architect implement?",
    "options": [
-    "A wiki page listing the approved values",
-    "A tag policy defining the Environment key's allowed values, with enforcement for the relevant resource types",
-    "A monthly script that renames tag values",
-    "An AWS Budgets alert per value"
+    "Keep an approved list in an internal wiki and require application owners to review changes each quarter",
+    "Use an Organizations tag policy with allowed Environment values and enforcement on supported resources",
+    "Run nightly AWS Config remediation to normalize unexpected tag values across member accounts",
+    "Set Cost Category rules that map prod, Production, PRD, and live into one charge group"
    ],
    "answer": [
     1
    ],
-   "explain": "A tag policy is one definition of allowed values applied organization-wide. A wiki is only a convention (the reports show it is not followed); a script cleans up after the fact forever; Budgets is unrelated to tag consistency."
+   "explain": "B từ chối giá trị tag không hợp lệ trên hỗ trợ. A không chặn. C sửa sau. D nhóm hóa đơn chứ không kiểm create/tag."
   },
   {
    "q": "Every new EC2 instance and RDS database must carry a CostCentre tag when it is created, whether created by console, CLI or code. Creation without the tag must be blocked in every member account. What should the solutions architect implement?",
    "options": [
-    "A Config required-tags rule with automatic remediation",
-    "A tag policy listing CostCentre",
-    "A cost category that groups untagged resources",
-    "An SCP denying ec2:RunInstances and rds:CreateDBInstance when aws:RequestTag/CostCentre is null"
+    "Run AWS Config required-tags checks and add CostCentre to current resources during remediation",
+    "Enable required tag keys in tag policies and enforce them on supported IaC deployments",
+    "Define a Cost Category for untagged EC2 and RDS spend and notify member-account owners",
+    "Use an SCP denying the EC2 and RDS create actions when aws:RequestTag/CostCentre is null"
    ],
    "answer": [
     3
    ],
-   "explain": "An SCP with a Null condition on aws:RequestTag denies the create call itself, from any tool. Config only detects after creation; a tag policy standardises values but does not block untagged creates from every tool; a cost category only reports."
+   "explain": "D chặn API bất kể client, với scope action và resource hỗ trợ. A sau create. B bỏ console/CLI trực tiếp. C nhận biết chi phí sau create."
   },
   {
    "q": "A company replicates an entire 900 TB S3 bucket from eu-west-1 to eu-central-1 for disaster recovery, using Standard storage and Replication Time Control. Only the shipments/ prefix, about 150 TB, is needed for recovery, and a recovery point of a few hours is acceptable. What should the solutions architect change?",
    "options": [
-    "Turn off replication and rely on versioning in one Region",
-    "Replicate to a third Region as well",
-    "Filter the replication rule to the shipments/ prefix, store replicas in a cheaper storage class, and remove Replication Time Control",
-    "Switch to Same-Region Replication"
+    "Turn off cross-Region replication and keep versioned copies in the source bucket",
+    "Replicate the full bucket to two Regions and transition both sets of replicas to cheaper storage",
+    "Replicate shipments/ to eu-central-1 in a cheaper suitable class without paying for Replication Time Control",
+    "Keep every prefix under Same-Region Replication, storing the destination in a lower-cost storage class"
    ],
    "answer": [
     2
    ],
-   "explain": "This copies one-sixth of the data, stores it cheaply and drops an unneeded 15-minute SLA while keeping cross-Region DR. No replication loses Regional DR; a third Region only adds cost; Same-Region does not survive a Regional outage."
+   "explain": "C giữ DR liên vùng của dữ liệu cần và giảm phí. A và D thiếu Region khác. B tăng phạm vi bản sao không cần."
   },
   {
    "q": "A company reports costs for four business units. Each business unit owns several accounts in its own OU, but a shared platform account hosts resources for all four, tagged by CostCentre. Finance wants every report to show costs by business unit, and the mapping must survive future reorganisations. What should the solutions architect implement?",
    "options": [
-    "Tag every resource in every account with a BusinessUnit tag",
-    "Move all resources into one account per business unit, including the platform",
-    "A cost category with rules mapping accounts to business units, and the platform account's CostCentre tags to business units",
-    "Export the bill to spreadsheets each month"
+    "Apply BusinessUnit tags across every account and maintain them as teams move between OUs or reorganize",
+    "Move shared platform resources into one AWS account for each business unit before grouping the charges",
+    "Map account IDs and the platform account's CostCentre tag values to units in a Billing Cost Category",
+    "Group billing by the current OU and assign the entire shared platform account to one business unit"
    ],
    "answer": [
     2
    ],
-   "explain": "A cost category maps accounts and tags to business units by rule; on a reorg you change the rules, not the resources. Re-tagging everything is huge effort repeated at every reorg; splitting the platform duplicates shared infrastructure; manual spreadsheets are error-prone."
+   "explain": "C tách shared cost theo metadata và account mapping chỉnh tập trung. A cần sửa tag khắp fleet. B di chuyển infrastructure. D không chia platform theo đơn vị."
   },
   {
    "q": "A FinOps team wants hourly cost data at resource level for all accounts, queried with SQL and joined to the company's own project database. The data must be refreshed automatically. What should the solutions architect configure?",
    "options": [
-    "Cost Explorer saved reports",
-    "A CUR 2.0 export through Data Exports to S3, queried with Athena",
-    "Monthly billing PDFs",
-    "AWS Budgets reports"
+    "Export monthly Cost Explorer group totals and load the aggregate records into the project database",
+    "Generate a CUR 2.0 export with hourly resource-level details in S3 and query it through Athena",
+    "Use CloudWatch metric streams to deliver per-resource usage measurements to an S3 delivery stream",
+    "Export CUR 2.0 at account-level daily granularity and join it to project records using Athena"
    ],
    "answer": [
     1
    ],
-   "explain": "CUR 2.0 gives hourly line items with resource IDs, refreshed automatically and queryable in Athena. Cost Explorer is interactive and aggregated, not raw line items for SQL joins; PDFs are summary documents, not data; Budgets reports track budgets, not line items."
+   "explain": "B cung cấp dòng billing theo giờ và resource, tự cập nhật. A tổng thiếu chi tiết. C có số đo usage nhưng không đủ chi phí. D thiếu giờ và resource."
   },
   {
    "q": "Eight teams share one EKS cluster, each in its own namespace, including GPU nodes used by the data science team. Finance wants to charge each team for the compute its pods actually reserved, including GPUs, without separate clusters. What should the solutions architect enable?",
    "options": [
-    "A cost allocation tag on each node",
-    "Divide the cluster cost evenly by eight",
-    "Split cost allocation data for EKS, charging back by the namespace tag",
-    "A separate account per team"
+    "Tag each EC2 worker with the cost center that originally requested the node capacity",
+    "Divide EKS charges by pod count per namespace without considering compute reservations",
+    "Enable EKS split cost allocation data and allocate pod CPU, memory, and accelerators by namespace",
+    "Move each team into its own AWS account and give it a cluster with separate GPU nodes"
    ],
    "answer": [
     2
    ],
-   "explain": "Split cost allocation data produces pod-level costs from CPU, memory and GPU reservations, tagged by namespace. Node tags are wrong because nodes run pods from many teams; an even split ignores actual usage; an account per team means separate clusters, which is ruled out."
+   "explain": "C có chi phí theo pod tránh suy từ node chung. A gom pod khác nhau theo chủ node. B bỏ chênh tài nguyên. D mất cluster chung."
   },
   {
    "q": "Four applications in one account call the same Bedrock model. Finance must charge each application's owning team for its token spend, and wants the split to appear in Cost Explorer without parsing logs. What should the solutions architect implement?",
    "options": [
-    "Move each application to its own AWS account",
-    "Parse model invocation logs nightly",
-    "Use CloudWatch token metrics grouped by model ID",
-    "Create an application inference profile per application, with an activated cost allocation tag"
+    "Create an AWS account per app and let the existing Bedrock charges appear by linked account",
+    "Parse invocation logs and aggregate input and output tokens by each application's calling role",
+    "Use CloudWatch usage metrics grouped by model ID and divide charges across its callers",
+    "Use a tagged Bedrock application inference profile per app and activate its cost tag"
    ],
    "answer": [
     3
    ],
-   "explain": "Each application's calls carry its own tag into billing, so Cost Explorer can split by application. A separate account is a large restructure just for a billing view; parsing logs is custom work the team wants to avoid; metrics by model ID merge all four applications."
+   "explain": "D tách usage vào Cost Explorer mà không cần đọc log. A đổi kiến trúc tài khoản. B phải parse. C cùng model nên không tách caller."
   },
   {
    "q": "A company has 40 teams, identified by a Team cost allocation tag, and new teams appear every quarter. Last month one team's mistake doubled its spend for a week before anyone noticed. The company wants unusual spend for any team flagged quickly, with its likely cause, without maintaining thresholds. What should the solutions architect configure?",
    "options": [
-    "A CloudWatch alarm per team",
-    "One AWS Budget per team with fixed thresholds",
-    "Cost Anomaly Detection with an AWS managed monitor on the Team tag, alert subscriptions and investigations",
-    "Monthly Cost Explorer reviews"
+    "Use CloudWatch per-team static charge alarms and maintain a separate list of tagged teams",
+    "Create one AWS Budgets threshold per Team value and notify the corresponding cost owner",
+    "Use an AWS-managed Cost Anomaly Detection monitor for the Team tag and subscribe to anomaly alerts",
+    "Review weekly Cost Explorer reports grouped by Team and investigate large month-to-date differences"
    ],
    "answer": [
     2
    ],
-   "explain": "A managed anomaly monitor learns each team's pattern, monitors new tag values automatically and gives root cause. An alarm or budget per team means 40 hand-built thresholds that grow every quarter; monthly reviews are weeks too slow."
+   "explain": "C học theo giá trị tag, tự thêm nhóm mới và đưa nguyên nhân khả dĩ. A và B cần ngưỡng từng nhóm. D chờ xem báo cáo."
   },
   {
-   "q": "A company bills four business units monthly. Enterprise Support fees and a shared networking account cannot be tagged to any one unit. Finance wants these shared costs distributed in proportion to each unit's own spend, shown in Cost Explorer. What should the solutions architect configure?",
+   "q": "A company bills four business units monthly. Enterprise Support fees and a shared networking account cannot be tagged to any one unit. Finance wants these shared costs distributed in proportion to each unit's own spend, shown in Cost Explorer. Finance can review the post-split amounts on the Cost Categories details page if the base costs remain available in Cost Explorer. What should the solutions architect configure?",
    "options": [
-    "Tag the support charges with each business unit",
-    "A separate organization per business unit",
-    "Leave shared costs unallocated",
-    "A business-unit cost category with split charge rules distributing the shared costs proportionally"
+    "Classify provider fees and the networking account under a single Cost Category value for unallocated spend",
+    "Set equal fixed split percentages for the four business units in a Cost Category rule",
+    "Group each linked account in Cost Explorer and divide shared fees by its own account-level tags",
+    "Create proportional split charge rules in Cost Categories for networking and Support allocations"
    ],
    "answer": [
     3
    ],
-   "explain": "Split charge rules distribute shared costs even, proportional or fixed, and show in Cost Explorer. Support fees are not resources and cannot carry tags; separate organizations duplicate support and networking; leaving costs unallocated means chargeback misses real costs."
+   "explain": "D phân bổ theo chi riêng trên trang Cost Categories. Cost Explorer vẫn hiển thị chi trước split. A không chia. B chia đều thay vì theo tỷ lệ. C tag không áp phân bổ cho dòng phí dùng chung."
   }
  ],
  "sections": [
@@ -672,7 +672,7 @@
    "points": [
     "**Account per team or product**: allocation without tags.",
     "**Cost categories** group accounts, tags and services into business units.",
-    "Cost category rules **apply to history**, so reorganisations do not need re-tagging.",
+    "Cost category changes apply from the start of the current month by default; choose an eligible past effective month when retroactive application is needed.",
     "Shared accounts still need tags or split rules for their costs."
    ],
    "exam": "Map accounts and tags to business units with cost categories, not by renaming tags."
@@ -755,7 +755,7 @@
    "body": "Four business units each own several accounts in their own OU, but one shared platform account hosts resources for all four and is tagged by CostCentre. Finance wants every report to show costs by business unit, and the mapping must survive future reorganisations.",
    "points": [
     "**Answer:** One cost category with rules that map the accounts to business units and map the platform account's CostCentre tags to business units.",
-    "**Why:** A cost category turns accounts and tags into business units by rule; after a reorganisation you change the rules, not the resources, and the rules apply to history. Re-tagging every resource with BusinessUnit is a huge effort that must be redone at every reorg. Splitting the platform account duplicates shared infrastructure just for an accounting view. Monthly spreadsheet exports are manual and error-prone."
+    "**Why:** A cost category turns accounts and tags into business units by rule; after a reorganisation you change the rules, not the resources, and select an eligible earlier effective date if prior periods must be recategorised. Re-tagging every resource with BusinessUnit is a huge effort that must be redone at every reorg. Splitting the platform account duplicates shared infrastructure just for an accounting view. Monthly spreadsheet exports are manual and error-prone."
    ]
   },
   {
@@ -1287,7 +1287,7 @@
       "Standard Reserved Instance",
       "1 or 3 years",
       "Steady, known configuration (up to 72% off)",
-      "Locked to family unless exchanged or sold"
+      "Locked to family; eligible Standard EC2 RIs can be sold"
      ],
      [
       "Convertible Reserved Instance",
@@ -1327,7 +1327,7 @@
     "The first step when reading a question: name the usage pattern: steady, spiky, interruptible, changing, or capacity-critical.",
     "Only then match it to the right purchase option; most real systems layer several at once.",
     "Up to **90% off** On-Demand, for spare capacity AWS can reclaim.",
-    "**Two-minute** notice, plus an earlier **rebalance recommendation**.",
+    "**Two-minute** interruption notice; a rebalance recommendation can arrive earlier but is not guaranteed.",
     "**Diversify** across many instance types and Availability Zones.",
     "**Price-capacity-optimized** allocation picks the deepest pools.",
     "Fits batch, CI, stateless web tiers, containers, checkpointed training."
@@ -1618,8 +1618,8 @@
      ],
      [
       "Family or Region will change",
-      "Compute Savings Plan or Convertible RI",
-      "Flexibility without losing the discount"
+      "Compute Savings Plan; Convertible RI only if the Region stays fixed",
+      "Compute Plans cover eligible usage across Regions; Convertible RIs cannot be exchanged across Regions"
      ],
      [
       "Must reserve capacity in an AZ",
@@ -1692,7 +1692,7 @@
   },
   {
    "heading": "S3 storage classes: the cost summary",
-   "body": "All classes have **11 nines of durability** (lose one of 10 million objects about once in 10,000 years) and spread data across at least three AZs, except One Zone-IA. What differs is **availability, price, minimum duration, minimum size and retrieval fee**. The deep dive is Lesson 4.2.",
+   "body": "The general-purpose S3 storage classes discussed here are designed for **11 nines of durability** (lose one of 10 million objects about once in 10,000 years). Regional classes store data across at least three AZs; One Zone-IA and S3 Express One Zone use one AZ. What differs is **availability, price, minimum duration, minimum size and retrieval fee**. The deep dive is Lesson 4.2.",
    "table": {
     "head": [
      "Class",
@@ -1717,7 +1717,7 @@
       "99.9%",
       "None",
       "None",
-      "Instant, no retrieval fee"
+      "Instant in automatic tiers; optional archive tiers require restore, with no retrieval fee"
      ],
      [
       "Standard-IA",
@@ -1772,7 +1772,7 @@
   {
    "heading": "Intelligent-Tiering and other S3 savings",
    "points": [
-    "**Intelligent-Tiering** moves each object between access tiers for you, charges a small monthly **monitoring and automation fee** per object, and has **no retrieval charges**.",
+    "**Intelligent-Tiering** moves eligible objects between access tiers, charges a small monthly **monitoring and automation fee** for eligible objects, and has **no retrieval charges**. Objects under 128 KB remain in Frequent Access and are not monitored.",
     "Tiers: **Frequent Access** (default), **Infrequent Access** after 30 days without access, **Archive Instant Access** after 90 days. Two optional tiers: **Archive Access** (90 to 730 inactive days) and **Deep Archive Access** (180 to 730 inactive days).",
     "**Lifecycle rules** transition or expire objects on a schedule; objects can also be moved by hand. Transition from Standard to an IA class needs the object to be at least 30 days old.",
     "**Compress** objects before storing them: fewer bytes stored and transferred.",
@@ -1858,7 +1858,7 @@
     "**Budget actions** run for you when a threshold is crossed. Three kinds: **attach an IAM policy** to a user, group or role; **attach an SCP** to an OU or account; **stop EC2 or RDS instances**.",
     "An action can run **automatically** or wait for **manual approval**, and it needs an execution role that Budgets can assume."
    ],
-   "exam": "Stop overspending automatically when a limit is crossed: Budgets with a budget action, not just an email alert.\n\nA known limit: Budgets. A surprise nobody set a threshold for: Cost Anomaly Detection. Use both.",
+   "exam": "Reduce further overspend after a detected breach: Budgets with a budget action, not just an email alert. Ordinary budget data is delayed, so this is not a real-time cap.\n\nA known limit: Budgets. A surprise nobody set a threshold for: Cost Anomaly Detection. Use both.",
    "arch": {
     "title": "Apply an SCP as a budget action",
     "slide": 594,
@@ -2540,16 +2540,16 @@
     "Rules map **accounts, tags, services and other cost categories** to values.",
     "**Split charge rules** share one cost across values: **even, proportional, or fixed**.",
     "Typical shared costs: support fees, platform accounts, untagged spend.",
-    "Visible in **Cost Explorer, Budgets and CUR**.",
+    "Cost category values are visible in **Cost Explorer, Budgets and CUR**; post-split allocations appear only on the cost category details page and its CSV export.",
     "Support fees are not resources, so they **cannot carry tags**."
    ],
    "exam": "Distribute shared costs like support fees across business units: split charge rules."
   },
   {
    "heading": "Worked scenario · Cost Visibility, Chargeback and Alerting",
-   "body": "Development accounts have a monthly limit of 20,000 dollars. The team wants a warning when spend is forecast to exceed the limit. If actual spend reaches the limit, new resources must be blocked automatically until next month.",
+   "body": "Development accounts have a monthly limit of 20,000 dollars. The team wants a warning when spend is forecast to exceed the limit. After actual spend crosses it, new launches should be blocked once the breach is detected; an operator will reverse the restriction when appropriate.",
    "points": [
-    "**Answer:** An AWS Budget with a forecasted alert, and a budget action that applies a restrictive SCP at 100% of actual spend.",
+    "**Answer:** An AWS Budget with a forecasted alert and an automatic budget action that applies a restrictive SCP after actual spend crosses the threshold. Arrange to reverse the action when appropriate; standard budget data is delayed and is not a hard cap.",
     "**Why:** This is a known limit with a forecast warning and an automatic response, which is exactly what Budgets with budget actions does. Cost Anomaly Detection flags unusual spend, not a fixed limit. A CloudWatch billing alarm alerts on actual charges only and cannot apply an SCP. A weekly Cost Explorer report is neither timely nor automatic."
    ]
   },
@@ -2680,8 +2680,8 @@
       "Reserved Instance Marketplace"
      ],
      [
-      "Cap spend automatically for one OU",
-      "Budgets with an SCP budget action"
+      "Reduce overspend after a detected budget breach",
+      "Budgets with an SCP budget action; billing updates are delayed"
      ],
      [
       "Next year's cost forecast",

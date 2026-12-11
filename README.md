@@ -8,7 +8,7 @@ Trang web tĩnh để ôn **AWS Certified Solutions Architect – Professional (
 - Nhãn **C03** đánh dấu những bài đi sâu vào chủ đề riêng của SAP‑C03. Màu trên thẻ bài học thể hiện domain dùng để tính tiến độ ôn thi.
 - Bài học có sơ đồ tương tác, bảng so sánh, ví dụ tình huống, bẫy hay gặp và câu hỏi cuối bài.
 - Flashcard lặp lại ngắt quãng (Quên / Khó / Nhớ / Dễ, phím Space và 1–4).
-- Đề luyện 15 câu mỗi domain, full mock 75 câu có đồng hồ 180 phút, đề trộn ngẫu nhiên, ôn lại câu sai. Có chế độ thi và chế độ luyện.
+- Đề luyện 40 câu mỗi domain, hai đề full mock 75 câu có đồng hồ 180 phút, đề trộn ngẫu nhiên và ôn lại câu sai. Có chế độ thi và chế độ luyện.
 - Bảng ghi chú kéo thả, ghi chú theo bài, bôi đen chữ trong bài để dán nhanh thành giấy note.
 - Tìm kiếm toàn trang (Ctrl+K hoặc `/`), giao diện sáng/tối.
 

@@ -55,8 +55,8 @@
  },
  "example": {
   "scenario": "The Payments accounts must demonstrate continuous PCI DSS compliance. Certain violations, such as S3 buckets without default encryption, must be fixed automatically. The same checks must apply to every account in the Payments OU, including new ones.",
-  "answer": "An organisation conformance pack for PCI DSS deployed to the Payments OU, with automatic remediation using Systems Manager Automation runbooks.",
-  "why": "A conformance pack bundles the framework's checks and remediations and deploys them continuously to the whole OU. Quarterly manual reviews are neither continuous nor automatic. Security Hub CSPM automation rules only change the finding's status, so the bucket stays unencrypted. GuardDuty detects threats, not configuration compliance."
+  "answer": "A custom PCI DSS conformance pack with automatic Systems Manager remediation, deployed to Payments accounts with OU-targeted auto-deploying StackSets.",
+  "why": "A custom conformance pack bundles checks and remediations; OU-targeted StackSets deploy it to current and new Payments accounts. Quarterly manual reviews are neither continuous nor automatic. Security Hub CSPM automation rules only change the finding's status, so the bucket stays unencrypted. GuardDuty detects threats, not configuration compliance."
  },
  "traps": [
   "Security Hub CSPM automation rules only triage (change severity/status, suppress); they do not fix resources. Fixing needs EventBridge + a runbook/Lambda, or Config remediation.",
@@ -75,7 +75,7 @@
  "flashcards": [
   {
    "q": "How do you deploy a framework's checks and remediation (such as PCI DSS) to a whole OU?",
-   "a": "An organisation conformance pack with remediation through Systems Manager Automation runbooks."
+   "a": "Use an OU-targeted auto-deploying StackSet for a custom conformance pack and Systems Manager remediation. Organization conformance packs target the organization with optional account exclusions."
   },
   {
    "q": "What can a Config custom rule be written in?",
@@ -115,7 +115,7 @@
   },
   {
    "q": "What is the standard automatic response chain when Inspector finds a critical CVE?",
-   "a": "Inspector finding, EventBridge rule, Systems Manager Automation runbook (AWS-RunPatchBaseline)."
+   "a": "Inspector finding, EventBridge rule and an Automation runbook that invokes the AWS-RunPatchBaseline Run Command document."
   },
   {
    "q": "How do data residency and digital sovereignty differ?",
@@ -166,132 +166,132 @@
   {
    "q": "The Payments accounts must demonstrate continuous PCI DSS compliance. Certain violations, such as S3 buckets without default encryption, must be fixed automatically, and the same checks must apply to every account in the Payments OU, including new ones. What should the solutions architect implement?",
    "options": [
-    "Quarterly manual reviews using the AWS Config console",
-    "Security Hub CSPM automation rules that mark findings as resolved",
-    "An organisation conformance pack for PCI DSS deployed to the Payments OU, with automatic remediation using Systems Manager Automation runbooks",
-    "GuardDuty enabled in every payments account"
+    "Schedule a quarterly review of PCI DSS configuration controls and create tickets for noncompliance",
+    "Use Security Hub CSPM automation to classify accepted PCI findings and change their workflow status",
+    "Deploy a PCI DSS Config conformance pack with automatic Systems Manager remediation via auto-deploying StackSets targeting Payments",
+    "Deploy AWS Config PCI DSS rules to the existing Payments accounts without adding automatic remediation actions"
    ],
    "answer": [
     2
    ],
-   "explain": "A conformance pack deploys framework checks and remediation continuously to the whole OU. Quarterly reviews are neither continuous nor automatic; automation rules only change the finding's status, so the bucket stays unencrypted; GuardDuty does not check configuration compliance."
+   "explain": "C giữ pack và sửa tự động, StackSets theo OU tự bao phủ account mới đã có Config recording. A không liên tục. B đổi trạng thái finding chứ không sửa. D thiếu tự sửa và không thêm account mới."
   },
   {
    "q": "A company runs long-lived Linux and Windows EC2 instances across 80 accounts in six Regions. Critical and important security patches must be installed weekly, seven days after release. The operations team wants one configuration rather than setup in each account and Region. What should the solutions architect recommend?",
    "options": [
-    "A maintenance window and patch group created in each account and Region",
-    "Amazon Inspector with automatic patching enabled",
-    "Rebuild every instance from a new AMI each week",
-    "A Quick Setup patch policy from the management account targeting the organisation, with baselines auto-approving those patches after seven days"
+    "Create Patch Manager maintenance windows and baseline associations in every target account and Region",
+    "Run organization Inspector scans with weekly notifications for critical and important patch findings",
+    "Build weekly EC2 Image Builder releases and replace all Linux and Windows instances after publication",
+    "Use an organization Quick Setup patch policy with weekly installs and baselines approving relevant patches after seven days"
    ],
    "answer": [
     3
    ],
-   "explain": "A patch policy is one configuration for every account and Region, with an auto-approval delay. Per-account windows mean 480 configurations to build and keep in step; Inspector finds vulnerabilities but does not install patches; weekly rebuilds suit immutable fleets, not long-lived servers."
+   "explain": "D triển khai lịch và baseline chung. A lặp cấu hình theo account và Region. B phát hiện chứ không cài bản vá. C thay host lâu dài thay vì vá tại chỗ."
   },
   {
    "q": "A company needs continuous vulnerability scanning of its EC2 fleet, its ECR container images and its Lambda functions. Some EC2 instances are vendor appliances on which the Systems Manager agent cannot be installed, and they must be scanned too. What should the solutions architect implement?",
    "options": [
-    "Amazon Inspector with EC2 hybrid scanning, so appliances are scanned agentlessly, plus ECR and Lambda scanning",
-    "GuardDuty Malware Protection for EC2 and ECR",
-    "ECR basic scanning, and Inspector Classic for EC2",
-    "AWS Config rules that check instance software versions"
+    "Enable Inspector EC2 hybrid scanning for eligible appliances and continuous ECR and Lambda scanning",
+    "Use GuardDuty Malware Protection to investigate threats on EC2 and Inspector scanning for ECR images",
+    "Enable Inspector agent-based EC2 scanning and turn on Inspector coverage for ECR and Lambda",
+    "Run periodic image scans in each ECR repository and use Config rules to inventory server software"
    ],
    "answer": [
     0
    ],
-   "explain": "Inspector uses the agent where possible and EBS snapshots where not, and covers ECR and Lambda too. Malware Protection finds malware, not known vulnerabilities; Classic has ended and basic scanning is not continuous; Config rules have no vulnerability database."
+   "explain": "A quét được cả appliance đủ điều kiện qua phương pháp agentless. B malware detection không thay quét lỗ hổng cả ba. C bỏ appliance không cài agent. D không bao phủ Lambda và lỗ hổng phần mềm trên từng appliance."
   },
   {
    "q": "A company wants to find vulnerable open-source dependencies, hard-coded secrets and insecure infrastructure-as-code templates in its application repositories. Developers should see results on pull requests, before anything is built or deployed. What should the solutions architect recommend?",
    "options": [
-    "Inspector ECR enhanced scanning of built images",
-    "AWS Config custom rules",
-    "Security Hub CSPM with the CIS standard",
-    "Amazon Inspector code security connected to the repositories"
+    "Push build artifacts to an ECR staging repository and review Inspector scan findings on the image digests",
+    "Run AWS Config managed rules after stack deployment and annotate pull requests with noncompliant resources",
+    "Use Security Hub CSPM standards to report deployment misconfigurations and IAM posture for the repository owners",
+    "Integrate Inspector code security with repositories and scan pull requests for code flaws, secrets, and IaC"
    ],
    "answer": [
     3
    ],
-   "explain": "Code security scans source, dependencies, secrets and IaC in the repository and shows results on the PR. ECR scanning runs after the image is built; Config and CSPM evaluate deployed resources, not source code."
+   "explain": "D đúng vì quét nguồn và dependency trong quá trình review trước build. A kiểm sau build. B và C kiểm tài nguyên đã triển khai thay vì source."
   },
   {
    "q": "A security team receives thousands of Security Hub CSPM findings a day. Many come from sandbox accounts where certain controls are accepted risks, while the same findings in production should be raised to critical. The team wants this handled automatically as findings arrive. What should the solutions architect configure?",
    "options": [
-    "Disable Security Hub CSPM in the sandbox accounts",
-    "A Lambda function that deletes sandbox findings nightly",
-    "Security Hub CSPM automation rules that suppress the accepted findings in sandbox accounts and raise severity in production",
-    "Separate delegated administrators for sandbox and production"
+    "Turn off the affected Security Hub CSPM controls for all sandbox accounts and leave production settings unchanged",
+    "Run a scheduled job that archives accepted sandbox findings and reviews production findings at the end of the day",
+    "Use scoped Security Hub CSPM automation rules to suppress accepted sandbox findings and raise production severity",
+    "Configure central Security Hub CSPM policies with different enabled standards and leave all finding severities unchanged"
    ],
    "answer": [
     2
    ],
-   "explain": "Automation rules adjust status and severity by account as findings arrive. Disabling CSPM loses all visibility; nightly deletion is custom code, delayed, and destroys evidence; an organisation has one delegated administrator, and it does not triage."
+   "explain": "C đúng vì rule xử lý từng finding đúng môi trường ngay khi đến. A tắt cả kết quả sandbox chưa được chấp nhận. B không xử lý lúc nhận. D không nâng severity production."
   },
   {
    "q": "A regulator requires that an EU subsidiary creates resources only in eu-central-1 and eu-west-1. Administrators must still be able to use IAM, Route 53 and CloudFront, and the rule must apply to every account in the subsidiary's OU. What should the solutions architect implement?",
    "options": [
-    "Disable all other Regions in each account settings page",
-    "An SCP on the OU denying requests where aws:RequestedRegion is not one of the two, exempting global services",
-    "An IAM policy on every role denying other Regions",
-    "An AWS Config rule that reports resources in other Regions"
+    "Disable opt-in Regions for each subsidiary account while leaving the standard AWS Regions enabled",
+    "Use an OU SCP denying other aws:RequestedRegion values and exempt required global service actions",
+    "Add a Region condition to the current workload roles and let subsidiary administrators manage IAM",
+    "Run Config rules in the subsidiary accounts and report resources created outside the approved Regions"
    ],
    "answer": [
     1
    ],
-   "explain": "A preventive SCP covers the whole OU and keeps global services working. Default Regions cannot be disabled; a per-role IAM policy can be edited or bypassed by administrators; Config only reports after creation."
+   "explain": "B chặn tập trung trên toàn OU và giữ global services. A vẫn dùng được Region chuẩn khác. C admin có thể thay policy và principal khác không bị giới hạn. D phát hiện sau create."
   },
   {
    "q": "An EU customer-service assistant uses Amazon Bedrock in eu-central-1 and needs more throughput than one Region provides at peak. Customer prompts must never be processed outside the EU, and developers must not be able to switch to a profile that could route elsewhere. What should the solutions architect implement?",
    "options": [
-    "A global cross-Region inference profile for maximum throughput",
-    "Provisioned throughput in a US Region",
-    "Direct invocation in eu-central-1 only",
-    "The EU geographic inference profile, with an SCP denying global inference profile ARNs"
+    "Use Bedrock global cross-Region inference and send all requests to a private endpoint in eu-central-1",
+    "Buy Bedrock Provisioned Throughput in us-east-1 for workload overflow while retaining the EU endpoint",
+    "Invoke the regional eu-central-1 model directly and reject bursts above its current throughput",
+    "Use the EU inference profile and block non-EU inference paths with a scoped SCP"
    ],
    "answer": [
     3
    ],
-   "explain": "The EU profile adds capacity across EU Regions, and the SCP blocks global profiles. A global profile can route outside the EU; US throughput processes EU prompts in the US; direct invocation in one Region keeps data in the EU but does not add throughput."
+   "explain": "D đúng vì tăng đích xử lý hợp lệ và dùng guardrail ngăn cấu hình ngoài EU. A private endpoint không đổi đích global. B xử lý ở Mỹ. C không giải quyết throughput đỉnh."
   },
   {
    "q": "A German public-sector customer requires that a workload runs on infrastructure operated and supported only by EU residents, managed by EU legal entities, and independent of AWS's other Regions. Customer-created metadata, such as IAM roles and tags, must also stay in the EU. What should the solutions architect recommend?",
    "options": [
-    "Use eu-central-1 with an SCP Region deny",
-    "Deploy the workload in the AWS European Sovereign Cloud",
-    "Use eu-central-1 with an external key store",
-    "Use AWS Outposts in a German colocation facility"
+    "Deploy in eu-central-1 and use a Region-deny SCP to keep service APIs in Germany",
+    "Use AWS European Sovereign Cloud for its separate EU operational and metadata boundary",
+    "Use a standard EU Region and keep the customer encryption material in an external key store in Germany",
+    "Run AWS Outposts in Germany with control-plane dependencies in a standard AWS Region"
    ],
    "answer": [
     1
    ],
-   "explain": "Operators, legal entities and independence are sovereignty keywords: European Sovereign Cloud (separate partition, EU-resident operations, EU metadata). A Region deny is residency only; XKS controls only keys; Outposts is only the location of hardware and is still managed from its parent Region."
+   "explain": "B đáp ứng cả nhân sự, pháp nhân, metadata và độc lập. A chỉ đặt ranh giới Region. C giữ key, không tách tác nghiệp hay metadata. D vẫn phụ thuộc Region chuẩn."
   },
   {
    "q": "A health-logistics service handles protected health information in the US. The compliance team must sign a business associate addendum with AWS, and external auditors also want AWS's current SOC 2 and ISO 27001 reports. Where should the compliance team obtain these?",
    "options": [
-    "A Config conformance pack for HIPAA",
-    "Security Hub CSPM, enabled with the relevant standard",
-    "A support case requesting the documents",
-    "AWS Artifact, for both the agreement and the reports"
+    "Use a Config conformance pack to export resource configuration evidence for HIPAA controls",
+    "Export Security Hub CSPM standards results for the workload and provide those to external auditors",
+    "Open a support case for one-time assistance locating security evidence and compliance contacts",
+    "Obtain the BAA through AWS Artifact Agreements and the current SOC 2 and ISO reports through Artifact Reports"
    ],
    "answer": [
     3
    ],
-   "explain": "AWS Artifact provides self-service agreements (BAA) and AWS compliance reports. Conformance packs and CSPM only evaluate your own configuration; a support case is unnecessary."
+   "explain": "D đúng vì cung cấp cả nơi ký hợp đồng và tải báo cáo AWS phát hành. A và B chỉ cung cấp kết quả tài nguyên của khách. C support case không thay chức năng ký và kho báo cáo."
   },
   {
    "q": "A financial regulator requires a credit-decision assistant to keep, for ten years, a record of who invoked the model, the full prompt and response, and whether a guardrail blocked or masked content. Records must be impossible to alter or delete, even by administrators. What should the solutions architect implement?",
    "options": [
-    "CloudWatch Logs in the workload account with ten-year retention",
-    "An organisation CloudTrail trail only",
-    "Application logs written to DynamoDB with point-in-time recovery",
-    "CloudTrail plus model invocation logging, including guardrail results, delivered to the log archive account in S3 with Object Lock in compliance mode"
+    "Maintain ten-year retention on CloudWatch Logs groups containing prompts, responses, and guardrail events in each workload account",
+    "Record Bedrock API activity in an organization CloudTrail trail and deliver it to a compliance-locked S3 archive",
+    "Archive model inputs and outputs in locked S3 storage while discarding caller identities and guardrail traces",
+    "Correlate CloudTrail, invocation logs, and recorded guardrail outcomes and archive them in ten-year S3 compliance mode"
    ],
    "answer": [
     3
    ],
-   "explain": "You need who (CloudTrail), what and the guardrail outcome (invocation logging), in immutable storage outside the workload account. Local CloudWatch Logs can be deleted by administrators; DynamoDB is mutable and depends on code; CloudTrail alone lacks the prompt, response and guardrail result."
+   "explain": "D đúng vì hợp nhất danh tính, nội dung và kết quả kiểm rồi khóa bất biến. A admin vẫn có thể sửa retention hoặc xóa group. B thiếu prompt, response và kết quả guardrail. C thiếu actor và hành động guardrail."
   }
  ],
  "sections": [
@@ -727,7 +727,7 @@
      [
       "Trait",
       "Drift between nodes is possible",
-      "No drift between nodes"
+      "Image baseline is consistent; running nodes can still drift"
      ]
     ]
    },
@@ -743,7 +743,7 @@
     "rows": [
      [
       "Framework checks and fixes in every account",
-      "Organisation conformance pack"
+      "Custom conformance pack via OU-targeted StackSets"
      ],
      [
       "Patch everything, many accounts and Regions",
@@ -830,7 +830,7 @@
      ],
      [
       "CloudFront",
-      "Edge caches worldwide; use geo restriction or avoid"
+      "Edge caches can be worldwide; geo restriction controls viewer locations, not cache residency. Avoid edge caching when residency cannot be met."
      ]
     ]
    },
@@ -880,7 +880,7 @@
    "points": [
     "**Who did what**: organisation CloudTrail, including Bedrock and AgentCore calls.",
     "**What was said**: Bedrock model invocation logging to S3.",
-    "**What was blocked**: the guardrail trace, returned in the logged response.",
+    "**What was blocked**: enable and retain the guardrail trace for supported operations, and verify that the logging path captures it.",
     "**Tamper-proof retention**: S3 Object Lock in compliance mode.",
     "**Separate account**: the log archive, outside workload administrators' reach."
    ],
@@ -966,7 +966,7 @@
    "body": "A regulator requires that an EU subsidiary creates resources only in eu-central-1 and eu-west-1. Administrators must still be able to use IAM, Route 53 and CloudFront, and the rule must apply to every account in the subsidiary's OU.",
    "points": [
     "**Answer:** An SCP on the OU denying requests where aws:RequestedRegion is not one of the two Regions, exempting global services.",
-    "**Why:** An SCP is preventive, applies to every principal in the OU, and keeps global services working. Disabling Regions only works for opt-in Regions; default Regions cannot be disabled. A per-role IAM policy can be edited or bypassed by administrators. An AWS Config rule only reports after creation and does not prevent it."
+    "**Why:** An SCP is preventive for member-account principals in the OU, except service-linked roles, and keeps exempted global services working. Disabling Regions only works for opt-in Regions; default Regions cannot be disabled. A per-role IAM policy can be edited or bypassed by administrators. An AWS Config rule only reports after creation and does not prevent it."
    ]
   },
   {

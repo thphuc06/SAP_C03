@@ -29,7 +29,7 @@
   "steps": [
    {
     "title": "API call",
-    "text": "A user or service makes an API call in any member account; CloudTrail records it as a management event.",
+    "text": "A user or service makes a supported management API call in a member account; CloudTrail records it as a management event.",
     "icon": "AWS-Organizations",
     "zone": "Member accounts"
    },
@@ -62,7 +62,7 @@
  "example": {
   "scenario": "A payments company runs an NGINX web fleet behind a Network Load Balancer (TCP). Auditors require that the TLS private key is held in a FIPS 140-2 Level 3 single-tenant device that the company administers, and that the key never exists in plaintext on an instance. The database password must also be rotated every 30 days with the least effort.",
   "answer": "CloudHSM cluster in two AZs with SSL offload on the NGINX servers, and Secrets Manager rotation for the database credentials.",
-  "why": "A dedicated, customer-administered HSM with the key never leaving it is CloudHSM; NGINX supports offload. ACM on an ALB would be simplest but the key is then AWS-managed and traffic terminates at the ALB. A KMS key cannot hold a TLS private key for NGINX. For the password, Secrets Manager provides scheduled rotation with an AWS-supplied Lambda for RDS; Parameter Store has no built-in rotation."
+  "why": "A dedicated, customer-administered HSM with the key never leaving it is CloudHSM; NGINX supports offload. ACM on an ALB would be simplest but the key is then AWS-managed and traffic terminates at the ALB. A KMS key cannot hold a TLS private key for NGINX. For the password, Secrets Manager supports scheduled Lambda rotation, or RDS-managed rotation for eligible master credentials; Parameter Store has no built-in rotation."
  },
  "traps": [
   "CloudTrail event history shows 90 days of management events only. Data events and anything older need a trail, and data events must be switched on.",
@@ -89,7 +89,7 @@
   },
   {
    "q": "What does CloudTrail Insights detect?",
-   "a": "Unusual write management activity versus a baseline (API call rate or error rate); results go to the console, S3 and EventBridge."
+   "a": "Unusual API call or error rates against a baseline; supported management and data event Insights require appropriate logging and configuration."
   },
   {
    "q": "How do you prove CloudTrail log files were not altered?",
@@ -97,7 +97,7 @@
   },
   {
    "q": "How often does a trail deliver to S3, and what is the fastest way to react to a call?",
-   "a": "About every 5 minutes (up to about 15). EventBridge is the fastest, most reactive path."
+   "a": "Typically about every 5 minutes, without a guaranteed upper bound. EventBridge is the more reactive path."
   },
   {
    "q": "Where is an organization trail created, and what does it cover?",
@@ -133,7 +133,7 @@
   },
   {
    "q": "Secrets Manager or Parameter Store for automatic password rotation?",
-   "a": "Secrets Manager (Lambda rotation, AWS-provided for RDS, Redshift, DocumentDB). Parameter Store needs you to build it."
+   "a": "Secrets Manager supports Lambda rotation and service-managed rotation for eligible secrets. Parameter Store needs a custom solution."
   },
   {
    "q": "What does cross-account secret sharing need?",
@@ -181,7 +181,7 @@
   },
   {
    "q": "When do you call CloudHSM directly instead of through KMS?",
-   "a": "When the application does its own crypto (PKCS#11, JCE, OpenSSL): TLS offload, Oracle TDE, code signing; there is no native AWS service integration."
+   "a": "When the application does its own crypto (PKCS#11, JCE, OpenSSL): TLS private-key operations, Oracle TDE or code signing; check service-specific integrations separately."
   },
   {
    "q": "When do you use multi-Region keys?",
@@ -204,134 +204,134 @@
   {
    "q": "A security team needs an automatic reaction within moments whenever any user in any account attaches the AdministratorAccess policy to an IAM principal: the policy must be detached and the team notified. The company already runs an organization trail. What is the best way to build this?",
    "options": [
-    "Query the S3 trail bucket with Athena every hour and run a Lambda function for new rows",
-    "Create an EventBridge rule that matches the IAM attach-policy API calls recorded by CloudTrail and invokes a remediation Lambda function plus an SNS topic",
-    "Create a CloudWatch Logs metric filter and an alarm that emails the team",
-    "Turn on CloudTrail Insights and wait for an anomaly"
+    "Query the centralized CloudTrail S3 prefix with Athena each hour and invoke a Lambda function for new matches",
+    "Match CloudTrail IAM policy attachments in EventBridge and invoke Lambda to detach AdministratorAccess and notify SNS",
+    "Match attachment log records with a CloudWatch Logs metric filter and send an SNS alert",
+    "Use CloudTrail Insights to identify spikes in IAM operations and start a remediation workflow on anomalies"
    ],
    "answer": [
     1
    ],
-   "explain": "EventBridge is the fastest and most reactive way to respond to a specific API call, and it can invoke Lambda for remediation. Hourly Athena queries are too slow. A metric filter and alarm can count and alert but is built for rates and anomalies, not a single call with automated remediation. Insights detects unusual patterns, not a specific known action."
+   "explain": "B đúng vì lọc đúng API và chính sách, xử lý từng event rồi báo. A trễ đến lần poll tiếp theo. C không detach. D anomaly không khớp mọi lần gắn policy."
   },
   {
    "q": "A bank must keep API activity from 80 accounts for seven years, show that logs were not modified, and let auditors query them with SQL. It is a new AWS customer and wants the least administration. What should the architect design?",
    "options": [
-    "Per-account event history, exported monthly by hand",
-    "CloudTrail Lake event data stores in every account",
-    "A CloudWatch Logs group in each account with a seven-year retention setting",
-    "An organization trail delivering to a central S3 bucket in a log archive account with SSE-KMS, Object Lock, log file validation and lifecycle to Glacier, queried with Athena"
+    "Export event histories through scheduled jobs into log buckets owned by the source accounts and query them with Athena",
+    "Create organization CloudTrail Lake data stores for API events and use their SQL editor for audit queries",
+    "Collect all account trails into CloudWatch Logs with long retention and query their events in Logs Insights",
+    "Send an organization trail to a locked central S3 archive with validation and lifecycle, and query it in Athena"
    ],
    "answer": [
     3
    ],
-   "explain": "An organization trail covers all accounts automatically; Object Lock and integrity validation give tamper evidence; lifecycle controls cost; Athena provides SQL. Event history lasts 90 days. CloudTrail Lake is closed to new customers. Per-account log groups are scattered, not tamper-proof, and not SQL-friendly."
+   "explain": "D đúng vì log validation kiểm toàn vẹn, Object Lock giữ log và Athena hỗ trợ SQL. A event history không bao phủ mọi loại event cần. B CloudTrail Lake không mở cho khách mới trong bối cảnh này. C Logs Insights không cung cấp bằng chứng log file đã xác thực."
   },
   {
    "q": "A regulation requires that the key material for an encryption key is generated by the company's own HSM and imported into AWS, and that the key is replaced once a year. Which approach meets this with AWS KMS?",
    "options": [
-    "Create a KMS key with EXTERNAL origin, import the key material, and each year create a new key, import new material and repoint the alias",
-    "Create a KMS key with EXTERNAL origin and turn on automatic rotation",
-    "Use an AWS managed key, which rotates every year",
-    "Create a CloudHSM custom key store key and import material into it"
+    "Each year, import company-generated key material into a new EXTERNAL KMS key and move the alias",
+    "Use a symmetric KMS key with AWS_KMS origin and configure its automatic rotation to run every year",
+    "Use an AWS managed service key with its AWS-controlled annual material rotation",
+    "Generate a new KMS symmetric key in an AWS CloudHSM key store and repoint the alias annually"
    ],
    "answer": [
     0
    ],
-   "explain": "Imported (EXTERNAL) material cannot be rotated automatically, so rotation is a manual replacement behind an alias. Option B is not supported. AWS managed keys use AWS-generated material. Imported material cannot be used in a custom key store."
+   "explain": "A đúng vì material tạo ở HSM của công ty rồi import, alias chuyển khóa mới. B và C material do AWS sinh. D tạo material trong custom store ở AWS thay vì import từ HSM nguồn."
   },
   {
    "q": "An application runs in us-east-1 and eu-west-1 and encrypts records client-side before writing them to a DynamoDB global table. A record written in one Region must be decrypted in the other, without cross-Region KMS calls and without re-encrypting. What should be used?",
    "options": [
-    "A separate customer managed key in each Region, re-encrypting on replication",
-    "The AWS managed key aws/dynamodb in both Regions",
-    "A multi-Region KMS key with a replica in eu-west-1",
-    "A single KMS key in us-east-1 called from both Regions"
+    "Use unrelated regional KMS keys and decrypt and re-encrypt each replicated record in the destination",
+    "Encrypt records client-side with separate regional customer keys and save the encryption Region beside each record",
+    "Create a multi-Region KMS key and use the related key replica to decrypt in the other Region",
+    "Use the us-east-1 KMS key to decrypt in both applications by invoking its regional API"
    ],
    "answer": [
     2
    ],
-   "explain": "A multi-Region key shares key ID and key material across Regions, so ciphertext made in one Region decrypts in another locally. Separate keys cannot decrypt each other's data. AWS managed keys are per Region and cannot be shared. Calling one Region's key from the other adds latency, cost and a cross-Region dependency."
+   "explain": "C đúng vì key liên quan chia sẻ material và giải mã cục bộ cùng ciphertext. A cần mã hóa lại. B key không liên quan không giải được ciphertext. D gọi KMS xuyên Region."
   },
   {
    "q": "A production account stores database credentials that must be rotated every 30 days. A Lambda function in a development account must read the current value. Which design is correct?",
    "options": [
-    "Parameter Store standard SecureString with the aws/ssm key, shared with the dev account",
-    "Secrets Manager with rotation, encrypted with a customer managed KMS key; a resource policy on the secret and the key policy both allow the dev role",
-    "Secrets Manager using the default aws/secretsmanager key, with a resource policy for the dev role",
-    "Copy the secret value to the dev account every 30 days with a script"
+    "Share an advanced Parameter Store SecureString encrypted by a customer key with the development account",
+    "Rotate the production secret in Secrets Manager and authorize the dev role through the secret, KMS, and IAM policies",
+    "Rotate the Secrets Manager secret with aws/secretsmanager and grant external reads in the secret resource policy",
+    "Rotate the production secret on a schedule and synchronize a copy into the development account with Lambda"
    ],
    "answer": [
     1
    ],
-   "explain": "Secrets Manager gives built-in rotation, and cross-account access needs both the secret's resource policy and a customer managed KMS key that allows the other account to decrypt. The default managed key cannot be shared, so option C fails. Parameter Store has no built-in rotation and standard parameters cannot be shared. A copying script is unnecessary operational work."
+   "explain": "B đúng vì Lambda đọc secret gốc qua quyền liên tài khoản và KMS có thể cấp giải mã. A Parameter Store không phối hợp rotation DB tích hợp như Secrets Manager. C khóa AWS quản lý không cấp giải mã chéo account. D bản sao có thể trễ sau rotation."
   },
   {
    "q": "A SaaS provider serves HTTPS for 20 customer domains from one Application Load Balancer. Certificates must renew automatically with minimal operations. Which TWO actions should the architect take?",
    "options": [
-    "Request an ACM public certificate for each domain and validate with DNS records",
-    "Add all the certificates to the HTTPS listener so SNI selects the right one",
-    "Replace the ALB with a Classic Load Balancer with one listener per domain",
-    "Buy certificates from a vendor and import them into ACM, relying on automatic renewal",
-    "Deploy 20 Application Load Balancers, one per domain"
+    "Request ACM public certificates and retain DNS-validation records for renewal",
+    "Add the certificates to the ALB HTTPS listener certificate list for SNI",
+    "Use a Classic Load Balancer with a separate listener port for each certificate",
+    "Import externally issued certificates into ACM and attach them to the ALB HTTPS listener",
+    "Create an ALB per customer domain and use ACM public certificates with DNS validation"
    ],
    "answer": [
     0,
     1
    ],
-   "explain": "ACM public certificates with DNS validation renew automatically, and an ALB listener can hold many certificates with SNI choosing the match. Imported certificates are not renewed by ACM. A Classic Load Balancer does not support SNI. Twenty load balancers add cost and management for no benefit."
+   "explain": "A và B giữ một ALB, chọn theo SNI và gia hạn ACM. C tách cổng thay vì dùng HTTPS cùng listener. D chứng chỉ import không tự gia hạn bởi ACM. E tốn nhiều ALB."
   },
   {
    "q": "A company encrypts customs records in S3 with SSE-KMS using an AWS managed key. A new regulation requires the key material to rotate every 180 days, with no re-encryption of existing objects and no application change. What should be done?",
    "options": [
-    "Keep the AWS managed key and set its rotation period to 180 days",
-    "Switch to a customer managed key with automatic rotation set to 180 days",
-    "Create a new key every 180 days and re-encrypt all objects with S3 Batch Operations",
-    "Import key material into a customer managed key and enable automatic rotation"
+    "Keep the AWS managed service key for S3 uploads under its AWS-controlled rotation schedule",
+    "Use a customer managed symmetric KMS key and set automatic material rotation to 180 days",
+    "Create a customer managed key every 180 days and rewrite all existing objects with S3 Batch Operations",
+    "Import one key into AWS KMS and rotate by re-encrypting S3 objects to new external keys"
    ],
    "answer": [
     1
    ],
-   "explain": "A custom period is supported on customer managed keys with KMS-generated material, and old versions still decrypt existing objects. AWS managed keys rotate yearly and cannot be changed. A new key plus re-encryption breaks the ban on re-encrypting. Imported material has no automatic rotation."
+   "explain": "B đúng cho ghi mới vì đổi material dưới cùng KMS key và không cần xử lý lại object. A không đổi kỳ của AWS managed key. C và D đều mã hóa lại. Nếu quy định áp cả object hiện hữu vốn dùng khóa khác, cần xử lý riêng chúng vì đổi khóa bucket không đổi key của object cũ."
   },
   {
    "q": "A banking regulator requires a payments subsidiary to keep encryption keys in a single-tenant HSM that only the company administers. The subsidiary still wants SSE-KMS for S3 and KMS encryption for EBS and RDS. What is recommended?",
    "options": [
-    "A KMS custom key store backed by a CloudHSM cluster that the company administers",
-    "A standard customer managed KMS key, because it already uses FIPS-validated HSMs",
-    "CloudHSM used directly, with client-side encryption in each application",
-    "An external key store pointing to an on-premises HSM"
+    "Back a KMS custom key store with the company's AWS CloudHSM cluster and select its keys in the services",
+    "Use a standard customer managed KMS key in the AWS KMS shared HSM fleet with restricted key policies",
+    "Integrate each application with the CloudHSM client and encrypt before handing data to the AWS storage services",
+    "Use a KMS external key store backed by a provider-operated HSM service shared across tenants"
    ],
    "answer": [
     0
    ],
-   "explain": "A custom key store gives a dedicated HSM the company controls behind the KMS API that services use. Standard KMS is validated but multi-tenant and AWS-administered. CloudHSM directly is single-tenant but loses SSE-KMS and native encryption. An external key store adds an on-premises dependency the requirement does not ask for."
+   "explain": "A đúng vì storage gọi KMS trong khi công ty quản HSM dành riêng. B HSM chuẩn do AWS quản. C chuyển sang mã hóa client thay vì dùng native service encryption. D không có HSM riêng do công ty quản."
   },
   {
    "q": "A European customer requires that the company's encryption key never exist inside AWS, and that the company can make data unreadable to AWS at any time by revoking access to the key. The data stays in S3 with SSE-KMS. Which design meets this?",
    "options": [
-    "A customer managed key with imported key material, deleted when access must end",
-    "A KMS custom key store backed by CloudHSM",
-    "A customer managed key whose key policy denies AWS service principals",
-    "A KMS external key store connected to the company's own HSM outside AWS"
+    "Import company HSM material into a customer managed KMS key and remove it from KMS when access must cease",
+    "Keep the material inside an AWS CloudHSM-backed custom KMS key store and disconnect the store on demand",
+    "Use a standard KMS key with a key policy requiring approval for data use through the S3 service",
+    "Configure KMS external key store backed by the company HSM and control access at the outside proxy"
    ],
    "answer": [
     3
    ],
-   "explain": "An external key store keeps the material in the company's HSM; disconnecting stops all decryption. Imported material still has a copy in KMS while in use. A CloudHSM key store is dedicated hardware but still inside AWS. A key policy denying service principals breaks SSE-KMS because S3 needs KMS to decrypt."
+   "explain": "D đúng vì material ngoài AWS và có thể cắt quyền qua proxy. A nhập material vào KMS. B HSM nằm trong AWS. C policy không giữ material ngoài AWS."
   },
   {
    "q": "A partner API sits behind an Application Load Balancer. Each partner system must authenticate with a client certificate before requests reach the application. The certificates are issued by the company and are short-lived, so a leaked certificate expires within days. What should be implemented?",
    "options": [
-    "An ACM public certificate issued to each partner",
-    "Self-signed certificates checked in the application code",
-    "A Network Load Balancer with TLS passthrough and no validation",
-    "AWS Private CA in short-lived certificate mode, with ALB mutual TLS verify mode using a trust store"
+    "Issue private certificates and have the backend validate the client certificate after the ALB forwards traffic",
+    "Use ALB mutual TLS verify with a trust store but keep a multi-year lifetime on the partner leaf certificates",
+    "Use ALB mutual TLS passthrough and validate the certificate chain in the application's authentication code",
+    "Issue short-lived client certs with AWS Private CA and set ALB mutual TLS verify with a trust store"
    ],
    "answer": [
     3
    ],
-   "explain": "Private CA issues short-lived, company-issued certificates, and ALB verify mode checks them at the edge before requests reach the application. An ACM public certificate is a server certificate for your domain, not a client identity. Self-signed certificates checked in code let requests reach the application first. NLB passthrough validates nothing."
+   "explain": "D đúng vì ALB kiểm trước khi tới app và cert hết hạn ngắn. A và C kiểm tại ứng dụng. B cert bị lộ còn dùng được lâu."
   }
  ],
  "sections": [
@@ -348,7 +348,7 @@
      [
       "Management events",
       "Control-plane actions on resources: IAM AttachRolePolicy, EC2 CreateSubnet, CloudTrail CreateTrail. Can be split into Read and Write.",
-      "Logged by every trail"
+      "Logged by default; event selectors can change this"
      ],
      [
       "Data events",
@@ -357,7 +357,7 @@
      ],
      [
       "Insights events",
-      "Unusual patterns in write management activity compared with a learned baseline.",
+      "Unusual API call or error rates against a learned baseline; management and data events have distinct configuration requirements.",
       "Off; extra charge"
      ]
     ]
@@ -507,7 +507,7 @@
   },
   {
    "heading": "Insights and retention",
-   "body": "**CloudTrail Insights** builds a baseline from normal management events, then continuously analyses write events to find anomalies. Typical findings are over-provisioning of resources, service limits being hit, bursts of IAM actions and gaps in periodic maintenance activity. The two insight types are API call rate and API error rate.",
+   "body": "**CloudTrail Insights** builds a baseline from configured management or data events, then detects unusual API call or error rates. Typical findings are over-provisioning of resources, service limits being hit, bursts of IAM actions and gaps in periodic maintenance activity. The two insight types are API call rate and API error rate.",
    "points": [
     "Insights events appear in the CloudTrail console, are written to the trail's S3 bucket, and raise an **EventBridge** event so you can automate a response.",
     "CloudTrail Event history shows **90 days of management events** in the selected Region. For longer retention or to retain data events and Insights events, configure the trail to capture and deliver the relevant events to S3 and query with **Athena**. Use S3 Lifecycle to manage storage costs.",
@@ -518,7 +518,7 @@
    "arch": {
     "title": "CloudTrail Insights and event retention",
     "slide": 82,
-    "caption": "CloudTrail Insights continuously analyzes management write events for anomalies while trails archive events beyond 90 days in S3 for Athena queries.",
+    "caption": "CloudTrail Insights analyzes configured management or data events for anomalies while trails archive events beyond 90 days in S3 for Athena queries.",
     "w": 18.4,
     "h": 7.0,
     "groups": [],
@@ -636,8 +636,8 @@
     ],
     "steps": [
      {
-      "title": "Baseline and analyze management write events",
-      "text": "CloudTrail Insights builds a baseline from normal management events and continuously analyzes write events for unusual patterns.",
+      "title": "Baseline and analyze configured event activity",
+      "text": "CloudTrail Insights builds a baseline and analyzes supported management or data events for unusual API call or error rates.",
       "nodes": [
        "mgmt",
        "ins"
@@ -673,8 +673,8 @@
       ]
      },
      {
-      "title": "Retain Management, Data, and Insights events for 90 days",
-      "text": "CloudTrail retains events natively for 90 days; log trails to Amazon S3 to keep historical records beyond that window.",
+      "title": "Retain management event history for 90 days",
+      "text": "CloudTrail Event history retains management events for 90 days. Configure a trail to capture and retain selected management, data and Insights events in S3.",
       "nodes": [
        "data",
        "ct",
@@ -734,7 +734,7 @@
      ],
      [
       "SNS notification",
-      "Message for each log file delivered; S3 events can also feed SQS, SNS or Lambda"
+      "Delivery notification can list one or more log files; S3 events can also feed SQS, SNS or Lambda"
      ]
     ]
    },
@@ -1195,7 +1195,7 @@
     "rows": [
      [
       "EventBridge",
-      "Fastest and most reactive; a rule can match any API call recorded by CloudTrail",
+      "Typically the most reactive path for supported events; configure logging and match the appropriate EventBridge event",
       "Automatic reaction: Lambda, SNS, Step Functions, remediation"
      ],
      [
@@ -1593,7 +1593,7 @@
        "x": 3.0,
        "y": 8.4,
        "w": 8.4,
-       "text": "At least 2 active HSMs required. Dedicated FIPS 140-2 Level 3 HSMs (vs. KMS Level 2); cryptographic operations execute inside the HSMs."
+       "text": "At least 2 active HSMs required. Dedicated CloudHSM devices perform cryptographic operations; verify the applicable FIPS validation for the chosen HSM and mode."
       }
      ],
      "steps": [
@@ -1722,7 +1722,7 @@
        "x": 0.6,
        "y": 5.5,
        "w": 8.0,
-       "text": "256-bit symmetric key only (no asymmetric, no CloudHSM custom key store, no automatic rotation). You own external key security, availability, and durability."
+       "text": "This example imports a 256-bit symmetric key. KMS also supports eligible HMAC and asymmetric imports; custom key stores and automatic rotation are unavailable for imported material."
       }
      ],
      "steps": [
@@ -2209,7 +2209,7 @@
   },
   {
    "heading": "AWS Secrets Manager",
-   "body": "**Secrets Manager** is built for secrets such as database passwords and API keys. Its signature feature is **automatic rotation every N days** using a Lambda function that generates the new secret and updates the target. It supports RDS (all engines), Aurora, Redshift and DocumentDB natively; other targets use a custom Lambda function.",
+   "body": "**Secrets Manager** is built for secrets such as database passwords and API keys. Its signature feature is **scheduled rotation**. Many secrets use Lambda rotation; supported services including RDS and Aurora can manage master credentials without a customer Lambda function.",
    "points": [
     "Values are always encrypted with KMS, and a secret can hold up to about 64 KB. A secret has versions with staging labels (current, previous, pending).",
     "**Resource-based policy** controls access, including cross-account.",
@@ -2997,7 +2997,7 @@
   },
   {
    "heading": "CloudHSM, and CloudHSM versus KMS",
-   "body": "**KMS** means AWS manages the encryption software and the key service. **CloudHSM** means AWS provisions **dedicated, tamper-resistant hardware** (an HSM) in your VPC and you manage the keys and users yourself; AWS cannot see or recover them. IAM only controls the cluster (create, delete); the HSM users and keys are managed with the CloudHSM client software. A cluster is **multi-AZ**; add HSMs in several AZs for availability, with at least two for a production cluster. It has no free tier and supports symmetric and asymmetric keys. It is a good fit for **SSE-C** style requirements, Redshift encryption, and TLS offload.",
+   "body": "**KMS** means AWS manages the encryption software and the key service. **CloudHSM** means AWS provisions **dedicated, tamper-resistant hardware** (an HSM) in your VPC and you manage the keys and users yourself; AWS cannot see or recover them. IAM only controls the cluster (create, delete); the HSM users and keys are managed with the CloudHSM client software. A cluster is **multi-AZ**; add HSMs in several AZs for availability, with at least two for a production cluster. It has no free tier and supports symmetric and asymmetric keys. It is a fit for **SSE-C** style requirements and TLS private-key operations. Redshift direct HSM integration has a CloudHSM Classic compatibility restriction; verify the target integration.",
    "table": {
     "head": [
      "",
@@ -3274,7 +3274,7 @@
       [
        "Service integration",
        "S3, EBS, RDS use it through KMS; KMS policies, grants, CloudTrail",
-       "No native AWS service integration"
+       "Most managed-service encryption uses KMS integration; Redshift documents a separate CloudHSM Classic integration"
       ],
       [
        "Interface / algorithms",

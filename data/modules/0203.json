@@ -62,7 +62,7 @@
  "example": {
   "scenario": "A retailer runs a public storefront through CloudFront and an ALB, spread over 60 accounts in an organization. It has suffered HTTP floods from changing IP addresses, and analysts want the same protection applied automatically to every new account. Static assets sit in S3 and must be readable only through CloudFront; a compliance team also wants every threat finding visible in one place.",
   "answer": "CloudFront with WAF (rate-based and managed rules) and Shield Advanced for the distribution and ALB, deployed through Firewall Manager; S3 bucket locked to CloudFront with origin access control; GuardDuty with a delegated administrator feeding Security Hub.",
-  "why": "Rate-based rules and managed rule groups are the WAF answer to layer 7 floods from rotating IPs; blocking one IP in a NACL fails because the ALB only sees CloudFront. Shield Advanced adds the response team and cost protection. Firewall Manager is what pushes the same policies to new and existing accounts. A bucket policy that trusts only the CloudFront origin access control closes the S3 path. GuardDuty needs no agents and, with a delegated administrator, covers all accounts; Security Hub gives the single view. Config rules would only detect, and Detective is for investigation, not detection."
+  "why": "Rate-based rules and managed rule groups are the WAF answer to layer 7 floods from rotating IPs; blocking one IP in a NACL fails because the ALB only sees CloudFront. Shield Advanced adds the response team and cost protection. Firewall Manager is what pushes the same policies to new and existing accounts. A bucket policy that trusts only the CloudFront origin access control closes the S3 path. GuardDuty foundational sources need no agent and, with a delegated administrator, can cover organization accounts; Security Hub gives the single view. Config rules would only detect, and Detective is for investigation, not detection."
  },
  "traps": [
   "Security groups cannot deny. To block an address use a NACL (subnet level, or behind an NLB) or WAF (behind an ALB or CloudFront).",
@@ -145,7 +145,7 @@
   },
   {
    "q": "How does EC2 Instance Connect authorise SSH?",
-   "a": "SendSSHPublicKey pushes a one-time key valid for 60 seconds, controlled by IAM and logged in CloudTrail; port 22 must allow the service's IP range."
+   "a": "SendSSHPublicKey pushes a key valid for 60 seconds, controlled by IAM and logged in CloudTrail. Allow SSH from the actual connection source: the service prefix for console access, or the client or endpoint for other paths."
   },
   {
    "q": "Security Hub versus Detective?",
@@ -181,7 +181,7 @@
   },
   {
    "q": "What is Bedrock invocation logging's default state, and where does it log?",
-   "a": "Off by default, configured per account and Region; destinations are S3, CloudWatch Logs or both; large or binary data over 100 KB goes to S3 only."
+   "a": "Off by default, configured per account and Region; destinations are S3, CloudWatch Logs or both; binary data and JSON bodies over 100 KB require S3 for full payload delivery."
   },
   {
    "q": "Can CloudTrail audit Bedrock prompts and responses?",
@@ -193,154 +193,154 @@
   },
   {
    "q": "How are S3 buckets, KMS keys and SQS queues shared across accounts?",
-   "a": "With resource-based policies (not through RAM)."
+   "a": "S3 buckets and SQS queues use resource-based policies; KMS keys can also be shared using RAM, which creates an AWS_RAM key policy."
   }
  ],
  "quiz": [
   {
    "q": "A security policy states that every object in a bucket must be encrypted with a specific customer managed KMS key and that no request may use plain HTTP. Some developers' tools upload without any encryption header. What should the architect implement?",
    "options": [
-    "Enable SSE-S3 default encryption and rely on developers to use HTTPS",
-    "A bucket policy that denies PutObject unless the request uses SSE-KMS with that key, plus a deny when aws:SecureTransport is false",
-    "A CloudTrail alarm that notifies the team of unencrypted uploads",
-    "An IAM policy on one team's role requiring HTTPS"
+    "Set default SSE-KMS encryption to the named key and let uploaders override encryption in request headers",
+    "Deny uploads missing the specified SSE-KMS key and reject requests when aws:SecureTransport is false",
+    "Enforce TLS in the bucket policy and require an SSE-KMS algorithm header without checking its key ID",
+    "Deny uploads not specifying the named customer managed key and apply no transport condition to object reads"
    ],
    "answer": [
     1
    ],
-   "explain": "Only a bucket-policy Deny applies to every caller and rejects non-conforming requests. Default encryption would use SSE-S3 or the bucket default, not enforce the header, and does not require HTTPS. An alarm detects after the fact. An IAM policy on one role does not cover other principals."
+   "explain": "B đúng vì xác thực đúng khóa và từ chối HTTP cho mọi request. Tool không gửi header phải đổi cấu hình. A cho ghi đè khóa. C chấp nhận khóa KMS khác. D còn đọc qua HTTP."
   },
   {
    "q": "A partner without an AWS account must upload one file to s3://reports/inbound/q3.csv within the next 15 minutes. The bucket must stay private. Which solution has the least exposure?",
    "options": [
-    "Make the bucket public for 15 minutes",
-    "Create an IAM user for the partner and send the access keys",
-    "Generate a pre-signed PUT URL for that key with a 900-second expiry using the SDK",
-    "Allow the partner's IP in the bucket policy for the whole bucket"
+    "Issue a presigned PUT URL for the inbound key with a 12-hour expiry for upload retries",
+    "Provide a scoped IAM user's access key and disable that account after the partner confirms delivery",
+    "Generate a 15-minute presigned S3 PUT URL for reports/inbound/q3.csv",
+    "Issue an S3 presigned POST policy for any object under inbound/ that expires after 15 minutes"
    ],
    "answer": [
     2
    ],
-   "explain": "A pre-signed URL gives time-limited, key-specific upload rights with no credentials issued. Public access exposes everything. Long-lived keys for a one-off upload are unnecessary risk. Allowing the IP opens the whole bucket for as long as the policy stays."
+   "explain": "C giới hạn thao tác, key và thời hạn. A URL mở lâu hơn. B credential sống đến lúc thu hồi thay vì tự hết sau 15 phút. D cho ghi các key khác."
   },
   {
    "q": "Application servers in private subnets with no NAT or internet gateway must read from a bucket, and the bucket must not be reachable from anywhere else on the network. Cost should be minimal. What is the right design?",
    "options": [
-    "A gateway VPC endpoint for S3, with a bucket policy that denies access unless aws:SourceVpce matches the endpoint",
-    "A NAT gateway and a bucket policy that allows aws:SourceIp for the instances' private addresses",
-    "An interface endpoint for S3 and a bucket policy on the instances' private IPs",
-    "A public bucket protected by a long random object name"
+    "Use an S3 gateway endpoint and restrict bucket access with a deny outside its aws:SourceVpce",
+    "Send traffic through a NAT gateway to public S3 and restrict the bucket policy to the gateway's egress IP",
+    "Use a private S3 interface endpoint and restrict the bucket policy to that interface endpoint's ID",
+    "Create the S3 gateway endpoint and authorize the application role without restricting the bucket's access path"
    ],
    "answer": [
     0
    ],
-   "explain": "A gateway endpoint is free and S3 conditions can name it. aws:SourceIp never matches private addresses and the NAT adds cost and an internet path. An interface endpoint works but costs more than needed, and private IPs still cannot be used in the policy. Obscurity is not access control."
+   "explain": "A dùng đường riêng miễn phí endpoint và policy giữ đúng lối. B cần NAT và đường internet. C đáp ứng đường riêng nhưng có phí interface. D role có thể truy cập từ nơi khác."
   },
   {
    "q": "A regulator requires that audit records in S3 cannot be deleted or overwritten by anyone, including the account root user, for seven years. What should be configured?",
    "options": [
-    "S3 Object Lock in Governance mode with a seven-year retention",
-    "S3 Object Lock in Compliance mode with a seven-year retention on a versioned bucket",
-    "MFA Delete on the bucket",
-    "A bucket policy that denies s3:DeleteObject to all principals"
+    "Apply seven-year S3 Object Lock governance retention and delegate bypass to a restricted compliance role",
+    "Apply seven-year S3 Object Lock compliance retention on the versioned audit bucket",
+    "Enable S3 Versioning and require MFA Delete for permanent version deletion",
+    "Deny s3:DeleteObjectVersion through the bucket policy and let account administrators maintain that policy"
    ],
    "answer": [
     1
    ],
-   "explain": "Compliance mode cannot be shortened or removed by any user, including root, until retention ends. Governance mode can be bypassed by users holding the bypass permission. MFA Delete can be turned off by the root user. A bucket policy can be edited by an administrator."
+   "explain": "B khóa phiên bản ngay cả đối với root cho đến hết hạn. A vẫn có quyền bypass. C root có MFA vẫn xóa được. D chủ tài khoản có thể sửa chính sách."
   },
   {
    "q": "An online retailer behind CloudFront and an ALB suffers HTTP request floods from constantly changing IP addresses and occasionally volumetric SYN floods. Management wants a 24/7 response team and protection from the scaling costs of attacks. Which combination meets this?",
    "options": [
-    "Security group rules to deny the attacking IP addresses",
-    "Shield Standard only, plus larger EC2 instances",
-    "CloudFront with AWS WAF rate-based rules and managed rule groups, and Shield Advanced on the distribution and ALB",
-    "Network ACL deny rules for the attacking addresses on the ALB subnet"
+    "Deploy Shield Advanced on the CloudFront distribution and use security group allow-lists rather than application rules",
+    "Use AWS WAF rate-based rules and Shield Standard to filter the CloudFront and ALB traffic",
+    "Combine CloudFront AWS WAF protections with Shield Advanced on the supported CloudFront and ALB resources",
+    "Deploy AWS WAF with custom application rules and have the platform team manage volumetric events itself"
    ],
    "answer": [
     2
    ],
-   "explain": "WAF handles layer 7 floods with rate-based rules, CloudFront absorbs traffic at the edge, and Shield Advanced adds the response team, layer 3 and 4 protection and cost protection. Security groups cannot deny. Shield Standard has no response team or cost protection. NACLs cannot keep up with changing addresses and the ALB only sees CloudFront addresses anyway."
+   "explain": "C đúng vì lọc HTTP và thêm hỗ trợ DDoS cùng bảo vệ phí theo điều kiện của Shield Advanced. A lọc mạng không giải quyết bot đổi IP ở lớp ứng dụng. B và D thiếu hỗ trợ, bảo vệ chi phí của Advanced."
   },
   {
    "q": "A web application is served by CloudFront with an Application Load Balancer origin. Security wants to block a malicious IP range and all traffic from one country. Which TWO actions should the architect take?",
    "options": [
-    "Attach a WAF web ACL to the CloudFront distribution with an IP set block rule",
-    "Add a network ACL deny rule for the range on the ALB's subnets",
-    "Configure CloudFront geo restriction to block the country",
-    "Add deny rules to the ALB security group",
-    "Enable Shield Advanced on the distribution"
+    "Attach an AWS WAF web ACL with an IP set block rule to the CloudFront distribution",
+    "Deny the IP range at the ALB network ACL, leaving CloudFront's viewer configuration unchanged",
+    "Configure a CloudFront geographic restriction for the country that must be blocked",
+    "Apply a geographic allow-list to Route 53 routing responses for the origin's public hostname",
+    "Activate Shield Advanced on CloudFront and rely on its automated DDoS mitigation for viewer filtering"
    ],
    "answer": [
     0,
     2
    ],
-   "explain": "WAF on CloudFront filters on the real client IP at the edge, and CloudFront geo restriction blocks by country. A NACL on the ALB only sees CloudFront addresses. Security groups have no deny rules. Shield Advanced addresses DDoS, not blocking one range."
+   "explain": "A và C lọc tại edge theo đúng hai tiêu chí. B ALB thấy nguồn CloudFront thay vì địa chỉ viewer. D DNS không thực thi chặn quốc gia trên request. E không tự áp danh sách IP hay quốc gia."
   },
   {
-   "q": "Auditors require a record of every API call in 140 member accounts, kept for 7 years in the log archive account. Account administrators must not be able to stop or alter the logging, and the record must be protected from deletion. What should be implemented?",
+   "q": "Auditors require a record of supported management and selected data API events in 140 member accounts, kept for 7 years in the log archive account. Account administrators must not be able to stop or alter the logging, and the record must be protected from deletion. What should be implemented?",
    "options": [
-    "A trail in each account (through StackSets) delivering to its own bucket",
-    "An organisation trail delivering to an S3 bucket in the log archive account with Object Lock in compliance mode",
-    "A new CloudTrail Lake organisation event data store with 7-year retention",
-    "An AWS Config organisation aggregator"
+    "Deploy account-owned CloudTrail trails from StackSets and encrypt every log file using S3 SSE-KMS",
+    "Deliver an organization trail with required management and data selectors to a seven-year compliance-locked S3 archive",
+    "Send organization trail events to a central CloudWatch Logs group with seven-year retention",
+    "Record configuration history from member accounts in an organization-wide Config aggregator"
    ],
    "answer": [
     1
    ],
-   "explain": "Members cannot change an organisation trail, and Object Lock in compliance mode prevents deletion. Per-account trails can be stopped or deleted by admins; CloudTrail Lake is closed to new customers; Config records only configuration."
+   "explain": "B đúng vì quản lý trail ngoài account workload, thu event đã chọn và khóa log. A admin tại nguồn có thể thay trail. C log group retention có thể sửa/xóa. D Config không ghi mọi API call."
   },
   {
    "q": "The security team needs a copy of application logs from 200 accounts in four Regions, kept in one security account with a second copy in a backup Region. New accounts joining the Workloads OU must be included automatically, and source admins must not be able to delete the central copy. What should be done?",
    "options": [
-    "A CloudWatch Logs centralisation rule for the Workloads OU with a destination account and a backup Region",
-    "A subscription filter on each log group streaming to Firehose in each account",
-    "CloudWatch cross-account observability with the security account as the monitoring account",
-    "A nightly export task from each log group to S3"
+    "Use a Workloads OU CloudWatch Logs centralization rule with a security account and backup Region",
+    "Subscribe each existing log group to Firehose and write copies into the central account's two S3 buckets",
+    "Use cross-account CloudWatch observability and link all Workloads accounts to the central monitoring account",
+    "Copy CloudWatch logs from all four Regions into the security account using a single destination Region"
    ],
    "answer": [
     0
    ],
-   "explain": "A centralisation rule copies at ingestion by OU and has a backup Region built in. Subscription filters are per log group and per account; cross-account observability only views in place and source admins keep control; nightly exports are a manual batch."
+   "explain": "A tự bao phủ account mới và sao chép độc lập hai Region. B subscription theo log group cũ không tự bao phủ nhóm mới. C xem nguồn chứ không tạo bản sao. D thiếu Region dự phòng."
   },
   {
    "q": "A SOC uses a third-party SIEM and Amazon Athena. It needs CloudTrail, VPC Flow Logs and Route 53 resolver logs from every account, plus on-premises firewall logs, all in one open schema in the company's S3 so both tools can query without custom transforms. What should be proposed?",
    "options": [
-    "Security Hub with every integration enabled",
-    "CloudWatch Logs centralisation rules",
-    "An OpenSearch Service domain with custom ingestion pipelines",
-    "Amazon Security Lake with AWS sources, a custom source for the firewall, and subscribers for the SIEM and Athena"
+    "Enable GuardDuty and Security Hub integrations and query the aggregated findings as the shared event store",
+    "Centralize the original CloudWatch Logs streams without transforming their source-specific event schemas",
+    "Ingest the logs into an OpenSearch domain using separate pipelines for AWS sources and firewall logs",
+    "Configure Security Lake AWS sources and an OCSF firewall custom source, with Athena and SIEM subscribers"
    ],
    "answer": [
     3
    ],
-   "explain": "Security Lake normalises to OCSF in your S3 and supports custom sources and many subscribers. Security Hub aggregates findings, not raw logs; centralisation rules have no open schema or on-premises support; OpenSearch pipelines need custom transforms."
+   "explain": "D lưu OCSF trong S3 và chia sẻ được cả hai bên. Nguồn firewall cần xuất đúng OCSF. A giữ finding chứ không đủ log gốc. B thiếu chuẩn hóa. C cần pipeline chuyển riêng và dùng index khác."
   },
   {
    "q": "A security team receives thousands of GuardDuty, Inspector and configuration findings each week and cannot tell which matter. They want correlation so that a vulnerable, internet-facing instance with an over-privileged role that can reach sensitive data surfaces as one prioritised risk. What should be proposed?",
    "options": [
-    "Security Hub CSPM with extra standards enabled",
-    "GuardDuty Extended Threat Detection alone",
-    "AWS Security Hub enabled across the organisation, using exposure findings and attack paths",
-    "Athena queries over Security Lake written by the team"
+    "Enable extra Security Hub CSPM standards and review individual control findings grouped by account",
+    "Use GuardDuty Extended Threat Detection to group suspicious activity over time in the same workload",
+    "Enable AWS Security Hub exposure findings across the organization and investigate prioritized attack paths",
+    "Join inspector, configuration, and threat findings using custom Athena queries over Security Lake"
    ],
    "answer": [
     2
    ],
-   "explain": "Security Hub correlates threats, vulnerabilities and misconfigurations into prioritised exposures. Extra CSPM standards only add findings; GuardDuty sees only threat activity; hand-written Athena queries mean building the correlation yourself."
+   "explain": "C đúng vì tương quan tín hiệu và khả năng tiếp cận thành rủi ro ưu tiên. A thêm kiểm tra rời. B tập trung chuỗi đe dọa, không đủ tương quan posture. D cần tự viết và duy trì logic gộp."
   },
   {
-   "q": "A compliance team must keep the full prompts and responses of every Amazon Bedrock call, including generated images, from applications running in 12 accounts across two Regions. What should be done?",
+   "q": "A compliance team must keep the prompts and responses of supported bedrock-runtime calls, including generated images, from applications running in 12 accounts across two Regions. What should be done?",
    "options": [
-    "Enable model invocation logging to S3 in every account and Region using infrastructure as code",
-    "Enable model invocation logging to CloudWatch Logs only",
-    "Enable CloudTrail data events for Bedrock in the organisation trail",
-    "Have the application code write prompts to DynamoDB"
+    "Enable Bedrock model invocation logging with S3 destinations and image and text collection in every source account and Region",
+    "Send model invocation logs to CloudWatch Logs with no S3 location for image and oversized payloads",
+    "Enable Bedrock CloudTrail data events and retain the operation records in the central trail bucket",
+    "Store each input prompt and model identifier in DynamoDB and collect generated image metadata separately"
    ],
    "answer": [
     0
    ],
-   "explain": "Invocation logging records full bodies including images, S3 is the destination for large or binary data, and it must be enabled per account and Region. CloudWatch Logs cannot hold images or large data; CloudTrail records only the call and the caller; application code misses direct calls."
+   "explain": "A đúng vì bật ghi phần nội dung được hỗ trợ, kể cả ảnh qua S3, tại mọi scope của ứng dụng. B CloudWatch cần S3 cho binary và payload lớn. C audit API không chứa toàn bộ nội dung. D không lưu đầy đủ response."
   }
  ],
  "sections": [
@@ -382,7 +382,7 @@
     ]
    },
    "points": [
-    "Objects stored in the Glacier storage classes are always AES-256 encrypted, with keys under AWS control.",
+    "Objects in S3 Glacier storage classes support S3 server-side encryption, including SSE-KMS with customer managed keys.",
     "With SSE-KMS, an object made public still **cannot be read anonymously**, because the reader would need permission on the KMS key.",
     "**S3 Bucket Keys** cut the number of KMS calls (and the cost) for SSE-KMS by a large margin and help with KMS request throttling."
    ],
@@ -551,7 +551,7 @@
     "steps": [
      {
       "title": "Allow organization members",
-      "text": "Callers from any member account inside AWS Organization o-yyyyyyyyyy match the aws:PrincipalOrgID condition and gain access to the bucket.",
+      "text": "Callers from a member account match the aws:PrincipalOrgID condition; cross-account access also requires an applicable identity-side allow and no overriding deny.",
       "nodes": [
        "m1",
        "m2",
@@ -563,7 +563,7 @@
      },
      {
       "title": "Deny external principals",
-      "text": "A user outside the organization fails the StringEquals aws:PrincipalOrgID check, so access to 2022-financial-data is denied.",
+      "text": "A user outside the organization does not match this Allow. Other applicable grants must also be considered; use an explicit Deny where a hard restriction is required.",
       "nodes": [
        "o",
        "b"
@@ -988,7 +988,7 @@
     {
      "title": "VPC access points from isolated VPCs",
      "slide": 132,
-     "caption": "Four separate VPCs reach a shared S3 bucket privately through VPC Gateway Endpoints and a VPC-restricted Access Point.",
+     "caption": "Four VPCs reach a shared S3 bucket through gateway endpoints and separate access points, each restricted to its designated VPC.",
      "w": 21.6,
      "h": 11.4,
      "groups": [
@@ -1009,8 +1009,8 @@
        "h": 3.4
       },
       {
-       "kind": "vpc",
-       "label": "Central VPC",
+       "kind": "cloud",
+       "label": "S3 shared resources",
        "x": 8.8,
        "y": 2.4,
        "w": 4.0,
@@ -1067,8 +1067,8 @@
       {
        "id": "ap",
        "icon": "Res_Amazon-Simple-Storage-Service_VPC-Access-Points",
-       "label": "VPC Access Point",
-       "sub": "Access Point policy",
+       "label": "VPC Access Points",
+       "sub": "One per VPC",
        "x": 10.8,
        "y": 4.9
       },
@@ -1179,7 +1179,7 @@
        "x": 7.9,
        "y": 0.4,
        "w": 5.8,
-       "text": "Condition StringEquals s3:AccessPointNetworkOrigin = VPC requires all traffic to arrive from VPC origins."
+       "text": "Each VPC-restricted access point specifies one VPC ID. Endpoint and bucket permissions must also allow access."
       }
      ],
      "steps": [
@@ -1213,7 +1213,7 @@
       },
       {
        "title": "Enforce VPC-only network origin",
-       "text": "The VPC Access Point policy checks s3:AccessPointNetworkOrigin = VPC so requests from the public internet are rejected.",
+       "text": "Each access point is restricted at creation to its designated VPC; requests through other VPCs or the internet are rejected.",
        "nodes": [
         "vpa",
         "vpb",
@@ -1230,7 +1230,7 @@
       },
       {
        "title": "Access the shared S3 bucket",
-       "text": "Authorized requests pass from the VPC Access Point to the shared S3 bucket while keeping all traffic on private AWS networking.",
+       "text": "Authorized requests pass through their VPC-specific access point to the shared S3 bucket; endpoint and bucket policies must permit the access.",
        "nodes": [
         "ap",
         "b"
@@ -1268,9 +1268,9 @@
       "AWS RAM"
      ],
      [
-      "S3 buckets, KMS keys, SQS queues",
+      "S3 buckets, SQS queues",
       "Other principals",
-      "Resource-based policies"
+      "Resource-based policies; KMS keys also support RAM sharing"
      ]
     ]
    },
@@ -2109,7 +2109,7 @@
      ],
      [
       "NLB in front of EC2",
-      "Passes traffic through, so the instance sees the client IP",
+      "Client IP is visible at the target when preservation is enabled and supported; otherwise the target sees an NLB address",
       "NACL on the target subnet; targets' security groups must allow clients, they cannot deny"
      ],
      [
@@ -2362,7 +2362,7 @@
     {
      "title": "NLB source-IP filtering",
      "slide": 146,
-     "caption": "An NLB passes traffic through while preserving the client IP, so both the VPC NACL and the EC2 instance see the original client address.",
+     "caption": "For an instance target with client IP preservation enabled, the target and its subnet NACL see the client address; other target configurations can differ.",
      "w": 16.4,
      "h": 7.0,
      "groups": [
@@ -2441,7 +2441,7 @@
        "x": 0.8,
        "y": 5.7,
        "w": 14.8,
-       "text": "NLB operates in passthrough mode preserving the client source IP; block IPs at the NACL or via host firewall software on EC2."
+       "text": "This instance-target example has client IP preservation enabled. With TCP or TLS IP targets it is disabled by default."
       }
      ],
      "steps": [
@@ -2469,7 +2469,7 @@
       },
       {
        "title": "EC2 sees the preserved client IP",
-       "text": "Because the client IP is preserved all the way to the private EC2 instance, the EC2 Security Group evaluates it and host firewalls can block it.",
+       "text": "When preservation is enabled and supported, the EC2 security group sees the client IP and host firewalls can block it.",
        "nodes": [
         "l",
         "e"
@@ -2813,7 +2813,7 @@
      ],
      [
       "How",
-      "Continuous scanning against the CVE database; EC2 uses the SSM agent; images scanned on push; functions at deploy and on update",
+      "Continuous vulnerability scanning; EC2 can use agent-based or eligible agentless scanning; images and functions are rescanned as coverage updates",
       "Configuration recorder, timeline, rules (managed, or custom in Lambda or Guard)"
      ],
      [
@@ -3134,10 +3134,10 @@
   {
    "heading": "Logging AI model calls (Bedrock invocation logging)",
    "points": [
-    "Model invocation logging records the full **request, response and token counts**.",
+    "Model invocation logging records configured modalities, request and response bodies, and token counts for supported bedrock-runtime operations.",
     "**Off by default**, configured **per account and per Region**.",
     "Destinations: S3, CloudWatch Logs, or both, in the same account and Region.",
-    "Large or binary data over 100 KB (for example images) goes to S3 only.",
+    "Binary data such as images, and JSON bodies over 100 KB, require S3 for full payload delivery.",
     "CloudTrail records only the call and the caller, not the prompt or response."
    ],
    "exam": "Auditing what the model was asked and what it answered means invocation logging, enabled in every account and Region."
@@ -3153,7 +3153,7 @@
     },
     {
      "title": "Copy out of reach",
-     "text": "The organisation trail and centralisation rules send copies to the log archive account (S3 Object Lock, KMS).",
+     "text": "The organisation trail and centralisation rules send copies to the log archive account (appropriate destination protections).",
      "icon": "Amazon-Simple-Storage-Service",
      "zone": "Log archive account"
     },
@@ -3173,7 +3173,7 @@
   },
   {
    "heading": "Worked scenario · Centralised Logging and Security Aggregation",
-   "body": "Auditors require a record of every API call in 140 member accounts, kept for 7 years in the log archive account. Account administrators must not be able to stop or alter the logging, and the record must be protected from deletion.",
+   "body": "Auditors require a record of supported management and selected data API events in 140 member accounts, kept for 7 years in the log archive account. Account administrators must not be able to stop or alter the logging, and the record must be protected from deletion.",
    "points": [
     "**Answer:** An organisation trail delivering to an S3 bucket in the log archive account with Object Lock in compliance mode.",
     "**Why:** Members cannot stop or change an organisation trail, and Object Lock in compliance mode prevents deletion. Per-account trails can be stopped by admins, and they can delete their own buckets. A new CloudTrail Lake event data store is closed to new customers. A Config aggregator records configuration, not every API call."
@@ -3181,7 +3181,7 @@
   },
   {
    "heading": "Amazon GuardDuty",
-   "body": "**GuardDuty** is intelligent threat detection. It uses machine learning, anomaly detection and threat-intelligence feeds, is enabled with **one click** (30-day free trial), and needs **no agents and no extra log setup**: it reads its own copies of the data sources.",
+   "body": "**GuardDuty** is intelligent threat detection. It uses machine learning, anomaly detection and threat-intelligence feeds, is enabled with **one click** (30-day free trial). Foundational data sources need no agent or extra log setup; Runtime Monitoring uses a security agent.",
    "table": {
     "head": [
      "Data source or plan",
@@ -3219,7 +3219,7 @@
     "It is Regional, so enable it in each Region.",
     "**Delegated administrator**: the Organizations management account designates a member account to enable and manage GuardDuty for every account in the organization."
    ],
-   "exam": "Detect compromised instances, crypto mining or odd API behaviour with no agents: GuardDuty. Org-wide: delegated administrator.",
+   "exam": "Detect crypto mining or odd API behavior with GuardDuty foundational sources; Runtime Monitoring uses an agent. Org-wide: delegated administrator.",
    "arch": [
     {
      "title": "GuardDuty log-to-finding route",

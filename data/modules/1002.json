@@ -44,7 +44,7 @@
    },
    {
     "title": "Any API call",
-    "text": "SCPs, RCPs and declarative policies deny regardless of tool, including console and CLI.",
+    "text": "Applicable SCPs and RCPs constrain permissions regardless of client; declarative policies enforce supported service configurations.",
     "icon": "AWS-Organizations",
     "zone": "Organization"
    },
@@ -71,7 +71,7 @@
  "flashcards": [
   {
    "q": "Which tool enforces or corrects a standard across every construct in every CDK app?",
-   "a": "A CDK aspect (cdk-nag packages rule packs as aspects)."
+   "a": "A CDK aspect applied to each relevant app and scope (cdk-nag packages rule packs as aspects)."
   },
   {
    "q": "How do a Guard Hook and a Lambda Hook differ?",
@@ -79,7 +79,7 @@
   },
   {
    "q": "What do CloudFormation Hooks cover, and what do they miss?",
-   "a": "They cover CloudFormation and the Cloud Control API; they do not see console or CLI changes."
+   "a": "They can target CloudFormation and Cloud Control API operations; direct service API calls, including ordinary console and CLI changes, bypass them."
   },
   {
    "q": "How do you roll out a new Hook rule without breaking team pipelines?",
@@ -98,8 +98,8 @@
    "a": "Template drift (the template is the truth) uses drift-aware change sets; policy drift (the rule is the truth) uses Config remediation and also covers resources outside stacks."
   },
   {
-   "q": "Guarantee nobody can turn off S3 Block Public Access, even by CLI or console?",
-   "a": "An SCP denying the relevant API (with a break-glass exception), applied to every member account."
+   "q": "How can member accounts prevent disabling account-level S3 Block Public Access via CLI or console?",
+   "a": "An SCP denying the relevant action in member accounts can block these calls; test exceptions and note SCPs do not constrain service-linked roles or the management account."
   },
   {
    "q": "When do you use a stack-level Hook?",
@@ -114,67 +114,67 @@
   {
    "q": "30 teams build infrastructure with the AWS CDK. Security requires every S3 bucket to have encryption, versioning and access logging. The platform team wants this applied automatically in every app, before templates are produced, without each team writing it. What should the solutions architect implement?",
    "options": [
-    "An SCP denying s3:CreateBucket without encryption headers",
-    "A CDK aspect in a shared library that sets these properties on every bucket construct",
-    "An AWS Config rule for bucket settings",
-    "A code review checklist"
+    "Deploy an Organizations SCP that denies unsupported S3 configurations via documented request conditions",
+    "Share a CDK Aspect that sets encryption, versioning, and access logging on applicable bucket constructs",
+    "Use AWS Config rules with remediation to correct bucket settings after deployment",
+    "Run cfn-guard in the deployment pipeline to reject synthesized templates that lack the properties"
    ],
    "answer": [
     1
    ],
-   "explain": "An aspect visits every construct at synthesis and sets the properties automatically. An SCP only blocks, does not apply settings and covers just one of the three; Config acts after deployment; a checklist is manual."
+   "explain": "B tự sửa construct trước khi ra template. A kiểm API chứ không gán thuộc tính CDK. C sửa sau deploy. D chặn template rồi để nhóm tự thêm thuộc tính."
   },
   {
    "q": "Some teams use CloudFormation directly and others use Terraform with the AWS Cloud Control provider. Security wants any RDS instance without storage encryption rejected before it is provisioned, in all accounts. The rule is a simple check of resource properties. What should be implemented?",
    "options": [
-    "An AWS Config rule with remediation",
-    "A CDK aspect",
-    "A monthly compliance report",
-    "A CloudFormation Guard Hook in fail mode, deployed to all accounts"
+    "Use an AWS Config storage-encryption rule with automatic Systems Manager remediation after evaluation",
+    "Apply a CDK Aspect that validates RDS constructs in every shared platform app during synthesis",
+    "Run a blocking CloudFormation Guard Hook scoped to stack resources but omit Cloud Control API targets",
+    "Use a fail-mode Guard Hook for RDS encryption on CloudFormation and Cloud Control creates"
    ],
    "answer": [
     3
    ],
-   "explain": "A Guard Hook blocks before provisioning for both CloudFormation and the Cloud Control API. Config acts after the instance exists; an aspect does not apply to these teams; a report is too late."
+   "explain": "D chặn trước cả CF và Terraform. A phát hiện sau provision. B không chạy cho đường ngoài CDK. C bỏ Cloud Control."
   },
   {
    "q": "A company only allows EC2 instances launched from AMIs in its approved catalogue, a DynamoDB table updated daily by the image team. Stacks that reference any other AMI must be stopped before resources are created. What should be implemented?",
    "options": [
-    "A Guard Hook with the AMI IDs written into the rule",
-    "A CDK aspect",
-    "An SCP listing allowed AMI IDs",
-    "A Lambda Hook that checks each AMI ID against the catalogue table"
+    "Encode the current approved AMI IDs as a static guard rule in a fail-mode CloudFormation Hook",
+    "Validate CDK EC2 constructs against the catalogue at synthesis and leave general CloudFormation paths unchanged",
+    "Enforce an SCP with a fixed approved image allow-list reviewed alongside the deployment pipeline",
+    "Use a Lambda-backed CloudFormation Hook to check each requested AMI against the live DynamoDB catalogue"
    ],
    "answer": [
     3
    ],
-   "explain": "The rule needs a live lookup, so use a Lambda Hook whose code queries DynamoDB at deployment time. A Guard rule with fixed IDs is out of date after each catalogue change; an SCP must be edited daily and hits size limits; an aspect only covers CDK."
+   "explain": "D đọc danh mục hiện hành tại thời điểm cấp phát stack. A và C danh sách tĩnh có thể trễ. B bỏ đường deploy template trực tiếp."
   },
   {
    "q": "An audit found security groups allowing SSH from the internet in several accounts, created by hand in the console over the years. Hooks did not catch them. Security wants all such rules found across accounts and removed automatically. What should be implemented?",
    "options": [
-    "A stricter CloudFormation Hook",
-    "A drift-aware change set on every stack",
-    "An AWS Config rule for unrestricted SSH, with automatic remediation through an SSM Automation runbook, deployed organisation-wide",
-    "A CDK aspect"
+    "Activate a fail-mode CloudFormation Hook rejecting SSH from public CIDRs on future stack operations",
+    "Generate drift-aware change sets and restore declared ingress settings on tracked CloudFormation stacks",
+    "Deploy AWS Config checks for unrestricted SSH with organization-wide scoped SSM Automation remediation",
+    "Run AWS Config inventory and aggregate public-SSH findings for the security team's triage"
    ],
    "answer": [
     2
    ],
-   "explain": "Config evaluates every resource however it was created and remediates through an SSM runbook. Hooks never see console changes; drift-aware change sets only cover stack resources; aspects only affect CDK apps."
+   "explain": "C tìm tài nguyên cũ và sửa tự động dù ngoài stack. A bỏ tài nguyên có sẵn. B chỉ tác động stack. D không tự sửa."
   },
   {
    "q": "A company must guarantee that nobody can turn off S3 Block Public Access at account level or delete CloudTrail trails, whether they use CloudFormation, Terraform, the CLI or the console, in every member account. Which policy-as-code layer should the solutions architect use?",
    "options": [
-    "An SCP denying s3:PutAccountPublicAccessBlock and cloudtrail:DeleteTrail, with a break-glass exception",
-    "A CDK aspect",
-    "A CloudFormation Hook",
-    "A Config rule with remediation"
+    "Apply an OU or root SCP denying account-level S3 Block Public Access changes and cloudtrail:DeleteTrail",
+    "Deploy CDK Aspects that reject code attempting to change public access or delete trails",
+    "Enable CloudFormation Guard Hooks to block insecure changes made through stack operations",
+    "Use AWS Config with remediation to reapply S3 Block Public Access and restore trail configuration"
    ],
    "answer": [
     0
    ],
-   "explain": "An SCP denies the API call itself, whatever the tool. An aspect only covers CDK apps, a Hook misses the CLI and console, and Config remediation repairs after the fact, so a window remains."
+   "explain": "A chặn các API liên quan tại tài khoản thành viên bất kể client. B và C bỏ đường CLI hoặc console. D xử lý sau thay đổi."
   }
  ],
  "sections": [
@@ -206,7 +206,7 @@
      [
       "Any API call",
       "SCPs, RCPs, declarative policies",
-      "Deny regardless of tool"
+      "Constrain supported permissions or enforce supported service settings"
      ],
      [
       "After creation",
@@ -220,9 +220,9 @@
   {
    "heading": "CDK aspects",
    "points": [
-    "An aspect **visits every construct** in an app before it is synthesised.",
+    "An aspect visits constructs in its attached scope and descendants before synthesis; each app must apply it.",
     "**Fix**: set encryption, tags or removal policies automatically.",
-    "**Flag**: add errors or warnings that stop synthesis.",
+    "**Flag**: add warnings for review or errors that stop synthesis.",
     "**cdk-nag** packages rule packs as aspects.",
     "Only for **CDK apps**: other templates need other checks."
    ],
@@ -409,11 +409,11 @@
     "rows": [
      [
       "Managed and custom rules",
-      "Evaluate every resource, whatever created it"
+      "Evaluate recorded, in-scope supported resources, regardless of creation tool"
      ],
      [
       "Proactive evaluation mode",
-      "Check a resource definition before creation"
+      "Evaluate submitted resource properties before creation; does not itself block deployment"
      ],
      [
       "Automatic remediation",
@@ -664,7 +664,7 @@
     "25 new Guard rules and nobody knows how many deployments would fail: activate the Hooks in **warn mode**, review invocation results and annotations, help teams fix findings, then switch to **fail mode**. Failing immediately breaks many pipelines; local runs are voluntary; applying only to new accounts leaves existing risk.",
     "Nobody may turn off S3 Block Public Access at account level or delete CloudTrail trails, whether they use CloudFormation, Terraform, the CLI or the console, in every member account: an **SCP denying s3:PutAccountPublicAccessBlock and cloudtrail:DeleteTrail**, with a break-glass exception. An aspect only covers CDK; a Hook misses the CLI and console; Config remediation repairs after the fact, so a window exists."
    ],
-   "exam": "A guarantee across every tool: deny at the API with an organisation policy."
+   "exam": "For covered member-account principals, deny the relevant actions at the API with an SCP; verify exceptions and management-account scope."
   }
  ]
 }

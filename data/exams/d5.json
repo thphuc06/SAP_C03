@@ -7,15 +7,15 @@
    "q": "A platform team must deploy a standard set of IAM roles and Config rules to every account in two OUs. Accounts are added to these OUs every week.\nNew accounts must receive the stack automatically, with no manual steps.\nWhat should the solutions architect use?",
    "qVi": "Một platform team phải triển khai bộ IAM role và Config rule chuẩn tới mọi tài khoản trong hai OU. Tài khoản được thêm vào các OU này mỗi tuần. Tài khoản mới phải nhận stack tự động, không có bước thủ công. Nên dùng gì?",
    "options": [
-    "CloudFormation StackSets with self-managed permissions, updated weekly",
-    "CloudFormation StackSets with service-managed permissions and automatic deployment to the OUs",
-    "A Lambda function that deploys stacks when accounts are created",
-    "A separate CloudFormation stack deployed by hand in each account"
+    "Use self-managed StackSets with execution roles maintained by the onboarding team in each account",
+    "Use service-managed CloudFormation StackSets with automatic deployment enabled for both target OUs",
+    "Deploy a service-managed StackSet to the existing accounts and leave automatic deployment disabled",
+    "Create account-targeted CloudFormation stacks using a central deployment role during each onboarding review"
    ],
    "answer": [
     1
    ],
-   "explain": "Đúng: B. CloudFormation StackSets với service-managed permissions và automatic deployment tới các OU: tài khoản mới trong OU tự nhận stack. Sai: A (StackSets self-managed, cập nhật hàng tuần) phải tạo role ở từng tài khoản và chỉ định đích thủ công. C (Lambda deploy khi tạo tài khoản) là code ghép lại cho tính năng có sẵn. D (stack riêng triển khai tay) bước thủ công mỗi tuần.",
+   "explain": "B đúng vì OU là đích và StackSets tự triển khai cho account mới. A cần role và thao tác onboarding mỗi account. C không tự tạo stack cho thành viên mới. D vẫn cần review và kích hoạt từng lần.",
    "signal": "Mọi tài khoản trong OU, gồm cả tài khoản mới, không bước thủ công: service-managed với auto-deployment.",
    "module": "1001"
   },
@@ -24,15 +24,15 @@
    "q": "An engineer changed an ingress rule on a security group in the console. The security group belongs to a CloudFormation stack, and the template is correct.\nThe team wants to restore the stack's resources to match the template, previewing the changes first.\nWhat should the solutions architect do?",
    "qVi": "Một kỹ sư đổi ingress rule của security group trong console. Security group thuộc về một CloudFormation stack và template vẫn đúng. Team muốn đưa tài nguyên của stack về khớp với template, xem trước thay đổi. Nên làm gì?",
    "options": [
-    "Run drift detection, then create a drift-aware change set that reverts the drift, review it, and execute it",
-    "Delete and recreate the stack",
-    "Edit the security group back by hand",
-    "Add an AWS Config rule"
+    "Detect drift, then preview and execute a drift-aware change set using the existing template",
+    "Create a standard CloudFormation change set with the current template and execute its proposed updates",
+    "Change the template to include the live security group rule and create a drift-aware change set",
+    "Attach Config remediation to reset the ingress rule directly whenever the Config rule fails"
    ],
    "answer": [
     0
    ],
-   "explain": "Đúng: A. Chạy drift detection, tạo drift-aware change set để hoàn nguyên drift, xem lại rồi execute: xem trước và khôi phục theo giá trị template. Sai: B (xoá và tạo lại stack) gây outage và rủi ro không cần thiết. C (sửa lại bằng tay) dễ sai, không có preview hay lịch sử. D (thêm Config rule) chỉ phát hiện, không khôi phục theo template.",
+   "explain": "A đúng vì preview so với trạng thái thực rồi đưa resource về template. B change set chuẩn so template cũ với template mới và có thể không thấy drift. C hợp thức hóa rule sai. D sửa bằng Config mà không có bản preview stack.",
    "signal": "Tài nguyên của stack bị sửa trong console: drift-aware change set.",
    "module": "1001"
   },
@@ -41,15 +41,15 @@
    "q": "A company's rule says every S3 bucket must block public access. Some teams deploy with CloudFormation, others with Terraform using the AWS Cloud Control provider.\nNon-compliant buckets must be rejected before they are created.\nWhat should the solutions architect implement?",
    "qVi": "Quy tắc của công ty: mọi S3 bucket phải block public access. Một số team deploy bằng CloudFormation, số khác dùng Terraform với AWS Cloud Control provider. Bucket không tuân thủ phải bị từ chối trước khi được tạo. Nên triển khai gì?",
    "options": [
-    "A CDK aspect in a shared library",
-    "A weekly report from AWS Config",
-    "Amazon Macie",
-    "A CloudFormation Guard Hook in fail mode, activated in every account"
+    "Apply a shared CDK Aspect that rejects S3 public access properties when each CDK app is synthesized",
+    "Apply an organization Config rule for S3 public access and remediate noncompliant buckets after evaluation",
+    "Register a blocking CloudFormation Guard Hook for stack resources but omit Cloud Control API targets",
+    "Enable a fail-mode Guard Hook for S3 creates through both CloudFormation resources and Cloud Control API in each account"
    ],
    "answer": [
     3
    ],
-   "explain": "Đúng: D. CloudFormation Guard Hook ở fail mode, kích hoạt ở mọi tài khoản: từ chối trước khi provisioning, áp dụng cho cả hai công cụ. Sai: A (CDK aspect) chỉ phủ ứng dụng CDK. B (báo cáo Config hàng tuần) sau khi đã tạo và chậm. C (Macie) tìm dữ liệu nhạy cảm, không nằm trong phạm vi.",
+   "explain": "D đúng vì chặn trước khi cấp tài nguyên trên cả hai đường kể trên. A chỉ áp dụng nơi tổng hợp CDK. B đánh giá sau create. C bỏ các lệnh của Terraform qua Cloud Control.",
    "signal": "Chặn trước khi provisioning, cho cả người dùng CloudFormation lẫn Cloud Control: Guard Hook.",
    "module": "1002"
   },
@@ -58,32 +58,32 @@
    "q": "An audit found EBS volumes without encryption in 30 accounts. Most were created years ago through the console and the CLI.\nSecurity wants all such volumes found across accounts, and wants future violations reported and remediated automatically.\nWhat should the solutions architect implement?",
    "qVi": "Một cuộc kiểm toán phát hiện EBS volume không mã hoá trong 30 tài khoản. Đa số được tạo từ nhiều năm trước qua console và CLI. Bộ phận bảo mật muốn tìm hết các volume đó xuyên tài khoản, và các vi phạm tương lai phải được báo cáo, khắc phục tự động. Nên triển khai gì?",
    "options": [
-    "A stricter CloudFormation Hook",
-    "A drift-aware change set on every stack",
-    "AWS Config rules deployed organisation-wide, with automatic remediation through Systems Manager Automation runbooks",
-    "A CDK aspect"
+    "Deploy blocking CloudFormation Guard Hooks in all accounts for newly created EBS volumes",
+    "Create drift-aware change sets for all managed stacks and compare EBS attributes against the templates",
+    "Evaluate attached and unattached volumes with AWS Config and use scoped Systems Manager remediations",
+    "Record account-wide AWS Config findings for encryption drift and send them to the centralized dashboard"
    ],
    "answer": [
     2
    ],
-   "explain": "Đúng: C. AWS Config rule triển khai toàn organisation, remediation tự động bằng Systems Manager Automation runbook: tìm mọi tài nguyên bất kể tạo thế nào và khắc phục. Sai: A (Hook chặt hơn) không thấy thay đổi qua console hay CLI. B (drift-aware change set) chỉ cho tài nguyên thuộc stack. D (CDK aspect) chỉ cho ứng dụng CDK.",
+   "explain": "C đúng vì có thể đánh giá cả volume nằm ngoài stack. Rule managed encrypted-volumes chỉ kiểm tra volume đã gắn, nên cần rule bổ sung cho volume chưa gắn. Runbook tạo volume mã hóa từ snapshot rồi thay thế volume cũ theo quy trình đã duyệt. A không tìm volume có sẵn. B bỏ tài nguyên ngoài stack. D không tự khắc phục.",
    "signal": "Tạo bằng tay, cần tìm và sửa: Config rule với remediation.",
    "module": "1002"
   },
   {
    "domain": 5,
-   "q": "A pipeline in a tooling account deploys CloudFormation stacks to a production account. The artefact bucket uses SSE-KMS with the AWS managed key.\nThe production deploy action fails with access denied when reading the artefact.\nWhat should the solutions architect change?",
-   "qVi": "Một pipeline ở tooling account deploy CloudFormation stack sang production account. Artefact bucket dùng SSE-KMS với AWS managed key. Deploy action ở production lỗi access denied khi đọc artefact. Nên đổi gì?",
+   "q": "A pipeline in a tooling account deploys CloudFormation stacks to a production account. The artefact bucket uses SSE-KMS with the AWS managed key.\nThe production deploy action fails with access denied when reading the artefact.\nArtifacts must remain encrypted with SSE-KMS and the pipeline must stay in the tooling account. What should the solutions architect change?",
+   "qVi": "Một pipeline ở tooling account deploy CloudFormation stack sang production account. Artefact bucket dùng SSE-KMS với AWS managed key. Deploy action ở production lỗi access denied khi đọc artefact. Artifact phải tiếp tục mã hóa bằng SSE-KMS và pipeline phải ở tài khoản tooling. Nên đổi gì?",
    "options": [
-    "Encrypt artefacts with a customer managed KMS key whose key policy, and the bucket policy, allow the production deployment role",
-    "Disable encryption on the artefact bucket",
-    "Add the production account to the AWS managed key's policy",
-    "Run a separate pipeline inside the production account"
+    "Use a customer managed KMS key and authorize the production action role in both key and artifact bucket policies",
+    "Change the artifact bucket to SSE-S3 and grant the production deployment role access to the prefix",
+    "Use a customer managed KMS key that trusts production, while the artifact bucket allows the tooling account alone",
+    "Move release orchestration to a pipeline in production so its action role and the AWS managed key share an account"
    ],
    "answer": [
     0
    ],
-   "explain": "Đúng: A. Mã hoá artefact bằng customer managed KMS key, có key policy và bucket policy cho phép deployment role của production. Sai: B (tắt mã hoá bucket) làm yếu bảo mật không cần thiết. C (thêm production account vào policy của AWS managed key) policy của AWS managed key không sửa được. D (pipeline riêng trong production) bỏ nguyên tắc build một lần, promote.",
+   "explain": "A đúng vì khóa quản lý bởi khách hàng cho phép cấp quyền chéo tài khoản và bucket policy cấp quyền đọc. B bỏ SSE-KMS. C role vẫn bị S3 từ chối. D chuyển orchestration khỏi tooling.",
    "signal": "Artefact xuyên tài khoản: customer managed KMS key chia sẻ qua key policy.",
    "module": "1601"
   },
@@ -92,15 +92,15 @@
    "q": "A team keeps eight services in one GitHub repository, each in its own folder with its own V2 pipeline. Every commit starts all eight pipelines.\nEach pipeline should start only when files in its own folder change.\nWhat should the solutions architect configure?",
    "qVi": "Một team giữ 8 service trong một GitHub repository, mỗi service một thư mục với pipeline V2 riêng. Mỗi commit khởi động cả 8 pipeline. Mỗi pipeline chỉ nên chạy khi file trong thư mục của nó thay đổi. Nên cấu hình gì?",
    "options": [
-    "A Lambda function that inspects commits and starts pipelines",
-    "Separate repositories for each service",
-    "Trigger filters on each pipeline with a file path include pattern for its folder",
-    "Polling on a five-minute schedule"
+    "Configure CodePipeline Git triggers to start all eight pipelines for pushes to the main branch",
+    "Split the source into separate GitHub repositories and configure a push trigger for each pipeline",
+    "Configure CodePipeline V2 push triggers with a file-path include for each service's source folder",
+    "Use one source-revision poller and start the eight pipelines whenever the monorepo commit ID changes"
    ],
    "answer": [
     2
    ],
-   "explain": "Đúng: C. Trigger filter trên mỗi pipeline với file path include pattern cho thư mục của nó: hỗ trợ native kích hoạt theo thư mục. Sai: A (Lambda kiểm tra commit rồi khởi động pipeline) code tự viết cho tính năng có sẵn. B (tách repository) thay đổi quy trình lớn. D (polling 5 phút) vẫn kích hoạt với mọi thay đổi.",
+   "explain": "C đúng vì trigger xét đúng thư mục trong repo chung. A lọc nhánh chứ không lọc folder. B bỏ cấu trúc monorepo. D vẫn kích hoạt mọi pipeline khi commit đổi.",
    "signal": "Monorepo, chỉ chạy pipeline bị ảnh hưởng: trigger filter theo file path.",
    "module": "1601"
   },
@@ -109,15 +109,15 @@
    "q": "A company wants container images with critical vulnerabilities stopped in CodeBuild, before they are ever pushed to Amazon ECR.\nThe check must use Amazon Inspector's vulnerability data.\nWhat should the solutions architect add to the build?",
    "qVi": "Một công ty muốn chặn container image có lỗ hổng nghiêm trọng ngay trong CodeBuild, trước khi push lên Amazon ECR. Việc kiểm tra phải dùng dữ liệu lỗ hổng của Amazon Inspector. Nên thêm gì vào build?",
    "options": [
-    "Rely on ECR enhanced scanning after push",
-    "Generate an SBOM with the Inspector SBOM generator, scan it with the Inspector ScanSbom API, and fail on critical findings",
-    "Enable GuardDuty Runtime Monitoring",
-    "Add an AWS Config rule"
+    "Enable ECR enhanced scanning and fail deployment based on critical findings for the pushed image digest",
+    "Generate an Inspector-compatible SBOM in CodeBuild, call Inspector ScanSbom, and fail on critical findings",
+    "Run a local image scanner in CodeBuild with its own vulnerability database and block images with critical results",
+    "Generate an Inspector SBOM during CodeBuild, upload it as an artifact, and scan after the image push"
    ],
    "answer": [
     1
    ],
-   "explain": "Đúng: B. Tạo SBOM bằng Inspector SBOM generator, quét bằng Inspector ScanSbom API và fail build khi có finding nghiêm trọng: chặn trước khi push, dùng dữ liệu của Inspector. Sai: A (ECR enhanced scanning sau khi push) chạy khi image đã ở trong ECR. C (GuardDuty Runtime Monitoring) phát hiện mối đe doạ lúc chạy, không phải CVE. D (Config rule) kiểm tra cấu hình, không phải image.",
+   "explain": "B đúng vì dùng dữ liệu Inspector và chặn ngay trong build. A và D phát hiện sau khi push. C dùng cơ sở CVE khác thay vì Inspector.",
    "signal": "Chặn trước registry, dùng dữ liệu Inspector: quét SBOM trong bước build.",
    "module": "1601"
   },
@@ -126,15 +126,15 @@
    "q": "A bank's EKS clusters must run only images built by its own pipeline. Last month, a pod ran an image pulled directly from a public registry.\nSecurity wants a cryptographic guarantee, with signing keys managed by AWS.\nWhat should the solutions architect implement?",
    "qVi": "EKS cluster của một ngân hàng chỉ được chạy image do pipeline của chính họ build. Tháng trước một pod chạy image kéo thẳng từ public registry. Bộ phận bảo mật muốn đảm bảo bằng mật mã, signing key do AWS quản lý. Nên triển khai gì?",
    "options": [
-    "ECR tag immutability",
-    "IAM policies limiting who can push to ECR",
-    "ECR enhanced scanning",
-    "ECR managed signing with an AWS Signer profile, and an admission controller that verifies signatures"
+    "Enable ECR tag immutability and configure EKS to pull image digests from the approved release repository",
+    "Use Kyverno or an admission policy to reject image registries outside the bank's private ECR registry",
+    "Require an Inspector enhanced scan with no critical findings for every deployed ECR image digest",
+    "Sign approved pipeline images through ECR managed signing with AWS Signer and verify the profile at admission"
    ],
    "answer": [
     3
    ],
-   "explain": "Đúng: D. ECR managed signing với AWS Signer profile, cộng admission controller xác minh chữ ký: image chưa ký bị từ chối lúc admission. Sai: A (ECR tag immutability) không chặn image từ nguồn khác. B (IAM policy giới hạn ai push lên ECR) image public bỏ qua ECR. C (ECR enhanced scanning) tìm CVE, không chứng minh nguồn gốc.",
+   "explain": "D đúng vì chỉ đường push được duyệt được ký và admission đối chiếu chữ ký với profile. A khóa tag không chứng minh nguồn build. B kiểm đường dẫn registry chứ không có chứng cứ mật mã. C scan kiểm lỗ hổng, không xác minh xuất xứ.",
    "signal": "Chỉ image của mình được chạy, đảm bảo bằng mật mã: ký khi push, xác minh khi admission.",
    "module": "1601"
   },
@@ -143,15 +143,15 @@
    "q": "A trading firm deploys a pricing Lambda function. A new version must take 10 percent of traffic for 10 minutes, then all of it.\nIf the error alarm fires during that time, traffic must return to the previous version automatically.\nWhat should the solutions architect use?",
    "qVi": "Một công ty giao dịch deploy một Lambda function định giá. Phiên bản mới phải nhận 10% traffic trong 10 phút, sau đó nhận toàn bộ. Nếu error alarm kêu trong lúc đó, traffic phải tự quay về phiên bản trước. Nên dùng gì?",
    "options": [
-    "CodeDeploy with a canary 10 percent, 10 minute configuration on the function alias, with the alarm attached",
-    "Route 53 weighted records for two function URLs",
-    "Publish the new version and update callers",
-    "An API Gateway stage variable switched by hand"
+    "Use CodeDeploy's 10-percent 10-minute Lambda canary with alias traffic shifting and rollback alarms",
+    "Use weighted Route 53 records for Lambda URLs and change DNS weights again after the alarm",
+    "Set a Lambda alias to 10 percent and have an operator promote after reviewing the ten-minute logs",
+    "Use a Lambda CodeDeploy all-at-once deployment with a CloudWatch alarm configured for rollback"
    ],
    "answer": [
     0
    ],
-   "explain": "Đúng: A. CodeDeploy với cấu hình canary 10 phần trăm, 10 phút trên alias của function, gắn alarm: dịch chuyển trọng số alias và rollback khi alarm. Sai: B (Route 53 weighted record cho hai function URL) DNS caching, không rollback tự động. C (publish version mới rồi cập nhật caller) toàn bộ traffic chuyển cùng lúc. D (đổi stage variable API Gateway thủ công) thủ công, không rollback.",
+   "explain": "A đúng vì phân chia chính xác ở alias và tự quay lại phiên bản trước theo alarm. B DNS weight không điều khiển chính xác request đã cache. C thiếu tự động promote và rollback. D không có thời gian canary.",
    "signal": "Lambda, thử một phần nhỏ trước, tự động hoàn nguyên: CodeDeploy canary trên alias.",
    "module": "1001"
   },
@@ -160,15 +160,15 @@
    "q": "A logistics company uses ECS rolling updates. A release with a bad configuration caused new tasks to fail health checks repeatedly.\nThe deployment kept retrying for hours until someone noticed and rolled back by hand.\nWhat should the solutions architect enable?",
    "qVi": "Một công ty logistics dùng ECS rolling update. Một bản phát hành có cấu hình sai làm task mới liên tục fail health check. Deployment cứ retry hàng giờ cho tới khi có người phát hiện và rollback bằng tay. Nên bật gì?",
    "options": [
-    "A longer health check grace period",
-    "Blue/green deployments with double capacity",
-    "A higher minimum healthy percent",
-    "The ECS deployment circuit breaker with rollback enabled"
+    "Increase the rolling deployment's health-check grace period before judging replacement task health",
+    "Switch to ECS blue/green with deployment alarms and treat a failed test stage as a rollback trigger",
+    "Raise the rolling deployment's minimum healthy percent to preserve more old tasks during retries",
+    "Enable the ECS deployment circuit breaker with rollback on the existing rolling deployment controller"
    ],
    "answer": [
     3
    ],
-   "explain": "Đúng: D. ECS deployment circuit breaker với rollback bật: dừng rollout lỗi và tự rollback. Sai: A (health check grace period dài hơn) trì hoãn việc phát hiện. B (blue/green nhân đôi capacity) thay đổi lớn hơn cần thiết. C (minimum healthy percent cao hơn) bảo vệ capacity, không xử lý việc retry.",
+   "explain": "D đúng vì rollout không đạt trạng thái ổn định bị dừng và quay lại deployment hoàn tất. A chỉ đổi thời điểm kiểm. B bỏ kiểu rolling đã yêu cầu. C giữ task cũ nhưng không chấm dứt retry.",
    "signal": "Task ECS liên tục lỗi trong rolling update: deployment circuit breaker.",
    "module": "1001"
   },
@@ -177,15 +177,15 @@
    "q": "A retailer is adding distributed tracing to 50 services on ECS and Lambda. A developer proposes the X-Ray SDK and daemon from an older project.\nThe company wants instrumentation it will not have to replace, and may send traces to a second tool later.\nWhat should the solutions architect recommend?",
    "qVi": "Một nhà bán lẻ thêm distributed tracing cho 50 service trên ECS và Lambda. Một developer đề xuất X-Ray SDK và daemon từ dự án cũ. Công ty muốn instrumentation không phải thay thế sau này và có thể gửi trace sang công cụ thứ hai. Nên đề xuất gì?",
    "options": [
-    "The X-Ray SDK and daemon",
-    "VPC Flow Logs",
-    "OpenTelemetry instrumentation through the AWS Distro for OpenTelemetry",
-    "CloudTrail data events"
+    "Instrument services directly with the X-Ray SDK and configure the X-Ray daemon for trace delivery",
+    "Collect VPC Flow Logs to trace traffic across service ENIs and send network records to two destinations",
+    "Instrument the ECS and Lambda services with AWS Distro for OpenTelemetry and configure their trace exports",
+    "Collect application request metrics in CloudWatch and forward aggregates to the secondary observability tool"
    ],
    "answer": [
     2
    ],
-   "explain": "Đúng: C. OpenTelemetry instrumentation qua AWS Distro for OpenTelemetry (ADOT): được hỗ trợ, trung lập nhà cung cấp, export được sang X-Ray. Sai: A (X-Ray SDK và daemon) đang ở maintenance mode, hết hỗ trợ tháng 2/2027. B (VPC Flow Logs) là bản ghi mạng, không phải trace. D (CloudTrail data events) là audit API, không phải request trace.",
+   "explain": "C đúng vì instrumentation chuẩn mở có thể gửi sang backends khác nhau. A buộc instrumentation theo bộ SDK cũ. B không cho span ứng dụng. D metric tổng hợp không tái tạo distributed trace.",
    "signal": "Instrumentation mới: OpenTelemetry qua ADOT, không dùng X-Ray SDK.",
    "module": "0901"
   },
@@ -194,15 +194,15 @@
    "q": "A travel site's synthetic canaries in eu-west-1 report fast page loads. Customers in Australia and Brazil complain that pages are slow on mobile.\nThe team wants actual load times and JavaScript errors by country, browser and device.\nWhat should the solutions architect add?",
    "qVi": "Synthetic canary của một trang du lịch ở eu-west-1 báo tải trang nhanh. Khách ở Úc và Brazil phàn nàn trang chậm trên di động. Team muốn thời gian tải thực tế và lỗi JavaScript theo quốc gia, trình duyệt và thiết bị. Nên thêm gì?",
    "options": [
-    "More canaries in eu-west-1",
-    "CloudWatch RUM, with its web client added to the site",
-    "X-Ray tracing on the back end",
-    "Application Load Balancer access logs"
+    "Deploy CloudWatch Synthetics canaries simulating mobile browsers in Regions near Australia and Brazil",
+    "Add the CloudWatch RUM web client to capture real viewer latency and JavaScript errors with device context",
+    "Instrument backend services with OpenTelemetry and attach browser headers to the X-Ray trace segments",
+    "Enable ALB access logs and group origin request latency by geographic and user-agent categories"
    ],
    "answer": [
     1
    ],
-   "explain": "Đúng: B. CloudWatch RUM, thêm web client vào site: dữ liệu phiên thật theo quốc gia, trình duyệt, thiết bị. Sai: A (thêm canary ở eu-west-1) cùng Region và không phải người dùng thật. C (X-Ray ở back end) chỉ có thời gian phía server. D (ALB access log) thời gian phía server, không có dữ liệu trình duyệt.",
+   "explain": "B đúng vì đo trong trình duyệt thực và phân nhóm theo thông tin yêu cầu. A chỉ mô phỏng. C không thấy thời gian render và lỗi JS trên client. D thấy thời gian tại ALB, không phải tải trang.",
    "signal": "Người dùng thật thấy gì theo nơi và thiết bị: RUM. Phát hiện trước khi người dùng thấy, lúc vắng khách: Synthetics.",
    "module": "0902"
   },
@@ -211,15 +211,15 @@
    "q": "A partner API gets about 20 requests per minute overnight. Its availability SLO is period-based, so a single failed request marks a whole minute unhealthy.\nOvernight attainment looks far worse than the true share of failed requests.\nWhat should the solutions architect change?",
    "qVi": "API của một đối tác nhận khoảng 20 request mỗi phút vào ban đêm. SLO về tính sẵn sàng tính theo period, nên chỉ một request lỗi làm cả phút bị coi là không khỏe. Mức đạt SLO ban đêm trông tệ hơn nhiều so với tỷ lệ request lỗi thực. Nên đổi gì?",
    "options": [
-    "Use a five-minute period",
-    "Exclude overnight hours from the SLO",
-    "Switch to a latency SLI",
-    "Use a request-based SLI, counting good requests against total requests"
+    "Keep a period-based availability SLI and aggregate requests over five minutes instead of one minute",
+    "Compute availability attainment from a period-based SLI that excludes the low-volume overnight interval",
+    "Replace availability with a request-based latency SLI that counts requests below a response-time threshold",
+    "Use a request-based availability SLI with successful requests divided by total requests"
    ],
    "answer": [
     3
    ],
-   "explain": "Đúng: D. Dùng request-based SLI: đếm request tốt trên tổng request, mức đạt khớp với tỷ lệ lỗi thực. Sai: A (period 5 phút) một lỗi giờ làm hỏng cả 5 phút. B (loại bỏ giờ đêm khỏi SLO) che giấu lỗi thật. C (latency SLI) đo thứ khác.",
+   "explain": "D đúng vì một lỗi chỉ làm mất một request trong mẫu số, không mất cả phút. A vẫn đánh dấu cả kỳ theo lỗi. B bỏ thời gian khách vẫn gửi yêu cầu. C đo độ trễ thay vì khả dụng.",
    "signal": "Traffic thấp hoặc không đều, period-based gây hiểu lầm: request-based SLI.",
    "module": "0902"
   },
@@ -228,15 +228,15 @@
    "q": "Five applications share the same Bedrock model in one account. The model's cost has doubled, and finance wants to know which application caused it and which prompts are largest.\nOnly aggregate token metrics are available today.\nWhat should the solutions architect do?",
    "qVi": "Năm ứng dụng dùng chung một Bedrock model trong một tài khoản. Chi phí của model tăng gấp đôi, tài chính muốn biết ứng dụng nào gây ra và prompt nào lớn nhất. Hiện chỉ có metric token tổng hợp. Nên làm gì?",
    "options": [
-    "Give each application a tagged application inference profile, and enable model invocation logging",
-    "Read CloudTrail management events",
-    "Enable X-Ray tracing on the model",
-    "Divide the bill evenly"
+    "Give each application a tagged Bedrock application inference profile and enable model invocation logging",
+    "Enable CloudTrail management events and attribute cost and prompt size from each application's role activity",
+    "Enable model invocation logging and query the model-wide token totals without tagging usage by calling application",
+    "Use tagged application inference profiles and rely on aggregate model token metrics for prompt analysis"
    ],
    "answer": [
     0
    ],
-   "explain": "Đúng: A. Cho mỗi ứng dụng một application inference profile có tag, và bật model invocation logging: biết chi phí theo ứng dụng và prompt trên từng request. Sai: B (CloudTrail management events) không có số token. C (X-Ray cho model) có timing nhưng không quy được token. D (chia đều hoá đơn) chỉ là đoán.",
+   "explain": "A đúng vì profile phân bổ chi, log invocation có chi tiết token từng yêu cầu. B management event không có kích thước prompt theo lần gọi model. C không có chiều billing profile từng app. D không tìm được prompt lớn từ tổng token.",
    "signal": "Ứng dụng nào và prompt nào gây chi phí: inference profile kèm invocation logging.",
    "module": "1503"
   },
@@ -245,15 +245,15 @@
    "q": "An application on EC2 behind an Application Load Balancer sometimes deadlocks. The instance passes EC2 status checks but stops answering, and the load balancer marks it unhealthy.\nThe Auto Scaling group never replaces it.\nWhat should the solutions architect change?",
    "qVi": "Một ứng dụng trên EC2 sau Application Load Balancer thỉnh thoảng bị deadlock. Instance vẫn qua EC2 status check nhưng ngừng phản hồi và load balancer đánh dấu unhealthy. Auto Scaling group không bao giờ thay thế nó. Nên đổi gì?",
    "options": [
-    "Enable EC2 automatic recovery",
-    "Reboot instances on high CPU with a CloudWatch alarm",
-    "Set the Auto Scaling group health check type to ELB, with a suitable grace period",
-    "Use a larger instance type"
+    "Enable EC2 automatic recovery for system status-check failures in the impacted Availability Zones",
+    "Use a CloudWatch CPU alarm to trigger EC2 reboot when an application's process is stuck",
+    "Set the Auto Scaling group's health checks to include ELB and allow a startup grace period",
+    "Deregister unhealthy targets from the ALB and keep the Auto Scaling group using EC2 status checks"
    ],
    "answer": [
     2
    ],
-   "explain": "Đúng: C. Đặt health check type của Auto Scaling group là ELB, với grace period phù hợp: group thay thế những gì ALB thấy là unhealthy. Sai: A (EC2 auto recovery) chỉ cho lỗi phần cứng và hệ thống. B (reboot khi CPU cao) deadlock có thể không làm CPU tăng. D (instance lớn hơn) deadlock không liên quan kích cỡ.",
+   "explain": "C đúng vì ASG nhận health của ứng dụng từ ELB và thay instance lỗi. A và B dùng tín hiệu khác không phát hiện deadlock chắc chắn. D không biến tình trạng ALB thành tín hiệu thay instance.",
    "signal": "Load balancer thấy unhealthy mà group không thay: đặt health check type là ELB.",
    "module": "0903"
   },
@@ -262,15 +262,15 @@
    "q": "A merchant wants a central response when AWS announces a planned maintenance event affecting its account. The event must retain details and be routed to the platform team's alert channel. Which design fits?",
    "qVi": "Nhà bán hàng muốn phản hồi tập trung khi AWS thông báo bảo trì theo kế hoạch ảnh hưởng tài khoản. Phải giữ chi tiết sự kiện và chuyển vào kênh cảnh báo nền tảng. Thiết kế nào phù hợp?",
    "options": [
-    "Poll an ALB target health dashboard manually",
-    "Use an S3 object-created event rule",
-    "Match relevant AWS Health events in EventBridge and route them to the notification target",
-    "Use only an EC2 CPU alarm"
+    "Use AWS Health email notices and apply a forwarding rule that sends each message subject to the platform channel",
+    "Match all AWS Health events in EventBridge and transform the payload into a fixed message before notification",
+    "Match relevant AWS Health maintenance events in EventBridge and route their details to the platform alert target",
+    "Poll maintenance entries hourly in an external job and page a host owner when a new item appears"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì không báo bảo trì sắp tới và phụ thuộc người kiểm. B sai vì sai nguồn thông tin. C đúng vì giữ dữ liệu sự kiện và định tuyến theo loại bảo trì. D sai vì cPU không nhận thông báo bảo trì tài khoản.",
+   "explain": "C đúng vì định tuyến theo event giữ chi tiết vào một nơi. A chỉ giữ subject. B mất thông tin chi tiết do transform cố định. D gửi riêng cho host owner thay vì kênh nền tảng.",
    "signal": "AWS Health event qua EventBridge với filter bảo trì.",
    "module": "0901"
   },
@@ -279,15 +279,15 @@
    "q": "A platform team sees intermittent latency through several microservices. It has logs for each service, but needs to identify the slow span of a single request across asynchronous boundaries. Which change helps most?",
    "qVi": "Nền tảng gặp độ trễ lúc có lúc không qua nhiều microservice. Có log riêng từng dịch vụ nhưng cần tìm span chậm của một yêu cầu qua các ranh giới bất đồng bộ. Đổi gì hữu ích nhất?",
    "options": [
-    "Add compatible OpenTelemetry instrumentation and propagate context into supported tracing backends such as X-Ray",
-    "Enable S3 access logging on the deployment bucket only",
-    "Create unrelated correlation IDs at each service boundary",
-    "Add a CPU utilization alarm for every container"
+    "Propagate OpenTelemetry trace context through async calls and export spans to a supported tracing backend",
+    "Enable OpenTelemetry for HTTP traffic but start an independent root trace in each queue consumer",
+    "Attach per-service request IDs to structured logs and query aggregate service latency in Logs Insights",
+    "Collect per-route latency metrics from the services and correlate spikes in one CloudWatch dashboard"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì liên kết span trong cùng yêu cầu và thấy đoạn chậm. B sai vì không theo dõi request của ứng dụng. C sai vì không nối được các span cùng request. D sai vì metric tài nguyên không truy vết giao dịch riêng.",
+   "explain": "A đúng vì ghép span của cùng request cả khi qua queue. B ngắt context ở chặng async. C ID riêng không nối một request qua dịch vụ. D metric tổng không cho span riêng.",
    "signal": "Distributed tracing cần truyền trace context qua ranh giới dịch vụ.",
    "module": "0901"
   },
@@ -296,15 +296,15 @@
    "q": "An incident dashboard needs a connection between a sudden error spike and the deployment version that caused it. Individual requests include that version in structured logs and the team must investigate without changing the compute fleet. What should it use?",
    "qVi": "Dashboard sự cố cần nối đợt lỗi với bản triển khai gây ra. Yêu cầu có phiên bản trong log có cấu trúc và đội muốn điều tra không đổi fleet. Nên dùng gì?",
    "options": [
-    "Attach a route table to each version",
-    "Create new instances for every query",
-    "Use AWS Budgets to forecast the version's failure rate",
-    "Query CloudWatch Logs Insights grouping error records by deployment version"
+    "Use a CloudWatch metric filter for total errors and tag the dashboard with the current release number",
+    "Compare CloudTrail deployment timestamps with overall errors without grouping individual log records",
+    "Create CloudWatch Contributor Insights rules for request counts by deployment version, regardless of result",
+    "Group error records by deployment version directly in a CloudWatch Logs Insights query"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì route không cung cấp thống kê lỗi từ log. B sai vì không cần đổi compute để truy vấn. C sai vì dự báo chi phí không phân tích log lỗi. D đúng vì tổng hợp trường version theo khoảng sự cố để khoanh vùng.",
+   "explain": "D đúng vì dùng bản ghi lỗi có version, không đổi fleet. A nhãn dashboard không tách lỗi theo version. B quan hệ theo thời gian không xác định request lỗi thuộc bản nào. C đếm cả thành công.",
    "signal": "Truy vấn structured logs theo thời gian và version.",
    "module": "0901"
   },
@@ -313,15 +313,15 @@
    "q": "A service publishes high-latency and dependency-health metrics. The team wants one alert only when both indicate trouble, while retaining visibility into each alarm. Which configuration fits?",
    "qVi": "Dịch vụ gửi metric độ trễ cao và sức khỏe phụ thuộc. Đội muốn một cảnh báo khi cả hai cùng có vấn đề nhưng vẫn xem từng alarm. Cấu hình nào phù hợp?",
    "options": [
-    "Create separate paging actions on both alarms",
-    "Create a CloudWatch composite alarm over the two existing alarms",
-    "Delete the individual alarms and use one CPU alarm instead",
-    "Use an SNS filter for metric samples only"
+    "Page independently whenever either of the CloudWatch metric alarms enters ALARM state",
+    "Use a CloudWatch composite alarm that requires both existing metric alarms to be in ALARM state",
+    "Add both metric values in a metric math alarm and page when either input moves the sum above a threshold",
+    "Use a composite alarm with OR and suppress actions while the deployment maintenance alarm is active"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì gửi trang riêng dù chỉ một alarm vi phạm. B đúng vì kết hợp trạng thái bằng điều kiện đã nêu và giữ alarm nguồn. C sai vì mất hai tín hiệu riêng và không biểu đạt điều kiện. D sai vì filter tin nhắn không tự đánh giá trạng thái hai alarm.",
+   "explain": "B đúng vì chỉ báo khi cả hai ở ALARM, vẫn giữ alarm nguồn. A và D có thể page khi một alarm lỗi. C ngưỡng tổng có thể bị riêng một metric đẩy qua.",
    "signal": "Composite alarm với điều kiện AND trên alarm con.",
    "module": "0901"
   },
@@ -330,17 +330,17 @@
    "q": "Operations must receive actionable CloudWatch alarm notifications across accounts. Several development alarms generate noise and production paging should only match designated alarm states. Which two actions fit? (Choose two.)",
    "qVi": "Vận hành cần nhận thông báo CloudWatch giữa các tài khoản. Alarm dev gây nhiễu và production chỉ được gọi ở trạng thái đã chọn. Hai việc nào phù hợp? (Chọn hai.)",
    "options": [
-    "Use the root email for every alert",
-    "Match required CloudWatch alarm state-change events on the source EventBridge buses",
-    "Treat resource tags as an event destination",
-    "Authorize delivery to a central event bus and configure its notification target",
-    "Forward every log record to the pager"
+    "Route every CloudWatch alarm notification to a central SNS topic and page the production team for all messages",
+    "Match designated CloudWatch alarm state-change events in EventBridge rules on the source buses",
+    "Match AWS Health infrastructure events in EventBridge and treat them as changes to application alarm state",
+    "Grant cross-account delivery to a central EventBridge bus and configure its notification target",
+    "Forward ALARM, OK, and INSUFFICIENT_DATA transitions for all development and production alarms to the pager"
    ],
    "answer": [
     1,
     3
    ],
-   "explain": "A sai vì không đáp ứng phạm vi và kênh vận hành chuyên trách. B đúng vì chỉ chuyển phạm vi sự kiện production đã định. C sai vì tag mô tả tài nguyên chứ không định tuyến notification. D đúng vì cung cấp đường cross-account và nơi nhận có kiểm soát. E sai vì log thô không lọc được alarm cần thiết.",
+   "explain": "B và D lọc mã trạng thái rồi định tuyến hợp quyền tới đích tập trung. A và E giữ cả nhiễu không được chọn. C AWS Health event không phải CloudWatch alarm transition.",
    "signal": "Rule lọc theo nguồn, alarm và state rồi cấp quyền chuyển về event bus trung tâm.",
    "module": "0901"
   },
@@ -349,15 +349,15 @@
    "q": "An ALB alarm rarely triggers during an obviously slow checkout. The dashboard uses average response time and short spikes are seen only by a small user cohort. Which change is more likely to catch user impact?",
    "qVi": "ALB hiếm khi báo dù checkout rõ ràng chậm. Dashboard dùng thời gian phản hồi trung bình và chỉ một nhóm nhỏ gặp spike ngắn. Nên đổi gì để bắt tác động tốt hơn?",
    "options": [
-    "Replace response time with disk size used",
-    "Rely only on a monthly Cost Explorer view",
-    "Alarm on a suitable latency percentile or dedicated checkout metric with appropriate evaluation criteria",
-    "Increase the averaging window"
+    "Keep a latency alarm on the ALB overall mean and lower its static threshold during business hours",
+    "Monitor backend CPU utilization with maximum statistics and page when capacity crosses the peak limit",
+    "Alarm on an appropriate latency percentile or a dedicated checkout metric with suitable evaluation periods",
+    "Lengthen the ALB average-latency evaluation period to smooth short checkout bursts"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì dung lượng đĩa không đo checkout. B sai vì báo cáo chi phí không có tín hiệu latency. C đúng vì giảm che khuất đuôi phân phối và đo đúng giao dịch. D sai vì làm spike nhỏ càng khó thấy.",
+   "explain": "C đúng vì quan sát đuôi phân phối hoặc đúng luồng checkout. A trung bình vẫn che nhóm nhỏ. B CPU không đo tác động tới user. D làm mờ burst thêm.",
    "signal": "Đo tail latency hoặc giao dịch checkout thay vì trung bình toàn bộ.",
    "module": "0901"
   },
@@ -366,15 +366,15 @@
    "q": "A poller misses important changes in EC2 instance state between scheduled scans. The workflow should react to transitions as events and preserve account context for multi-account routing. What should replace the poller?",
    "qVi": "Poller bỏ sót thay đổi trạng thái EC2 giữa hai lượt quét. Workflow phải phản ứng theo event và giữ ngữ cảnh tài khoản để định tuyến. Nên thay poller bằng gì?",
    "options": [
-    "Use EventBridge rules matching EC2 state-change notifications and route relevant events to consumers",
-    "Use CloudFront signed URLs for each instance",
-    "Enable backups on all affected instances",
-    "Shorten a manual spreadsheet export interval"
+    "Match EC2 state-change notifications in EventBridge and route matching account events to workflow consumers",
+    "Schedule EC2 DescribeInstances every minute and compare the current state with a DynamoDB cache",
+    "Route CloudTrail StartInstances and StopInstances API requests to the workflow as evidence of completed transitions",
+    "Collect CloudWatch system status-check alarms and treat alarm changes as EC2 lifecycle transitions"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì nhận từng chuyển trạng thái hỗ trợ và giữ metadata nguồn. B sai vì uRL ký không phản ánh trạng thái EC2. C sai vì backup không phát sự kiện thay cho đường sự kiện điều phối. D sai vì vẫn polling, tăng thao tác và có thể bỏ sót.",
+   "explain": "A đúng vì sự kiện chứa state và account khi instance đổi trạng thái. B có thể bỏ sót đổi giữa các lần poll. C lời gọi API không chứng minh state cuối. D status check không bao phủ mọi chuyển trạng thái.",
    "signal": "EC2 state-change notification qua EventBridge.",
    "module": "0901"
   },
@@ -383,15 +383,15 @@
    "q": "A release team needs to detect a broken home-page to payment journey before the first user visits after deployment. CloudWatch must run the same test on a schedule and record failures. Which service fits?",
    "qVi": "Đội phát hành cần phát hiện luồng từ trang chủ đến thanh toán bị lỗi trước khách đầu tiên. CloudWatch phải chạy cùng bài thử theo lịch và ghi lỗi. Dùng dịch vụ nào?",
    "options": [
-    "Use only CloudWatch RUM on the production page",
-    "Use an EC2 status check on one backend instance",
-    "Use CloudTrail login records as the test outcome",
-    "Create a CloudWatch Synthetics canary for an isolated test checkout workflow"
+    "Instrument the page with CloudWatch RUM and alert when the first real user generates a checkout error",
+    "Schedule an EC2 status test and check that the checkout hosts respond at the infrastructure layer",
+    "Configure CloudWatch Synthetics to fetch the home page and assert a successful HTTP status",
+    "Schedule a CloudWatch Synthetics canary to exercise the end-to-end checkout with isolated test data"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì không có session người dùng thì không tạo quan sát thực. B sai vì không kiểm luồng qua nhiều hệ thống. C sai vì log đăng nhập AWS không xác nhận checkout ứng dụng. D đúng vì tự động chạy hành trình và phát metric kết quả ngay cả khi không có traffic thật.",
+   "explain": "D đúng vì thử giao dịch đầy đủ trước traffic thật. A phải có lượt người dùng. B không chạy luồng checkout. C chỉ thử trang đầu.",
    "signal": "Synthetics canary chủ động thử luồng khi chưa có người dùng.",
    "module": "0902"
   },
@@ -400,15 +400,15 @@
    "q": "A web app works in a periodic scripted probe but users on mobile networks report slow rendering. The team needs real session timings and browser characteristics without assuming the probe can reproduce the audience. What should it deploy?",
    "qVi": "Web app đạt bài thử theo lịch nhưng người dùng mạng di động báo render chậm. Đội cần thời gian phiên thật và đặc điểm trình duyệt mà không giả sử probe tái hiện được tập khách. Triển khai gì?",
    "options": [
-    "Increase the existing canary's timeout only",
-    "Instrument the site with CloudWatch RUM and review performance across relevant session attributes",
-    "Check network ACL rule count for a mobile latency breakdown",
-    "Use AWS Config to measure rendering speed"
+    "Configure CloudWatch Synthetics with emulated phone viewports and capture page-load timings from scheduled probes",
+    "Add CloudWatch RUM and analyze real session timings and errors across browser and device attributes",
+    "Capture ALB target response time and group requests by the mobile user agents present in access logs",
+    "Record X-Ray traces on origin requests and annotate each trace with the viewer's user-agent header"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì chưa đo phiên thật hoặc thiết bị khách. B đúng vì dùng dữ liệu trình duyệt thực thay cho giả lập duy nhất. C sai vì số rule không phản ánh thời gian người dùng. D sai vì config ghi thay đổi cấu hình, không đo trình duyệt.",
+   "explain": "B đúng vì đo trực tiếp trải nghiệm phiên người dùng. A đo mô phỏng. C và D thấy thời gian origin thay vì render trong trình duyệt.",
    "signal": "RUM thu timing và lỗi từ phiên thật.",
    "module": "0902"
   },
@@ -417,15 +417,15 @@
    "q": "A service has an SLO for completed invoice submissions. Its team alarms on host CPU, but failed requests have risen even with low CPU. What should the SLO use as its primary signal?",
    "qVi": "Dịch vụ có SLO cho gửi hóa đơn thành công. Đội báo động theo CPU host nhưng lỗi request tăng ngay cả khi CPU thấp. SLO nên dùng tín hiệu chính nào?",
    "options": [
-    "Use cumulative deployment count",
-    "Use average host CPU as the SLI for success",
-    "Track the eligible invoice submissions that complete successfully",
-    "Use the number of EC2 instances as the success rate"
+    "Use successful CodeDeploy deployments divided by attempted deployments as the invoice service SLI",
+    "Set a CloudWatch SLI based on the share of minutes that average host CPU stays below its limit",
+    "Measure successful invoice completions as a fraction of all eligible submission requests in the window",
+    "Define success as requests accepted at the load balancer before the invoice processing response is known"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì đo hoạt động triển khai, không đo chất lượng phục vụ. B sai vì chỉ là metric hạ tầng và không đại diện kết quả. C đúng vì đo trực tiếp kết quả người dùng yêu cầu. D sai vì công suất không cho biết đúng sai giao dịch.",
+   "explain": "C đúng vì đo hoàn thành từ góc nhìn nghiệp vụ. A đo rollout. B sức khỏe host không đồng nghĩa hoàn thành. D chấp nhận đầu vào chưa chứng minh xử lý xong.",
    "signal": "SLI hướng vào kết quả giao dịch người dùng.",
    "module": "0902"
   },
@@ -434,15 +434,15 @@
    "q": "A service meets its target over a long period but a recent outage consumes error budget rapidly. The team wants paging before the remaining budget is exhausted rather than only after the period closes. Which alarm strategy fits?",
    "qVi": "Dịch vụ đạt mục tiêu trong kỳ dài nhưng outage gần đây tiêu nhanh ngân sách lỗi. Đội muốn gọi trực sớm trước khi cạn ngân sách thay vì sau khi hết kỳ. Chiến lược nào phù hợp?",
    "options": [
-    "Alarm when SLO burn rate across suitable look-back windows exceeds chosen thresholds",
-    "Delete the SLO and alert only when CPU is saturated",
-    "Alarm on network bytes without linking them to the SLO",
-    "Check SLO attainment manually at year end"
+    "Alarm on SLO burn rate over chosen look-back windows before the error budget runs out",
+    "Create a long-term SLO attainment alarm evaluated after the compliance period ends",
+    "Page whenever the remaining error budget reaches zero, regardless of how fast failures are occurring",
+    "Use CloudWatch anomaly detection on CPU metrics and treat spikes as imminent exhaustion of error budget"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì phát hiện xu hướng tiêu ngân sách và cân bằng nhiễu với tốc độ. B sai vì mất tín hiệu lỗi người dùng và có thể bỏ sự cố. C sai vì không đo lỗi theo mục tiêu. D sai vì phát hiện quá muộn.",
+   "explain": "A đúng vì dựa tốc độ chi error budget để báo sớm. B báo sau kỳ. C đợi hết budget. D không gắn tỷ lệ lỗi giao dịch với budget.",
    "signal": "Burn rate báo tốc độ tiêu ngân sách lỗi.",
    "module": "0902"
   },
@@ -451,17 +451,17 @@
    "q": "A mobile team needs monitoring for synthetic sign-in failures and real-user JavaScript exceptions. It wants support staff to distinguish a reproducible critical journey from a problem that affects a specific browser. Which two measures fit? (Choose two.)",
    "qVi": "Đội mobile cần theo dõi lỗi đăng nhập tổng hợp và lỗi JavaScript người dùng thực. Hỗ trợ muốn phân biệt hành trình kiểm lại được với lỗi ở trình duyệt cụ thể. Chọn hai việc nào? (Chọn hai.)",
    "options": [
-    "Run a Synthetics canary exercising the approved sign-in path",
-    "Use S3 Bucket Keys to record sign-ins",
-    "Collect and segment JavaScript errors with CloudWatch RUM",
-    "Apply a shorter CloudFront TTL as the only monitoring",
-    "Use an organization trail to record browser exceptions"
+    "Schedule a CloudWatch Synthetics canary to execute the approved sign-in journey and record failures",
+    "Use a Synthetics canary in a single Chrome profile to estimate real-user browser error rates",
+    "Capture real-user JavaScript exceptions with CloudWatch RUM and segment them by browser",
+    "Apply backend OpenTelemetry instrumentation to the sign-in service and infer browser exceptions from backend errors",
+    "Monitor a CloudFront endpoint's aggregate HTTP error rate and page when it exceeds the threshold"
    ],
    "answer": [
     0,
     2
    ],
-   "explain": "A đúng vì có kiểm thử lặp lại với đầu vào kiểm soát. B sai vì bucket Keys giảm yêu cầu KMS, không kiểm thử đăng nhập. C đúng vì khoanh vùng lỗi các phiên thực theo thuộc tính. D sai vì tTL có thể đổi cache, không tạo metric lỗi. E sai vì cloudTrail không thu lỗi JavaScript phía client.",
+   "explain": "A và C cung cấp hai tín hiệu độc lập, luồng mô phỏng và lỗi trên client thật. B một browser mô phỏng không đại diện người dùng. D không nhìn thấy exception phía client. E tổng HTTP không tách luồng sign-in hay browser.",
    "signal": "Canary cho kiểm thử chủ động và RUM cho lỗi client thật.",
    "module": "0902"
   },
@@ -470,15 +470,15 @@
    "q": "A canary verifies public catalogue reads and an SLO tracks successful API calls. The team needs alert routing that identifies which signal degraded so responders can test the relevant path. Which approach fits?",
    "qVi": "Canary kiểm đọc danh mục công cộng và SLO theo dõi API thành công. Đội cần cảnh báo chỉ rõ tín hiệu nào xấu để người trực thử đúng luồng. Giải pháp nào phù hợp?",
    "options": [
-    "Send one raw log feed with no alarm details",
-    "Turn off canary alerts and use cost forecasts only",
-    "Aggregate all metrics into a count of running instances",
-    "Create signal-specific alarms with clear dimensions and route actions to the incident channel"
+    "Create one SNS notification for a combined alarm and remove the originating signal dimensions from the payload",
+    "Page on the catalogue canary and store API SLO results in a dashboard without an incident action",
+    "Alarm on a CloudWatch composite rule and notify responders that either signal breached without identifying which",
+    "Create separate dimensioned alarms for the canary and API SLO and send them to the incident channel"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì người trực khó biết đường nào hỏng. B sai vì dự báo chi phí không báo lỗi giao dịch. C sai vì loại ngữ cảnh trải nghiệm và SLO. D đúng vì thông báo phân biệt chủ động kiểm thử và độ tin cậy API.",
+   "explain": "D đúng vì payload nhận diện chính xác tín hiệu để tái hiện đường lỗi. A và C gộp rồi mất nguồn. B bỏ cảnh báo SLO.",
    "signal": "Alarm riêng cho canary và SLO kèm ngữ cảnh xử lý.",
    "module": "0902"
   },
@@ -487,15 +487,15 @@
    "q": "A caller retries a throttled dependency in lockstep across many replicas. The service can tolerate small extra latency but retry waves make throughput worse. What should the team change?",
    "qVi": "Caller thử lại phụ thuộc bị throttle cùng nhịp ở nhiều replica. Chấp nhận trễ thêm nhỏ nhưng đợt retry làm thông lượng xấu hơn. Cần đổi gì?",
    "options": [
-    "Retry immediately on all errors forever",
-    "Use bounded exponential backoff with jitter and respect the request deadline",
-    "Increase client concurrency before reducing retries",
-    "Disable all timeouts and wait indefinitely"
+    "Use capped exponential backoff with the same deterministic schedule for every caller replica",
+    "Use bounded exponential backoff with jitter and stop retrying at the request deadline",
+    "Use jittered retries indefinitely while a dependency remains throttled, regardless of the request deadline",
+    "Respect the request deadline but use immediate retries until the SDK attempt limit is reached"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì tạo bão retry và không giới hạn tải. B đúng vì giãn retry giữa replica và dừng trong deadline. C sai vì tăng áp lực lên dependency đang throttle. D sai vì giữ tài nguyên vô hạn và che sự cố.",
+   "explain": "B đúng vì vừa phân tán đợt retry vừa giới hạn thời gian. A replica vẫn đồng pha. C không tôn trọng hạn. D các lượt tức thì vẫn dồn tải.",
    "signal": "Backoff có jitter và giới hạn thử lại.",
    "module": "0903"
   },
@@ -504,15 +504,15 @@
    "q": "An external API sometimes hangs after accepting submissions. The upstream application should fail quickly during an outage and allow limited probes when recovery seems possible. Which pattern fits?",
    "qVi": "API ngoài đôi lúc treo sau khi nhận yêu cầu. Ứng dụng gọi cần fail nhanh khi sự cố và cho ít probe khi có dấu hiệu hồi phục. Mẫu nào phù hợp?",
    "options": [
-    "Use unlimited retries until the server replies",
-    "Add an S3 lifecycle rule to remove failed requests",
-    "Apply bounded timeouts and a circuit breaker with controlled half-open probes",
-    "Use a long DNS TTL as a breaker"
+    "Apply a short client timeout and retry with backoff on every request while the endpoint remains unavailable",
+    "Open the circuit after failures and keep it closed to all traffic until an administrator resets it",
+    "Apply short upstream timeouts and a circuit breaker that allows a limited number of half-open probes",
+    "Probe the external API from every replica and restore all traffic after the first positive result"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì khuếch đại lỗi và giữ tài nguyên. B sai vì không thay hành vi gọi dependency. C đúng vì giới hạn chờ, ngắt lỗi lặp và kiểm phục hồi có kiểm soát. D sai vì cache DNS không theo dõi lỗi ứng dụng.",
+   "explain": "C đúng vì circuit mở để fail nhanh rồi thử giới hạn trong trạng thái half-open. A vẫn thử trên mọi request đang lỗi. B không có probe tự động. D probe và mở lại toàn bộ không có giới hạn thăm dò.",
    "signal": "Circuit breaker mở khi lỗi và half-open thử phục hồi.",
    "module": "0903"
   },
@@ -521,15 +521,15 @@
    "q": "A single tenant's workload saturates a shared worker limit. The company accepts shared infrastructure but requires other tenants' time-sensitive jobs to retain execution capacity. Which design meets the requirement?",
    "qVi": "Tải một tenant làm đầy giới hạn worker chung. Công ty chấp nhận hạ tầng chia sẻ nhưng việc gấp của tenant khác phải còn công suất. Thiết kế nào đáp ứng?",
    "options": [
-    "Separate queues or concurrency pools for priorities and enforce per-tenant admission limits",
-    "Use one queue with no prioritization and shared consumers only",
-    "Raise the shared limit with no isolation",
-    "Add retries from every waiting tenant without limits"
+    "Reserve worker capacity across priority queues or concurrency pools and enforce tenant admission limits",
+    "Use one SQS queue and a shared worker pool with the same concurrency limit for all tenants combined",
+    "Increase Lambda reserved concurrency for the shared function and let tenants submit jobs to its single queue",
+    "Separate tenant queues but have them invoke the same shared Lambda function without guaranteed priority capacity"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì chặn một tenant tiêu hết công suất chung. B sai vì không cung cấp biên riêng cho nhóm cần bảo vệ. C sai vì tenant tạo tải vẫn có thể chiếm toàn bộ công suất. D sai vì tăng bão tải và không đảm bảo công suất.",
+   "explain": "A đúng vì dành công suất cho job ưu tiên và giới hạn tenant gây nghẽn. B và C một tenant vẫn có thể chiếm cả pool. D tách backlog nhưng không dành công suất chạy.",
    "signal": "Bulkhead giới hạn riêng nhóm tải và dành công suất quan trọng.",
    "module": "0903"
   },
@@ -538,17 +538,17 @@
    "q": "A remediation runbook restarts an application after repeated failure. Duplicate events and manual retries are possible, and the operations team wants to limit blast radius. Which two controls fit? (Choose two.)",
    "qVi": "Runbook khởi động lại app sau nhiều lỗi. Có thể có event trùng và retry thủ công, đội muốn giới hạn blast radius. Hai kiểm soát nào phù hợp? (Chọn hai.)",
    "options": [
-    "Check target state and record a stable action key before repeating a disruptive change",
-    "Grant AdministratorAccess to the event source",
-    "Turn off alarms after the first invocation forever",
-    "Restart every environment whenever any alarm fires",
-    "Scope the Automation role and target rate controls to an approved fleet"
+    "Check live target state and record a stable action key to deduplicate disruptive restarts",
+    "Use an administrator role for Automation so the runbook can restart any resource in the account",
+    "Scope the role to the approved fleet but rerun the restart step for every duplicate alert",
+    "Use a stable action key but send each approved restart to the full fleet in one wave",
+    "Limit the Automation role to approved targets and configure concurrency and error thresholds"
    ],
    "answer": [
     0,
     4
    ],
-   "explain": "A đúng vì tránh lặp hành động khi event cũ đến lại. B sai vì mở rộng blast radius không cần thiết. C sai vì mất quan sát nếu lỗi quay lại. D sai vì không kiểm phạm vi hay trạng thái. E đúng vì giảm quyền và số máy tác động đồng thời.",
+   "explain": "A và E chống lặp và giới hạn tài nguyên cùng lượng restart đồng thời. B quyền lan toàn account. C vẫn restart do sự kiện trùng. D tác động cả fleet cùng lúc.",
    "signal": "Runbook idempotent và giới hạn phạm vi thực thi.",
    "module": "0903"
   },
@@ -557,15 +557,15 @@
    "q": "A launch risks exhausting an adjustable account quota before EC2 can grow to planned capacity. Management wants time to request an increase and see whether provisioning is nearing the ceiling. Which approach fits?",
    "qVi": "Đợt ra mắt có nguy cơ chạm quota có thể điều chỉnh trước khi EC2 tăng đủ công suất. Lãnh đạo cần thời gian yêu cầu tăng và nhìn thấy mức sử dụng gần trần. Nên làm gì?",
    "options": [
-    "Increase CloudFront TTL as the only quota control",
-    "Set the Auto Scaling maximum above the service quota only",
-    "Wait for throttling and retry without capacity planning",
-    "Use Service Quotas and supported usage metrics or alarms, and request needed increases in advance"
+    "Configure a CloudWatch alarm on failed EC2 launches and request a quota increase after the alarm",
+    "Raise the Auto Scaling group's maximum capacity and monitor its desired capacity during the launch",
+    "Monitor CPU utilization on the existing EC2 fleet and add instances when application latency increases",
+    "Check Service Quotas, monitor supported usage against limits, and request increases before rollout"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì không trực tiếp giải quyết hạn mức EC2. B sai vì group setting không tự tăng quota AWS. C sai vì phát hiện muộn và không thay quota. D đúng vì nhìn thấy giới hạn áp dụng và xử lý trước cao điểm.",
+   "explain": "D đúng vì biết headroom và mở hạn mức trước. A phát hiện sau khi launch hỏng. B max ASG không đổi quota EC2. C nhu cầu tải không cho biết quota còn lại.",
    "signal": "Theo dõi quota và yêu cầu tăng trước khi chạm.",
    "module": "0903"
   },
@@ -574,15 +574,15 @@
    "q": "A consumer sometimes completes an external action just before timing out. The queue may deliver the message again, and another payment must never be submitted for the same business operation. What should change?",
    "qVi": "Consumer đôi lúc hoàn tất thao tác ngoài ngay trước khi timeout. Queue có thể giao lại message và không được gửi khoản thanh toán khác cho cùng một giao dịch. Nên đổi gì?",
    "options": [
-    "Increase message retention alone",
-    "Persist operation identity and use the same idempotency key for safe retries at the destination",
-    "Generate a new payment key on each retry",
-    "Disable timeout and trust all calls to return"
+    "Lengthen SQS visibility timeout to cover typical payment latency and keep the payment handler unchanged",
+    "Persist a stable operation ID and reuse it as the payment destination's idempotency key on retries",
+    "Store retry attempts in DynamoDB and generate a distinct payment idempotency key per attempt",
+    "Delete the SQS message before invoking the payment endpoint to prevent it from being delivered again"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì giữ message lâu hơn không chống xử lý lặp. B đúng vì lần gọi lại liên quan đúng giao dịch và không tạo side effect mới. C sai vì biến retry thành một khoản thanh toán mới. D sai vì không giải quyết duplicate delivery và có thể treo.",
+   "explain": "B đúng vì cùng key nhận diện lần gọi đã thành công dù response thất lạc. A vẫn có thể giao lại khi lỗi vượt thời gian. C key mới cho phép charge mới. D có thể mất thanh toán nếu worker lỗi sau khi xóa.",
    "signal": "Idempotency key theo giao dịch, phối hợp với API thanh toán.",
    "module": "0903"
   },
@@ -591,15 +591,15 @@
    "q": "A background fleet has a repeated morning surge and occasional unplanned peaks. The fleet needs capacity before the predictable surge and must still respond to real-time demand. Which scaling combination fits?",
    "qVi": "Fleet nền có tải tăng đều buổi sáng và đôi lúc có đỉnh bất ngờ. Cần công suất trước đợt đoán được và vẫn phản ứng theo nhu cầu trực tiếp. Nên kết hợp scaling nào?",
    "options": [
-    "Rely only on manual scale-up after errors",
-    "Set minimum and maximum capacity to the same small count",
-    "Use EC2 Auto Scaling predictive scaling alongside a metric-driven dynamic policy",
-    "Use Route 53 weighted routing to change instance count"
+    "Use EC2 target tracking with a short cooldown and scale the fleet after observing each morning surge",
+    "Use an Auto Scaling schedule to raise capacity before the morning surge and disable demand-driven scaling",
+    "Use EC2 Auto Scaling predictive scaling for recurring peaks and a metric-driven dynamic scaling policy",
+    "Forecast the morning surge in predictive scaling forecast-only mode and rely on reactive scaling for all changes"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì chậm và không dùng mẫu lặp. B sai vì không hấp thụ được đỉnh tải. C đúng vì chuẩn bị công suất theo dự báo và bù biến động theo metric thật. D sai vì dNS không tăng công suất fleet.",
+   "explain": "C đúng vì dự báo cấp trước và dynamic policy xử lý biến động. A chỉ phản ứng sau khi tải tăng. B không xử lý tăng ngoài lịch. D forecast-only không tạo capacity trước.",
    "signal": "Predictive cho mẫu lặp và dynamic cho tải phát sinh.",
    "module": "0903"
   },
@@ -608,15 +608,15 @@
    "q": "A Lambda application is defined with a growing CloudFormation template. The team wants concise declarations for functions and APIs while retaining CloudFormation deployment semantics. Which tool fits?",
    "qVi": "Ứng dụng Lambda khai báo trong template CloudFormation ngày càng lớn. Đội muốn cú pháp gọn cho hàm và API nhưng giữ cơ chế triển khai CloudFormation. Nên dùng gì?",
    "options": [
-    "Use AWS SAM templates and deploy the resulting CloudFormation stack",
-    "Use AWS Budgets to generate infrastructure definitions",
-    "Use CodeDeploy alone without defining infrastructure",
-    "Use Systems Manager Session Manager to declare Lambda resources"
+    "Declare the functions and APIs with AWS SAM and deploy the transformed CloudFormation stack",
+    "Define the Lambda and API Gateway resources in Terraform and deploy them directly with its AWS provider",
+    "Use AWS CodeDeploy AppSpec files for Lambda alias shifts while leaving function resources defined elsewhere",
+    "Publish the functions through the Lambda and API Gateway SDKs from a custom CodeBuild provisioning script"
    ],
    "answer": [
     0
    ],
-   "explain": "A đúng vì sAM cung cấp resource serverless gọn nhưng vẫn triển khai qua CloudFormation. B sai vì budgets quản lý chi phí, không dựng Lambda. C sai vì codeDeploy điều phối phát hành, không thay template resource. D sai vì session Manager mở phiên, không quản lý IaC serverless.",
+   "explain": "A đúng vì SAM rút gọn khai báo và transform thành CloudFormation. B đổi bộ triển khai stack. C AppSpec điều phối release thay vì khai báo hạ tầng. D không giữ CloudFormation semantics.",
    "signal": "SAM khai báo serverless và chuyển thành CloudFormation.",
    "module": "1001"
   },
@@ -625,15 +625,15 @@
    "q": "A Lambda alias serves a sensitive production API. The company wants to shift traffic gradually to a new version and return automatically when CloudWatch alarms breach a service target. Which configuration meets the need?",
    "qVi": "Alias Lambda phục vụ API production nhạy cảm. Công ty muốn chuyển tải dần sang bản mới và tự quay lại khi alarm CloudWatch vượt ngưỡng dịch vụ. Cấu hình nào đáp ứng?",
    "options": [
-    "Update the alias all at once and only email operators",
-    "Turn on S3 Versioning for the deployment package only",
-    "Replace the function name on each deployment",
-    "Use CodeDeploy for Lambda with canary or linear shifting and alarm-triggered rollback"
+    "Update the Lambda alias to the new version in one step and attach CloudWatch paging to the release",
+    "Set a weighted Lambda alias and use an EventBridge notification for operator-led rollback on alarm",
+    "Use CodeDeploy linear shifting on the alias and keep the alarm actions in reporting mode",
+    "Use CodeDeploy canary or linear Lambda shifting with CloudWatch alarms and automatic rollback"
    ],
    "answer": [
     3
    ],
-   "explain": "A sai vì không chuyển dần và không tự quay lại. B sai vì giữ gói cũ nhưng không điều phối traffic. C sai vì làm client đổi endpoint và không theo dõi dịch chuyển alias. D đúng vì điều phối traffic theo phiên bản và rollback theo alarm.",
+   "explain": "D đúng vì tăng traffic theo bước và rollback tự động khi alarm. A thiếu tăng dần. B cần người đổi lại alias. C báo alarm nhưng không dừng và rollback.",
    "signal": "CodeDeploy traffic shifting trên alias và rollback theo alarm.",
    "module": "1001"
   },
@@ -642,15 +642,15 @@
    "q": "A new EC2 release must preserve spare capacity during rollout. Operators need to validate a parallel environment then route users to the validated release, retaining the old environment briefly for rollback. Which strategy fits?",
    "qVi": "Bản EC2 mới phải giữ công suất dự phòng khi rollout. Vận hành cần kiểm một môi trường song song rồi chuyển user sang bản đã duyệt, giữ bản cũ ngắn để rollback. Chiến lược nào phù hợp?",
    "options": [
-    "Run CloudFormation drift detection only",
-    "Use a CodeDeploy blue/green deployment with load balancer traffic rerouting",
-    "Update binaries in place on all existing hosts at once",
-    "Use a Route 53 weighted alias with no second environment"
+    "Use a rolling CodeDeploy deployment on the existing instances and test targets as each binary is replaced",
+    "Use CodeDeploy blue/green with a parallel EC2 environment and load balancer traffic rerouting",
+    "Update existing EC2 instances in one deployment group while keeping the old AMI in the launch template",
+    "Provision a new EC2 fleet and terminate the old fleet immediately after the new target health checks pass"
    ],
    "answer": [
     1
    ],
-   "explain": "A sai vì phát hiện khác cấu hình nhưng không chuyển release. B đúng vì stack thay thế được kiểm trước khi chuyển và stack cũ hỗ trợ rollback. C sai vì không giữ môi trường song song. D sai vì không có bản mới để kiểm hoặc nhận traffic.",
+   "explain": "B đúng vì thẩm định môi trường song song và giữ môi trường cũ cho rollback. A sửa host tại chỗ thay vì thử fleet song song. C trạng thái cũ không còn chạy. D xóa fleet cũ quá sớm.",
    "signal": "Blue/green giữ hai môi trường và chuyển traffic sau kiểm thử.",
    "module": "1001"
   },
@@ -659,17 +659,17 @@
    "q": "Platform engineers need shell access to private instances for troubleshooting. Security prohibits inbound SSH and wants access audited by identity, with appropriate logging settings. Which two changes fit? (Choose two.)",
    "qVi": "Kỹ sư nền tảng cần shell tới EC2 riêng để xử lý sự cố. Bảo mật cấm SSH inbound, cần audit theo danh tính và cấu hình log phù hợp. Hai thay đổi nào đáp ứng? (Chọn hai.)",
    "options": [
-    "Open SSH to the internet and trust source passwords",
-    "Make instances managed by Systems Manager with connectivity and scoped permissions",
-    "Publish Systems Manager documents in an S3 website",
-    "Grant controlled Session Manager access and configure appropriate session logging",
-    "Rotate the VPC CIDR after each connection"
+    "Permit SSH on the private instances from a bastion host and log all bastion authentication events",
+    "Register Systems Manager managed nodes with SSM Agent, scoped permissions, and service connectivity",
+    "Use EC2 Instance Connect Endpoint and allow SSH ingress from the endpoint's security group",
+    "Grant scoped Session Manager IAM access and configure supported shell-session logging",
+    "Enable Session Manager shell access for broad account principals and omit per-user session audit records"
    ],
    "answer": [
     1,
     3
    ],
-   "explain": "A sai vì vi phạm cấm inbound và yếu audit. B đúng vì instance kết nối dịch vụ mà không mở SSH inbound. C sai vì tài liệu công khai không tạo phiên truy cập. D đúng vì cho người dùng xác thực bằng IAM và tạo dấu vết phiên hỗ trợ. E sai vì không cấp truy cập hoặc log.",
+   "explain": "B và D hỗ trợ shell không mở SSH và kiểm truy cập bằng IAM, có log phiên. A và C vẫn mở ingress SSH. E không đáp ứng việc kiểm và giới hạn theo danh tính.",
    "signal": "Session Manager cùng quyền IAM, kết nối SSM và log riêng.",
    "module": "1001"
   },
@@ -678,15 +678,15 @@
    "q": "A product team wants to preview whether a CloudFormation update replaces a stateful resource. The release must wait for an operator to review the proposed actions before any provisioning occurs. Which mechanism addresses this?",
    "qVi": "Đội sản phẩm muốn xem trước cập nhật CloudFormation có thay tài nguyên stateful không. Phải chờ người vận hành duyệt hành động dự kiến trước khi provision. Dùng cơ chế nào?",
    "options": [
-    "Use CloudFormation drift detection as a preview of undeployed changes",
-    "Create an AWS Config aggregator for billing",
-    "Create and review a CloudFormation change set before executing it",
-    "Run stack deletion and review failures afterward"
+    "Detect CloudFormation stack drift and examine the difference between its template and live settings",
+    "Validate the revised CloudFormation template and check the status of its referenced resources",
+    "Create a CloudFormation change set and review its replacement indicators before approving execution",
+    "Execute the updated template with rollback enabled and review replacement events after execution"
    ],
    "answer": [
     2
    ],
-   "explain": "A sai vì drift so trạng thái thực với template hiện tại, không preview cập nhật mới. B sai vì aggregator không dự báo thay stack. C đúng vì cho biết cập nhật dự kiến, gồm thay hoặc xóa resource khi xác định được. D sai vì hành động phá hủy xảy ra trước phê duyệt.",
+   "explain": "C đúng vì hiển thị tác động dự kiến trước provisioning. A xét drift hiện hành chứ không xét template cập nhật. B không cho biết kế hoạch replacement. D đã thay đổi trước khi được duyệt.",
    "signal": "Change set để xem hành động trước khi execute.",
    "module": "1001"
   }
