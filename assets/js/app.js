@@ -138,7 +138,7 @@ const readiness=(I,d)=>{
 
 /* ============ router ============ */
 const app=$('#app');
-const routes={home,learn,cards,exam,notes};
+const routes={home,learn,cards,exam,notes,plan:planPage};
 let cleanup=[];
 const onLeave=f=>cleanup.push(f);
 async function route(){
@@ -153,7 +153,7 @@ async function route(){
       h=`m${map.modules[legacy[1]]}`;
       history.replaceState(null,'',`#${h}`);
     }
-    $$('.nav a.l').forEach(a=>a.classList.toggle('on',h.startsWith(a.dataset.r)||(a.dataset.r==='learn'&&/^(m|d)\d/.test(h))||(a.dataset.r==='exam'&&h.startsWith('x-'))));
+    $$('.nav a.l').forEach(a=>a.classList.toggle('on',h.startsWith(a.dataset.r)||(a.dataset.r==='learn'&&/^(m|d)\d/.test(h))||(a.dataset.r==='exam'&&h.startsWith('x-'))||(a.dataset.r==='home'&&h==='plan')));
     let m;
     if((m=h.match(/^m(\d{4})$/))&&lessonNum(I,m[1])) await lesson(I,m[1]);
     else if(m=h.match(/^d(\d)$/)) domain(I,+m[1]);
@@ -170,6 +170,130 @@ const updDue=I=>{const n=dueCount(I);const b=$('#due');b.hidden=!n;b.textContent
 const reveal=()=>{const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.remove('pre');io.unobserve(e.target)}}),{threshold:0,rootMargin:'0px 0px -8% 0px'});
   $$('.reveal',app).forEach((e,i)=>{e.classList.add('pre');io.observe(e)});onLeave(()=>io.disconnect())};
 
+/* ============ PLANNER ============ */
+const PL=()=>S.pl||(S.pl={exam:'',days:[1,2,3,4,5,6],review:7,tasks:[]});
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const pday=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const addD=(s,n)=>{const d=pday(s);d.setDate(d.getDate()+n);return ymd(d)};
+const dDiff=(a,b)=>Math.round((pday(b)-pday(a))/DAY);
+const fmtD=(s,o={weekday:'short',day:'numeric',month:'short'})=>pday(s).toLocaleDateString('en-GB',o);
+const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const ranOn=(id,d)=>(S.exams[id]||[]).some(r=>ymd(new Date(r.at))>=d);
+const IC={chev:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+  x:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'};
+// Spread the unfinished lessons over the study days left, keep the last days for review.
+// Today's lessons are frozen once computed, so finishing one does not pull the next into today.
+function buildPlan(I){
+  const p=PL();if(!p.exam)return null;
+  const td=today(),left=dDiff(td,p.exam);if(left<0)return{past:true,p,left};
+  const P0=S.plan[td]||(S.plan[td]={});
+  const R=[1,2,3,4,5].map(d=>readiness(I,d)),weak=[1,2,3,4,5].sort((a,b)=>R[a-1]-R[b-1]);
+  const rv=Math.min(p.review,left),revStart=addD(p.exam,-rv);
+  const all=[];for(let d=td;d<p.exam;d=addD(d,1))all.push(d);
+  let study=all.filter(d=>d<revStart&&p.days.includes(pday(d).getDay())),warn='';
+  const undone=I.modules.filter(m=>!S.done[m.id]).map(m=>m.id);
+  if(!study.length&&all.length&&undone.length){study=all.filter(d=>p.days.includes(pday(d).getDay()));if(!study.length)study=all.slice();warn='There are not enough study days before the review window, so lessons run into it.'}
+  const days={};all.forEach(d=>days[d]={d,les:[],ex:[],rev:d>=revStart});
+  let pool=undone,sd=study;
+  if(Array.isArray(P0.L)&&days[td]){days[td].les=P0.L.slice();pool=undone.filter(id=>!P0.L.includes(id));sd=study.filter(d=>d!==td)}
+  const k=sd.length,n=pool.length;
+  sd.forEach((d,i)=>{days[d].les=pool.slice(Math.floor(i*n/k),Math.floor((i+1)*n/k))});
+  if(!k&&n&&all.length)days[all[all.length-1]].les.push(...pool);
+  if(!Array.isArray(P0.L)&&days[td]){P0.L=days[td].les.slice();save()}
+  // a domain's practice exam goes on the first study day after its last lesson is scheduled
+  const lessonDays=all.filter(d=>days[d].les.length);
+  [1,2,3,4,5].forEach(dm=>{if(ranOn('d'+dm,'0000-00-00')&&!I.modules.some(m=>m.domain===dm&&!S.done[m.id]))return;
+    const last=lessonDays.filter(d=>days[d].les.some(id=>I.modules.find(m=>m.id===id)?.domain===dm)).pop();if(!last)return;
+    const after=all.find(d=>d>last&&!days[d].rev&&p.days.includes(pday(d).getDay()))||last;days[after].ex.push('d'+dm)});
+  // review window: mocks, wrong answers, weakest domains; the last day stays light
+  const cyc=['mock','wrong','d'+weak[0],'mock2','hard','d'+weak[1],'wrong','mix'];
+  const rd=all.filter(d=>d>=revStart);
+  rd.forEach((d,i)=>{const x=(i===rd.length-1&&rd.length>1)?'light':cyc[i%cyc.length];if(x==='hard'||x==='light')days[d][x]=1;else days[d].ex.push(x)});
+  return{p,td,left,rv,revStart,days:all.map(d=>days[d]),perDay:k?n/k:0,undone:undone.length,warn,next:pool[0]};
+}
+function dayItems(I,day){
+  const P=S.plan[day.d]||{},its=[],mod=id=>I.modules.find(m=>m.id===id);
+  day.les.forEach(id=>{const m=mod(id);if(m)its.push({k:'L'+id,t:`Lesson ${m.num}: ${m.title}`,sub:`Lesson · ${m.domain?`Domain ${m.domain}`:'Exam strategy'}`,href:`#m${id}`,done:!!S.done[id]||!!P['L'+id],lock:!!S.done[id],c:DOM[m.domain].c})});
+  day.ex.forEach(id=>{const E=EXAMS[id];if(!E)return;its.push({k:'X'+id,t:id==='wrong'?'Redo the questions you got wrong':E.t,sub:id==='wrong'?`Practice · ${Object.keys(S.wrong).length} questions saved`:`Practice exam · ${E.min} min`,href:`#x-${id}`,done:ranOn(id,day.d)||!!P['X'+id],c:/^d\d$/.test(id)?DOM[+id[1]].c:'var(--mute)'})});
+  if(day.hard)its.push({k:'hard',t:'Review your hard flashcards',sub:'Flashcards',href:'#cards',cf:'hard',done:!!P.hard});
+  if(day.light)its.push({k:'light',t:'Light review of traps and hard cards, then rest',sub:'Day before the exam',href:'#cards',cf:'hard',done:!!P.light});
+  return its;
+}
+const taskItems=d=>PL().tasks.filter(t=>t.d===d).map(t=>({k:'T'+t.id,t:t.t,sub:'Your task',done:!!t.done,task:t.id}));
+const taskRow=(x,day)=>`<li class="task${x.done?' done':''}" style="--tc:${x.c||'var(--acc)'}"><label class="tck"><input type="checkbox" data-k="${x.k}" data-day="${day}"${x.task?` data-task="${x.task}"`:''}${x.done?' checked':''}${x.lock?' disabled title="Completed in the lesson"':''}><span class="tx"><b>${esc(x.t)}</b><small>${esc(x.sub)}</small></span></label>${x.href?`<a class="go" href="${x.href}"${x.cf?` data-cf="${x.cf}"`:''} aria-label="Open ${esc(x.t)}">${IC.chev}</a>`:''}${x.task?`<button type="button" class="go" data-del="${x.task}" aria-label="Delete task ${esc(x.t)}">${IC.x}</button>`:''}</li>`;
+function bindTasks(root,redraw){
+  root.addEventListener('change',e=>{const i=e.target;if(!i.dataset?.k)return;
+    if(i.dataset.task){const t=PL().tasks.find(t=>t.id===i.dataset.task);if(t)t.done=i.checked}
+    else{const P=S.plan[i.dataset.day]||(S.plan[i.dataset.day]={});P[i.dataset.k]=i.checked}
+    i.closest('.task').classList.toggle('done',i.checked);save();redraw?.(true)});
+  root.addEventListener('click',e=>{const g=e.target.closest('[data-cf]');if(g)sessionStorage.setItem('cf',g.dataset.cf);
+    const d=e.target.closest('[data-del]');if(d){PL().tasks=PL().tasks.filter(t=>t.id!==d.dataset.del);save();redraw?.()}});
+}
+const addTask=(d,t)=>{t=t.trim();if(!t)return false;PL().tasks.push({id:uid(),d,t,done:false});save();return true};
+// the "Today" card on the overview page
+function todayCard(I){
+  const el=$('#pcard');if(!el)return;
+  const plan=buildPlan(I),td=today(),P=S.plan[td]||(S.plan[td]={}),dues=dueCount(I);
+  let base=[],note='';
+  if(plan&&!plan.past){
+    if(plan.left===0)note='Exam day. Read each stem twice and trust your preparation.';
+    else{const day=plan.days[0];base=dayItems(I,day);
+      if(!day.les.length&&!day.rev)note='No new lessons today. Keep your flashcards going.';
+      if(day.les.length&&day.les.every(id=>S.done[id])&&plan.next){const m=I.modules.find(x=>x.id===plan.next);base.push({k:'ahead',t:`Ahead of plan? Start lesson ${m.num}: ${m.title}`,sub:'Optional',href:`#m${m.id}`,done:false,c:DOM[m.domain].c})}}
+  }else{
+    const next=I.modules.find(m=>!S.done[m.id])||I.modules[0];
+    const R=[1,2,3,4,5].map(d=>readiness(I,d)),weak=[1,2,3,4,5].sort((a,b)=>R[a-1]-R[b-1])[0];
+    base=[{k:'L'+next.id,t:`Lesson ${next.num}: ${next.title}`,sub:`Next lesson · ${next.domain?`Domain ${next.domain}`:'Exam strategy'}`,href:`#m${next.id}`,done:!!P['L'+next.id],c:DOM[next.domain].c},
+      {k:'Xd'+weak,t:`Domain ${weak} practice exam`,sub:'Your weakest domain so far',href:`#x-d${weak}`,done:ranOn('d'+weak,td)||!!P['Xd'+weak],c:DOM[weak].c}];
+  }
+  const nL=base.filter(x=>x.k[0]==='L').length;
+  base.splice(nL,0,{k:'card',t:dues?`Review ${dues} due flashcard${dues>1?'s':''}`:'No flashcards due',sub:'Spaced repetition',href:'#cards',done:(dues===0&&Object.keys(S.srs).length>0)||!!P.card,c:'var(--acc)'});
+  const its=[...base,...taskItems(td)],dn=its.filter(x=>x.done).length;
+  el.innerHTML=`<div class="phead"><div><h3>Study plan</h3><div class="mute small">${fmtD(td,{weekday:'long',day:'numeric',month:'long'})}${plan&&!plan.past?` · <b class="cd">${plan.left?`${plan.left} day${plan.left>1?'s':''} to the exam`:'exam today'}</b>`:''}</div></div><span class="pcount" aria-label="${dn} of ${its.length} done">${dn}/${its.length}</span></div>
+    <div class="pbar"><i style="width:${its.length?dn/its.length*100:0}%"></i></div>
+    ${note?`<p class="mute small" style="margin:10px 0 0">${note}</p>`:''}
+    <ul class="tasks">${its.map(x=>taskRow(x,td)).join('')}</ul>
+    <form class="tadd" id="tadd"><input type="text" maxlength="140" placeholder="Add a task for today…" aria-label="Add a task for today"><button type="submit">Add</button></form>
+    <a class="plink" href="#plan">${plan&&!plan.past?'See the full schedule':'Set your exam date to get a day-by-day plan'} ${IC.chev}</a>`;
+  $('#tadd',el).onsubmit=e=>{e.preventDefault();if(addTask(td,$('input',e.target).value)){todayCard(I);$('#tadd input')?.focus()}};
+}
+function planPage(I){
+  const p=PL(),td=today();
+  app.innerHTML=`<div class="wrap sec"><div class="crumb"><a href="#home">Overview</a><span>/</span><span>Study plan</span></div>
+    <h1>Study plan</h1><p class="lead">Pick your exam date and the days you can study. Unfinished lessons are spread over the days left, with a weekly domain practice exam, and the final days are kept for mocks and review. The plan rebalances itself if you fall behind or move ahead.</p>
+    <div class="card plset"><div class="pf"><label for="pxd">Exam date</label><input type="date" id="pxd" min="${td}" value="${p.exam}"></div>
+      <div class="pf"><span class="lbl" id="pdl">Study days</span><div class="wdays" role="group" aria-labelledby="pdl">${[1,2,3,4,5,6,0].map(w=>`<button type="button" class="pill${p.days.includes(w)?' on':''}" data-w="${w}" aria-pressed="${p.days.includes(w)}">${WD[w]}</button>`).join('')}</div></div>
+      <div class="pf"><label for="prv">Review before the exam</label><select id="prv">${[0,3,5,7,10,14].map(v=>`<option value="${v}"${v===p.review?' selected':''}>${v?`${v} days`:'None'}</option>`).join('')}</select></div></div>
+    <div id="psum"></div>
+    <h2 style="margin-top:36px">Schedule</h2>
+    <form class="tadd" id="ptadd"><input type="date" id="ptd" min="${td}" value="${td}" aria-label="Task date"><input type="text" id="ptt" maxlength="140" placeholder="Add your own task…" aria-label="Task"><button type="submit" class="pri">Add task</button></form>
+    <div id="psched"></div></div>`;
+  const draw=()=>{const plan=buildPlan(I);
+    const stat=(b,s)=>`<div><b>${b}</b><span>${s}</span></div>`;
+    $('#psum').innerHTML=!plan?`<div class="empty" style="margin-top:20px">Set an exam date above to build the plan. Until then the overview suggests your next lesson each day.</div>`
+      :plan.past?`<div class="empty" style="margin-top:20px">That exam date has passed. Pick a new one.</div>`
+      :`<div class="stats" style="margin-top:22px">${stat(plan.left,`day${plan.left===1?'':'s'} to the exam`)}${stat(plan.undone,'lessons to go')}${stat(plan.perDay?(Math.round(plan.perDay*10)/10):'—','lessons per study day')}${stat(plan.rv?fmtD(plan.revStart,{day:'numeric',month:'short'}):'—','review starts')}</div>${plan.warn?`<p class="warn small">${plan.warn}</p>`:''}`;
+    const days=plan&&!plan.past?plan.days:[];
+    const tdays=[...new Set(PL().tasks.map(t=>t.d))].filter(d=>d>=td&&!days.some(x=>x.d===d)&&(!plan||plan.past||d!==plan.p.exam)).map(d=>({d,les:[],ex:[]}));
+    const list=[...days,...tdays].sort((a,b)=>a.d<b.d?-1:1);
+    let wkey='',h='';
+    list.forEach(day=>{const x=pday(day.d);x.setDate(x.getDate()-((x.getDay()+6)%7));const w=ymd(x);
+      if(w!==wkey){if(wkey)h+='</div>';wkey=w;h+=`<h3 class="pwk">Week of ${fmtD(w,{day:'numeric',month:'short'})}</h3><div class="pweek">`}
+      const its=[...dayItems(I,day),...taskItems(day.d)];
+      h+=`<div class="pday${day.d===td?' now':''}${its.length?'':' rest'}"><div class="pdh"><b>${day.d===td?'Today':fmtD(day.d,{weekday:'long'})}</b><span class="mute small">${fmtD(day.d,{day:'numeric',month:'short'})}</span>${day.rev?'<span class="tag">Review</span>':''}${its.length?'':'<span class="mute small">Rest day</span>'}</div>${its.length?`<ul class="tasks">${its.map(x=>taskRow(x,day.d)).join('')}</ul>`:''}</div>`});
+    if(wkey)h+='</div>';
+    if(plan&&!plan.past)h+=`<div class="pday exam"><div class="pdh"><b>${fmtD(plan.p.exam,{weekday:'long'})}</b><span class="mute small">${fmtD(plan.p.exam,{day:'numeric',month:'short'})}</span><span class="tag">Exam day</span></div></div>`;
+    $('#psched').innerHTML=h||'<p class="mute">Nothing scheduled yet.</p>'};
+  const reset=()=>{delete S.plan[td]?.L;save();draw()};
+  $('#pxd').onchange=e=>{p.exam=e.target.value;reset()};
+  $('#prv').onchange=e=>{p.review=+e.target.value;reset()};
+  $('.wdays').onclick=e=>{const b=e.target.closest('[data-w]');if(!b)return;const w=+b.dataset.w,on=p.days.includes(w);if(on&&p.days.length===1)return toast('Keep at least one study day');
+    p.days=on?p.days.filter(x=>x!==w):[...p.days,w];b.classList.toggle('on',!on);b.setAttribute('aria-pressed',String(!on));reset()};
+  $('#ptadd').onsubmit=e=>{e.preventDefault();const d=$('#ptd').value||td;if(addTask(d,$('#ptt').value)){$('#ptt').value='';draw();toast(`Task added for ${d===td?'today':fmtD(d)}`)}};
+  bindTasks($('#psched'),draw);
+  draw();
+}
+
 /* ============ HOME ============ */
 function home(I){
   const done=Object.keys(S.done).length, total=I.modules.length;
@@ -178,13 +302,6 @@ function home(I){
   const overall=R.reduce((t,r,i)=>t+r*DOM[i+1].w,0)/100;
   const next=I.modules.find(m=>!S.done[m.id])||I.modules[0];
   const weak=[1,2,3,4,5].sort((a,b)=>R[a-1]-R[b-1])[0];
-  const td=today();
-  const items=[
-    ['les',`Study lesson ${next.num}: ${next.title}`,`#m${next.id}`,!!S.done[next.id]&&S.plan[td]?.les],
-    ['card',`Review ${dues||'your'} due flashcards`,'#cards',dues===0&&Object.keys(S.srs).length>0],
-    ['ex',`Take the Domain ${weak} practice exam (weakest domain)`,`#x-d${weak}`,false],
-    ['note','Copy wrong answers to the notes board','#notes',false]];
-  const P=S.plan[td]||(S.plan[td]={});
   const lastRun=Object.entries(S.exams).flatMap(([id,r])=>r.map(x=>({...x,id}))).sort((a,b)=>b.at-a.at)[0];
   // rings
   let rs='';[86,74,62,50,38].forEach((r,i)=>{const L=2*Math.PI*r;rs+=`<circle cx="100" cy="100" r="${r}" fill="none" stroke="var(--soft)" stroke-width="9"/><circle cx="100" cy="100" r="${r}" fill="none" stroke="${DOM[i+1].c}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${L}" stroke-dashoffset="${L}" data-to="${L*(1-Math.max(.005,R[i]))}" transform="rotate(-90 100 100)" style="transition:stroke-dashoffset 1.3s cubic-bezier(.2,.7,.2,1) ${i*110}ms"/>`});
@@ -200,8 +317,7 @@ function home(I){
     <h2>Today</h2>
     ${hasData()&&(!S.bk||Date.now()-S.bk>7*DAY)?`<div class="card bkwarn" id="bkw"><div><b>${S.bk?`No backup for ${Math.floor((Date.now()-S.bk)/DAY)} days.`:'You have never backed up your progress.'}</b><div class="mute small">Progress is stored only in this browser. Clearing browsing data or switching devices loses it.</div></div><span class="spacer"></span><button class="pri" id="bkn">Download backup</button><a class="btn" href="#notes" id="bkm">Restore…</a></div>`:''}
     <div class="today">
-      <div class="card plan reveal"><div class="row"><h3>Study plan</h3><span class="hand mute" style="font-size:22px">${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</span></div>
-        <ul>${items.map(([k,t,href,auto],i)=>`<li class="${P[k]||auto?'done':''}"><input type="checkbox" id="pl-${k}" data-k="${k}" ${P[k]||auto?'checked':''}><label for="pl-${k}">${esc(t)}</label><span class="spacer"></span><a class="small mute" href="${href}">Open</a></li>`).join('')}</ul></div>
+      <div class="card plan reveal" id="pcard"></div>
       <div class="card reveal"><div class="ring"><svg viewBox="0 0 200 200" id="rings">${rs}</svg><div><div class="big">${Math.round(overall*100)}%</div><div class="mute small">readiness, weighted by domain from lessons done, cards mastered and exam scores</div></div></div></div>
       <div class="card reveal"><div class="big">${dues}</div><div class="mute small">cards due today</div>
         <div class="bar" style="margin:14px 0 6px"><i style="width:${total?done/total*100:0}%"></i></div><div class="small mute">${done}/${total} lessons done</div>
@@ -219,7 +335,7 @@ function home(I){
   </section></div>`;
   requestAnimationFrame(()=>requestAnimationFrame(()=>$$('#rings [data-to]').forEach(c=>c.style.strokeDashoffset=c.dataset.to)));
   if($('#bkn')){$('#bkn').onclick=()=>{backupNow();$('#bkw').remove()};$('#bkm').onclick=()=>sessionStorage.setItem('ntab','data')}
-  $('.plan').addEventListener('change',e=>{const k=e.target.dataset.k;if(!k)return;P[k]=e.target.checked;e.target.closest('li').classList.toggle('done',e.target.checked);save()});
+  todayCard(I);bindTasks($('#pcard'),()=>todayCard(I));
 }
 
 /* ============ LEARN ============ */
