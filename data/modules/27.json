@@ -1,0 +1,343 @@
+{
+ "id": "27",
+ "domain": 3,
+ "task": "3.1",
+ "title": "AI/ML Cost Optimisation",
+ "titleVi": "Tối ưu chi phí AI/ML (Bedrock, SageMaker AI)",
+ "core": "Phần lớn chi phí AI là số token nhân đơn giá. Hãy gửi ít token hơn, tới model rẻ hơn, ở tier rẻ hơn: batch cho việc chờ được, cache cho phần lặp lại, routing/distillation cho model nhỏ hơn, và dùng cross-Region inference thay vì trả tiền di chuyển dữ liệu.",
+ "services": [
+  "Amazon-Bedrock",
+  "Amazon-SageMaker-AI",
+  "AWS-Compute-Optimizer",
+  "Savings-Plans",
+  "Amazon-CloudWatch",
+  "Amazon-EC2"
+ ],
+ "sections": [
+  {
+   "heading": "Ý cốt lõi: tokens × price",
+   "body": "Câu hỏi nên đặt: lãng phí AI nằm ở đâu — **token lặp lại**, **model quá lớn**, **tier sai**, **endpoint idle**, hay **dữ liệu bị di chuyển không cần thiết**? Sau đó dùng tính năng được thiết kế đúng cho loại lãng phí đó.",
+   "exam": "Find the AI waste, then use the feature built for it."
+  },
+  {
+   "heading": "Các lựa chọn inference của Bedrock và chi phí",
+   "table": {
+    "head": [
+     "Option",
+     "Phù hợp",
+     "Hiệu ứng chi phí"
+    ],
+    "rows": [
+     [
+      "On-demand, Standard tier",
+      "Traffic tương tác hằng ngày",
+      "Giá per-token cơ bản"
+     ],
+     [
+      "Priority tier",
+      "Cần độ trễ thấp, hướng khách hàng",
+      "Trả phí cao hơn cho output nhanh hơn"
+     ],
+     [
+      "Flex tier",
+      "Agentic hoặc nền, chờ được",
+      "Giảm giá đổi lấy độ ưu tiên thấp hơn"
+     ],
+     [
+      "Batch inference",
+      "Job lớn, nhận kết quả sau",
+      "Khoảng một nửa giá on-demand"
+     ],
+     [
+      "Provisioned throughput",
+      "Khối lượng lớn ổn định, custom model",
+      "Trả theo model unit theo giờ"
+     ]
+    ]
+   },
+   "exam": "Kết quả cần vào ngày mai, không cần ngay: batch. Chờ thêm vài giây được: Flex. Phải nhanh nhất: Priority."
+  },
+  {
+   "heading": "Prompt caching",
+   "points": [
+    "Cache một **prefix prompt lặp lại**, ví dụ system prompt dài hoặc tài liệu lớn.",
+    "Cache read được tính giá thấp hơn nhiều so với input thường: giảm tới **90%** chi phí.",
+    "TTL thường **5 phút**, được reset mỗi lần cache hit; một số model có tuỳ chọn 1 giờ.",
+    "Prefix phải **giống hệt**; đặt nội dung thay đổi **sau** cache checkpoint.",
+    "Chỉ có ở on-demand; **không dùng được với batch inference**."
+   ],
+   "exam": "Cùng một context dài gửi trong mọi request: prompt caching."
+  },
+  {
+   "heading": "Prompt routing hay distillation?",
+   "table": {
+    "head": [
+     "",
+     "Intelligent Prompt Routing",
+     "Model Distillation"
+    ],
+    "rows": [
+     [
+      "Ý tưởng",
+      "Chọn model cho từng request",
+      "Huấn luyện model nhỏ bắt chước model lớn"
+     ],
+     [
+      "Cách hoạt động",
+      "Router chọn trong một model family; prompt đơn giản đi model nhỏ",
+      "Teacher model sinh dữ liệu huấn luyện; student model học một task"
+     ],
+     [
+      "Chi phí",
+      "Giảm tới 30%",
+      "Chạy nhanh và rẻ hơn nhiều"
+     ],
+     [
+      "Cần training?",
+      "Không",
+      "Có (đầu tư một lần)"
+     ],
+     [
+      "Hợp với",
+      "Độ khó hỗn hợp",
+      "Task hẹp, khối lượng rất lớn"
+     ]
+    ]
+   },
+   "exam": "Độ khó hỗn hợp, không muốn training: routing. Một task hẹp, volume khổng lồ: distillation."
+  },
+  {
+   "heading": "Các lựa chọn inference của SageMaker AI",
+   "table": {
+    "head": [
+     "Option",
+     "Phù hợp"
+    ],
+    "rows": [
+     [
+      "Real-time endpoint",
+      "Traffic ổn định, độ trễ thấp"
+     ],
+     [
+      "Serverless inference",
+      "Traffic không đều; scale về 0; có cold start"
+     ],
+     [
+      "Asynchronous inference",
+      "Payload lớn, xử lý lâu; scale về 0"
+     ],
+     [
+      "Batch transform",
+      "Xử lý nguyên dataset offline; không giữ endpoint"
+     ],
+     [
+      "Multi-model và inference components",
+      "Nhiều model dùng chung instance của một endpoint"
+     ]
+    ]
+   },
+   "exam": "Idle phần lớn ngày và chấp nhận cold start: serverless. Nhiều model nhỏ: dùng chung một endpoint."
+  },
+  {
+   "heading": "Đòn bẩy chi phí training",
+   "points": [
+    "**Managed Spot training** có checkpoint cho mức giảm lớn.",
+    "**SageMaker AI Savings Plans** cho training và inference ổn định.",
+    "Right-size instance; tắt notebook và endpoint idle.",
+    "**Capacity Blocks** hoặc **HyperPod** cho các lần chạy GPU dài, lớn.",
+    "Fine-tune hoặc distil một model nhỏ thay vì luôn gọi model lớn."
+   ],
+   "exam": "Training job có checkpoint: managed Spot. Endpoint idle: Compute Optimizer tìm ra."
+  },
+  {
+   "heading": "Gọi Region khác hay dùng cross-Region inference?",
+   "table": {
+    "head": [
+     "",
+     "Ứng dụng tự gọi Region khác",
+     "Cross-Region inference profile"
+    ],
+    "rows": [
+     [
+      "Ai di chuyển dữ liệu",
+      "Bạn tự di chuyển",
+      "Bedrock định tuyến cho bạn"
+     ],
+     [
+      "Chi phí",
+      "Tính phí inter-Region data transfer",
+      "Chỉ gọi Region cục bộ; Bedrock định tuyến qua mạng AWS; giá tính theo source Region"
+     ],
+     [
+      "Độ trễ / failover",
+      "Thêm độ trễ mỗi lần gọi; code tự xử lý failover",
+      "Geographic hoặc global profile"
+     ],
+     [
+      "Residency",
+      "Có thể vi phạm quy tắc dữ liệu",
+      "Geographic profile giữ trong vùng địa lý (ví dụ EU)"
+     ]
+    ]
+   },
+   "exam": "Cần thêm capacity mà không trả tiền di chuyển prompt giữa các Region: cross-Region inference profile."
+  },
+  {
+   "heading": "Đọc đề: tín hiệu → đáp án",
+   "table": {
+    "head": [
+     "Khi đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Hàng triệu prompt, có kết quả vào sáng",
+      "Batch inference"
+     ],
+     [
+      "Cùng context dài mỗi request",
+      "Prompt caching"
+     ],
+     [
+      "Câu hỏi dễ và khó lẫn lộn",
+      "Intelligent prompt routing"
+     ],
+     [
+      "Một task hẹp, volume khổng lồ",
+      "Model distillation"
+     ],
+     [
+      "Model idle phần lớn ngày",
+      "SageMaker serverless inference"
+     ],
+     [
+      "Gọi Region khác để lấy capacity",
+      "Cross-Region inference profile"
+     ]
+    ]
+   },
+   "exam": "Waste: repeated tokens, oversized model, wrong tier, idle endpoint, hoặc data bị di chuyển vô ích."
+  }
+ ],
+ "example": {
+  "scenario": "Mỗi đêm, một công ty tóm tắt hai triệu tài liệu hải quan bằng một model Bedrock; analyst đọc kết quả vào sáng hôm sau. Job đang chạy on-demand và là dòng lớn nhất trên hoá đơn AI.",
+  "answer": "Gửi tài liệu dưới dạng Bedrock batch inference job.",
+  "why": "Khối lượng lớn, kết quả chờ được: batch chạy bất đồng bộ với giá thấp hơn nhiều (khoảng một nửa on-demand). Priority tier trả thêm tiền cho tốc độ không ai cần ban đêm; provisioned throughput là cam kết theo giờ cho việc mà batch xử lý rẻ hơn; prompt caching vô ích vì mỗi tài liệu khác nhau và caching không có trong batch."
+ },
+ "traps": [
+  "Prompt caching KHÔNG dùng được với batch inference; nó chỉ có ở on-demand và chỉ có lợi khi prefix giống hệt và được gọi đủ thường xuyên để cache còn ấm (TTL ~5 phút).",
+  "Intelligent prompt routing chỉ chọn giữa các model trong cùng một family và không cần training; distillation cần đầu tư training và chỉ hợp task hẹp.",
+  "Provisioned throughput cam kết chi phí nhưng không loại bỏ token lặp lại hay model quá lớn.",
+  "SageMaker Savings Plan cho endpoint idle 90% thời gian chỉ giảm giá cho tài nguyên không dùng; đúng là chuyển sang serverless/async.",
+  "Gọi trực tiếp Bedrock ở Region khác tốn inter-Region transfer, thêm latency và có thể vi phạm residency; VPC peering không hết phí."
+ ],
+ "flashcards": [
+  {
+   "q": "Bedrock: kết quả cần vào ngày mai, khối lượng lớn — chọn gì?",
+   "a": "Batch inference (khoảng một nửa giá on-demand)."
+  },
+  {
+   "q": "Priority tier, Flex tier, Standard khác nhau thế nào?",
+   "a": "Standard: giá per-token cơ bản cho traffic hằng ngày. Priority: trả thêm cho output nhanh hơn (hướng khách hàng). Flex: giảm giá cho workload nền/agentic chấp nhận chờ."
+  },
+  {
+   "q": "Prompt caching giảm bao nhiêu, TTL bao lâu?",
+   "a": "Cache read rẻ hơn tới 90%; TTL thường 5 phút, reset mỗi lần hit, một số model có 1 giờ. Prefix phải giống hệt; không có ở batch."
+  },
+  {
+   "q": "Intelligent prompt routing: giảm bao nhiêu và có cần training không?",
+   "a": "Giảm tới 30%, không cần training; router chọn model nhỏ/lớn trong cùng family theo độ khó prompt."
+  },
+  {
+   "q": "Model Distillation hoạt động ra sao và khi nào dùng?",
+   "a": "Teacher model sinh dữ liệu huấn luyện cho student model nhỏ học một task; dùng cho task hẹp, volume cao, chấp nhận mất chút độ chính xác."
+  },
+  {
+   "q": "SageMaker endpoint idle >90% thời gian, cold start chấp nhận được?",
+   "a": "SageMaker serverless inference (scale về 0)."
+  },
+  {
+   "q": "Payload lớn, xử lý lâu trên SageMaker và muốn scale về 0?",
+   "a": "Asynchronous inference (batch transform nếu xử lý cả dataset offline, không giữ endpoint)."
+  },
+  {
+   "q": "Nhiều model nhỏ trên SageMaker, muốn giảm chi phí endpoint?",
+   "a": "Multi-model endpoint / inference components: nhiều model dùng chung instance của một endpoint."
+  },
+  {
+   "q": "Training job có checkpoint, muốn giảm chi phí?",
+   "a": "SageMaker managed Spot training; thêm SageMaker AI Savings Plans cho usage ổn định, Capacity Blocks/HyperPod cho run GPU lớn."
+  },
+  {
+   "q": "Cần thêm capacity Bedrock mà không trả inter-Region transfer?",
+   "a": "Cross-Region inference profile (geographic hoặc global): gọi Region cục bộ, Bedrock định tuyến qua mạng AWS, giá theo source Region."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Mỗi đêm một công ty tóm tắt hai triệu tài liệu hải quan bằng model Bedrock; analyst đọc kết quả sáng hôm sau. Job chạy on-demand và là khoản lớn nhất trên hoá đơn AI. Nên khuyến nghị gì?",
+   "options": [
+    "Chuyển job sang Priority service tier",
+    "Mua provisioned throughput cho khung thời gian ban đêm",
+    "Bật prompt caching trên mỗi request",
+    "Gửi tài liệu dưới dạng Bedrock batch inference job"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Khối lượng lớn, kết quả cần sau: batch inference rẻ hơn on-demand đáng kể. Priority tốn thêm cho tốc độ không cần; provisioned throughput là cam kết theo giờ đắt hơn cho việc này; mỗi tài liệu khác nhau nên ít gì để cache, và caching không dùng được với batch."
+  },
+  {
+   "q": "Trợ lý hải quan gửi system prompt 25.000 token (gồm cả bảng thuế) trong mọi câu hỏi; câu hỏi đến vài lần mỗi phút cả ngày. Phần lớn chi phí input là phần hướng dẫn không đổi. Nên làm gì?",
+   "options": [
+    "Dùng prompt caching với cache checkpoint sau system prompt và guide",
+    "Chuyển sang model lớn hơn với context window lớn hơn",
+    "Chuyển trợ lý sang batch inference",
+    "Mua provisioned throughput"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Prefix dài, giống hệt, được gọi thường xuyên nên cache ấm: cache read tính giá rẻ hơn rất nhiều. Model lớn hơn tốn thêm mỗi token; trợ lý tương tác không thể chờ batch; provisioned throughput cam kết chi phí mà không bỏ token lặp."
+  },
+  {
+   "q": "Một trợ lý hỗ trợ dùng model lớn cho mọi câu hỏi. Phân tích cho thấy đa số là tra cứu tracking đơn giản, một số là tranh chấp bồi thường phức tạp. Team muốn giảm chi phí mà không phải xây hoặc huấn luyện gì. Nên chọn gì?",
+   "options": [
+    "Distil một model nhỏ từ model lớn",
+    "Chuyển mọi câu hỏi sang model nhỏ nhất",
+    "Dùng Priority tier",
+    "Dùng Bedrock intelligent prompt routing giữa model nhỏ và lớn cùng family"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Độ khó hỗn hợp và không muốn training: routing gửi câu đơn giản tới model nhỏ, câu khó tới model lớn. Distillation cần training; model nhỏ nhất cho mọi câu làm hại tranh chấp phức tạp; Priority tier tốn thêm tiền."
+  },
+  {
+   "q": "Một công ty trích xuất cùng 12 trường từ hàng triệu vận đơn mỗi ngày. Model lớn chính xác nhưng chi phí và độ trễ quá cao. Team chấp nhận mất chút độ chính xác và sẵn sàng đầu tư customisation một lần. Nên chọn gì?",
+   "options": [
+    "Bật prompt caching cho từng tài liệu",
+    "Dùng Bedrock Model Distillation để huấn luyện model nhỏ trên output của model lớn cho task này",
+    "Dùng intelligent prompt routing",
+    "Mua provisioned throughput cho model lớn"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Task hẹp, volume khổng lồ, chấp nhận customisation: distillation cho model nhỏ chạy rẻ và nhanh. Mỗi tài liệu khác nhau nên caching ít tác dụng; mọi request cùng độ khó nên routing ít giá trị; provisioned throughput vẫn chạy model đắt."
+  },
+  {
+   "q": "Ứng dụng ở eu-west-1 gọi trực tiếp Bedrock endpoint ở us-east-1 vì cần thêm capacity lúc đỉnh, nên phát sinh phí inter-Region data transfer và độ trễ cao. Xử lý ở bất kỳ nơi nào trong EU đều chấp nhận được. Nên khuyến nghị gì?",
+   "options": [
+    "Chuyển ứng dụng sang us-east-1",
+    "Mua provisioned throughput ở us-east-1",
+    "Thêm VPC peering giữa hai Region",
+    "Gọi Bedrock ở eu-west-1 bằng EU geographic cross-Region inference profile"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Profile địa lý EU: gọi cục bộ, Bedrock thêm capacity trong EU qua mạng AWS, giá tính theo source Region, dữ liệu không rời EU. Chuyển sang us-east-1 là migration lớn và đưa dữ liệu ra ngoài EU; provisioned throughput ở us-east-1 giữ nguyên các lần gọi liên Region; VPC peering vẫn tính phí inter-Region."
+  }
+ ]
+}

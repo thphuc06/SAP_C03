@@ -1,0 +1,505 @@
+{
+ "id": "01",
+ "domain": 1,
+ "task": "1.1",
+ "title": "Event-Driven Architecture and Delivery Guarantees",
+ "titleVi": "Kiến trúc hướng sự kiện và đảm bảo giao nhận",
+ "core": "Mọi dịch vụ messaging của AWS đều có thể giao một message nhiều hơn một lần: at-least-once là mặc định. Ordering, deduplication và routing là những thứ bạn phải chủ động chọn; còn \"exactly once\" là việc của consumer.",
+ "services": [
+  "Amazon-EventBridge",
+  "Amazon-Simple-Queue-Service",
+  "Amazon-Simple-Notification-Service",
+  "Amazon-Kinesis-Data-Streams",
+  "AWS-Lambda",
+  "Amazon-DynamoDB",
+  "Amazon-Route-53"
+ ],
+ "sections": [
+  {
+   "heading": "Ý cốt lõi: at-least-once ở mọi nơi",
+   "body": "Mỗi dịch vụ messaging trên AWS đều có thể giao cùng một message **nhiều hơn một lần**. Vì vậy \"exactly once\" không phải thứ broker cho bạn miễn phí; nó là thứ **consumer** của bạn phải tự bảo đảm (idempotent consumer).",
+   "points": [
+    "At-least-once là mặc định ở SQS, SNS, EventBridge, Kinesis.",
+    "Ordering, dedup, routing đều là lựa chọn thiết kế, không tự có.",
+    "Sửa duplicate effect ở consumer bằng business key, đừng đổi broker."
+   ]
+  },
+  {
+   "heading": "Mỗi dịch vụ thực sự hứa gì",
+   "body": "So sánh delivery và ordering của từng dịch vụ. Chú ý: ordering trên AWS luôn bị **giới hạn phạm vi** (theo message group hoặc partition key), không có global order rẻ.",
+   "table": {
+    "head": [
+     "Service",
+     "Delivery",
+     "Ordering"
+    ],
+    "rows": [
+     [
+      "SQS standard",
+      "At least once",
+      "Best effort only"
+     ],
+     [
+      "SQS FIFO",
+      "Dedup trong 5 phút",
+      "Strict, theo message group ID"
+     ],
+     [
+      "SNS standard",
+      "At least once, retry rồi drop",
+      "Không có"
+     ],
+     [
+      "SNS FIFO",
+      "Dedup trong 5 phút",
+      "Strict; subscriber là SQS queue"
+     ],
+     [
+      "EventBridge",
+      "At least once, retry 24 h / 185 lần",
+      "Không có"
+     ],
+     [
+      "Kinesis Data Streams",
+      "At least once",
+      "Strict, theo shard, qua partition key"
+     ]
+    ]
+   },
+   "exam": "Ordering trên AWS luôn có phạm vi: theo message group hoặc partition key. Không có gì cho bạn global order với giá rẻ."
+  },
+  {
+   "heading": "Khử trùng lặp ở đâu? Broker hay consumer",
+   "body": "Hai tầng khử trùng lặp bảo vệ khác nhau. Broker dedup chỉ chặn việc **gửi** trùng; chỉ idempotent consumer mới chặn được **hiệu ứng** trùng.",
+   "table": {
+    "head": [
+     "",
+     "Tại broker (FIFO dedup)",
+     "Trong consumer (idempotent)"
+    ],
+    "rows": [
+     [
+      "Cách làm",
+      "Deduplication ID hoặc content hash",
+      "Key lấy từ business event; conditional write trước side effect"
+     ],
+     [
+      "Phạm vi",
+      "Chỉ cửa sổ 5 phút",
+      "Sống qua retry, replay, redrive"
+     ],
+     [
+      "Chặn được",
+      "Producer retry",
+      "Cả redelivery khi consumer fail"
+     ],
+     [
+      "Hạn chế",
+      "Không chặn redelivery sau khi consumer fail",
+      "Phải code ở consumer, nhưng chạy trên mọi broker"
+     ]
+    ]
+   },
+   "exam": "Broker deduplication chặn duplicate sends. Chỉ idempotent consumer mới chặn duplicate effects."
+  },
+  {
+   "heading": "Xây idempotent consumer",
+   "points": [
+    "Key lấy từ **event**, không phải từ message: order ID, payment ID, event ID.",
+    "Conditional write trước: DynamoDB put với `attribute_not_exists` trên key; nếu write fail thì bỏ qua side effect.",
+    "Dùng TTL để xoá key khi replay không còn có thể đến nữa.",
+    "Powertools for AWS Lambda có sẵn idempotency utility theo đúng pattern này.",
+    "KHÔNG dùng SQS message ID làm key: producer retry sẽ tạo message ID mới."
+   ],
+   "exam": "Idempotency key phải định danh business action. ID do broker sinh ra đổi mỗi lần gửi lại."
+  },
+  {
+   "heading": "Ordered processing: SQS FIFO hay Kinesis?",
+   "body": "Cả hai đều cho ordering theo entity, khác nhau ở mô hình tiêu thụ.",
+   "table": {
+    "head": [
+     "",
+     "Chọn SQS FIFO khi",
+     "Chọn Kinesis khi"
+    ],
+    "rows": [
+     [
+      "Bản chất",
+      "Ordered work queue",
+      "Ordered, replayable log"
+     ],
+     [
+      "Consumer",
+      "Một nhóm consumer làm việc",
+      "Nhiều consumer đọc độc lập"
+     ],
+     [
+      "Thứ tự theo entity",
+      "Message group ID",
+      "Partition key"
+     ],
+     [
+      "Sau khi xử lý",
+      "Message bị xoá",
+      "Dữ liệu giữ lại, replay từ một thời điểm"
+     ],
+     [
+      "Lỗi / throughput",
+      "Retry từng message và dead-letter queue",
+      "Throughput rất cao, bền vững"
+     ]
+    ]
+   },
+   "exam": "Nhiều reader độc lập hoặc cần reprocess lịch sử = stream. Một worker pool = queue."
+  },
+  {
+   "heading": "Ordering làm giảm throughput",
+   "points": [
+    "Một message group = một làn (lane): message trong đó xử lý tuần tự nghiêm ngặt.",
+    "FIFO mặc định: 300 TPS mỗi partition, mỗi API action; 3,000 khi gửi batch 10.",
+    "High throughput mode đạt tới 70,000 TPS ở các Region lớn nhất.",
+    "Group ID hằng số (constant) sẽ tuần tự hoá cả queue, bất kể mode nào.",
+    "Hỏi: cái gì thực sự cần theo thứ tự? Theo shipment, theo account. Đừng bao giờ là \"mọi thứ\"."
+   ],
+   "exam": "Dùng entity ID làm message group ID. Giữ thứ tự ở chỗ nghiệp vụ cần, song song ở mọi chỗ còn lại."
+  },
+  {
+   "heading": "Message lỗi đi đâu",
+   "table": {
+    "head": [
+     "Nguồn",
+     "Xử lý lỗi"
+    ],
+    "rows": [
+     [
+      "SQS",
+      "Redrive policy: maxReceiveCount rồi chuyển sang dead-letter queue"
+     ],
+     [
+      "SNS subscription",
+      "Dead-letter queue ở cấp subscription"
+     ],
+     [
+      "EventBridge target",
+      "Retry policy theo target, sau đó SQS dead-letter queue"
+     ],
+     [
+      "Lambda async invoke",
+      "On-failure destination: SQS, SNS, EventBridge hoặc Lambda"
+     ],
+     [
+      "Kinesis → Lambda",
+      "Bisect batch, max retries, on-failure destination"
+     ]
+    ]
+   },
+   "exam": "Không có DLQ hay destination thì EventBridge và SNS cuối cùng sẽ drop event. Im lặng là mặc định: \"events silently missing\" = DLQ chưa được cấu hình."
+  },
+  {
+   "heading": "Định tuyến sự kiện cross-account và cross-Region",
+   "body": "Mô hình điển hình: workload account đẩy event lên bus của chính nó, rule chuyển event khớp lên **central bus**, central bus policy chỉ cho organization, rule trung tâm giao tới target ở account khác, và rule forward sang bus ở Region khác.",
+   "points": [
+    "Central bus là nơi đặt policy, archive và replay (skill 1.1.5: event bus và forwarding).",
+    "Forwarded event giữ nguyên trường account và source gốc.",
+    "Cẩn thận vòng lặp (loop) khi event đã forward lại khớp một rule forward ngược về."
+   ]
+  },
+  {
+   "heading": "Giao tới target trực tiếp hay forward sang bus của họ?",
+   "table": {
+    "head": [
+     "",
+     "Direct cross-account target",
+     "Forward to their event bus"
+    ],
+    "rows": [
+     [
+      "Hình thức",
+      "Từ tháng 1/2025",
+      "Bus to bus"
+     ],
+     [
+      "Target hỗ trợ",
+      "SQS, Lambda, SNS, Kinesis Data Streams, API Gateway",
+      "Event bus ở account/Region kia"
+     ],
+     [
+      "Bên nhận",
+      "Chủ target thêm resource policy; không cần tài nguyên EventBridge ở account nhận",
+      "Team nhận sở hữu rule của họ; một lần giao fan-out nhiều target"
+     ],
+     [
+      "Phạm vi",
+      "Chỉ cùng Region",
+      "Bắt buộc cho mọi bước nhảy cross-Region"
+     ],
+     [
+      "IAM",
+      "Resource policy ở target",
+      "Rule cần IAM role để put events"
+     ]
+    ]
+   },
+   "exam": "Vượt Region = phải đi qua bus. Cùng Region và bên nhận không muốn quản lý gì = direct target."
+  },
+  {
+   "heading": "Bảo mật và vận hành central bus",
+   "points": [
+    "`aws:PrincipalOrgID` trong bus policy cho phép cả organization chỉ bằng một statement.",
+    "Forwarded events giữ account và source gốc; coi chừng loop.",
+    "Archive và replay trên central bus để phục hồi event sau khi consumer có bug.",
+    "Global endpoint chuyển ingestion sang Region phụ khi Region chính hỏng."
+   ],
+   "exam": "Một condition key, aws:PrincipalOrgID, thay thế bus policy liệt kê từng account ID."
+  },
+  {
+   "heading": "Forwarding rule hay global endpoint?",
+   "table": {
+    "head": [
+     "",
+     "Cross-Region rule",
+     "Global endpoint"
+    ],
+    "rows": [
+     [
+      "Mục đích",
+      "Copy event đi tiếp",
+      "Fail ingestion over sang Region khác"
+     ],
+     [
+      "Chạy ở",
+      "Trong Region nguồn",
+      "Route 53 health check quyết định Region active"
+     ],
+     [
+      "Producer",
+      "Vẫn publish vào một Region",
+      "Publish qua endpoint; được chuyển Region khi sự cố"
+     ],
+     [
+      "Khi Region lỗi",
+      "Vô dụng nếu EventBridge của Region đó bị suy giảm",
+      "Tiếp tục nhận ingestion ở Region phụ"
+     ],
+     [
+      "Yêu cầu",
+      "Tốt cho aggregation, analytics",
+      "Custom bus cùng tên ở cả hai Region; cần replication để auto failback; RTO và RPO 360 giây, tối đa 420"
+     ]
+    ]
+   },
+   "exam": "Nếu yêu cầu là producer vẫn publish được khi một Region hỏng thì forwarding rule là sai tầng."
+  },
+  {
+   "heading": "Đọc đề: cụm từ nào ám chỉ gì",
+   "table": {
+    "head": [
+     "Đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Charged twice, processed twice",
+      "Idempotent consumer, không phải broker mới"
+     ],
+     [
+      "In order for each customer",
+      "Message group ID hoặc partition key"
+     ],
+     [
+      "Several teams, reprocess history",
+      "Stream, không phải queue"
+     ],
+     [
+      "Events silently missing",
+      "Dead-letter queue chưa từng được cấu hình"
+     ],
+     [
+      "Receiving team manages nothing",
+      "Direct cross-account target"
+     ],
+     [
+      "Keep publishing if a Region fails",
+      "EventBridge global endpoint"
+     ]
+    ]
+   },
+   "exam": "Mỗi cụm từ loại bỏ sẵn vài phương án trước khi bạn đọc đáp án. Tìm chúng trong scenario trước."
+  },
+  {
+   "heading": "Cần nhớ sau module này",
+   "points": [
+    "At-least-once ở mọi nơi. Duplicate effect sửa ở consumer bằng business key.",
+    "Ordering luôn có phạm vi: message group ID hoặc partition key, không bao giờ global.",
+    "Stream cho nhiều reader + replay; queue cho một worker pool.",
+    "Direct cross-account target có từ tháng 1/2025. Cross-Region luôn cần bus.",
+    "Global endpoint bảo vệ ingestion; forwarding rule thì không."
+   ],
+   "exam": "Fact cũ cần cẩn thận: SQS message giờ lên tới 1 MiB, không còn là 256 KB như tài liệu cũ."
+  }
+ ],
+ "flow": {
+  "title": "Định tuyến event cross-account và cross-Region",
+  "steps": [
+   {
+    "title": "Produce",
+    "text": "Workload account đẩy event lên custom bus của chính nó.",
+    "icon": "Amazon-EventBridge",
+    "zone": "Workload account"
+   },
+   {
+    "title": "Forward",
+    "text": "Một rule gửi các event khớp pattern lên central bus.",
+    "icon": "Amazon-EventBridge",
+    "zone": "Workload account"
+   },
+   {
+    "title": "Govern",
+    "text": "Central bus policy chỉ cho organization (aws:PrincipalOrgID); archive và replay đặt ở đây.",
+    "icon": "AWS-Organizations",
+    "zone": "Central account"
+   },
+   {
+    "title": "Route",
+    "text": "Rule trung tâm giao event tới target ở account khác (direct target hoặc bus của họ).",
+    "icon": "Amazon-Simple-Queue-Service",
+    "zone": "Central account"
+   },
+   {
+    "title": "Replicate",
+    "text": "Rule forward tới bus ở Region khác; cross-Region luôn đi qua event bus.",
+    "icon": "Amazon-EventBridge",
+    "zone": "Region khác"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một công ty logistics có Lambda function đọc từ SQS standard queue để trừ tiền thẻ qua API bên thứ ba. Mỗi lần chạy dưới 2 giây, visibility timeout là 5 phút. Mỗi tuần vài khách bị trừ tiền hai lần cho cùng một booking. Đội kỹ thuật đề xuất tăng visibility timeout hoặc đổi sang SQS FIFO.",
+  "answer": "Ghi booking ID vào DynamoDB bằng conditional write (attribute_not_exists) trước khi trừ tiền; nếu write fail thì bỏ qua việc trừ tiền.",
+  "why": "Duplicate side effect là vấn đề của consumer. Tăng visibility timeout vô ích vì function đã chạy xong rất sớm. FIFO dedup chỉ chặn gửi trùng trong 5 phút; nếu consumer crash sau khi trừ tiền nhưng trước khi delete message thì vẫn bị giao lại. Đổi sang SNS gọi Lambda vẫn là at-least-once và mất buffer/retry của queue."
+ },
+ "traps": [
+  "FIFO deduplication không thay thế idempotent consumer: nó chỉ có cửa sổ 5 phút và không chặn redelivery sau khi consumer fail.",
+  "Dùng SQS message ID làm idempotency key là sai: producer retry sinh ID mới. Phải dùng business key.",
+  "Backlog FIFO lớn nhưng Lambda concurrency thấp thường do ít message group (ví dụ group ID hằng số). Tăng concurrency hay bật high throughput mode không giúp khi chỉ có một group.",
+  "Cross-account direct target chỉ cùng Region. Bước nhảy cross-Region luôn là bus-to-bus, và target của rule cross-Region phải là event bus, không phải Lambda/SQS.",
+  "Forwarding rule không cứu được ingestion khi Region của EventBridge bị suy giảm; cần global endpoint. Không thể tự đặt Route 53 record trước endpoint của dịch vụ AWS."
+ ],
+ "flashcards": [
+  {
+   "q": "SQS standard / SNS standard / EventBridge / Kinesis: delivery guarantee mặc định?",
+   "a": "At least once (duplicate có thể xảy ra). Exactly once là việc của consumer."
+  },
+  {
+   "q": "Cửa sổ deduplication của SQS FIFO và SNS FIFO?",
+   "a": "5 phút (theo deduplication ID hoặc content hash)."
+  },
+  {
+   "q": "Làm sao đạt exactly-once effect khi broker là at-least-once?",
+   "a": "Idempotent consumer: conditional write bằng business key (DynamoDB attribute_not_exists), TTL để xoá key; Powertools for AWS Lambda có idempotency utility."
+  },
+  {
+   "q": "SQS FIFO hay Kinesis khi có nhiều team đọc độc lập và cần replay 7 ngày?",
+   "a": "Kinesis Data Streams (partition key theo entity, tăng retention). Queue xoá message sau khi xử lý."
+  },
+  {
+   "q": "Ordering trong SQS FIFO và Kinesis được xác định bởi gì?",
+   "a": "SQS FIFO: message group ID. Kinesis: partition key (strict theo shard)."
+  },
+  {
+   "q": "Giới hạn throughput SQS FIFO mặc định và high throughput mode?",
+   "a": "300 TPS mỗi partition mỗi API action (3,000 với batch 10); high throughput mode tới 70,000 TPS ở Region lớn nhất."
+  },
+  {
+   "q": "Backlog FIFO tăng, Lambda concurrency thấp: nguyên nhân thường gặp?",
+   "a": "Ít message group (ví dụ group ID hằng số). Dùng entity ID (shipment ID) làm group ID."
+  },
+  {
+   "q": "EventBridge retry mặc định một event tới target trong bao lâu?",
+   "a": "Tối đa 24 giờ / 185 lần retry, sau đó drop nếu không có DLQ."
+  },
+  {
+   "q": "Direct cross-account target của EventBridge: điều kiện và target hỗ trợ?",
+   "a": "Từ 1/2025, cùng Region; SQS, Lambda, SNS, Kinesis Data Streams, API Gateway; chủ target thêm resource policy."
+  },
+  {
+   "q": "Cross-Region EventBridge dùng gì?",
+   "a": "Rule có target là event bus ở Region khác (bus-to-bus); rule cần IAM role để put events."
+  },
+  {
+   "q": "Cho cả organization put events lên central bus bằng một statement?",
+   "a": "Condition key aws:PrincipalOrgID trong event bus policy."
+  },
+  {
+   "q": "Global endpoint của EventBridge làm gì và RTO/RPO?",
+   "a": "Fail ingestion sang Region phụ nhờ Route 53 health check; cần custom bus cùng tên + replication để auto failback; RTO/RPO 360 giây (tối đa 420)."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Một hệ thống thanh toán dùng Lambda đọc SQS standard queue. Function chạy 1 giây, visibility timeout 5 phút, nhưng thỉnh thoảng một khoản thanh toán bị thực hiện hai lần. Giải pháp nào khắc phục tận gốc?",
+   "options": [
+    "Tăng visibility timeout lên 15 phút",
+    "Ghi payment ID vào DynamoDB bằng conditional write trước khi gọi API thanh toán và bỏ qua nếu write thất bại",
+    "Chuyển sang SQS FIFO với content-based deduplication",
+    "Thay SQS bằng SNS topic gọi Lambda trực tiếp"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Duplicate side effect là việc của consumer: idempotency key theo business ID làm mọi lần giao lại trở nên an toàn. Visibility timeout đã dư. FIFO dedup chỉ chặn gửi trùng trong 5 phút, không chặn redelivery sau crash. SNS vẫn là at-least-once."
+  },
+  {
+   "q": "Công ty có 40,000 shipment hoạt động đồng thời; sự kiện của mỗi shipment phải xử lý đúng thứ tự. Queue SQS FIFO dùng message group ID cố định \"status-updates\" và backlog tăng mỗi chiều dù Lambda concurrency thấp. Thay đổi nào giải quyết backlog mà vẫn giữ thứ tự cần thiết?",
+   "options": [
+    "Dùng shipment ID làm message group ID",
+    "Tăng reserved concurrency của Lambda",
+    "Bật high throughput mode",
+    "Chuyển sang SQS standard và sắp xếp theo timestamp ở consumer"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Một group chỉ giao cho một consumer tại một thời điểm, nên concurrency thêm sẽ nhàn rỗi và high throughput mode không có gì để phân tán khi chỉ có một group. Theo shipment ID thì thứ tự giữ theo từng shipment và 40,000 group xử lý song song. Standard queue mất ordering."
+  },
+  {
+   "q": "2,000 xe tải gửi telemetry mỗi giây. Ba team (routing, maintenance, data science) tiêu thụ độc lập, dữ liệu mỗi xe phải đúng thứ tự, và data science cần xử lý lại 7 ngày dữ liệu trước. Thiết kế nào phù hợp?",
+   "options": [
+    "EventBridge custom bus có archive và replay",
+    "SNS standard fan-out tới ba SQS standard queue",
+    "Một SQS FIFO queue riêng cho mỗi team, producer ghi vào cả ba",
+    "Kinesis Data Streams với partition key là truck ID và retention 7 ngày"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Nhiều consumer độc lập + reprocess lịch sử + thứ tự theo entity là dấu hiệu của stream. EventBridge không đảm bảo ordering; SNS/SQS standard không giữ thứ tự; FIFO queues ràng buộc producer với từng team và xoá message sau khi xử lý nên không replay được."
+  },
+  {
+   "q": "Account platform publish event lên custom bus ở eu-west-1. Team ở account khác, cùng Region, sở hữu một SQS queue và muốn nhận event này mà KHÔNG phải tạo hay quản lý bất kỳ tài nguyên EventBridge nào, với ít vận hành nhất. Chọn giải pháp?",
+   "options": [
+    "Rule ở account platform target thẳng queue, queue policy cho phép rule đó",
+    "Rule target default bus của account kia, thêm một rule ở đó target queue",
+    "Lambda ở account platform assume role và gọi SendMessage",
+    "Thêm SNS topic ở giữa và subscribe queue"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Từ 1/2025 EventBridge hỗ trợ direct cross-account target (cùng Region) cho SQS, Lambda, SNS, Kinesis, API Gateway: một rule và một queue policy. Bus-to-bus đòi hỏi rule ở account nhận; Lambda là code tự viết; SNS thêm dịch vụ và policy không cần thiết."
+  },
+  {
+   "q": "Các order service publish lên custom bus ở us-east-1; một rule đã forward mọi event sang bus cùng tên ở us-west-2. Khi EventBridge us-east-1 bị suy giảm, producer nhận lỗi và mất đơn hàng. Doanh nghiệp muốn tự động tiếp tục publish trong sự cố sau này và tự động quay lại us-east-1 sau đó. Cần triển khai gì?",
+   "options": [
+    "Thêm dead-letter queue cho forwarding rule",
+    "Đặt Route 53 failover record trước endpoint API của EventBridge",
+    "EventBridge global endpoint với Route 53 health check và bật event replication",
+    "Mọi producer tự publish song song vào cả hai Region"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Lỗi xảy ra ở bước ingestion (PutEvents), trước khi rule chạy nên DLQ của rule vô dụng. Không thể đặt DNS record riêng trước endpoint dịch vụ AWS. Publish đôi gây duplicate và đẩy logic failover vào producer. Global endpoint chuyển ingestion và replication cho phép auto failback."
+  }
+ ]
+}

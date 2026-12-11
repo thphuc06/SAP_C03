@@ -1,0 +1,407 @@
+{
+ "id": "14",
+ "domain": 2,
+ "task": "2.1",
+ "title": "Identity Federation at Scale",
+ "titleVi": "Identity federation ở quy mô lớn",
+ "core": "Federation nghĩa là AWS không bao giờ giữ password: AWS tin một identity provider chứng minh bạn là ai. Một danh tính, chứng minh một lần bởi provider bạn đã tin, được chấp nhận ở mọi account.",
+ "services": [
+  "AWS-IAM-Identity-Center",
+  "AWS-Identity-and-Access-Management",
+  "AWS-Directory-Service",
+  "AWS-Organizations",
+  "AWS-CloudTrail",
+  "AWS-Key-Management-Service",
+  "AWS-Lake-Formation"
+ ],
+ "sections": [
+  {
+   "heading": "Các chuẩn và mỗi chuẩn mang gì",
+   "table": {
+    "head": [
+     "Chuẩn",
+     "Mang gì",
+     "Dùng điển hình"
+    ],
+    "rows": [
+     [
+      "SAML 2.0",
+      "Signed assertion về việc user là ai",
+      "Workforce sign-in từ Okta, Entra ID, ADFS"
+     ],
+     [
+      "OpenID Connect (OIDC)",
+      "Signed identity token (JWT)",
+      "Workload như CI pipeline; app sign-in"
+     ],
+     [
+      "SCIM",
+      "Bản ghi user và group",
+      "Provisioning và deprovisioning tự động"
+     ],
+     [
+      "OAuth 2.0",
+      "Delegated access tokens",
+      "App hành động thay mặt user (module 15)"
+     ]
+    ]
+   },
+   "exam": "SAML và OIDC chứng minh danh tính. SCIM giữ danh sách user đồng bộ. Hai việc khác nhau."
+  },
+  {
+   "heading": "IAM Identity Center hay SAML provider từng account?",
+   "table": {
+    "head": [
+     "",
+     "IAM SAML provider per account",
+     "IAM Identity Center"
+    ],
+    "rows": [
+     [
+      "Trust",
+      "Một trust cho mỗi account",
+      "Một trust cho cả organization"
+     ],
+     [
+      "Thiết lập",
+      "SAML provider và roles ở mọi account",
+      "Một kết nối tới IdP"
+     ],
+     [
+      "Phân quyền",
+      "User chọn account và role ở IdP; thay đổi lặp lại ở mọi account",
+      "Permission sets trở thành roles trong từng account; gán group cho account tập trung"
+     ],
+     [
+      "Truy cập",
+      "Console qua IdP",
+      "Access portal, CLI và AWS applications"
+     ],
+     [
+      "Quy mô",
+      "Chấp nhận được với vài account",
+      "Nhiều account"
+     ]
+    ]
+   },
+   "exam": "Nhiều account = Identity Center. SAML provider từng account không scale theo organization."
+  },
+  {
+   "heading": "Những sự thật về Identity Center mà đề kiểm tra",
+   "points": [
+    "**Organization instance** nằm ở management account; có thể delegate administration.",
+    "**Account instances** phục vụ AWS applications trong một account, không dùng cho truy cập multi-account.",
+    "**Permission sets** trở thành IAM roles. Gán cho **group**, không gán cho từng cá nhân.",
+    "**Multi-Region replication** có từ tháng 2/2026, dùng multi-Region KMS key.",
+    "Administration vẫn ở primary Region; nếu primary gián đoạn thì truy cập vẫn tiếp tục."
+   ],
+   "exam": "Tài liệu cũ nói một instance chỉ sống ở một Region. Từ 2026 nó có thể replicate sang Region khác."
+  },
+  {
+   "heading": "Identity đến từ đâu (identity source)",
+   "table": {
+    "head": [
+     "Identity source",
+     "Chọn khi",
+     "Lưu ý"
+    ],
+    "rows": [
+     [
+      "Identity Center directory",
+      "Không có corporate directory, tổ chức nhỏ",
+      "Thêm một user store phải vận hành"
+     ],
+     [
+      "Active Directory",
+      "Corporate AD đã chứa workforce",
+      "Managed Microsoft AD hoặc AD Connector"
+     ],
+     [
+      "External identity provider",
+      "Okta, Entra ID, Ping là source of truth",
+      "Dùng SCIM, nếu không provisioning là thủ công"
+     ]
+    ]
+   },
+   "exam": "Identity Center có đúng một identity source. Chọn cái đang là authoritative."
+  },
+  {
+   "heading": "Managed Microsoft AD hay AD Connector?",
+   "table": {
+    "head": [
+     "",
+     "AWS Managed Microsoft AD",
+     "AD Connector"
+    ],
+    "rows": [
+     [
+      "Bản chất",
+      "Một directory thật trong AWS (Windows Server AD do AWS chạy)",
+      "Proxy tới AD của bạn"
+     ],
+     [
+      "Dữ liệu directory trong AWS",
+      "Có",
+      "Không lưu gì trong AWS"
+     ],
+     [
+      "Trust",
+      "Trust với on-premises forests",
+      "Password và lockout policy của bạn áp dụng"
+     ],
+     [
+      "Chia sẻ",
+      "Chia sẻ được cho account khác",
+      "Không chia sẻ được giữa các account"
+     ],
+     [
+      "Phụ thuộc",
+      "Cần cho FSx và RDS for SQL Server",
+      "Hỏng nếu đường link tới AD hỏng"
+     ]
+    ]
+   },
+   "exam": "Không được lưu directory data trong AWS = AD Connector. Cần chia sẻ hoặc trust = Managed Microsoft AD."
+  },
+  {
+   "heading": "SCIM: vì sao provisioning quan trọng",
+   "points": [
+    "Tự động tạo, cập nhật, xoá user và group từ identity provider.",
+    "Người nghỉ việc mất quyền ngay khi bị disable ở provider.",
+    "Thay đổi membership của group chảy xuống, nên assignment luôn đúng.",
+    "Không có SCIM, user phải được tạo tay trước khi gán quyền.",
+    "SAML vẫn lo việc sign-in. SCIM lo việc ai tồn tại."
+   ],
+   "exam": "Leavers vẫn còn quyền, hoặc user chưa xuất hiện cho tới khi ai đó tạo tay: đó là vấn đề SCIM."
+  },
+  {
+   "heading": "OpenID Connect cho workload (CI/CD)",
+   "points": [
+    "**IAM OIDC identity provider** tin token từ một issuer như GitHub Actions.",
+    "**AssumeRoleWithWebIdentity** đổi token lấy credential ngắn hạn.",
+    "Đặt condition trên **sub claim** để giới hạn repository và branch nào được assume role.",
+    "Trust policy không có điều kiện sub cho phép **mọi repository** trên issuer đó vào.",
+    "IAM Roles Anywhere dành cho workload dùng certificate thay thế (module 17)."
+   ],
+   "exam": "Access key dài hạn trong pipeline là anti-pattern. OIDC federation loại bỏ chúng."
+  },
+  {
+   "heading": "Danh tính đi vào tận dữ liệu: Trusted identity propagation",
+   "points": [
+    "Mang identity của user vào các data service: Redshift, Athena, EMR, Lake Formation, S3 Access Grants.",
+    "CloudTrail ghi lại **con người**, không chỉ role của ứng dụng.",
+    "Attributes for access control chuyển thuộc tính IdP thành session tags cho ABAC.",
+    "Không có propagation, mọi analyst trông giống nhau trong audit trail."
+   ],
+   "exam": "Audit trail hiện role của ứng dụng thay vì con người = trusted identity propagation."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Khi đề nói",
+     "Nó đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Workforce access to many accounts",
+      "Identity Center with permission sets"
+     ],
+     [
+      "Leavers keep access for days",
+      "SCIM provisioning"
+     ],
+     [
+      "No directory data may be stored in AWS",
+      "AD Connector"
+     ],
+     [
+      "Pipeline uses stored access keys",
+      "OIDC federation with a sub condition"
+     ],
+     [
+      "Keep access if the home Region fails",
+      "Identity Center multi-Region replication"
+     ],
+     [
+      "Audit shows the app role, not the person",
+      "Trusted identity propagation"
+     ]
+    ]
+   },
+   "exam": "Câu hỏi identity xoay quanh: danh tính là ai, đến từ đâu, và sống bao lâu."
+  },
+  {
+   "heading": "Cần mang theo từ module này",
+   "points": [
+    "SAML và OIDC chứng minh danh tính; SCIM provision nó. Leavers còn quyền = thiếu SCIM.",
+    "Nhiều account = Identity Center, permission sets gán cho group.",
+    "AD Connector không lưu gì trong AWS; Managed Microsoft AD chia sẻ và trust.",
+    "OIDC cho pipeline, kèm sub condition. Không lưu access key.",
+    "Multi-Region Identity Center từ 2026; propagation cho audit đến từng người."
+   ],
+   "exam": "Fact cũ đã lỗi thời: một Identity Center instance không còn bị giới hạn ở một Region."
+  }
+ ],
+ "flow": {
+  "title": "Workforce sign-in qua IAM Identity Center",
+  "steps": [
+   {
+    "title": "IdP là source of truth",
+    "text": "Okta/Entra ID giữ user và group; SCIM đẩy chúng sang Identity Center, leaver bị disable là mất quyền.",
+    "icon": "AWS-IAM-Identity-Center",
+    "zone": "Identity provider"
+   },
+   {
+    "title": "Sign-in qua SAML",
+    "text": "User đăng nhập ở IdP, IdP gửi signed assertion tới Identity Center (một trust duy nhất).",
+    "icon": "AWS-IAM-Identity-Center",
+    "zone": "Management account"
+   },
+   {
+    "title": "Gán permission set cho group",
+    "text": "Admin gán permission set cho group trên từng account từ một nơi.",
+    "icon": "AWS-Organizations",
+    "zone": "Organization"
+   },
+   {
+    "title": "Role được tạo trong account",
+    "text": "Permission set trở thành IAM role trong từng account được gán.",
+    "icon": "AWS-Identity-and-Access-Management",
+    "zone": "Member accounts"
+   },
+   {
+    "title": "Truy cập và audit",
+    "text": "User vào qua access portal hoặc CLI với credential ngắn hạn; CloudTrail ghi lại hành động.",
+    "icon": "AWS-CloudTrail",
+    "zone": "Member accounts"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một công ty có 120 AWS account, dùng Okta làm IdP cho nhân viên. Kỹ sư cần truy cập console và CLI vào các account khác nhau tuỳ team và vai trò. Gần đây audit phát hiện người đã nghỉ việc vẫn vào được AWS nhiều ngày sau khi bị disable ở IdP, vì admin tạo user thủ công. Pipeline GitHub Actions thì đang dùng access key của IAM user lưu trong repository secrets; chỉ nhánh main của repo hạ tầng được deploy production.",
+  "answer": "IAM Identity Center với Okta làm identity source, bật SCIM, gán permission sets cho groups; với pipeline dùng IAM OIDC provider cho GitHub và role chỉ trust sub của repo và nhánh main.",
+  "why": "Một trust, group từ Okta, gán tập trung ở 120 account là mục đích của Identity Center; SCIM xử lý leavers vì disable ở Okta tự gỡ user. OIDC cấp credential ngắn hạn theo từng lần chạy và sub condition khoá repo/branch. SAML provider từng account = 120 trust phải duy trì; IAM user đồng bộ tạo lại credential dài hạn; Cognito user pool dành cho khách hàng của app, không phải workforce vào AWS account; rotation access key vẫn giữ key dài hạn."
+ },
+ "traps": [
+  "Cognito user pool là cho customer của ứng dụng, không phải cho workforce truy cập AWS account.",
+  "Disable user ở IdP mà người đó vẫn vào được = thiếu SCIM; rút ngắn session hoặc bắt MFA không xoá user cũ.",
+  "Simple AD không trust, không sync được và đã đóng với khách hàng mới; EC2 domain controllers replicate cả password hash vào AWS.",
+  "Chỉ cho phép một organization instance cho mỗi organization; tạo instance thứ hai không phải cách làm DR cho Identity Center, hãy dùng multi-Region replication.",
+  "Session tag do ứng dụng tự khai không được Lake Formation dùng để cấp quyền; cần trusted identity propagation.",
+  "OIDC trust policy thiếu điều kiện sub cho phép mọi repository trên issuer đó assume role."
+ ],
+ "flashcards": [
+  {
+   "q": "Workforce, nhiều account, đã có Okta: dùng gì để có một nơi quản lý quyền?",
+   "a": "IAM Identity Center (Okta làm identity source + SCIM, permission sets gán cho group)."
+  },
+  {
+   "q": "SAML/OIDC khác SCIM thế nào?",
+   "a": "SAML/OIDC chứng minh danh tính lúc sign-in; SCIM provision/deprovision user và group tự động."
+  },
+  {
+   "q": "Nhân viên nghỉ việc vẫn vào AWS nhiều ngày sau khi bị disable ở Entra ID. Sửa gì?",
+   "a": "Bật SCIM automatic provisioning từ Entra ID sang Identity Center."
+  },
+  {
+   "q": "AD Connector hay Managed Microsoft AD khi chính sách cấm lưu directory data (kể cả password hash) trên cloud?",
+   "a": "AD Connector (proxy, không lưu directory data). Managed Microsoft AD là directory đầy đủ trong AWS."
+  },
+  {
+   "q": "Khi nào phải dùng AWS Managed Microsoft AD?",
+   "a": "Cần trust với on-premises forest, chia sẻ directory với account khác, hoặc FSx / RDS for SQL Server cần directory."
+  },
+  {
+   "q": "GitHub Actions deploy bằng access key trong secrets. Cách đúng?",
+   "a": "IAM OIDC provider cho GitHub + role dùng AssumeRoleWithWebIdentity, trust policy có condition trên sub claim (repo + branch)."
+  },
+  {
+   "q": "IAM Roles Anywhere dành cho workload nào?",
+   "a": "Workload có certificate từ PKI của bạn (chạy ngoài AWS); không dành cho hosted runner (module 17)."
+  },
+  {
+   "q": "Permission sets của Identity Center thành gì và gán cho ai?",
+   "a": "Thành IAM roles trong từng account; gán cho group, không gán cho cá nhân."
+  },
+  {
+   "q": "Identity Center có sống sót khi home Region bị gián đoạn không?",
+   "a": "Có: multi-Region replication (từ 2/2026, cần multi-Region KMS key); administration vẫn ở primary Region."
+  },
+  {
+   "q": "Audit chỉ thấy role của BI tool chứ không thấy analyst nào chạy query Athena. Giải pháp?",
+   "a": "Trusted identity propagation từ Identity Center qua BI tool tới Athena và Lake Formation."
+  },
+  {
+   "q": "Account instance của Identity Center dùng cho gì?",
+   "a": "Phục vụ AWS applications trong một account, không dùng cho truy cập multi-account."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Công ty có 120 AWS account và dùng Okta làm workforce IdP. Kỹ sư cần truy cập console và CLI vào các account theo team và vai trò. Security team muốn một nơi quản lý và ÍT vận hành nhất. Nên triển khai gì?",
+   "options": [
+    "IAM SAML provider và role ở mọi account, triển khai bằng StackSets",
+    "IAM Identity Center với Okta làm identity source, SCIM, và permission sets gán cho groups",
+    "IAM users trong mỗi account, đồng bộ từ Okta bằng script",
+    "Amazon Cognito user pool federated với Okta"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Identity Center cho một trust, group từ Okta qua SCIM và gán permission set tập trung. SAML provider từng account hoạt động nhưng phải duy trì 120 trust và không có góc nhìn gán tập trung. IAM user đồng bộ tạo lại credential dài hạn ở hàng trăm account. Cognito dành cho khách hàng của ứng dụng."
+  },
+  {
+   "q": "Identity Center được kết nối với Microsoft Entra ID cho SAML sign-in, admin tạo user thủ công khi có người vào. Audit thấy người đã nghỉ vẫn truy cập AWS nhiều ngày sau khi bị disable ở Entra ID. Cần làm gì?",
+   "options": [
+    "Giảm session duration của permission set còn 1 giờ",
+    "Bật SCIM automatic provisioning từ Entra ID sang Identity Center",
+    "Bắt MFA ở mọi lần sign-in",
+    "Chạy script hàng tuần xoá user Identity Center không còn ở Entra ID"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Vấn đề là provisioning: SCIM làm cho disable ở Entra ID tự gỡ user khỏi Identity Center. Session ngắn hơn chỉ giới hạn từng session, bản ghi user vẫn còn. MFA không liên quan việc xoá người đã nghỉ. Script hàng tuần vẫn để lại quyền tới một tuần và là code tự duy trì."
+  },
+  {
+   "q": "Nhân viên muốn đăng nhập IAM Identity Center bằng credential Active Directory on-premises. Chính sách cấm lưu bất kỳ directory data nào, kể cả password hash, trên cloud. Data center nối AWS qua Direct Connect dự phòng. Dùng directory option nào?",
+   "options": [
+    "AWS Managed Microsoft AD với trust tới on-premises forest",
+    "Simple AD đồng bộ từ on-premises",
+    "AD Connector trỏ tới on-premises domain controllers",
+    "Domain controllers trên EC2 replicate từ on-premises"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "AD Connector chỉ proxy xác thực về on-premises và không lưu directory data trong AWS. Managed Microsoft AD là directory đầy đủ trong AWS (vi phạm chính sách). Simple AD có directory riêng, không trust/sync và đã đóng với khách hàng mới. DC trên EC2 replicate toàn bộ directory, gồm cả hash, vào AWS."
+  },
+  {
+   "q": "GitHub Actions workflows deploy lên AWS bằng access key của IAM user lưu trong repository secrets; xoay key dễ sai và một key từng lộ trong log. Chỉ nhánh main của repo hạ tầng được deploy production. Nên làm gì?",
+   "options": [
+    "Xoay access key hàng tháng từ Secrets Manager",
+    "IAM Roles Anywhere với certificate trên mỗi runner",
+    "Một IAM user cho mỗi workflow với permissions boundary",
+    "IAM OIDC provider cho GitHub và role chỉ trust repo đó, nhánh main, qua sub claim"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "OIDC: không lưu key, mỗi lần chạy nhận credential ngắn hạn, sub condition giới hạn repo và branch. Xoay hàng tháng vẫn để key dài hạn có hiệu lực nhiều tuần. Roles Anywhere cần certificate từ PKI của bạn, hosted runner không có. IAM user + boundary chỉ giới hạn thiệt hại nhưng nhân thêm key dài hạn."
+  },
+  {
+   "q": "Organization instance của IAM Identity Center chạy ở eu-west-1, identity source là Okta. Cơ quan quản lý yêu cầu kỹ sư vẫn truy cập được account nếu eu-west-1 gián đoạn, đồng thời giữ một nơi quản trị duy nhất. Nên làm gì?",
+   "options": [
+    "Tạo organization instance thứ hai ở Region khác",
+    "Tạo break-glass IAM user có access key ở mọi account",
+    "Bật Identity Center replication sang Region bổ sung, dùng multi-Region customer managed KMS key",
+    "Xoá Identity Center và tạo lại ở Region khác"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Từ 2/2026 Identity Center replicate sang Region khác: entitlement được replicate, truy cập tiếp tục, administration vẫn ở primary. Chỉ được một organization instance cho mỗi organization. Break-glass IAM user là truy cập khẩn cấp cho vài người, không phải workforce, và nhiều key dài hạn. Tạo lại chỉ dời single point of failure."
+  }
+ ]
+}

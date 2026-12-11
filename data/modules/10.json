@@ -1,0 +1,422 @@
+{
+ "id": "10",
+ "domain": 1,
+ "task": "1.4",
+ "title": "Multi-VPC, IPAM and IPv6 Adoption",
+ "titleVi": "Multi-VPC, IPAM và chuyển sang IPv6",
+ "core": "Không gian địa chỉ là tài nguyên dùng chung: lập kế hoạch tập trung một lần, nếu không sẽ trả giá cho CIDR chồng lấn nhiều năm. Kết nối nhiều VPC chọn theo hình dạng và chi phí; địa chỉ chọn theo việc ai là người chọn dải.",
+ "services": [
+  "AWS-Transit-Gateway",
+  "AWS-Cloud-WAN",
+  "AWS-PrivateLink",
+  "Amazon-VPC-Lattice",
+  "Amazon-Virtual-Private-Cloud",
+  "AWS-Resource-Access-Manager",
+  "AWS-Organizations"
+ ],
+ "sections": [
+  {
+   "heading": "Các cách nối VPC",
+   "table": {
+    "head": [
+     "Option",
+     "Hình dạng",
+     "Giới hạn quyết định"
+    ],
+    "rows": [
+     [
+      "VPC peering",
+      "Dây nối giữa hai VPC",
+      "Không transitive; không tính phí xử lý theo GB"
+     ],
+     [
+      "Transit Gateway",
+      "Hub theo Region với route table",
+      "Phí theo attachment và theo GB"
+     ],
+     [
+      "AWS Cloud WAN",
+      "Mạng toàn cầu từ một policy",
+      "Dành cho nhiều Region và segment"
+     ],
+     [
+      "PrivateLink",
+      "Cánh cửa vào một dịch vụ",
+      "Không quan tâm CIDR chồng lấn"
+     ],
+     [
+      "VPC Lattice",
+      "Service network (module 4)",
+      "Không quan tâm CIDR chồng lấn"
+     ]
+    ]
+   },
+   "exam": "CIDR chồng lấn loại bỏ mọi lựa chọn routing. Chỉ PrivateLink và Lattice không phụ thuộc địa chỉ."
+  },
+  {
+   "heading": "VPC peering: các giới hạn quyết định câu hỏi",
+   "points": [
+    "**Không transitive**: A peer B, B peer C thì A vẫn không tới được C.",
+    "**Không có edge-to-edge routing**: không dùng internet gateway, NAT, VPN hay endpoint của peer.",
+    "Mặc định **50** active peering mỗi VPC, tối đa **125**. Cross-Region và cross-account đều được.",
+    "**Không có phí xử lý theo GB**; chỉ tính data transfer thông thường.",
+    "**Security group reference** hoạt động qua peering trong cùng Region."
+   ],
+   "exam": "Peering rẻ hơn theo byte. Transit Gateway rẻ hơn theo số quan hệ."
+  },
+  {
+   "heading": "Transit Gateway, gồm cả điểm mới",
+   "points": [
+    "**Route table** là công cụ phân đoạn (segmentation); một gateway chứa được nhiều route table.",
+    "**5,000 attachments**, burst 50 Gbps mỗi VPC attachment, MTU 8500 (1500 qua VPN).",
+    "**Security group referencing** giữa các VPC được attach, từ cuối 2024.",
+    "**Network function attachments** nối AWS Network Firewall trực tiếp, từ tháng 6/2025.",
+    "**Encryption support** bắt buộc mã hoá in transit cho mọi traffic, từ tháng 11/2025."
+   ],
+   "exam": "Appliance mode trên inspection attachment giữ cả hai chiều của một flow trong cùng một AZ."
+  },
+  {
+   "heading": "Association hay propagation?",
+   "table": {
+    "head": [
+     "",
+     "Association",
+     "Propagation"
+    ],
+    "rows": [
+     [
+      "Câu hỏi",
+      "Tôi đọc route table nào",
+      "Những table nào biết về tôi"
+     ],
+     [
+      "Số lượng",
+      "Đúng một table cho mỗi attachment",
+      "Có thể propagate vào nhiều table"
+     ],
+     [
+      "Quyết định",
+      "Traffic của tôi đi được đâu",
+      "Ai tới được tôi"
+     ],
+     [
+      "Kiểm soát",
+      "VPC này tới được những gì",
+      "Ai nhìn thấy VPC này (hoặc thêm static route thay thế)"
+     ],
+     [
+      "Đổi để",
+      "Chuyển VPC giữa các segment",
+      "Dựng segment"
+     ]
+    ]
+   },
+   "exam": "Segment dựng từ propagation: spoke học shared services; shared services học mọi spoke, spoke không học nhau."
+  },
+  {
+   "heading": "Transit Gateway hay Cloud WAN?",
+   "table": {
+    "head": [
+     "",
+     "Transit Gateway",
+     "AWS Cloud WAN"
+    ],
+    "rows": [
+     [
+      "Phạm vi",
+      "Hub theo Region; mỗi Region một gateway",
+      "Một mạng toàn cầu; core network trải nhiều Region"
+     ],
+     [
+      "Cấu hình",
+      "Route table cấu hình theo từng gateway; liên Region bằng peering",
+      "Segment định nghĩa một lần trong policy; attachment vào segment theo tag"
+     ],
+     [
+      "Phù hợp",
+      "Một hoặc vài Region",
+      "Nhiều Region cùng segment; nối cả site on premises"
+     ]
+    ]
+   },
+   "exam": "Nhiều Region với cùng segment ở mọi nơi, quản lý từ một policy = Cloud WAN."
+  },
+  {
+   "heading": "VPC IPAM hoạt động thế nào",
+   "body": "CIDR chồng lấn là thất bại về tổ chức. IPAM biến việc lập kế hoạch địa chỉ thành một dịch vụ cấp phát.",
+   "points": [
+    "**Pool theo phân cấp**: dải top-level, rồi pool theo Region, rồi pool theo môi trường.",
+    "**Allocation rules** ép kích thước netmask và tag bắt buộc trên mỗi pool.",
+    "Tích hợp **Organizations** để phát hiện VPC ở mọi member account.",
+    "Pool được share qua **RAM**, để team cấp phát theo kế hoạch khi tạo VPC.",
+    "Cần **Advanced tier** cho pool ngoài home Region và cấp phát cho account khác."
+   ],
+   "exam": "IPAM ngăn chồng lấn lúc cấp phát và báo cáo sau đó. Bảng tính không làm được cả hai."
+  },
+  {
+   "heading": "Các mảnh ghép của IPv6",
+   "table": {
+    "head": [
+     "Mảnh ghép",
+     "Làm gì"
+    ],
+    "rows": [
+     [
+      "Dual-stack subnet",
+      "IPv4 và IPv6 cùng lúc; mỗi subnet nhận một /64"
+     ],
+     [
+      "IPv6-only subnet",
+      "Không có IPv4; không còn gì để cạn kiệt"
+     ],
+     [
+      "Egress-only internet gateway",
+      "IPv6 đi ra internet; chặn kết nối vào"
+     ],
+     [
+      "DNS64 và NAT64",
+      "Workload IPv6-only tới dịch vụ IPv4 qua NAT gateway"
+     ],
+     [
+      "Dual-stack load balancers",
+      "ALB và NLB phục vụ client IPv4 lẫn IPv6"
+     ],
+     [
+      "Public IPv4 charge",
+      "Mọi public IPv4 address bị tính phí theo giờ từ tháng 2/2024"
+     ]
+    ]
+   },
+   "exam": "DNS64 và NAT64 là cầu nối cho workload IPv6-only: route 64:ff9b::/96 tới NAT gateway."
+  },
+  {
+   "heading": "NAT gateway hay egress-only internet gateway?",
+   "table": {
+    "head": [
+     "",
+     "NAT gateway",
+     "Egress-only gateway"
+    ],
+    "rows": [
+     [
+      "Hướng",
+      "IPv4 ra ngoài, và NAT64",
+      "Chỉ IPv6 ra ngoài"
+     ],
+     [
+      "Dùng cho",
+      "Traffic IPv4 private ra internet; dịch IPv6 sang IPv4 (NAT64)",
+      "Traffic IPv6 private ra internet; stateful, chặn inbound"
+     ],
+     [
+      "Chi phí",
+      "Phí theo giờ + theo GB xử lý; cần public IPv4",
+      "Không phí giờ, không phí xử lý; không dịch gì"
+     ]
+    ]
+   },
+   "exam": "Traffic IPv6 private tới đích IPv6 nên dùng egress-only gateway. Nó không tốn tiền xử lý."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Dev không được tới Prod; cả hai tới shared",
+      "TGW route table + propagation"
+     ],
+     [
+      "Hai VPC, khối lượng khổng lồ, không gì khác",
+      "VPC peering (vì chi phí)"
+     ],
+     [
+      "Cùng segment ở nhiều Region",
+      "AWS Cloud WAN"
+     ],
+     [
+      "Các team cứ tạo CIDR chồng lấn",
+      "VPC IPAM với allocation rules"
+     ],
+     [
+      "Workload IPv6-only gọi API IPv4",
+      "DNS64 và NAT64"
+     ],
+     [
+      "Hoá đơn NAT gateway, subnet dual-stack",
+      "Egress-only gateway cho IPv6"
+     ]
+    ]
+   },
+   "exam": "Câu hỏi kết nối xoay quanh hình dạng và chi phí. Câu hỏi địa chỉ xoay quanh việc ai chọn dải."
+  }
+ ],
+ "flow": {
+  "title": "Lộ trình migrate sang IPv6: dual-stack trước",
+  "steps": [
+   {
+    "title": "Add IPv6",
+    "text": "Gán IPv6 block cho từng VPC, lấy từ IPAM.",
+    "icon": "Amazon-Virtual-Private-Cloud",
+    "zone": "VPC"
+   },
+   {
+    "title": "Dual-stack",
+    "text": "Cho subnet hiện có và load balancer chạy cả IPv4 lẫn IPv6 để không có gì hỏng.",
+    "icon": "Elastic-Load-Balancing",
+    "zone": "VPC"
+   },
+   {
+    "title": "Egress-only gateway",
+    "text": "Egress-only gateway cho traffic IPv6 private ra ngoài, tránh phí xử lý NAT gateway.",
+    "icon": "Amazon-Virtual-Private-Cloud",
+    "zone": "VPC"
+   },
+   {
+    "title": "IPv6-only",
+    "text": "Workload mới chạy trong subnet IPv6-only, dùng DNS64 và NAT64 để gọi dịch vụ IPv4.",
+    "icon": "Amazon-Virtual-Private-Cloud",
+    "zone": "VPC"
+   },
+   {
+    "title": "Retire IPv4",
+    "text": "Giải phóng public IPv4 address khi client đã chuyển, giảm phí.",
+    "icon": "Amazon-Virtual-Private-Cloud",
+    "zone": "VPC"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một công ty có 40 VPC dev và 25 VPC production gắn vào một Transit Gateway, cộng một VPC shared services. Hiện mọi VPC tới được mọi VPC khác. Dev không được tới production, cả hai phải tới shared services, và không được thêm gateway.",
+  "answer": "Dùng route table riêng cho dev và production trên cùng Transit Gateway, chỉ propagate shared services vào mỗi table (và propagate dev/prod vào table của shared services).",
+  "why": "Phân đoạn trên một Transit Gateway được dựng từ route table và propagation: không có route giữa hai segment nên cách ly giữ ở tầng routing. Tạo gateway riêng cho từng môi trường thêm gateway (đề cấm). Security group hoặc network ACL phải bảo trì hàng trăm rule và chỉ cần sót một là mở đường lại."
+ },
+ "traps": [
+  "Peering không transitive và không dùng được IGW/NAT/VPN của peer; nhưng với một cặp VPC khối lượng lớn thì peering vẫn rẻ nhất vì không tính phí GB.",
+  "Transit Gateway tính phí theo GB xử lý: 400 TB/tháng giữa hai VPC là lý do chọn peering thay vì TGW hoặc PrivateLink.",
+  "Association chỉ một table cho mỗi attachment; việc ai nhìn thấy VPC là do propagation.",
+  "CIDR chồng lấn không giải quyết bằng SCP với danh sách cố định, Config rule hay Lambda xoá VPC: chỉ dịch vụ cấp phát (IPAM) loại bỏ nguyên nhân.",
+  "Egress-only gateway chỉ mang IPv6; không tới được đích chỉ có IPv4 (dùng DNS64 + NAT64). Thêm NAT gateway mỗi AZ có thể giảm cross-AZ nhưng không giảm phí xử lý theo GB.",
+  "Gán public IPv4 cho pod/ENI vi phạm ràng buộc IPv6-only và còn tốn phí theo giờ."
+ ],
+ "flashcards": [
+  {
+   "q": "Hai VPC cùng Region trao đổi 400 TB/tháng, không có gì khác; kết nối rẻ nhất?",
+   "a": "VPC peering: không có phí xử lý theo GB."
+  },
+  {
+   "q": "Giới hạn peering mặc định mỗi VPC?",
+   "a": "50 active peering, tối đa 125; không transitive."
+  },
+  {
+   "q": "Dev không được tới Prod nhưng cả hai tới shared services trên một TGW?",
+   "a": "Route table riêng cho từng segment, chỉ propagate shared services vào mỗi table."
+  },
+  {
+   "q": "Association khác propagation thế nào?",
+   "a": "Association: attachment đọc table nào (đúng một). Propagation: những table nào học route của attachment đó (nhiều)."
+  },
+  {
+   "q": "Appliance mode trên Transit Gateway để làm gì?",
+   "a": "Giữ cả hai chiều của một flow qua cùng một AZ/firewall endpoint (inspection attachment)."
+  },
+  {
+   "q": "Nhiều Region, cùng segment ở mọi nơi, VPC tự vào segment theo tag, một policy?",
+   "a": "AWS Cloud WAN."
+  },
+  {
+   "q": "Chỉ PrivateLink và VPC Lattice làm gì được khi CIDR chồng lấn?",
+   "a": "Cả hai không phụ thuộc địa chỉ (peering/TGW/Cloud WAN đều cần CIDR không chồng lấn)."
+  },
+  {
+   "q": "Cách chặn CIDR chồng lấn tại nguồn, 200 account, báo cáo chồng lấn?",
+   "a": "VPC IPAM: tích hợp Organizations, pool theo Region/môi trường, allocation rules, share qua RAM."
+  },
+  {
+   "q": "IPAM cần tier nào cho pool ngoài home Region hoặc cấp phát cho account khác?",
+   "a": "Advanced tier."
+  },
+  {
+   "q": "Workload IPv6-only gọi API chỉ có IPv4?",
+   "a": "DNS64 + NAT64: route 64:ff9b::/96 tới NAT gateway."
+  },
+  {
+   "q": "Giảm phí xử lý NAT gateway khi subnet dual-stack và đích hỗ trợ IPv6?",
+   "a": "Egress-only internet gateway với route ::/0 từ subnet private: không phí giờ hay xử lý."
+  },
+  {
+   "q": "Public IPv4 address bị tính phí từ khi nào?",
+   "a": "Từ tháng 2/2024, tính theo giờ cho mọi public IPv4 address."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Hai VPC trong cùng Region (analytics và data lake) trao đổi khoảng 400 TB mỗi tháng. Không VPC nào khác cần kết nối với chúng và CIDR không chồng lấn. Công ty muốn kết nối rẻ nhất. Chọn gì?",
+   "options": [
+    "VPC peering",
+    "Transit Gateway gắn cả hai VPC",
+    "AWS Cloud WAN",
+    "PrivateLink endpoint service đặt trước data lake"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Một cặp VPC, khối lượng khổng lồ, không gì khác: các giới hạn của peering không gây hại và giá của nó thắng (không phí giờ, không phí xử lý theo GB). Transit Gateway và PrivateLink tính phí theo GB trên toàn bộ 400 TB mỗi tháng; Cloud WAN là mạng toàn cầu quá mức cho hai VPC cùng Region."
+  },
+  {
+   "q": "Công ty hoạt động ở chín AWS Region, cần các segment production, development và shared-services cách ly giống nhau ở mọi nơi. VPC mới phải tự vào đúng segment theo tag. Hiện có chín Transit Gateway peer với nhau và route table tự bảo trì đã lệch nhau. Khuyến nghị nào?",
+   "options": [
+    "Thêm pipeline tự động để đối soát chín route table của Transit Gateway",
+    "AWS Cloud WAN với segment định nghĩa trong core network policy và rule gắn attachment theo tag",
+    "Thay Transit Gateway bằng full mesh VPC peering",
+    "VPC Lattice service network ở mỗi Region"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Nhiều Region, segment giống nhau, trôi lệch cấu hình và gắn theo tag đều là mục tiêu thiết kế của Cloud WAN: segment khai báo một lần trong policy cho mọi Region. Pipeline đối soát tự làm lại thứ Cloud WAN đã có; peering mesh không transitive, không segment; Lattice nối service chứ không nối mạng thành segment."
+  },
+  {
+   "q": "200 account liên tục tạo VPC có CIDR chồng lấn vì team tự chọn dải, và một số chồng lấn đã chặn việc attach vào Transit Gateway. Đội mạng muốn cấp phát tập trung theo Region và môi trường, có giới hạn kích thước, và báo cáo chồng lấn, ít công sức nhất. Triển khai gì?",
+   "options": [
+    "Bảng tính chung các dải và một AWS Config rule kiểm tra CIDR của VPC",
+    "SCP từ chối CreateVpc trừ khi CIDR nằm trong danh sách được duyệt",
+    "Hàm Lambda xoá mọi VPC mới có CIDR chồng lấn",
+    "VPC IPAM tích hợp Organizations, pool theo Region và môi trường, allocation rules, share qua RAM"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Nguyên nhân là team chọn dải, chỉ dịch vụ cấp phát mới gỡ nguyên nhân: team cấp phát từ kế hoạch, rule ép kích thước, chồng lấn được báo cáo. Bảng tính + Config chỉ phát hiện sau và kế hoạch vẫn nằm ngoài AWS; SCP với danh sách tĩnh phải sửa mỗi dải mới và không cấp phát/báo cáo; Lambda xoá là phá huỷ và vẫn để team tự chọn dải."
+  },
+  {
+   "q": "Cụm EKS mới chạy trong subnet IPv6-only. Một số pod phải gọi API giá của đối tác, chỉ truy cập được qua IPv4 trên internet. Pod không được có địa chỉ IPv4. Cấu hình nào?",
+   "options": [
+    "Egress-only internet gateway với route ::/0",
+    "Gán public IPv4 cho network interface của pod",
+    "Bật DNS64 trên subnet và route 64:ff9b::/96 tới NAT gateway",
+    "PrivateLink endpoint tới API của đối tác"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Nguồn IPv6-only, đích IPv4-only cần phép dịch: DNS64 tổng hợp câu trả lời IPv6 và NAT gateway dịch (NAT64) sang IPv4. Egress-only gateway chỉ mang IPv6; public IPv4 trên pod vi phạm ràng buộc; PrivateLink cần đối tác cung cấp endpoint service, trong khi API này nằm trên internet."
+  },
+  {
+   "q": "Subnet private dual-stack của công ty đi internet qua NAT gateway, xử lý khoảng 300 TB mỗi tháng. Hầu hết đích, gồm các nhà cung cấp SaaS chính, hỗ trợ IPv6. Công ty muốn giảm phí xử lý NAT gateway với thay đổi tối thiểu. Làm gì?",
+   "options": [
+    "Chuyển workload sang public subnet",
+    "Thêm egress-only internet gateway và route ::/0 tới nó từ các subnet private",
+    "Thêm NAT gateway ở mọi Availability Zone",
+    "Thay NAT gateway bằng NAT instance"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Traffic IPv6 qua egress-only gateway bỏ qua NAT hoàn toàn và không tính phí xử lý. Public subnet làm lộ workload, cần public IPv4 và là thay đổi lớn; thêm NAT gateway mỗi AZ chỉ giảm cross-AZ chứ phí theo GB không đổi; NAT instance đổi phí lấy gánh nặng vận hành và nút cổ chai."
+  }
+ ]
+}

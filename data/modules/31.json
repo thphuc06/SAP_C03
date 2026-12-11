@@ -1,0 +1,382 @@
+{
+ "id": "31",
+ "domain": 3,
+ "task": "3.4",
+ "title": "Storage, Database and Observability Cost",
+ "titleVi": "Chi phí lưu trữ, database và observability",
+ "core": "Chi phí dữ liệu tăng âm thầm vì không có gì tự xoá nó. Mỗi kho dữ liệu cần một quy tắc: dữ liệu đi đâu khi già đi, và khi nào bị xoá. Tier theo cách dùng, tách performance khỏi dung lượng, chọn capacity mode có chủ đích, và đừng trả tiền giữ log không ai đọc.",
+ "services": [
+  "Amazon-Simple-Storage-Service",
+  "Amazon-Simple-Storage-Service-Glacier",
+  "Amazon-Elastic-Block-Store",
+  "Amazon-EFS",
+  "Amazon-Aurora",
+  "Amazon-DynamoDB",
+  "AWS-Backup",
+  "Amazon-CloudWatch"
+ ],
+ "sections": [
+  {
+   "heading": "Ý cốt lõi: mỗi kho dữ liệu cần quy tắc già đi",
+   "body": "Hỏi: dữ liệu được dùng thế nào khi già đi, rồi khớp **tier** và **quy tắc xoá**. Đừng quên các nguồn rác thầm lặng: noncurrent version, multipart upload dang dở, snapshot cũ, log group không có retention.",
+   "exam": "Every store needs a rule for where data goes as it ages, and when it is deleted."
+  },
+  {
+   "heading": "S3 storage class theo access pattern",
+   "table": {
+    "head": [
+     "Class",
+     "Phù hợp",
+     "Lưu ý"
+    ],
+    "rows": [
+     [
+      "Intelligent-Tiering",
+      "Access không biết hoặc thay đổi",
+      "Phí monitoring nhỏ theo object"
+     ],
+     [
+      "Standard-IA",
+      "Biết là ít truy cập, cần truy cập tức thì",
+      "Phí retrieval, tối thiểu 30 ngày"
+     ],
+     [
+      "Glacier Instant Retrieval",
+      "Hiếm đọc, vẫn cần mili-giây",
+      "Tối thiểu 90 ngày"
+     ],
+     [
+      "Glacier Flexible Retrieval",
+      "Archive, lấy ra mất phút đến giờ",
+      "Tối thiểu 90 ngày"
+     ],
+     [
+      "Glacier Deep Archive",
+      "Archive compliance, lấy ra mất vài giờ",
+      "Tối thiểu 180 ngày"
+     ]
+    ]
+   },
+   "exam": "Access không biết: Intelligent-Tiering. Biết trước và dự đoán được: lifecycle rule tới class phù hợp."
+  },
+  {
+   "heading": "Lifecycle rule làm cho đúng",
+   "points": [
+    "Transition theo tuổi, prefix hoặc tag; **expire** những gì không rule nào yêu cầu giữ.",
+    "Dọn **noncurrent version cũ** và **incomplete multipart upload**.",
+    "Có **thời gian tối thiểu**: xoá sớm vẫn bị tính đủ thời gian tối thiểu.",
+    "Object rất nhỏ tốn hơn theo object trong IA và Glacier: gộp (aggregate) trước.",
+    "**EFS lifecycle**: tier Infrequent Access và Archive, trả về khi có truy cập."
+   ],
+   "exam": "Bucket có versioning phình ra không rõ lý do: noncurrent versions không có expiry rule."
+  },
+  {
+   "heading": "Chọn loại EBS volume",
+   "table": {
+    "head": [
+     "Volume",
+     "Mô hình performance",
+     "Phù hợp"
+    ],
+    "rows": [
+     [
+      "gp3",
+      "IOPS và throughput đặt tách khỏi dung lượng",
+      "Hầu hết workload; mặc định"
+     ],
+     [
+      "gp2",
+      "IOPS tăng theo size, có burst credit",
+      "Legacy; nên migrate sang gp3"
+     ],
+     [
+      "io2 Block Express",
+      "IOPS provisioned cao, độ bền cao",
+      "Database quan trọng, nhạy độ trễ"
+     ],
+     [
+      "st1, sc1",
+      "HDD tối ưu throughput",
+      "Dữ liệu tuần tự lớn, lạnh"
+     ]
+    ]
+   },
+   "exam": "Volume gp2 phình to chỉ để lấy IOPS: chuyển sang gp3 và provision IOPS trực tiếp."
+  },
+  {
+   "heading": "Lựa chọn capacity cho database",
+   "table": {
+    "head": [
+     "Lựa chọn",
+     "Phù hợp"
+    ],
+    "rows": [
+     [
+      "DynamoDB on-demand",
+      "Traffic không biết hoặc đột biến; trả theo request"
+     ],
+     [
+      "DynamoDB provisioned (cộng auto scaling)",
+      "Traffic ổn định, dự đoán được, utilisation cao"
+     ],
+     [
+      "Aurora Standard",
+      "I/O thấp hoặc vừa"
+     ],
+     [
+      "Aurora I/O-Optimized",
+      "I/O chiếm hơn khoảng một phần tư chi phí Aurora"
+     ],
+     [
+      "Aurora Serverless v2",
+      "Tải thay đổi; có thể scale về 0"
+     ],
+     [
+      "Savings Plans / Reserved instances",
+      "Chi tiêu database ổn định (Reserved instances hoặc Database Savings Plans)"
+     ]
+    ]
+   },
+   "exam": "Phí I/O chiếm phần lớn hoá đơn Aurora: chuyển cluster sang I/O-Optimized."
+  },
+  {
+   "heading": "Giữ backup mà không lãng phí",
+   "points": [
+    "**AWS Backup lifecycle** chuyển recovery point sang cold storage rồi xoá.",
+    "**Data Lifecycle Manager (DLM)** tự động hoá EBS snapshot và AMI, có retention.",
+    "**EBS Snapshots Archive** cho giữ lâu, hiếm khi restore.",
+    "Retention theo tier: điểm ngắn hạn nhiều, điểm dài hạn ít.",
+    "Copy cross-Region chỉ cho những gì recovery cần."
+   ],
+   "exam": "Giữ snapshot 7 năm, hiếm restore: archive tier, không phải snapshot standard."
+  },
+  {
+   "heading": "Observability tiết kiệm",
+   "table": {
+    "head": [
+     "Đòn bẩy",
+     "Hiệu ứng"
+    ],
+    "rows": [
+     [
+      "Filter tại nguồn",
+      "Đừng gửi debug log không ai đọc"
+     ],
+     [
+      "Log group retention",
+      "Mặc định là không bao giờ expire; hãy đặt retention"
+     ],
+     [
+      "Infrequent Access log class",
+      "Giá ingestion thấp hơn cho log hiếm truy vấn"
+     ],
+     [
+      "CloudWatch Logs intelligent tiering",
+      "Log già chuyển sang tầng lưu trữ rẻ hơn"
+     ],
+     [
+      "Metric aggregation",
+      "Ít dimension hơn, standard resolution, EMF"
+     ],
+     [
+      "Trace sampling",
+      "Giữ mẫu đại diện, không phải mọi request"
+     ]
+    ]
+   },
+   "exam": "Log group không có retention giữ mọi thứ mãi mãi và tính tiền cho điều đó."
+  },
+  {
+   "heading": "Đọc đề: tín hiệu → đáp án",
+   "table": {
+    "head": [
+     "Khi đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Access pattern không biết hoặc thay đổi",
+      "S3 Intelligent-Tiering"
+     ],
+     [
+      "Giữ nhiều năm cho compliance, restore trong vài giờ",
+      "Lifecycle sang Deep Archive"
+     ],
+     [
+      "gp2 lớn mua để lấy IOPS",
+      "gp3 với provisioned IOPS"
+     ],
+     [
+      "Hoá đơn Aurora bị I/O chi phối",
+      "Aurora I/O-Optimized"
+     ],
+     [
+      "Nhiều năm snapshot, hiếm restore",
+      "Snapshot archive, lifecycle"
+     ],
+     [
+      "Log giữ mãi, hiếm đọc",
+      "Retention, IA class, filtering"
+     ]
+    ]
+   },
+   "exam": "Ask how data is used as it ages, then match the tier and the deletion rule."
+  }
+ ],
+ "flow": {
+  "title": "Vòng đời dữ liệu S3 theo thời gian",
+  "steps": [
+   {
+    "title": "Mới ghi: S3 Standard",
+    "text": "Dữ liệu nóng, đọc thường xuyên; trả giá cao nhất nhưng không phí retrieval.",
+    "icon": "Amazon-Simple-Storage-Service",
+    "zone": "Ngày 0"
+   },
+   {
+    "title": "Chưa biết pattern: Intelligent-Tiering",
+    "text": "Mỗi object tự xuống tier theo access của chính nó, không phí retrieval; chỉ phí monitoring nhỏ.",
+    "icon": "Amazon-Simple-Storage-Service",
+    "zone": "Access không đoán được"
+   },
+   {
+    "title": "Biết là ít đọc: Standard-IA hoặc Glacier Instant",
+    "text": "Lifecycle rule theo tuổi/prefix/tag; chú ý thời gian tối thiểu 30 hoặc 90 ngày.",
+    "icon": "Amazon-Simple-Storage-Service-Glacier",
+    "zone": "Sau 30–90 ngày"
+   },
+   {
+    "title": "Archive: Glacier Flexible hoặc Deep Archive",
+    "text": "Compliance nhiều năm, chấp nhận retrieval phút đến giờ (Deep Archive: vài giờ, tối thiểu 180 ngày).",
+    "icon": "Amazon-Simple-Storage-Service-Glacier",
+    "zone": "Dài hạn"
+   },
+   {
+    "title": "Expire",
+    "text": "Rule xoá khi hết yêu cầu giữ; dọn noncurrent version và multipart upload dang dở.",
+    "icon": "Amazon-Simple-Storage-Service",
+    "zone": "Cuối vòng đời"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một công ty phải giữ tờ khai hải quan có chữ ký 7 năm. Sau 90 ngày chúng gần như không bao giờ được đọc, và cơ quan quản lý chấp nhận việc lấy lại trong 48 giờ. File đang ở S3 Standard.",
+  "answer": "Lifecycle rule chuyển sang Glacier Deep Archive sau 90 ngày và expire sau 7 năm.",
+  "why": "Pattern biết trước, giữ lâu, chấp nhận chờ vài giờ: Deep Archive là class rẻ nhất, rồi xoá khi hết hạn. Intelligent-Tiering trả phí monitoring cho pattern đã biết; Glacier Instant trả tiền cho truy cập mili-giây không cần; Standard-IA đắt hơn nhiều so với archive class trong 7 năm."
+ },
+ "traps": [
+  "Standard-IA có phí retrieval và tối thiểu 30 ngày: file vẫn đọc hằng ngày sẽ bị phí retrieval — không thích hợp khi pattern không đoán được (dùng Intelligent-Tiering).",
+  "Xoá sớm trước thời gian tối thiểu (30/90/180 ngày) vẫn bị tính đủ thời gian tối thiểu; object nhỏ trong IA/Glacier tốn hơn nên gộp trước.",
+  "Savings Plans không áp dụng cho EBS storage; muốn giảm chi phí volume thì dùng gp3 và đặt IOPS riêng, không mua gp2 lớn để lấy IOPS.",
+  "Aurora Serverless v2 hợp tải biến thiên; khi tải ổn định và I/O chiếm hơn ~25% chi phí thì I/O-Optimized mới là đáp án; thêm read replica không bỏ phí I/O.",
+  "Export log sang Glacier làm mất khả năng tìm kiếm (đề yêu cầu searchable); tắt logging làm hỏng audit; high-resolution metric đắt hơn và không thay được log."
+ ],
+ "flashcards": [
+  {
+   "q": "S3 access pattern không đoán được và object lớn: chọn gì?",
+   "a": "S3 Intelligent-Tiering — tier từng object theo access riêng của nó, không phí retrieval (chỉ phí monitoring nhỏ)."
+  },
+  {
+   "q": "Thời gian lưu tối thiểu của Standard-IA, Glacier IR, Glacier Flexible, Deep Archive?",
+   "a": "30 ngày, 90 ngày, 90 ngày, 180 ngày."
+  },
+  {
+   "q": "Giữ 7 năm, sau 90 ngày hiếm đọc, chấp nhận lấy lại trong 48 giờ?",
+   "a": "Lifecycle rule sang Glacier Deep Archive sau 90 ngày, expire sau 7 năm."
+  },
+  {
+   "q": "Bucket versioning tăng dung lượng không rõ lý do?",
+   "a": "Noncurrent versions không có expiry rule (và có thể có incomplete multipart upload); thêm lifecycle rule dọn."
+  },
+  {
+   "q": "Volume gp2 2 TB chỉ có 300 GB dữ liệu, mua lớn để lấy 6.000 IOPS?",
+   "a": "gp3 ~400 GB với 6.000 IOPS provisioned — IOPS đặt tách khỏi dung lượng."
+  },
+  {
+   "q": "Khi nào Aurora I/O-Optimized?",
+   "a": "Khi phí I/O chiếm hơn khoảng một phần tư chi phí Aurora (không còn tính phí per-I/O)."
+  },
+  {
+   "q": "DynamoDB on-demand hay provisioned?",
+   "a": "On-demand: traffic không biết/đột biến. Provisioned (+auto scaling): ổn định, dự đoán được, utilisation cao."
+  },
+  {
+   "q": "Snapshot hằng ngày giữ 7 năm, hiếm restore?",
+   "a": "Data Lifecycle Manager: giữ vài snapshot gần đây, archive snapshot hằng tháng sang EBS snapshot archive tier, xoá sau 7 năm."
+  },
+  {
+   "q": "CloudWatch Logs bill tăng: mặc định retention là gì và cách giảm?",
+   "a": "Mặc định là never expire. Giảm bằng filter tại nguồn (hạ log level), đặt retention, dùng Infrequent Access log class cho log hiếm truy vấn."
+  },
+  {
+   "q": "Savings Plans có áp dụng cho EBS không?",
+   "a": "Không. Tối ưu EBS bằng gp3/right-size, snapshot lifecycle/archive."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Kho tài liệu 400 TB, đa số file trên 1 MB. Một số file được đọc hằng ngày trong nhiều tuần, số khác không bao giờ đọc lại, và pattern khác nhau theo từng khách hàng, không đoán trước được. Team muốn giảm chi phí lưu trữ mà không bị bất ngờ về retrieval. Nên khuyến nghị gì?",
+   "options": [
+    "Lifecycle rule chuyển mọi thứ sang Standard-IA sau 30 ngày",
+    "S3 Intelligent-Tiering cho bucket",
+    "Chuyển mọi thứ sang Glacier Flexible Retrieval",
+    "Giữ mọi thứ ở S3 Standard"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Pattern không đoán được theo từng object và object lớn: Intelligent-Tiering tier từng object theo access của nó, không có phí retrieval. Standard-IA gây phí retrieval cho file còn đọc hằng ngày; Glacier Flexible làm file đang dùng mất phút-giờ để đọc; Standard trả giá cao nhất cho file không ai đọc."
+  },
+  {
+   "q": "Server database dùng volume gp2 2 TB nhưng dữ liệu chỉ 300 GB; volume được mở rộng từ nhiều năm trước để đạt 6.000 IOPS. Team muốn cùng hiệu năng với chi phí thấp hơn. Nên khuyến nghị gì?",
+   "options": [
+    "Chuyển dữ liệu sang volume gp3 400 GB mới với 6.000 IOPS provisioned",
+    "Sửa volume thành io2 Block Express",
+    "Chuyển dữ liệu sang volume st1",
+    "Giữ gp2 và mua Savings Plan"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "gp3 tách IOPS khỏi dung lượng nên chỉ trả cho 400 GB và số IOPS cần. io2 Block Express là hiệu năng cao cấp mà workload không cần; st1 là HDD cho dữ liệu tuần tự, không hợp database; Savings Plans không áp dụng cho EBS storage."
+  },
+  {
+   "q": "Cost Explorer cho thấy phí I/O chiếm 60% chi phí của cluster Aurora PostgreSQL bận nhất. Tải ổn định và instance đã đúng cỡ. Team muốn giảm chi phí mà không đổi ứng dụng. Nên khuyến nghị gì?",
+   "options": [
+    "Migrate sang Aurora Serverless v2",
+    "Chuyển cấu hình storage của cluster sang Aurora I/O-Optimized",
+    "Chuyển database sang PostgreSQL tự quản trên EC2",
+    "Thêm read replica"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "I/O-Optimized bỏ phí per-I/O và có lợi khi I/O vượt khoảng một phần tư chi phí Aurora, không phải đổi ứng dụng. Serverless v2 cho tải biến thiên và Standard vẫn tính phí I/O; PostgreSQL tự quản tăng chi phí vận hành và rủi ro; read replica thêm instance mà I/O vẫn bị tính."
+  },
+  {
+   "q": "Công ty giữ snapshot EBS hằng ngày của mỗi finance server suốt 7 năm, toàn ở standard snapshot tier, được tạo/xoá bằng script hay lỗi. Restore snapshot cũ hơn một tháng rất hiếm và chậm hơn được chấp nhận. Nên triển khai gì?",
+   "options": [
+    "Giữ snapshot standard hằng ngày và sửa script",
+    "Dùng AMI thay cho snapshot",
+    "Copy snapshot sang S3 thủ công mỗi tháng",
+    "Data Lifecycle Manager policy giữ snapshot hằng ngày gần đây, archive snapshot hằng tháng sang snapshot archive tier, xoá sau 7 năm"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "DLM tự động hoá retention theo tier, archive các điểm dài hạn và xoá khi hết hạn. Giữ 7 năm snapshot hằng ngày trả giá đầy đủ; AMI vẫn là snapshot bên dưới cùng giá; snapshot không thể đơn giản copy sang bucket S3 của bạn và làm thủ công thì dễ lỗi."
+  },
+  {
+   "q": "Hoá đơn CloudWatch Logs tăng gấp đôi trong một năm. Đa số log group không có retention, các service log ở mức debug trên production, và đa số log chỉ được truy vấn lúc audit. Log phải searchable trong một năm. Nên khuyến nghị gì?",
+   "options": [
+    "Tắt logging cho đa số service",
+    "Giảm log level production, đặt retention một năm cho mọi log group, dùng Infrequent Access log class cho log chỉ dùng cho audit",
+    "Export mọi log sang Glacier hằng ngày và xoá khỏi CloudWatch",
+    "Chuyển sang high-resolution metrics thay cho log"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Giảm lượng ingest, không giữ quá một năm và dùng class ingestion rẻ hơn cho log audit; vẫn searchable. Tắt logging làm hỏng audit và vận hành; export Glacier làm mất khả năng tìm kiếm; high-resolution metrics đắt hơn và metric không phải log."
+  }
+ ]
+}

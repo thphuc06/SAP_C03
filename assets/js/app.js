@@ -1,0 +1,492 @@
+{
+/* ============ constants ============ */
+const DOM = {
+  1:{n:'Kiến trúc cloud‑native',en:'Architecture Design and Implementation Built for the Cloud',w:25,c:'#8C4FFF',ic:['Amazon-EventBridge','Amazon-Simple-Queue-Service','Amazon-Elastic-Kubernetes-Service','Amazon-Bedrock','AWS-Transit-Gateway','Amazon-DynamoDB'],
+     t:['1.1 Kiến trúc built for the cloud','1.2 Tích hợp AI/ML','1.3 Hybrid cloud','1.4 Kiến trúc mạng','1.5 Dữ liệu, storage, database']},
+  2:{n:'Bảo mật, tuân thủ, quản trị',en:'Security, Compliance, and Governance',w:25,c:'#DD344C',ic:['AWS-Identity-and-Access-Management','AWS-Key-Management-Service','AWS-Organizations','AWS-Security-Hub','Amazon-GuardDuty'],
+     t:['2.1 Identity security','2.2 Mã hoá và quản lý khoá','2.3 Quản trị multi‑account','2.4 Đáp ứng compliance','2.5 Bảo mật và responsible AI']},
+  3:{n:'Tối ưu chi phí',en:'Cost-Optimized Architecture Design',w:15,c:'#7AA116',ic:['AWS-Cost-Explorer','Savings-Plans','AWS-Budgets','AWS-Compute-Optimizer'],
+     t:['3.1 Mô hình giá','3.2 Chi phí truyền dữ liệu và mạng','3.3 Phân bổ và theo dõi chi phí','3.4 Chi phí storage và database']},
+  4:{n:'Resilience, migration, DR',en:'Resilience, Migration, and Business Continuity',w:15,c:'#ED7100',ic:['AWS-Application-Migration-Service','AWS-Elastic-Disaster-Recovery','AWS-Backup','AWS-Resilience-Hub'],
+     t:['4.1 Chiến lược migration','4.2 Disaster recovery','4.3 Business continuity']},
+  5:{n:'Vận hành và tự động hoá',en:'Operational Excellence and Automation',w:20,c:'#E7157B',ic:['AWS-CloudFormation','AWS-CodePipeline','Amazon-CloudWatch','AWS-Systems-Manager','AWS-X-Ray'],
+     t:['5.1 Infrastructure as code','5.2 CI/CD và DevSecOps','5.3 Observability','5.4 Tự động hoá vận hành']},
+  0:{n:'Chiến lược thi và tổng hợp',en:'Cross-cutting and exam technique',w:0,c:'#0f172a',ic:['AWS-Well-Architected-Tool'],t:[]}
+};
+const EXAMS = {
+  d1:{t:'Đề luyện Domain 1',min:36,d:1}, d2:{t:'Đề luyện Domain 2',min:36,d:2}, d3:{t:'Đề luyện Domain 3',min:36,d:3},
+  d4:{t:'Đề luyện Domain 4',min:36,d:4}, d5:{t:'Đề luyện Domain 5',min:36,d:5},
+  mock:{t:'Full mock 75 câu',min:180,d:0}, mix:{t:'Trộn ngẫu nhiên 20 câu',min:48,d:0}, wrong:{t:'Ôn lại câu đã sai',min:0,d:0}
+};
+const STICK = ['var(--y)','var(--p)','var(--g)','var(--b)'];
+const $ = (s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc = s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const md = s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/==(.+?)==/g,'<mark>$1</mark>').replace(/`(.+?)`/g,'<code>$1</code>');
+const ico = (k,cls='')=>k?`<img class="aws ${cls}" src="assets/aws/${encodeURIComponent(k)}.svg" alt="${esc(k.replace(/-/g,' '))}" title="${esc(k.replace(/-/g,' '))}" loading="lazy" width="34" height="34">`:'';
+const svc = k=>k.replace(/^(Amazon|AWS)-/,'').replace(/-/g,' ');
+const today = ()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const DAY = 864e5, MIN = 6e4;
+const check = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
+const flagI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V4h11l-2 4 2 4H6"/></svg>';
+
+/* ============ state ============ */
+const KEY='sapc03-v1';
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+S = Object.assign({done:{},srs:{},notes:{},board:null,exams:{},plan:{},run:null,wrong:{},seen:{}},S||{});
+let saveT;
+const save=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}},150)};
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),1800)};
+
+/* ============ data ============ */
+let IDX=null; const MODS={}, EXD={};
+const getIdx=async()=>IDX||(IDX=await (await fetch('data/index.json')).json());
+const getMod=async id=>MODS[id]||(MODS[id]=await (await fetch(`data/modules/${id}.json`)).json());
+const getExam=async id=>{
+  if(EXD[id])return EXD[id];
+  if(id==='mix'){const I=await getIdx();const q=[...I.quiz].sort(()=>Math.random()-.5).slice(0,20);return {id,title:EXAMS.mix.t,questions:q}}
+  if(id==='wrong'){const I=await getIdx();const all=[];for(const e of I.exams){const x=await getExam(e.id);x.questions.forEach((q,i)=>{if(S.wrong[`${e.id}:${i}`])all.push(q)})}
+    I.quiz.forEach(q=>{if(S.wrong[`quiz:${q.id}`])all.push(q)});return {id,title:EXAMS.wrong.t,questions:all}}
+  return EXD[id]=await (await fetch(`data/exams/${id}.json`)).json();
+};
+
+/* ============ SRS (SM-2 lite) ============ */
+const card=id=>S.srs[id]||{ivl:0,ef:2.5,due:0,reps:0};
+const nextIvl=(c,g)=>{ // returns [ivlDays, dueMs]
+  let ivl=c.ivl, ef=c.ef;
+  if(g===0) return [0,MIN,Math.max(1.3,ef-.2)];
+  if(c.reps===0){ if(g===1) return [0,10*MIN,ef-.15]; if(g===2) return [1,DAY,ef]; return [4,4*DAY,ef+.15]; }
+  if(g===1){ivl=Math.max(1,ivl*1.2);ef=Math.max(1.3,ef-.15)}
+  else if(g===2){ivl=Math.max(1,ivl*ef)}
+  else {ivl=Math.max(2,ivl*ef*1.3);ef+=.15}
+  return [ivl,ivl*DAY,ef];
+};
+const fmtIvl=ms=>ms<60*MIN?`${Math.round(ms/MIN)} phút`:ms<DAY?`${Math.round(ms/36e5)} giờ`:`${Math.round(ms/DAY)} ngày`;
+const grade=(id,g)=>{const c=card(id);const [ivl,ms,ef]=nextIvl(c,g);S.srs[id]={ivl,ef,due:Date.now()+ms,reps:g===0?0:c.reps+1,last:Date.now()};save()};
+const isDue=id=>{const c=S.srs[id];return c&&c.due<=Date.now()};
+const dueCount=I=>I.cards.filter(c=>isDue(c.id)).length;
+const mastered=id=>{const c=S.srs[id];return c&&c.ivl>=3};
+
+/* ============ readiness ============ */
+const readiness=(I,d)=>{
+  const ms=I.modules.filter(m=>m.domain===d);if(!ms.length)return 0;
+  const les=ms.filter(m=>S.done[m.id]).length/ms.length;
+  const cs=I.cards.filter(c=>c.d===d);const cm=cs.length?cs.filter(c=>mastered(c.id)).length/cs.length:0;
+  let ex=0;for(const [id,runs] of Object.entries(S.exams))for(const r of runs){const b=r.by?.[d];if(b&&b.t)ex=Math.max(ex,b.c/b.t)}
+  return .4*les+.3*cm+.3*ex;
+};
+
+/* ============ router ============ */
+const app=$('#app');
+const routes={home,learn,cards,exam,notes};
+let cleanup=[];
+const onLeave=f=>cleanup.push(f);
+async function route(){
+  cleanup.forEach(f=>{try{f()}catch(e){}});cleanup=[];
+  const h=(location.hash||'#home').slice(1);
+  $$('.nav a.l').forEach(a=>a.classList.toggle('on',h.startsWith(a.dataset.r)||(a.dataset.r==='learn'&&/^(m|d)\d/.test(h))||(a.dataset.r==='exam'&&h.startsWith('x-'))));
+  $('#links').classList.remove('open');
+  const I=await getIdx();
+  let m;
+  try{
+    if(m=h.match(/^m(\d\d)$/)) await lesson(I,m[1]);
+    else if(m=h.match(/^d(\d)$/)) domain(I,+m[1]);
+    else if(m=h.match(/^x-(\w+)$/)) await runExam(I,m[1]);
+    else (routes[h]||home)(I);
+  }catch(e){console.error(e);app.innerHTML=`<div class="wrap sec"><div class="empty">Không tải được nội dung này. ${esc(e.message)}</div></div>`}
+  app.firstElementChild?.classList.add('view');
+  window.scrollTo(0,0);
+  updDue(I);
+  reveal();
+}
+addEventListener('hashchange',route);
+const updDue=I=>{const n=dueCount(I);const b=$('#due');b.hidden=!n;b.textContent=n};
+const reveal=()=>{const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.remove('pre');io.unobserve(e.target)}}),{threshold:.12});
+  $$('.reveal',app).forEach((e,i)=>{e.classList.add('pre');io.observe(e)});onLeave(()=>io.disconnect())};
+
+/* ============ HOME ============ */
+function home(I){
+  const done=Object.keys(S.done).length, total=I.modules.length;
+  const dues=dueCount(I);
+  const R=[1,2,3,4,5].map(d=>readiness(I,d));
+  const overall=R.reduce((t,r,i)=>t+r*DOM[i+1].w,0)/100;
+  const next=I.modules.find(m=>!S.done[m.id])||I.modules[0];
+  const weak=[1,2,3,4,5].sort((a,b)=>R[a-1]-R[b-1])[0];
+  const td=today();
+  const items=[
+    ['les',`Học bài ${next.id}: ${next.titleVi||next.title}`,`#m${next.id}`,!!S.done[next.id]&&S.plan[td]?.les],
+    ['card',`Ôn ${dues||'các'} thẻ flashcard đến hạn`,'#cards',dues===0&&Object.keys(S.srs).length>0],
+    ['ex',`Làm đề luyện Domain ${weak} (domain yếu nhất)`,`#x-d${weak}`,false],
+    ['note','Chép câu sai vào bảng ghi chú','#notes',false]];
+  const P=S.plan[td]||(S.plan[td]={});
+  const lastRun=Object.entries(S.exams).flatMap(([id,r])=>r.map(x=>({...x,id}))).sort((a,b)=>b.at-a.at)[0];
+  // rings
+  let rs='';[86,74,62,50,38].forEach((r,i)=>{const L=2*Math.PI*r;rs+=`<circle cx="100" cy="100" r="${r}" fill="none" stroke="var(--soft)" stroke-width="9"/><circle cx="100" cy="100" r="${r}" fill="none" stroke="${DOM[i+1].c}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${L}" stroke-dashoffset="${L}" data-to="${L*(1-Math.max(.005,R[i]))}" transform="rotate(-90 100 100)" style="transition:stroke-dashoffset 1.3s cubic-bezier(.2,.7,.2,1) ${i*110}ms"/>`});
+  app.innerHTML=`<div>
+  <section class="wrap" style="padding-top:clamp(32px,6vw,72px)">
+    <h1>Ôn AWS Solutions Architect Professional, từng domain một</h1>
+    <p class="lead">${total} bài học theo đúng exam guide SAP‑C03, mỗi bài có sơ đồ, ví dụ tình huống, flashcard và câu hỏi kiểu đề thật.</p>
+    <div class="stats"><div><b>65 + 10</b><span>câu chấm điểm + câu không chấm</span></div><div><b>180 phút</b><span>thời gian làm bài</span></div><div><b>750 / 1000</b><span>điểm đỗ (thang 100–1000)</span></div><div><b>5 domain</b><span>AI xuất hiện ở mọi domain</span></div></div>
+    <div class="map">${[1,2,3,4,5].map(d=>{const D=DOM[d],ms=I.modules.filter(m=>m.domain===d),dn=ms.filter(m=>S.done[m.id]).length;
+      return `<a class="dcol reveal" href="#d${d}" style="--c:${D.c};--p:${Math.round(R[d-1]*100)}%;height:${42+D.w*2.3}%;transition-delay:${d*70}ms"><div class="fill" style="height:${Math.max(4,R[d-1]*100)}%"></div><div class="pct">${D.w}%</div><div class="nm">Domain ${d}<br>${D.n}</div><div class="pr">${dn}/${ms.length} bài · sẵn sàng ${Math.round(R[d-1]*100)}%</div><div class="ic">${D.ic.map(k=>ico(k)).join('')}</div></a>`}).join('')}</div>
+  </section>
+  <section class="wrap sec">
+    <h2>Hôm nay</h2>
+    <div class="today">
+      <div class="card plan reveal"><div class="row"><h3>Kế hoạch học</h3><span class="hand mute" style="font-size:22px">${new Date().toLocaleDateString('vi-VN',{weekday:'long',day:'numeric',month:'numeric'})}</span></div>
+        <ul>${items.map(([k,t,href,auto],i)=>`<li class="${P[k]||auto?'done':''}"><input type="checkbox" id="pl-${k}" data-k="${k}" ${P[k]||auto?'checked':''}><label for="pl-${k}">${esc(t)}</label><span class="spacer"></span><a class="small mute" href="${href}">Mở</a></li>`).join('')}</ul></div>
+      <div class="card reveal"><div class="ring"><svg viewBox="0 0 200 200" id="rings">${rs}</svg><div><div class="big">${Math.round(overall*100)}%</div><div class="mute small">mức sẵn sàng, tính theo trọng số domain từ bài đã học, thẻ đã thuộc và điểm đề</div></div></div></div>
+      <div class="card reveal"><div class="big">${dues}</div><div class="mute small">thẻ đến hạn ôn hôm nay</div>
+        <div class="bar" style="margin:14px 0 6px"><i style="width:${total?done/total*100:0}%"></i></div><div class="small mute">${done}/${total} bài đã học</div>
+        ${lastRun?`<div class="small" style="margin-top:10px">Đề gần nhất: <b>${esc(EXAMS[lastRun.id]?.t||lastRun.id)}</b> · ${Math.round(lastRun.c/lastRun.t*100)}%</div>`:''}
+        <div class="row" style="margin-top:14px"><a class="btn pri" href="#m${next.id}">Học tiếp bài ${next.id}</a><a class="btn" href="#cards">Ôn thẻ</a></div></div>
+    </div>
+  </section>
+  <section class="wrap sec" style="padding-top:0">
+    <h2>Cách dùng trang này</h2>
+    <div class="grid3" style="margin-top:20px">
+      <div class="card reveal"><h4>1. Học theo bài</h4><p class="mute small">Mỗi bài: ý cốt lõi, sơ đồ chạy theo khi cuộn, bảng so sánh, câu "trên đề thi", ví dụ tình huống và bẫy hay gặp. Bấm <b>Đánh dấu đã học</b> khi xong.</p></div>
+      <div class="card reveal"><h4>2. Ôn bằng flashcard</h4><p class="mute small">Thẻ của mọi bài vào chung một bộ lặp lại ngắt quãng. Chọn Quên / Khó / Nhớ / Dễ, thẻ khó quay lại sớm hơn. Phím tắt: Space lật, 1–4 chấm.</p></div>
+      <div class="card reveal"><h4>3. Thi thử và ghi chú</h4><p class="mute small">Đề luyện 15 câu mỗi domain và full mock 75 câu có đồng hồ. Câu sai được lưu để ôn lại, có thể đẩy thẳng sang bảng ghi chú.</p></div>
+    </div>
+  </section></div>`;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>$$('#rings [data-to]').forEach(c=>c.style.strokeDashoffset=c.dataset.to)));
+  $('.plan').addEventListener('change',e=>{const k=e.target.dataset.k;if(!k)return;P[k]=e.target.checked;e.target.closest('li').classList.toggle('done',e.target.checked);save()});
+}
+
+/* ============ LEARN (all domains) ============ */
+const modCard=m=>`<a class="mod reveal" href="#m${m.id}" style="--c:${DOM[m.domain].c}"><div class="top"><span>Bài ${m.id}${m.task?` · Task ${m.task}`:''}</span><span class="done-dot ${S.done[m.id]?'on':''}">${S.done[m.id]?check:''}</span></div><div class="t">${esc(m.titleVi||m.title)}</div><div class="small mute">${esc(m.title)}</div><div class="ic">${m.services.slice(0,6).map(k=>ico(k)).join('')}</div></a>`;
+function learn(I){
+  app.innerHTML=`<div class="wrap sec"><h1>Bài học</h1><p class="lead">52 bài theo 5 domain của exam guide, cộng 4 bài chiến lược thi. Bài đã học có dấu tích.</p>
+  ${[1,2,3,4,5,0].map(d=>{const ms=I.modules.filter(m=>m.domain===d);if(!ms.length)return'';const D=DOM[d];
+    return `<div style="margin-top:44px"><div class="row" style="border-bottom:3px solid ${D.c};padding-bottom:10px"><h2 style="font-size:24px">${d?`Domain ${d} · `:''}${D.n}</h2><span class="spacer"></span>${d?`<span class="mute small">${D.w}% đề · ${ms.filter(m=>S.done[m.id]).length}/${ms.length} bài</span><a class="small" href="#d${d}">Xem domain</a>`:''}</div><div class="mods">${ms.map(modCard).join('')}</div></div>`}).join('')}</div>`;
+}
+
+/* ============ DOMAIN ============ */
+function domain(I,d){
+  const D=DOM[d];if(!D)return learn(I);
+  const ms=I.modules.filter(m=>m.domain===d), r=readiness(I,d);
+  const cs=I.cards.filter(c=>c.d===d);
+  app.innerHTML=`<div class="wrap sec" style="--c:${D.c}">
+    <div class="crumb"><a href="#learn">Bài học</a><span>/</span><span>Domain ${d}</span></div>
+    <div class="dhead" style="margin-top:14px">${d?`<div class="pct">${D.w}%</div>`:''}<div><h1 style="font-size:clamp(28px,4vw,44px)">${d?`Domain ${d}: `:''}${D.n}</h1><div class="mute">${D.en}</div></div><span class="spacer"></span><div class="chips">${D.ic.map(k=>`<span class="chip">${ico(k)}${svc(k)}</span>`).join('')}</div></div>
+    ${D.t.length?`<div class="tasks">${D.t.map(t=>`<div>${esc(t)}</div>`).join('')}</div>`:''}
+    <div class="grid3" style="margin-top:24px">
+      <div class="card"><div class="big">${Math.round(r*100)}%</div><div class="mute small">mức sẵn sàng</div><div class="bar" style="margin-top:10px"><i style="width:${r*100}%"></i></div></div>
+      <div class="card"><div class="big">${cs.filter(c=>mastered(c.id)).length}/${cs.length}</div><div class="mute small">flashcard đã thuộc</div><a class="btn" style="margin-top:10px" href="#cards" data-d="${d}" id="dcards">Ôn thẻ domain này</a></div>
+      <div class="card"><div class="big">${d?15:'—'}</div><div class="mute small">câu đề luyện của domain</div>${d?`<a class="btn pri" style="margin-top:10px" href="#x-d${d}">Làm đề Domain ${d}</a>`:''}</div>
+    </div>
+    <div class="mods">${ms.map(modCard).join('')}</div></div>`;
+  $('#dcards')?.addEventListener('click',()=>{sessionStorage.setItem('cf',String(d))});
+}
+
+/* ============ LESSON ============ */
+async function lesson(I,id){
+  const m=await getMod(id), meta=I.modules.find(x=>x.id===id), D=DOM[m.domain];
+  const ix=I.modules.findIndex(x=>x.id===id), prev=I.modules[ix-1], next=I.modules[ix+1];
+  S.seen[id]=Date.now();save();
+  const secs=m.sections||[];
+  const sec=(s,i)=>`<div class="s reveal" id="s${i}"><h3>${esc(s.heading)}</h3>${s.body?`<p>${md(s.body)}</p>`:''}${s.points?.length?`<ul>${s.points.map(p=>`<li>${md(p)}</li>`).join('')}</ul>`:''}${s.table?`<div class="tbl"><table><thead><tr>${s.table.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${s.table.rows.map(r=>`<tr>${r.map(c=>`<td>${md(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:''}${s.exam?`<div class="exam">${flagI}<div><b>Trên đề thi</b>${md(s.exam)}</div></div>`:''}</div>`;
+  const flow=m.flow?.steps?.length>=2?m.flow:null;
+  app.innerHTML=`<div style="--c:${D.c}">
+  <div class="wrap lhead">
+    <div class="crumb"><a href="#learn">Bài học</a><span>/</span><a href="#d${m.domain}">${m.domain?`Domain ${m.domain}`:'Chiến lược'}</a><span>/</span><span>Bài ${id}${m.task?` · Task ${m.task}`:''}</span></div>
+    <h1 style="margin-top:14px">${esc(m.titleVi||m.title)}</h1>
+    <div class="mute" style="margin-top:6px">${esc(m.title)}</div>
+    ${m.core?`<p class="core">${md(m.core)}</p>`:''}
+    <div class="chips" style="margin-top:18px">${(m.services||[]).map(k=>`<span class="chip">${ico(k)}${svc(k)}</span>`).join('')}</div>
+    <nav class="toc" id="toc">${flow?'<a href="#" data-t="flow">Sơ đồ</a>':''}${secs.map((s,i)=>`<a href="#" data-t="s${i}">${esc(s.heading)}</a>`).join('')}${m.example?'<a href="#" data-t="ex">Ví dụ</a>':''}${m.traps?.length?'<a href="#" data-t="tr">Bẫy</a>':''}${m.flashcards?.length?'<a href="#" data-t="fc">Flashcard</a>':''}${m.quiz?.length?'<a href="#" data-t="qz">Câu hỏi</a>':''}</nav>
+  </div>
+  ${flow?`<section class="wrap" id="flow" style="padding-top:20px"><h2>${esc(flow.title||'Luồng kiến trúc')}</h2><p class="lead">Cuộn xuống: sơ đồ chạy theo từng bước.</p>
+    <div class="story"><div class="steps">${flow.steps.map((s,i)=>`<div class="step" data-s="${i}"><small>Bước ${i+1}${s.zone?` · ${esc(s.zone)}`:''}</small><h3>${esc(s.title)}</h3><p>${md(s.text)}</p></div>`).join('')}</div><div class="stage"><svg id="stage" role="img" aria-label="Sơ đồ luồng"></svg></div></div></section>`:''}
+  <div class="wrap lbody">
+    <article id="art">
+      ${secs.map(sec).join('')}
+      ${m.example?`<div class="s reveal" id="ex"><h3>Ví dụ tình huống</h3><div class="scen"><div class="q">${md(m.example.scenario)}</div><div class="a"><span class="mute small">Giải pháp</span><div class="ans">${md(m.example.answer)}</div><div>${md(m.example.why)}</div></div></div></div>`:''}
+      ${m.traps?.length?`<div class="s reveal" id="tr"><h3>Bẫy hay gặp</h3><div class="traps">${m.traps.map((t,i)=>`<div class="sticky" style="background:${STICK[i%4]};--rt:${i%2?1:-1}deg"><span class="hand">Bẫy ${i+1}</span>${md(t)}</div>`).join('')}</div></div>`:''}
+      ${m.flashcards?.length?`<div class="s" id="fc"><div class="row"><h3>Flashcard của bài</h3><span class="spacer"></span><span class="mute small" id="fcn"></span></div>
+        <div class="flip" id="flip" tabindex="0" aria-label="Flashcard, bấm để lật"><div class="in"><div class="face"><div class="meta"><span>Câu hỏi</span><span>Bấm hoặc Space để lật</span></div><div class="qq" id="fq"></div></div><div class="face back"><div class="meta"><span>Đáp án</span></div><div class="aa" id="fa"></div></div></div></div>
+        <div class="row" style="margin-top:12px"><button id="fp">← Trước</button><button id="ff">Lật thẻ</button><button id="fn">Tiếp →</button><span class="spacer"></span><a class="btn" href="#cards" id="fall">Ôn trong bộ lặp lại</a></div></div>`:''}
+      ${m.quiz?.length?`<div class="s" id="qz"><h3>Câu hỏi kiểm tra</h3><div id="quiz"></div></div>`:''}
+      <div class="row" style="margin:30px 0">${prev?`<a class="btn" href="#m${prev.id}">← Bài ${prev.id}</a>`:''}<span class="spacer"></span>${next?`<a class="btn pri" href="#m${next.id}">Bài ${next.id}: ${esc(next.titleVi||next.title)} →</a>`:''}</div>
+    </article>
+    <aside class="aside">
+      <button class="${S.done[id]?'':'pri'}" id="done">${S.done[id]?'✓ Đã học xong':'Đánh dấu đã học'}</button>
+      <div class="card mynote"><div class="row"><b>Ghi chú của bạn</b><span class="spacer"></span><span class="saved" id="sv"></span></div><textarea id="note" placeholder="Viết ý của riêng bạn về bài này… Lưu tự động.">${esc(S.notes[id]||'')}</textarea>
+        <div class="row" style="margin-top:8px"><button id="tob" class="small">Đẩy sang bảng ghi chú</button></div><p class="mute small" style="margin:8px 0 0">Mẹo: bôi đen một đoạn trong bài để lưu nhanh thành giấy note.</p></div>
+      <div class="card small"><b>Trong bài này</b><div class="mute">${secs.length} mục · ${m.flashcards?.length||0} flashcard · ${m.quiz?.length||0} câu hỏi</div></div>
+    </aside>
+  </div></div>`;
+  // toc
+  $('#toc').addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();document.getElementById(a.dataset.t)?.scrollIntoView({behavior:'smooth'})});
+  const tocIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){$$('#toc a').forEach(a=>a.classList.toggle('on',a.dataset.t===e.target.id));const a=$(`#toc a[data-t="${e.target.id}"]`);a?.scrollIntoView({block:'nearest',inline:'center'})}}),{rootMargin:'-30% 0px -60% 0px'});
+  $$('#art > .s, #flow').forEach(s=>tocIO.observe(s));onLeave(()=>tocIO.disconnect());
+  // reading progress
+  const pb=$('#pbar');const onSc=()=>{const h=document.documentElement;pb.style.width=Math.min(100,h.scrollTop/(h.scrollHeight-h.clientHeight)*100)+'%'};
+  addEventListener('scroll',onSc,{passive:true});onLeave(()=>{removeEventListener('scroll',onSc);pb.style.width=0});
+  // done
+  $('#done').onclick=e=>{if(S.done[id])delete S.done[id];else{S.done[id]=Date.now();toast('Đã đánh dấu học xong bài '+id)}save();e.target.className=S.done[id]?'':'pri';e.target.textContent=S.done[id]?'✓ Đã học xong':'Đánh dấu đã học'};
+  // note
+  let nt;$('#note').addEventListener('input',e=>{S.notes[id]=e.target.value;save();clearTimeout(nt);$('#sv').textContent='Đang lưu…';nt=setTimeout(()=>$('#sv').textContent='Đã lưu',500)});
+  $('#tob').onclick=()=>{const v=$('#note').value.trim();if(!v)return toast('Ghi chú đang trống');addSticky(v,`Bài ${id}`);toast('Đã thêm vào bảng ghi chú')};
+  // selection → sticky
+  selectionToNote(id);
+  // flow
+  if(flow) drawFlow(flow,D.c);
+  // flashcards
+  if(m.flashcards?.length){let fi=0;const fl=$('#flip');
+    const sh=()=>{const c=m.flashcards[fi];$('#fq').innerHTML=md(c.q);$('#fa').innerHTML=md(c.a);$('#fcn').textContent=`${fi+1} / ${m.flashcards.length}`;fl.classList.remove('on')};
+    fl.onclick=()=>fl.classList.toggle('on');$('#ff').onclick=()=>fl.classList.toggle('on');
+    $('#fn').onclick=()=>{fi=(fi+1)%m.flashcards.length;sh()};$('#fp').onclick=()=>{fi=(fi-1+m.flashcards.length)%m.flashcards.length;sh()};
+    fl.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();fl.classList.toggle('on')}if(e.key==='ArrowRight')$('#fn').click();if(e.key==='ArrowLeft')$('#fp').click()};
+    $('#fall').onclick=()=>sessionStorage.setItem('cf','m'+id);sh()}
+  // quiz
+  if(m.quiz?.length) $('#quiz').innerHTML=m.quiz.map((q,i)=>qBlock(q,i,`quiz:${id}-q${i}`)).join('');
+  bindQuiz($('#quiz'));
+}
+
+/* scroll-telling diagram */
+function drawFlow(flow,color){
+  const st=$('#stage');let cur=0;
+  const steps=flow.steps;
+  const zones=[];steps.forEach(s=>{const z=s.zone||'';if(!zones.includes(z))zones.push(z)});
+  const draw=()=>{const W=st.clientWidth,H=st.clientHeight;if(!W||!H)return;
+    const narrow=W<520,p=14,nz=zones.length;
+    const vertical=narrow&&nz>2;
+    let html='',pos=[];
+    if(!vertical){const zw=(W-p*(nz+1))/nz;
+      zones.forEach((z,zi)=>{const x=p+zi*(zw+p);html+=`<rect class="zone" x="${x}" y="${p}" width="${zw}" height="${H-p*2}" rx="12"/>${z?`<text class="zl" x="${x+12}" y="${p+20}">${esc(z.length>(zw/7)?z.slice(0,Math.floor(zw/7))+'…':z)}</text>`:''}`;
+        steps.forEach((s,i)=>{if((s.zone||'')===z)pos[i]=[x+zw/2,p+44+(H-p*2-96)*(i+.5)/steps.length]})});
+    }else{const zh=(H-p*(nz+1))/nz;
+      zones.forEach((z,zi)=>{const y=p+zi*(zh+p);html+=`<rect class="zone" x="${p}" y="${y}" width="${W-p*2}" height="${zh}" rx="12"/>${z?`<text class="zl" x="${p+10}" y="${y+16}">${esc(z)}</text>`:''}`;
+        steps.forEach((s,i)=>{if((s.zone||'')===z)pos[i]=[p+30+(W-p*2-60)*(i+.5)/steps.length,y+zh/2+4]})});
+    }
+    const sz=narrow?30:38;
+    for(let i=0;i<steps.length-1;i++){const [a,b]=[pos[i],pos[i+1]];const mx=(a[0]+b[0])/2;
+      html+=`<path class="flow" data-k="${i+1}" d="M${a[0]} ${a[1]} C ${mx} ${a[1]}, ${mx} ${b[1]}, ${b[0]} ${b[1]}"/>`}
+    const cw=vertical?(W-p*2)/steps.length:(W-p*(nz+1))/nz, maxc=Math.max(8,Math.floor(cw/7.2));
+    const wrapT=t=>{const ws=t.split(' ');const L=[''];ws.forEach(w=>{if((L[L.length-1]+' '+w).trim().length>maxc&&L[L.length-1])L.push(w);else L[L.length-1]=(L[L.length-1]+' '+w).trim()});if(L.length>2){L.length=2;L[1]=L[1].slice(0,maxc-1)+'…'}return L};
+    steps.forEach((s,i)=>{const [x,y]=pos[i];const lbl=wrapT(s.title);
+      html+=`<g class="node" data-k="${i}">${s.icon?`<image href="assets/aws/${encodeURIComponent(s.icon)}.svg" x="${x-sz/2}" y="${y-sz/2}" width="${sz}" height="${sz}"/>`:`<rect x="${x-sz/2}" y="${y-sz/2}" width="${sz}" height="${sz}" rx="8" fill="${color}"/>`}<circle class="badge" cx="${x+sz/2}" cy="${y-sz/2}" r="9" style="fill:${color}"/><text class="bt" x="${x+sz/2}" y="${y-sz/2+4}" text-anchor="middle">${i+1}</text>${vertical?'':`<text x="${x}" y="${y+sz/2+17}" text-anchor="middle" style="paint-order:stroke;stroke:var(--soft);stroke-width:4px">${lbl.map((l,k)=>`<tspan x="${x}" dy="${k?15:0}">${esc(l)}</tspan>`).join('')}</text>`}</g>`});
+    st.innerHTML=html;set(cur)};
+  const set=s=>{cur=s;$$('[data-k]',st).forEach(e=>{const k=+e.dataset.k;if(e.classList.contains('flow'))e.classList.toggle('on',k<=s);else e.style.opacity=k<=s?1:.22})};
+  const ro=new ResizeObserver(draw);ro.observe(st);
+  const so=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){$$('.step').forEach(x=>x.classList.toggle('on',x===e.target));set(+e.target.dataset.s)}}),{rootMargin:'-45% 0px -45% 0px'});
+  $$('.step').forEach(e=>so.observe(e));
+  onLeave(()=>{ro.disconnect();so.disconnect()});
+}
+
+/* selection → sticky note */
+function selectionToNote(id){
+  let b=document.createElement('button');b.className='pri';b.textContent='+ Giấy note';
+  Object.assign(b.style,{position:'absolute',zIndex:40,display:'none',minHeight:'36px',fontSize:'14px',padding:'0 12px'});
+  document.body.append(b);
+  const hide=()=>b.style.display='none';
+  const up=()=>setTimeout(()=>{const s=getSelection();const t=s?.toString().trim();if(!t||t.length<4||!$('#art')?.contains(s.anchorNode)){hide();return}
+    const r=s.getRangeAt(0).getBoundingClientRect();b.style.left=Math.max(8,r.left+scrollX+r.width/2-60)+'px';b.style.top=(r.top+scrollY-46)+'px';b.style.display='block';b.dataset.t=t.slice(0,400)},10);
+  b.onmousedown=e=>e.preventDefault();
+  b.onclick=()=>{addSticky(b.dataset.t,`Bài ${id}`);toast('Đã dán vào bảng ghi chú');hide();getSelection().removeAllRanges()};
+  document.addEventListener('mouseup',up);document.addEventListener('touchend',up);
+  onLeave(()=>{document.removeEventListener('mouseup',up);document.removeEventListener('touchend',up);b.remove()});
+}
+
+/* quiz blocks (lesson) */
+function qBlock(q,i,key){
+  const multi=q.answer.length>1;
+  return `<div class="card" style="margin-top:14px" data-key="${key}" data-ans="${q.answer.join(',')}" data-multi="${multi?1:0}">
+    <div class="qhead"><span>Câu ${i+1}${multi?` · chọn ${q.answer.length}`:''}</span></div>
+    <p style="margin:8px 0 2px">${md(q.q)}</p>
+    ${q.options.map((o,j)=>`<button class="opt" data-j="${j}"><i>${'ABCDEF'[j]}</i><span>${md(o)}</span></button>`).join('')}
+    ${multi?'<button class="pri chk" style="margin-top:10px">Kiểm tra</button>':''}
+    <div class="why" hidden>${md(q.explain||'')}</div></div>`;
+}
+function bindQuiz(root){
+  if(!root)return;
+  root.addEventListener('click',e=>{const o=e.target.closest('.opt'),c=e.target.closest('.chk'),box=e.target.closest('[data-ans]');if(!box||box.dataset.done)return;
+    const ans=box.dataset.ans.split(',').map(Number),multi=box.dataset.multi==='1';
+    if(o){if(multi){o.classList.toggle('sel');return}o.classList.add('sel')}
+    if(o&&!multi||c){const sel=$$('.opt.sel',box).map(x=>+x.dataset.j);if(multi&&sel.length!==ans.length)return toast(`Chọn đủ ${ans.length} đáp án`);
+      const ok=sel.length===ans.length&&sel.every(x=>ans.includes(x));
+      $$('.opt',box).forEach(x=>{const j=+x.dataset.j;x.classList.remove('sel');if(ans.includes(j))x.classList.add('ok');else if(sel.includes(j))x.classList.add('no')});
+      const w=$('.why',box);w.hidden=false;w.insertAdjacentHTML('afterbegin',`<b>${ok?'Chính xác.':'Chưa đúng.'}</b> `);box.dataset.done=1;
+      if(ok)delete S.wrong[box.dataset.key];else S.wrong[box.dataset.key]=Date.now();save();c?.remove()}});
+}
+
+/* ============ FLASHCARDS (SRS) ============ */
+function cards(I){
+  let f=sessionStorage.getItem('cf')||'due';sessionStorage.removeItem('cf');
+  let queue=[],cur=null,shown=false,doneN=0;
+  const build=()=>{let cs=I.cards;
+    if(f==='due')cs=cs.filter(c=>isDue(c.id)||!S.srs[c.id]).sort((a,b)=>(S.srs[a.id]?0:1)-(S.srs[b.id]?0:1)||(card(a.id).due-card(b.id).due)).slice(0,40);
+    else if(f.startsWith('m'))cs=cs.filter(c=>c.m===f.slice(1));
+    else if(/^\d$/.test(f))cs=cs.filter(c=>c.d===+f);
+    else if(f==='hard')cs=cs.filter(c=>{const s=S.srs[c.id];return s&&s.ef<2.3});
+    queue=[...cs];doneN=0;next()};
+  const next=()=>{cur=queue.shift();shown=false;paint()};
+  const total=I.cards.length,learned=I.cards.filter(c=>S.srs[c.id]).length,mast=I.cards.filter(c=>mastered(c.id)).length;
+  app.innerHTML=`<div class="wrap sec"><div class="deck">
+    <h1>Flashcard</h1><p class="lead">Lặp lại ngắt quãng: thẻ bạn quên sẽ quay lại sau vài phút, thẻ nhớ chắc giãn dần ra nhiều ngày.</p>
+    <div class="row" style="margin-top:18px;gap:24px"><div><div class="big">${dueCount(I)}</div><div class="mute small">đến hạn</div></div><div><div class="big">${learned}</div><div class="mute small">đã học / ${total}</div></div><div><div class="big">${mast}</div><div class="mute small">đã thuộc (≥ 3 ngày)</div></div></div>
+    <div class="filters" style="margin-top:20px" id="flt">
+      <button class="pill" data-f="due">Đến hạn + thẻ mới</button>${[1,2,3,4,5,0].map(d=>`<button class="pill" data-f="${d}">${d?`Domain ${d}`:'Chiến lược'}</button>`).join('')}<button class="pill" data-f="hard">Thẻ khó</button>
+      <select id="fm" aria-label="Chọn bài"><option value="">Theo bài…</option>${I.modules.map(m=>`<option value="m${m.id}">${m.id} · ${esc(m.titleVi||m.title)}</option>`).join('')}</select></div>
+    <div id="cv"></div></div></div>`;
+  const paint=()=>{$$('#flt .pill').forEach(p=>p.classList.toggle('on',p.dataset.f===f));$('#fm').value=f.startsWith('m')?f:'';
+    const v=$('#cv');
+    if(!cur){v.innerHTML=`<div class="empty" style="margin-top:22px"><h3>Xong rồi${doneN?`: ${doneN} thẻ`:''}.</h3><p>Không còn thẻ nào trong bộ lọc này. Chọn domain khác, hoặc quay lại sau.</p></div>`;updDue(I);return}
+    const c=card(cur.id),m=I.modules.find(x=>x.id===cur.m);
+    const opts=[['again','Quên',0],['hard','Khó',1],['good','Nhớ',2],['easy','Dễ',3]].map(([cl,l,g])=>`<button class="${cl}" data-g="${g}" ${shown?'':'disabled'}>${l}<span>${fmtIvl(nextIvl(c,g)[1]||MIN)} · phím ${g+1}</span></button>`).join('');
+    v.innerHTML=`<div class="row small mute" style="margin-top:22px"><span>Còn ${queue.length+1} thẻ</span><span class="spacer"></span><span>${S.srs[cur.id]?`ôn lần ${c.reps+1}`:'thẻ mới'}</span></div>
+      <div class="flip ${shown?'on':''}" id="flip" tabindex="0"><div class="in"><div class="face" style="border-top:4px solid ${DOM[cur.d].c}"><div class="meta"><span>${cur.d?`Domain ${cur.d}`:'Chiến lược'} · Bài ${cur.m}</span><span>Space để lật</span></div><div class="qq">${md(cur.q)}</div><div class="meta"><span>${esc(m?.titleVi||'')}</span><span></span></div></div><div class="face back"><div class="meta"><span>Đáp án</span><a href="#m${cur.m}" class="small">Mở bài ${cur.m}</a></div><div class="mute small">${md(cur.q)}</div><div class="aa">${md(cur.a)}</div></div></div></div>
+      <div class="srs">${opts}</div>`;
+    $('#flip').onclick=e=>{if(e.target.closest('a'))return;shown=!shown;$('#flip').classList.toggle('on',shown);$$('.srs button').forEach(b=>b.disabled=!shown)};
+    $('.srs').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;rate(+b.dataset.g)}};
+  const rate=g=>{grade(cur.id,g);doneN++;if(g===0)queue.splice(Math.min(3,queue.length),0,cur);next()};
+  const key=e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName))return;if(!cur)return;
+    if(e.key===' '){e.preventDefault();$('#flip')?.click()}else if(shown&&/^[1-4]$/.test(e.key))rate(+e.key-1)};
+  document.addEventListener('keydown',key);onLeave(()=>document.removeEventListener('keydown',key));
+  $('#flt').addEventListener('click',e=>{const p=e.target.closest('.pill');if(p){f=p.dataset.f;build()}});
+  $('#fm').onchange=e=>{if(e.target.value){f=e.target.value;build()}};
+  build();
+}
+
+/* ============ EXAM hub ============ */
+function exam(I){
+  const best=id=>{const r=S.exams[id];if(!r?.length)return null;return Math.max(...r.map(x=>x.c/x.t))};
+  const wrongN=Object.keys(S.wrong).length;
+  const items=[...[1,2,3,4,5].map(d=>({id:`d${d}`,n:15,c:DOM[d].c,sub:DOM[d].n,min:36})),{id:'mock',n:75,c:'var(--ink)',sub:'Trọng số như đề thật, 3 phần × 25 câu',min:180},{id:'mix',n:20,c:'var(--acc)',sub:'Lấy ngẫu nhiên từ câu hỏi cuối mỗi bài',min:48}];
+  app.innerHTML=`<div class="wrap sec"><h1>Thi thử</h1><p class="lead">Chế độ thi: có đồng hồ, đánh dấu câu, nộp bài mới xem đáp án. Chế độ luyện: xem giải thích ngay sau mỗi câu. Đề gốc bằng tiếng Anh như đề thật, có nút xem bản dịch.</p>
+  ${S.run?`<div class="card" style="margin-top:20px;border-color:var(--acc)"><div class="row"><b>Đang làm dở: ${esc(EXAMS[S.run.id]?.t||S.run.id)}</b><span class="mute small">${S.run.ans.filter(a=>a?.length).length}/${S.run.n} câu đã trả lời</span><span class="spacer"></span><a class="btn pri" href="#x-${S.run.id}">Tiếp tục</a><button id="drop">Huỷ</button></div></div>`:''}
+  <div class="exlist">${items.map(x=>{const b=best(x.id);const ok=I.exams.some(e=>e.id===x.id)||x.id==='mix';return `<div class="exitem reveal" style="--c:${x.c}"><div class="n">${esc(EXAMS[x.id].t)}</div><div class="mute small">${esc(x.sub)}</div><div class="small">${x.n} câu · ${x.min} phút${b!=null?` · tốt nhất <b>${Math.round(b*100)}%</b>`:''}</div>
+    <div class="row" style="margin-top:auto">${ok?`<a class="btn pri" href="#x-${x.id}" data-mode="exam">Thi</a><a class="btn" href="#x-${x.id}" data-mode="learn">Luyện</a>`:'<span class="mute small">Chưa có dữ liệu</span>'}</div></div>`}).join('')}
+    <div class="exitem reveal" style="--c:var(--d2)"><div class="n">Ôn lại câu đã sai</div><div class="mute small">Tất cả câu bạn từng trả lời sai, ở đề luyện lẫn câu hỏi cuối bài</div><div class="small">${wrongN} câu</div><div class="row" style="margin-top:auto">${wrongN?'<a class="btn pri" href="#x-wrong" data-mode="learn">Luyện</a>':'<span class="mute small">Chưa có câu sai</span>'}</div></div>
+  </div>
+  ${histHTML()}</div>`;
+  app.addEventListener('click',e=>{const a=e.target.closest('[data-mode]');if(a)sessionStorage.setItem('xm',a.dataset.mode)});
+  $('#drop')?.addEventListener('click',()=>{S.run=null;save();exam(I)});
+}
+const histHTML=()=>{const runs=Object.entries(S.exams).flatMap(([id,r])=>r.map(x=>({...x,id}))).sort((a,b)=>b.at-a.at).slice(0,8);
+  if(!runs.length)return'';return `<h2 style="margin-top:44px">Lịch sử</h2><div class="tbl"><table><thead><tr><th>Đề</th><th>Ngày</th><th style="text-align:right">Điểm</th><th style="text-align:right">Thời gian</th></tr></thead><tbody>${runs.map(r=>`<tr><td>${esc(EXAMS[r.id]?.t||r.id)}</td><td>${new Date(r.at).toLocaleString('vi-VN',{dateStyle:'short',timeStyle:'short'})}</td><td style="text-align:right" class="${r.c/r.t>=.75?'pass':'fail'}"><b>${r.c}/${r.t} · ${Math.round(r.c/r.t*100)}%</b></td><td style="text-align:right">${Math.round(r.sec/60)} phút</td></tr>`).join('')}</tbody></table></div>`};
+
+/* ============ EXAM runner ============ */
+async function runExam(I,id){
+  if(!EXAMS[id])return exam(I);
+  const mode=sessionStorage.getItem('xm')||'exam';sessionStorage.removeItem('xm');
+  let R=S.run&&S.run.id===id?S.run:null;
+  let E;
+  if(R&&R.qs){E={id,questions:R.qs}}else{E=await getExam(id);}
+  const Q=E.questions;
+  if(!Q?.length){app.innerHTML=`<div class="wrap sec"><div class="empty">Đề này chưa có câu hỏi.</div></div>`;return}
+  if(!R){R={id,n:Q.length,ans:Q.map(()=>[]),flag:[],cur:0,left:EXAMS[id].min*60,start:Date.now(),mode,checked:[],qs:(id==='mix'||id==='wrong')?Q:null};}
+  if(R.mode==='exam'){S.run=R;save()}
+  let review=false;
+  const total=Q.length;
+  app.innerHTML=`<div class="wrap sec" style="padding-top:28px"><div class="row"><a href="#exam" class="small">← Thi thử</a><span class="mute small">/ ${esc(EXAMS[id].t)} · ${R.mode==='exam'?'Chế độ thi':'Chế độ luyện'}</span></div>
+    <div class="exwrap"><div id="qv"></div><aside class="side card"><div class="mute small">${R.mode==='exam'&&EXAMS[id].min?'Thời gian còn lại':'Tiến độ'}</div><div class="timer" id="tm"></div><div class="qgrid" id="qg"></div>
+    <div class="small mute" style="margin-top:10px"><span class="kbd">←</span> <span class="kbd">→</span> chuyển câu · <span class="kbd">A</span>–<span class="kbd">E</span> chọn · <span class="kbd">F</span> đánh dấu</div>
+    <button class="pri" id="sub" style="width:100%;margin-top:14px">${R.mode==='exam'?'Nộp bài':'Kết thúc'}</button></aside></div></div>`;
+  const fmt=s=>[Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(v=>String(v).padStart(2,'0')).join(':');
+  const tick=()=>{if(R.mode==='exam'&&EXAMS[id].min){R.left=Math.max(0,R.left-1);$('#tm').textContent=fmt(R.left);$('#tm').classList.toggle('warn',R.left<600);if(R.left===0){clearInterval(iv);finish()}if(R.left%10===0)save()}else $('#tm').textContent=`${R.ans.filter(a=>a.length).length} / ${total}`};
+  const iv=setInterval(tick,1000);onLeave(()=>{clearInterval(iv);save()});tick();
+  const grid=()=>{$('#qg').innerHTML=Q.map((q,i)=>{let c='';if(review){c=isOk(i)?'ok':'no'}else{if(R.ans[i].length)c='a';if(R.mode==='learn'&&R.checked[i])c=isOk(i)?'ok':'no'}return `<button class="${c} ${R.flag[i]?'f':''} ${i===R.cur?'cur':''}" data-i="${i}" aria-label="Câu ${i+1}">${i+1}</button>`}).join('')};
+  const isOk=i=>{const a=Q[i].answer,s=R.ans[i];return s.length===a.length&&s.every(x=>a.includes(x))};
+  const show=()=>{const i=R.cur,q=Q[i],multi=q.answer.length>1,reveal=review||(R.mode==='learn'&&R.checked[i]);
+    $('#qv').innerHTML=`<div class="card"><div class="qhead"><span>Câu ${i+1} / ${total}${q.domain?` · Domain ${q.domain}`:''}${multi?` · <b>Chọn ${q.answer.length}</b>`:''}</span><span class="row" style="gap:6px"><button id="vi" class="small" style="min-height:34px">Bản dịch</button><button id="fl" class="small" style="min-height:34px">${R.flag[i]?'Bỏ đánh dấu':'Đánh dấu'}</button></span></div>
+      <p style="margin:12px 0 4px;font-size:17px">${md(q.q)}</p><div class="qvi" id="qvi" hidden>${md(q.qVi||'')}</div>
+      <div id="ops">${q.options.map((o,j)=>{let c=R.ans[i].includes(j)?'sel':'';if(reveal){c=q.answer.includes(j)?'ok':(R.ans[i].includes(j)?'no':'')}return `<button class="opt ${c}" data-j="${j}"><i>${'ABCDEF'[j]}</i><span>${md(o)}</span></button>`}).join('')}</div>
+      ${R.mode==='learn'&&!reveal?`<button class="pri" id="chk" style="margin-top:12px">Kiểm tra</button>`:''}
+      ${reveal?`<div class="why"><b>${isOk(i)?'Đúng.':'Sai.'}</b> ${md(q.explain||'')}${q.signal?`<span class="sig">Tín hiệu: ${md(q.signal)}</span>`:''}${q.module?`<span class="sig"><a href="#m${q.module}">Xem lại bài ${q.module}</a> · <a href="#" id="tonote">Đẩy vào bảng ghi chú</a></span>`:''}</div>`:''}
+      <div class="row" style="margin-top:16px"><button id="pv" ${i?'':'disabled'}>← Câu trước</button><span class="spacer"></span><button id="nx" class="${i<total-1?'pri':''}" ${i<total-1?'':'disabled'}>Câu sau →</button></div></div>`;
+    grid();
+    $('#ops').onclick=e=>{const o=e.target.closest('.opt');if(!o||reveal)return;const j=+o.dataset.j;
+      if(multi){const s=R.ans[i];R.ans[i]=s.includes(j)?s.filter(x=>x!==j):[...s,j].slice(-q.answer.length)}else R.ans[i]=[j];
+      save();show()};
+    $('#chk')?.addEventListener('click',()=>{if(!R.ans[i].length)return toast('Chọn đáp án trước');R.checked[i]=1;mark(i);show()});
+    $('#pv').onclick=()=>{R.cur--;show()};$('#nx').onclick=()=>{R.cur++;show()};
+    $('#fl').onclick=()=>{R.flag[i]=!R.flag[i];save();show()};
+    $('#vi').onclick=()=>{$('#qvi').hidden=!$('#qvi').hidden};
+    $('#tonote')?.addEventListener('click',e=>{e.preventDefault();addSticky(`${q.qVi||q.q}\n→ ${q.options[q.answer[0]]}`,`Câu sai · bài ${q.module||''}`);toast('Đã thêm vào bảng ghi chú')});
+  };
+  const wkey=(q,i)=>id==='mix'||id==='wrong'?(q.id?`quiz:${q.id}`:null):`${id}:${i}`;
+  const mark=i=>{const k=wkey(Q[i],i);if(!k)return;if(isOk(i))delete S.wrong[k];else S.wrong[k]=Date.now();save()};
+  const finish=()=>{clearInterval(iv);review=true;
+    if(id!=='wrong')Q.forEach((q,i)=>mark(i));
+    const by={};Q.forEach((q,i)=>{const d=q.domain||0;by[d]=by[d]||{c:0,t:0};by[d].t++;if(isOk(i))by[d].c++});
+    const c=Q.filter((q,i)=>isOk(i)).length;
+    const rec={at:Date.now(),c,t:total,by,sec:Math.round((Date.now()-R.start)/1000)};
+    (S.exams[id]=S.exams[id]||[]).push(rec);S.run=null;save();
+    const pct=c/total;
+    $('#qv').innerHTML=`<div class="card"><div class="mute">Kết quả</div><div class="score ${pct>=.75?'pass':'fail'}">${Math.round(pct*100)}%</div><div>${c}/${total} câu đúng · ${Math.round(rec.sec/60)} phút</div>
+      <p class="mute small">Đề thật chấm theo thang 100–1000, đỗ từ 750, không quy đổi tuyến tính. Mốc tham khảo khi luyện: ổn định trên 75% là tốt.</p>
+      ${Object.entries(by).filter(([d])=>+d).map(([d,v])=>`<div class="hbar"><span>Domain ${d}</span><div class="bar" style="--c:${DOM[d].c}"><i style="width:${v.c/v.t*100}%"></i></div><b>${v.c}/${v.t}</b></div>`).join('')}
+      <div class="row" style="margin-top:18px"><button class="pri" id="rv">Xem lại từng câu</button><button id="rw">Chỉ câu sai</button><a class="btn" href="#exam">Về danh sách đề</a></div></div>`;
+    $('#sub').textContent='Xem kết quả';grid();
+    $('#rv').onclick=()=>{R.cur=0;show()};$('#rw').onclick=()=>{const w=Q.findIndex((q,i)=>!isOk(i));if(w<0)return toast('Không có câu sai');R.cur=w;show()};
+  };
+  $('#qg').onclick=e=>{const b=e.target.closest('button');if(b){R.cur=+b.dataset.i;show()}};
+  $('#sub').onclick=()=>{if(review)return;const un=R.ans.filter(a=>!a.length).length;
+    if(R.mode==='exam'&&un&&!$('#sub').dataset.c){$('#sub').dataset.c=1;$('#sub').textContent=`Còn ${un} câu trống. Bấm lần nữa để nộp`;return}finish()};
+  const key=e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName))return;
+    if(e.key==='ArrowRight'&&R.cur<total-1){R.cur++;show()}else if(e.key==='ArrowLeft'&&R.cur>0){R.cur--;show()}
+    else if(/^[a-e]$/i.test(e.key)){const b=$$('#ops .opt')['abcde'.indexOf(e.key.toLowerCase())];b?.click()}
+    else if(e.key.toLowerCase()==='f'&&!review){$('#fl')?.click()}};
+  document.addEventListener('keydown',key);onLeave(()=>document.removeEventListener('keydown',key));
+  show();
+}
+
+/* ============ NOTES board ============ */
+const LANES={todo:'Cần ôn',doing:'Đang học',done:'Đã nắm'};
+const board=()=>S.board||(S.board={todo:[{t:'Route 53 Resolver: inbound vs outbound endpoint',s:'Bài 09',c:0}],doing:[{t:'SCP giới hạn principal trong org; RCP giới hạn ai truy cập resource',s:'Bài 20',c:3}],done:[{t:'SQS FIFO vs Kinesis: nhiều consumer + replay → Kinesis',s:'Bài 01',c:2}]});
+function addSticky(t,s){board().todo.unshift({t,s,c:Math.floor(Math.random()*4)});save()}
+function notes(I){
+  const B=board();let color=0;
+  const per=Object.entries(S.notes).filter(([,v])=>v?.trim());
+  app.innerHTML=`<div class="wrap sec"><h1>Ghi chú</h1><p class="lead">Kéo giấy note giữa các cột (hoặc dùng nút mũi tên trên điện thoại). Bôi đen chữ trong bài học để dán nhanh vào đây.</p>
+    <div class="board" id="bd"></div>
+    <div class="row" style="margin-top:18px"><button id="exp">Sao chép tất cả (JSON)</button><button id="imp">Nhập từ JSON</button><span class="mute small">Dùng để chuyển ghi chú sang máy khác.</span></div>
+    ${per.length?`<h2 style="margin-top:44px">Ghi chú theo bài</h2><div class="grid2" style="margin-top:16px">${per.map(([m,v])=>{const mm=I.modules.find(x=>x.id===m);return `<a class="card" href="#m${m}" style="text-decoration:none;background:var(--y)"><div class="small mute">Bài ${m} · ${esc(mm?.titleVi||'')}</div><div style="white-space:pre-wrap;margin-top:6px">${esc(v)}</div></a>`}).join('')}</div>`:''}</div>`;
+  const keys=Object.keys(LANES);
+  const paint=()=>{$('#bd').innerHTML=keys.map((k,ki)=>`<div class="lane" data-k="${k}"><h3>${LANES[k]}<span class="mute small">${B[k].length}</span></h3>
+    ${B[k].map((n,i)=>`<div class="sticky" draggable="true" data-k="${k}" data-i="${i}" style="background:${STICK[n.c%4]};--rt:${(i%2?1:-1)*(.4+(i%3)*.4)}deg"><button class="x" data-del aria-label="Xoá">×</button><div style="white-space:pre-wrap">${esc(n.t)}</div>${n.s?`<small>${esc(n.s)}</small>`:''}<div class="row" style="gap:4px;margin-top:6px">${ki>0?`<button class="small" data-mv="-1" style="min-height:30px;padding:0 8px;background:transparent">←</button>`:''}${ki<2?`<button class="small" data-mv="1" style="min-height:30px;padding:0 8px;background:transparent">→</button>`:''}</div></div>`).join('')}
+    ${k==='todo'?`<form class="addf" id="af"><input type="text" id="na" placeholder="Ghi nhanh…" aria-label="Giấy note mới"><button class="pri">Dán</button><div class="colors">${STICK.map((c,i)=>`<button type="button" data-c="${i}" class="${i===color?'on':''}" style="background:${c}" aria-label="Màu ${i+1}"></button>`).join('')}</div></form>`:''}</div>`).join('')};
+  paint();
+  const bd=$('#bd');let drag=null;
+  bd.addEventListener('dragstart',e=>{const n=e.target.closest('.sticky');if(n){drag=[n.dataset.k,+n.dataset.i];e.dataTransfer.effectAllowed='move'}});
+  bd.addEventListener('dragover',e=>{e.preventDefault();$$('.lane',bd).forEach(l=>l.classList.toggle('over',l===e.target.closest('.lane')))});
+  bd.addEventListener('drop',e=>{e.preventDefault();const l=e.target.closest('.lane');$$('.lane',bd).forEach(x=>x.classList.remove('over'));if(!l||!drag)return;B[l.dataset.k].push(B[drag[0]].splice(drag[1],1)[0]);drag=null;save();paint()});
+  bd.addEventListener('click',e=>{const s=e.target.closest('.sticky');
+    if(e.target.closest('[data-del]')&&s){B[s.dataset.k].splice(+s.dataset.i,1);save();paint();return}
+    const mv=e.target.closest('[data-mv]');if(mv&&s){const k=s.dataset.k,to=keys[keys.indexOf(k)+ +mv.dataset.mv];B[to].unshift(B[k].splice(+s.dataset.i,1)[0]);save();paint();return}
+    const c=e.target.closest('[data-c]');if(c){color=+c.dataset.c;$$('[data-c]',bd).forEach(x=>x.classList.toggle('on',x===c))}});
+  bd.addEventListener('submit',e=>{e.preventDefault();const v=$('#na').value.trim();if(!v)return;B.todo.unshift({t:v,s:'',c:color});save();paint();$('#na').focus()});
+  $('#exp').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify({board:S.board,notes:S.notes},null,1));toast('Đã sao chép')}catch(e){toast('Trình duyệt chặn sao chép')}};
+  $('#imp').onclick=()=>{const box=document.createElement('div');box.className='card';box.style.marginTop='14px';box.innerHTML='<textarea id="ij" placeholder="Dán JSON đã sao chép vào đây"></textarea><div class="row" style="margin-top:8px"><button class="pri" id="ido">Nhập</button></div>';$('#imp').closest('.row').after(box);
+    $('#ido').onclick=()=>{try{const j=JSON.parse($('#ij').value);if(j.board)S.board=j.board;if(j.notes)Object.assign(S.notes,j.notes);save();notes(I);toast('Đã nhập')}catch(e){toast('JSON không hợp lệ')}}};
+}
+
+/* ============ search ============ */
+const dlg=$('#sdlg'),sq=$('#sq'),sres=$('#sres');let sel=0;
+const norm=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').toLowerCase();
+const openS=()=>{dlg.classList.add('on');sq.value='';doS();sq.focus()};
+const closeS=()=>dlg.classList.remove('on');
+const doS=async()=>{const I=await getIdx();const q=norm(sq.value.trim());let r=[];
+  if(!q){r=I.modules.slice(0,8).map(m=>({h:`#m${m.id}`,t:`${m.id} · ${m.titleVi||m.title}`,s:m.title,ic:m.services[0]}))}
+  else{const ws=q.split(/\s+/);const hit=t=>ws.every(w=>norm(t).includes(w));
+    I.modules.forEach(m=>{if(hit(`${m.id} ${m.title} ${m.titleVi} ${m.services.join(' ')}`))r.push({h:`#m${m.id}`,t:`${m.id} · ${m.titleVi||m.title}`,s:m.title,ic:m.services[0]})});
+    I.search.forEach(x=>{if(r.length<40&&hit(`${x.h} ${x.t}`)){const m=I.modules.find(y=>y.id===x.m);r.push({h:`#m${x.m}`,t:x.h,s:`Bài ${x.m} · ${m?.titleVi||''}`,ic:m?.services[0],sec:x.s})}});
+    I.cards.forEach(c=>{if(r.length<50&&hit(`${c.q} ${c.a}`))r.push({h:'#cards',t:c.q.replace(/[*=`]/g,''),s:`Flashcard · bài ${c.m}`,ic:null,cf:'m'+c.m})})}
+  sel=0;sres.innerHTML=r.length?r.slice(0,50).map((x,i)=>`<a href="${x.h}" data-sec="${x.sec??''}" data-cf="${x.cf||''}" class="${i?'':'on'}">${x.ic?ico(x.ic,'sm'):'<span class="aws sm"></span>'}<span>${esc(x.t)}<small>${esc(x.s)}</small></span></a>`).join(''):'<div class="empty">Không tìm thấy.</div>'};
+let st;sq.addEventListener('input',()=>{clearTimeout(st);st=setTimeout(doS,80)});
+sres.addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;if(a.dataset.cf)sessionStorage.setItem('cf',a.dataset.cf);goSec(a);closeS()});
+const goSec=a=>{const s=a.dataset.sec;if(s!==''){const target=a.getAttribute('href');if(location.hash===target){setTimeout(()=>document.getElementById('s'+s)?.scrollIntoView({behavior:'smooth'}),50)}else{const once=()=>{removeEventListener('hashchange',once);setTimeout(()=>document.getElementById('s'+s)?.scrollIntoView(),400)};addEventListener('hashchange',once)}}};
+sq.addEventListener('keydown',e=>{const as=$$('a',sres);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sel=Math.max(0,Math.min(as.length-1,sel+(e.key==='ArrowDown'?1:-1)));as.forEach((a,i)=>a.classList.toggle('on',i===sel));as[sel]?.scrollIntoView({block:'nearest'})}
+  if(e.key==='Enter'&&as[sel]){if(as[sel].dataset.cf)sessionStorage.setItem('cf',as[sel].dataset.cf);goSec(as[sel]);location.hash=as[sel].getAttribute('href');closeS()}if(e.key==='Escape')closeS()});
+dlg.addEventListener('click',e=>{if(e.target===dlg)closeS()});
+$('#sbtn').onclick=openS;
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openS()}else if(e.key==='/'&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)){e.preventDefault();openS()}else if(e.key==='Escape')closeS()});
+
+/* ============ chrome ============ */
+$('#mbtn').onclick=()=>$('#links').classList.toggle('open');
+$('#tbtn').onclick=()=>{const r=document.documentElement;const cur=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');const n=cur==='dark'?'light':'dark';r.dataset.theme=n;try{localStorage.setItem('sapc03-theme',n)}catch(e){}};
+route();
+}

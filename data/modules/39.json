@@ -1,0 +1,421 @@
+{
+ "id": "39",
+ "domain": 4,
+ "task": "4.3",
+ "title": "Resilient Architecture, Backup and Ransomware",
+ "titleVi": "Kiến trúc chịu lỗi, sao lưu và chống ransomware",
+ "core": "Thiết kế hệ thống tự phục hồi, chạy container trên nhiều cluster, quản trị backup tập trung và giữ bản sao phục hồi ngoài tầm với của kẻ tấn công. Luôn giả định kẻ tấn công đã có quyền administrator.",
+ "services": [
+  "AWS-Backup",
+  "Amazon-Simple-Storage-Service",
+  "Amazon-Elastic-Block-Store",
+  "Amazon-GuardDuty",
+  "AWS-Organizations",
+  "Amazon-Elastic-Kubernetes-Service",
+  "AWS-Global-Accelerator",
+  "Amazon-Route-53"
+ ],
+ "sections": [
+  {
+   "heading": "5 nguyên lý thiết kế chịu lỗi",
+   "body": "Đề thi D4 thường hỏi bạn nhận ra nguyên lý nào đang bị vi phạm. Hãy nhớ cả 5 cùng ý nghĩa thực tế của chúng.",
+   "table": {
+    "head": [
+     "Nguyên lý",
+     "Trong thực tế"
+    ],
+    "rows": [
+     [
+      "Redundancy",
+      "Ít nhất 2 của mọi thứ, trải trên nhiều AZ"
+     ],
+     [
+      "Fault isolation",
+      "Cell, shard và account giới hạn blast radius"
+     ],
+     [
+      "Static stability",
+      "Pre-provision sẵn; khi sự cố không cần launch thêm gì để phục hồi"
+     ],
+     [
+      "Self-healing",
+      "Health check tự thay thế thành phần hỏng"
+     ],
+     [
+      "Graceful degradation",
+      "Bỏ tính năng phụ, giữ phần lõi hoạt động"
+     ]
+    ]
+   },
+   "exam": "Nếu việc phục hồi phụ thuộc vào việc launch capacity mới hoặc gọi control plane ngay trong lúc sự cố, thiết kế đó KHÔNG statically stable."
+  },
+  {
+   "heading": "Các cơ chế self-healing",
+   "body": "Mỗi lớp hạ tầng có một cơ chế tự chữa riêng. Chìa khoá là bật đúng loại health check.",
+   "table": {
+    "head": [
+     "Cơ chế",
+     "Chữa gì"
+    ],
+    "rows": [
+     [
+      "Auto Scaling health checks",
+      "Thay instance unhealthy, dùng ELB health check"
+     ],
+     [
+      "ECS service scheduler",
+      "Khởi động lại task lỗi cho đủ desired count"
+     ],
+     [
+      "Kubernetes controllers",
+      "Reschedule pod lỗi; probe restart container"
+     ],
+     [
+      "Route 53 health checks",
+      "Ngừng gửi traffic tới endpoint hỏng"
+     ],
+     [
+      "Aurora / RDS Multi-AZ",
+      "Database failover tự động"
+     ]
+    ]
+   },
+   "exam": "Dùng load balancer health check trong Auto Scaling group, nếu không instance 'hỏng nhưng vẫn chạy' (EC2 status OK) sẽ ở lại phục vụ traffic."
+  },
+  {
+   "heading": "Một cluster hay nhiều cluster?",
+   "body": "Với EKS/Kubernetes, cluster tự nó là một failure domain: upgrade lỗi hay cấu hình sai có thể làm sập cả cluster dù mọi AZ đều khoẻ.",
+   "table": {
+    "head": [
+     "",
+     "Một cluster, Multi-AZ",
+     "Nhiều cluster"
+    ],
+    "rows": [
+     [
+      "Chịu được",
+      "Mất node và AZ",
+      "Mất cluster và cả Region"
+     ],
+     [
+      "Bố trí",
+      "Node và pod rải qua các AZ",
+      "Cluster ở các nhóm AZ hoặc Region khác nhau"
+     ],
+     [
+      "Vận hành",
+      "Đơn giản nhất: một control plane, một config",
+      "Deploy cùng workload bằng GitOps; chia traffic bằng Route 53 hoặc Global Accelerator"
+     ],
+     [
+      "Rủi ro",
+      "Một lần upgrade lỗi ảnh hưởng tất cả",
+      "Upgrade từng cluster một"
+     ]
+    ]
+   },
+   "exam": "Tiebreaker: cluster là failure domain. Upgrade và misconfiguration có thể hạ cả cluster; dịch vụ critical nên chạy nhiều hơn một cluster."
+  },
+  {
+   "heading": "Quản trị backup tập trung",
+   "body": "Với hàng trăm account, đừng để từng team tự làm backup. Dùng **AWS Backup** kết hợp **Organizations**.",
+   "table": {
+    "head": [
+     "Thành phần",
+     "Vai trò"
+    ],
+    "rows": [
+     [
+      "Backup policies trong Organizations",
+      "Đẩy plan, schedule, retention xuống các account"
+     ],
+     [
+      "Delegated administrator",
+      "Quản lý backup từ account không phải management account"
+     ],
+     [
+      "Tag-based resource selection",
+      "Resource mới được bảo vệ tự động"
+     ],
+     [
+      "Cross-account và cross-Region copy",
+      "Bản sao nằm ngoài account và Region nguồn"
+     ],
+     [
+      "Backup Audit Manager",
+      "Báo cáo mức tuân thủ backup controls"
+     ],
+     [
+      "Restore testing",
+      "Restore theo lịch để chứng minh backup dùng được"
+     ]
+    ]
+   },
+   "exam": "Team không thể opt out khỏi một backup policy được gắn vào OU của họ."
+  },
+  {
+   "heading": "Các kiểm soát immutability (bất biến)",
+   "body": "Mỗi control bảo vệ một phạm vi khác nhau. Phân biệt **Governance** (có thể bypass nếu có quyền) và **Compliance** (không ai bypass được).",
+   "table": {
+    "head": [
+     "Control",
+     "Bảo vệ",
+     "Mode mạnh nhất"
+    ],
+    "rows": [
+     [
+      "S3 Object Lock",
+      "Các object version trong bucket",
+      "Compliance: không ai xoá được, kể cả root"
+     ],
+     [
+      "EBS snapshot lock",
+      "Từng EBS snapshot riêng lẻ",
+      "Compliance, sau một cooling-off period"
+     ],
+     [
+      "Backup Vault Lock",
+      "Mọi recovery point trong vault",
+      "Compliance: chính cấu hình lock cũng bất biến"
+     ],
+     [
+      "Logically air-gapped vault",
+      "Backup được cô lập khỏi account nguồn",
+      "Compliance-locked, cô lập bởi AWS"
+     ]
+    ]
+   },
+   "exam": "Governance mode có thể bị bypass bởi người có permission. Compliance mode không ai bypass được."
+  },
+  {
+   "heading": "Logically air-gapped vault",
+   "points": [
+    "Vault bị **compliance-lock**, cô lập khỏi account đã tạo backup.",
+    "Có thể **share sang một recovery account** để restore khi account nguồn bị xâm phạm.",
+    "**Multi-party approval (MPA)** khôi phục quyền truy cập ngay cả khi account sở hữu vault bị mất.",
+    "Recovery point có thể được **quét malware bằng GuardDuty** trước khi restore.",
+    "Hỗ trợ EC2, EBS, RDS, Aurora, S3, EKS và nhiều loại khác."
+   ],
+   "exam": "Admin credentials trong workload account bị đánh cắp: bản sao phục hồi phải nằm trong air-gapped vault bị lock ở nơi khác."
+  },
+  {
+   "heading": "Đọc đề: từ khoá → thứ đề đang test",
+   "table": {
+    "head": [
+     "Khi đề nói",
+     "Đang test"
+    ],
+    "rows": [
+     [
+      "Attacker có thể nắm admin credentials",
+      "Compliance-mode locks, air-gapped vault"
+     ],
+     [
+      "Mọi account đều backup, không được opt-out",
+      "Organizations backup policies"
+     ],
+     [
+      "WORM, ngay cả root cũng không xoá được",
+      "S3 Object Lock compliance mode"
+     ],
+     [
+      "Bảo vệ một số EBS snapshot cụ thể",
+      "EBS snapshot lock"
+     ],
+     [
+      "Backup này sạch chưa trước khi restore?",
+      "Malware scanning, restore testing"
+     ],
+     [
+      "Upgrade cluster lỗi làm sập mọi thứ",
+      "Nhiều cluster"
+     ]
+    ]
+   },
+   "exam": "Đáp án ransomware luôn giả định kẻ tấn công là administrator. Hãy thiết kế cho điều đó."
+  },
+  {
+   "heading": "Scenario: bảo vệ backup khỏi admin bị xâm phạm",
+   "body": "Backup nằm trong chính workload account thì admin bị chiếm sẽ xoá được hết. Versioning, IAM deny, snapshot dày hơn đều nằm trong account bị xâm phạm.",
+   "points": [
+    "Đúng: copy backup sang **logically air-gapped vault**, compliance-locked, share với recovery account, cấu hình **MPA**.",
+    "Sai: S3 versioning (admin xoá được version), IAM deny policy (admin gỡ được policy), snapshot nhiều hơn (vẫn trong account bị xâm phạm)."
+   ]
+  },
+  {
+   "heading": "Scenario: backup nhất quán cho 200 account, và WORM 7 năm",
+   "points": [
+    "200 account backup không đồng đều, yêu cầu tag backup=daily, giữ 35 ngày, có bản copy ở central account, team không được gỡ: **AWS Backup policies trong Organizations** gắn vào OU, tag-based selection, cross-account copy, quản lý bởi delegated administrator. DLM chỉ cho EBS và team gỡ được; Lambda là custom code và admin account gỡ được.",
+    "Hồ sơ hải quan lưu S3 7 năm, WORM, ngay cả root cũng không xoá/ghi đè: **S3 Object Lock compliance mode** với default retention 7 năm. Governance bị bypass; bucket policy sửa được; MFA Delete thì root có MFA vẫn xoá được."
+   ]
+  },
+  {
+   "heading": "Scenario: khoá snapshot, quét malware, và cluster sập",
+   "points": [
+    "Cần chắc chắn EBS snapshot (không do AWS Backup quản lý) không xoá được 30 ngày: **EBS snapshot lock compliance mode, 30 ngày**. Tag chỉ là nhãn; Recycle Bin chỉ cho phục hồi chứ không ngăn xoá; snapshot không thể tự copy sang Glacier của riêng bạn.",
+    "Nghi recovery point đã nhiễm malware: **quét bằng GuardDuty Malware Protection for AWS Backup**, restore bản sạch mới nhất vào môi trường **cô lập** trước. Không restore bản mới nhất thẳng vào production, không hỏi owner để đoán, không lùi về bản cũ nhất vì mất quá nhiều dữ liệu.",
+    "Add-on upgrade lỗi làm sập cluster EKS duy nhất 3 giờ dù 3 AZ khoẻ: chạy **2 EKS cluster ở 2 Region**, deploy giống nhau qua GitOps, chia traffic bằng Global Accelerator, upgrade từng cluster một. Thêm AZ hay node group không giúp vì vẫn một cluster."
+   ]
+  }
+ ],
+ "flow": {
+  "title": "Khôi phục sau ransomware khi admin bị xâm phạm",
+  "steps": [
+   {
+    "title": "Copy ra air-gapped vault",
+    "text": "Recovery point được copy sang logically air-gapped vault compliance-locked, tách khỏi workload account.",
+    "icon": "AWS-Backup",
+    "zone": "Backup account"
+   },
+   {
+    "title": "Share cho recovery account",
+    "text": "Vault được share sang recovery account; MPA đảm bảo vẫn lấy lại quyền truy cập nếu account sở hữu bị mất.",
+    "icon": "AWS-Organizations",
+    "zone": "Recovery account"
+   },
+   {
+    "title": "Quét malware",
+    "text": "GuardDuty Malware Protection for AWS Backup quét recovery point để tìm bản sạch mới nhất.",
+    "icon": "Amazon-GuardDuty",
+    "zone": "Recovery account"
+   },
+   {
+    "title": "Restore vào môi trường cô lập",
+    "text": "Restore bản sạch vào môi trường isolated, kiểm tra trước khi chạm production.",
+    "icon": "Amazon-Elastic-Block-Store",
+    "zone": "Recovery account"
+   },
+   {
+    "title": "Chuyển về production",
+    "text": "Sau khi xác nhận an toàn, khôi phục dịch vụ production từ bản đã kiểm chứng.",
+    "icon": "Amazon-Route-53",
+    "zone": "Production"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một công ty logistics lo ngại ransomware: kẻ tấn công có thể chiếm quyền administrator của bất kỳ workload account nào. Hiện backup nằm ngay trong từng workload account. Yêu cầu: backup phải sống sót sau cuộc tấn công, và vẫn phục hồi được ngay cả khi workload account bị mất hoàn toàn.",
+  "answer": "Copy backup sang logically air-gapped vault (compliance-locked), share với một recovery account và cấu hình multi-party approval.",
+  "why": "Vault được cô lập khỏi account nguồn, lock compliance mode nên không ai xoá được, và recovery account restore được. S3 versioning thì admin xoá được version; IAM deny policy thì admin gỡ được; snapshot thường xuyên hơn vẫn nằm trong account đã bị xâm phạm."
+ },
+ "traps": [
+  "Governance mode có thể bị bypass bằng permission; chỉ Compliance mode mới chặn được cả root.",
+  "S3 versioning, bucket policy và IAM deny đều nằm trong account bị chiếm nên admin gỡ được: không phải biện pháp chống ransomware.",
+  "Recycle Bin cho EBS snapshot chỉ khôi phục snapshot đã xoá, không ngăn việc xoá.",
+  "Nhiều AZ không cứu được sự cố của chính cluster (upgrade/misconfig); cần nhiều cluster.",
+  "Auto Scaling chỉ dùng EC2 health check sẽ giữ lại instance hỏng nhưng vẫn chạy; phải bật ELB health check."
+ ],
+ "flashcards": [
+  {
+   "q": "Tiêu chí nhận ra thiết kế KHÔNG statically stable?",
+   "a": "Việc phục hồi phụ thuộc vào launch capacity mới hoặc gọi control plane trong lúc sự cố."
+  },
+  {
+   "q": "Làm sao để Auto Scaling thay cả instance 'hỏng nhưng vẫn chạy'?",
+   "a": "Dùng ELB (load balancer) health check trong Auto Scaling group."
+  },
+  {
+   "q": "Vì sao một cluster EKS Multi-AZ vẫn chưa đủ cho dịch vụ critical?",
+   "a": "Cluster là một failure domain: upgrade lỗi hay misconfiguration làm sập cả cluster dù các AZ khoẻ."
+  },
+  {
+   "q": "Cách chạy nhiều cluster để chịu lỗi cluster và Region?",
+   "a": "Cluster ở các Region khác nhau, deploy giống nhau bằng GitOps, chia traffic bằng Route 53 hoặc Global Accelerator, upgrade từng cluster."
+  },
+  {
+   "q": "Làm sao ép mọi account trong OU phải backup, không opt-out?",
+   "a": "AWS Backup policies trong Organizations gắn vào OU, tag-based selection, quản lý bằng delegated administrator."
+  },
+  {
+   "q": "Governance mode khác Compliance mode thế nào?",
+   "a": "Governance có thể bypass bởi người có permission; Compliance không ai bypass được, kể cả root."
+  },
+  {
+   "q": "WORM, kể cả root không xoá được object trong S3?",
+   "a": "S3 Object Lock compliance mode với retention period."
+  },
+  {
+   "q": "Khoá EBS snapshot cụ thể (ngoài AWS Backup) khỏi bị xoá?",
+   "a": "EBS snapshot lock ở compliance mode với duration cố định."
+  },
+  {
+   "q": "Admin credentials trong workload account bị đánh cắp: bản sao phục hồi nên ở đâu?",
+   "a": "Trong logically air-gapped vault compliance-locked ở account khác, có MPA và share cho recovery account."
+  },
+  {
+   "q": "Làm sao biết recovery point có malware trước khi restore?",
+   "a": "Quét bằng GuardDuty Malware Protection for AWS Backup, restore bản sạch mới nhất vào môi trường cô lập trước."
+  },
+  {
+   "q": "Backup Audit Manager và Restore testing khác nhau?",
+   "a": "Audit Manager báo cáo tuân thủ backup controls; Restore testing restore theo lịch để chứng minh backup dùng được."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Sau một vụ ransomware ở đối thủ, một công ty giả định kẻ tấn công có thể chiếm quyền administrator của bất kỳ workload account nào. Backup hiện lưu trong từng workload account. Backup phải sống sót, và phục hồi vẫn khả thi dù workload account bị mất. Nên đề xuất gì?",
+   "options": [
+    "Copy backup sang logically air-gapped vault, compliance-locked, share với recovery account và cấu hình multi-party approval",
+    "Bật S3 versioning trên bucket chứa backup",
+    "Thêm IAM policy trong mỗi workload account từ chối xoá backup",
+    "Chụp snapshot với tần suất gấp đôi"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Air-gapped vault nằm ngoài tầm kẻ tấn công, bị lock compliance và restore được ở account khác. Versioning bị admin xoá được; IAM deny bị admin gỡ được; snapshot nhiều hơn vẫn nằm trong account bị xâm phạm."
+  },
+  {
+   "q": "200 account backup không đồng nhất. Chính sách: mọi RDS database và EBS volume gắn tag backup=daily cần backup hằng ngày giữ 35 ngày, kèm một bản copy ở central backup account. Các team không được gỡ cấu hình này. Giải pháp?",
+   "options": [
+    "Yêu cầu mỗi team tự tạo AWS Backup plan",
+    "AWS Backup policies trong Organizations gắn vào các OU, chọn resource theo tag, cross-account copy, quản lý bởi delegated administrator",
+    "Data Lifecycle Manager policy trong mỗi account",
+    "Một hàm Lambda trong mỗi account chụp snapshot"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Backup policies của Organizations áp từ trên OU xuống, team không opt out được, hỗ trợ tag-based selection và cross-account copy. DLM chỉ hỗ trợ EBS và gỡ được; Lambda là code tự viết và admin account gỡ được."
+  },
+  {
+   "q": "Quy định yêu cầu giữ file khai báo hải quan trong S3 7 năm dạng write-once-read-many. Không ai, kể cả root user và admin account, được xoá hay ghi đè trong thời gian đó. Cấu hình nào đúng?",
+   "options": [
+    "S3 Object Lock governance mode",
+    "Bucket policy từ chối s3:DeleteObject",
+    "MFA Delete trên bucket có versioning",
+    "S3 Object Lock compliance mode với default retention 7 năm"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Chỉ compliance mode chặn cả root và không cho rút ngắn retention. Governance cho phép bypass bởi người có quyền; bucket policy admin sửa được; root có MFA vẫn xoá được với MFA Delete."
+  },
+  {
+   "q": "Nền tảng sẽ restore server từ AWS Backup sau ransomware và nghi một số recovery point gần đây đã chứa malware. Họ muốn tìm recovery point sạch trước khi restore vào production. Nên làm gì?",
+   "options": [
+    "Restore recovery point mới nhất vào production rồi quét",
+    "Restore recovery point cũ nhất có sẵn",
+    "Hỏi application owner nên restore ngày nào",
+    "Quét recovery point bằng GuardDuty Malware Protection for AWS Backup, restore bản sạch mới nhất vào môi trường cô lập trước"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Quét để tìm bản sạch mới nhất rồi kiểm chứng trong môi trường cô lập, tránh tái nhiễm và mất dữ liệu không cần thiết. Bản cũ nhất mất nhiều dữ liệu; hỏi owner chỉ là phỏng đoán."
+  },
+  {
+   "q": "Một add-on upgrade lỗi làm cluster EKS production duy nhất ngừng mọi dịch vụ 3 giờ dù cả 3 AZ đều khoẻ. Đội muốn tránh một sự cố cluster làm sập production và cũng sống sót khi mất cả Region. Đề xuất nào đúng?",
+   "options": [
+    "Trải cluster hiện tại ra thêm AZ",
+    "Chạy production trên hai EKS cluster ở hai Region, deploy giống nhau qua GitOps, chia traffic bằng Global Accelerator, upgrade từng cluster một",
+    "Thêm node group vào cluster hiện tại",
+    "Tắt vĩnh viễn việc upgrade add-on"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Sự cố là ở chính cluster nên cần nhiều cluster, ở nhiều Region mới chịu được mất Region. Thêm AZ/node group vẫn một cluster; tắt upgrade đổi sự cố lấy rủi ro bảo mật."
+  }
+ ]
+}

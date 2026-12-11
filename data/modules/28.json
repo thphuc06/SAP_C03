@@ -1,0 +1,355 @@
+{
+ "id": "28",
+ "domain": 3,
+ "task": "3.2",
+ "title": "Content Delivery and Data Transfer Costs",
+ "titleVi": "Chi phí phân phối nội dung và truyền dữ liệu",
+ "core": "Mỗi gigabyte đều có một đường đi, và mỗi chặng trên đường có thể tính phí. Hãy rút ngắn đường đi, hoặc chuyển nó sang các chặng miễn phí: phục vụ từ edge, che chắn origin, giữ traffic private và trong cùng AZ, chọn đường mạng tính phí thấp nhất mỗi GB.",
+ "services": [
+  "Amazon-CloudFront",
+  "Amazon-Virtual-Private-Cloud",
+  "AWS-PrivateLink",
+  "AWS-Transit-Gateway",
+  "AWS-Cloud-WAN",
+  "Amazon-Simple-Storage-Service",
+  "AWS-WAF",
+  "AWS-Shield"
+ ],
+ "sections": [
+  {
+   "heading": "Ý cốt lõi: truy vết đường đi của byte",
+   "body": "Phí truyền dữ liệu đến từ **khoảng cách** (AZ, Region, internet) và từ các **chặng xử lý theo GB** (NAT gateway, Transit Gateway, interface endpoint). Quy trình: truy vết đường đi, tìm chặng bị tính phí, rồi chuyển traffic sang chặng miễn phí hoặc rẻ hơn mà không hy sinh resilience.",
+   "exam": "Move bytes onto free or cheaper paths without giving up resilience."
+  },
+  {
+   "heading": "Gigabyte tốn tiền ở đâu",
+   "table": {
+    "head": [
+     "Đường đi",
+     "Phí"
+    ],
+    "rows": [
+     [
+      "Trong cùng một AZ, dùng private IP",
+      "Miễn phí"
+     ],
+     [
+      "Giữa các AZ trong một Region",
+      "Tính phí theo mỗi chiều"
+     ],
+     [
+      "Giữa các Region",
+      "Tính phí theo GB, cao hơn"
+     ],
+     [
+      "Ra internet",
+      "Tính phí; thấp hơn khi đi qua CloudFront"
+     ],
+     [
+      "AWS origin tới CloudFront",
+      "Không tính phí data transfer"
+     ],
+     [
+      "NAT gateway, TGW, interface endpoint",
+      "Thêm phí xử lý theo GB"
+     ]
+    ]
+   },
+   "exam": "Các phí xử lý cộng dồn: một byte đi qua NAT gateway rồi qua AZ khác bị tính hai lần."
+  },
+  {
+   "heading": "CloudFront như một công cụ tiết kiệm chi phí",
+   "points": [
+    "**Cache hit** không bao giờ chạm origin: ít compute hơn, ít egress hơn.",
+    "Origin fetch từ AWS origin (ví dụ S3) **không tính phí** data transfer.",
+    "**Cache policy**: chỉ forward header và query string thật sự quan trọng.",
+    "**Origin group** failover sang origin phụ khi có lỗi.",
+    "**Price class** giới hạn edge location để giảm chi phí khi phạm vi phủ cho phép.",
+    "Với S3 origin dùng **origin access control (OAC)** để bucket vẫn private."
+   ],
+   "exam": "Cache hit ratio thấp thường do cache key chứa những thứ không làm thay đổi response."
+  },
+  {
+   "heading": "Tăng TTL hay Origin Shield?",
+   "table": {
+    "head": [
+     "",
+     "Tinh chỉnh caching",
+     "Origin Shield"
+    ],
+    "rows": [
+     [
+      "Bản chất",
+      "Ít miss hơn ở mỗi edge",
+      "Thêm một lớp cache"
+     ],
+     [
+      "Cách làm",
+      "TTL dài hơn khi nội dung cho phép; cache key hẹp hơn; tên file có version",
+      "Cache cấp Regional đặt trước origin"
+     ],
+     [
+      "Hiệu ứng",
+      "Giảm miss tại edge",
+      "Miss từ nhiều edge gộp thành một lần fetch"
+     ],
+     [
+      "Chi phí",
+      "Miễn phí để thay đổi",
+      "Tính phí theo request đi qua nó"
+     ],
+     [
+      "Hợp nhất",
+      "Luôn làm trước",
+      "Khán giả toàn cầu hoặc nhiều CDN"
+     ]
+    ]
+   },
+   "exam": "Caching đã tune xong mà origin vẫn bị ngập miss từ nhiều địa điểm: Origin Shield."
+  },
+  {
+   "heading": "Đường private tới dịch vụ AWS",
+   "table": {
+    "head": [
+     "Đường",
+     "Phí theo giờ",
+     "Phí theo GB"
+    ],
+    "rows": [
+     [
+      "Gateway endpoint (S3, DynamoDB)",
+      "Không",
+      "Không"
+     ],
+     [
+      "Interface endpoint (PrivateLink)",
+      "Theo mỗi AZ",
+      "Phí xử lý thấp"
+     ],
+     [
+      "NAT gateway",
+      "Theo mỗi gateway",
+      "Phí xử lý, cao hơn"
+     ],
+     [
+      "Regional NAT gateway",
+      "Tự trải nhiều AZ",
+      "Có phí xử lý"
+     ]
+    ]
+   },
+   "exam": "Traffic S3 hoặc DynamoDB nặng đi qua NAT gateway: thêm gateway endpoint (miễn phí)."
+  },
+  {
+   "heading": "Thiết kế nhận biết Availability Zone",
+   "points": [
+    "Giữ các tầng nói chuyện nhiều trong cùng AZ: **zonal affinity** cho các lời gọi và cache.",
+    "Đặt NAT và endpoint ở **mỗi AZ đang dùng** để traffic ở lại cục bộ.",
+    "Cài đặt **cross-zone** của load balancer ảnh hưởng nơi request đi tới.",
+    "Replica đọc cục bộ: đọc từ replica trong chính AZ của mình.",
+    "**Không đánh đổi resilience**: vẫn multi-AZ, chỉ định tuyến cục bộ trong từng zone."
+   ],
+   "exam": "Cắt phí inter-AZ bằng cách route trong từng zone, không phải gộp tất cả vào một zone."
+  },
+  {
+   "heading": "Kết nối VPC: chi phí mỗi gigabyte",
+   "table": {
+    "head": [
+     "Option",
+     "Phí xử lý theo GB",
+     "Phù hợp"
+    ],
+    "rows": [
+     [
+      "VPC peering",
+      "Không có; chỉ phí data transfer",
+      "Một vài cặp có khối lượng lớn"
+     ],
+     [
+      "Transit Gateway",
+      "Theo GB, theo mỗi attachment hop",
+      "Nhiều VPC, routing tập trung"
+     ],
+     [
+      "PrivateLink",
+      "Theo GB, thấp hơn",
+      "Expose một service, CIDR chồng lấn"
+     ],
+     [
+      "Cloud WAN",
+      "Theo GB cộng core network",
+      "Mạng toàn cầu theo policy"
+     ]
+    ]
+   },
+   "exam": "Một cặp VPC chuyển khối lượng khổng lồ qua transit gateway: thêm peering connection cho cặp đó."
+  },
+  {
+   "heading": "CloudFront flat-rate plans",
+   "points": [
+    "Các tier theo tháng: **Free, Pro, Business, Premium** (từ tháng 11/2025).",
+    "Gói gộp: delivery, **WAF**, **DDoS protection**, Route 53 DNS, logs và edge compute.",
+    "**Không có overage charge**, kể cả khi traffic tăng đột biến hoặc bị tấn công.",
+    "Pay-as-you-go vẫn còn; chọn cho từng distribution."
+   ],
+   "exam": "Chi phí dự đoán được, có sẵn security, không hoá đơn bất ngờ: flat-rate plan."
+  },
+  {
+   "heading": "Đọc đề: tín hiệu → đáp án",
+   "table": {
+    "head": [
+     "Khi đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Download toàn cầu phục vụ từ một Region",
+      "CloudFront với S3 origin"
+     ],
+     [
+      "Origin bị ngập dù TTL tốt",
+      "Origin Shield"
+     ],
+     [
+      "Traffic S3/DynamoDB đi qua NAT",
+      "Gateway endpoints"
+     ],
+     [
+      "Phí inter-AZ cao giữa các tầng",
+      "Zonal affinity, vẫn multi-AZ"
+     ],
+     [
+      "Một cặp VPC nặng trên transit gateway",
+      "Peer cặp đó"
+     ],
+     [
+      "Chi phí dự đoán được, sợ hoá đơn khi bị tấn công",
+      "CloudFront flat-rate plan"
+     ]
+    ]
+   },
+   "exam": "Trace the path, find the charged hop, and move the traffic to a free or cheaper one."
+  }
+ ],
+ "example": {
+  "scenario": "Khách hàng khắp thế giới tải các gói bản đồ 200 MB trực tiếp từ một S3 bucket ở eu-west-1; tải chậm ngoài châu Âu và data transfer out đã là khoản lớn nhất trên hoá đơn.",
+  "answer": "Phục vụ qua CloudFront distribution với bucket là origin, dùng origin access control.",
+  "why": "Object phổ biến tải khắp thế giới thì cache ở edge: cache hit không chạm bucket, origin fetch từ S3 miễn phí data transfer, giá phân phối rẻ hơn. S3 Transfer Acceleration thêm phí theo GB và mỗi lần tải vẫn từ bucket; sao chép CRR sang 6 Region tốn 6 bản lưu trữ cộng phí replication; S3 Express One Zone dành cho truy cập độ trễ thấp trong một AZ, không phải phân phối toàn cầu."
+ },
+ "traps": [
+  "S3 Transfer Acceleration không phải CDN: không cache và còn tính thêm phí theo GB; CloudFront mới giảm egress cho nội dung phổ biến.",
+  "Global Accelerator tăng tốc đường mạng nhưng không cache gì; Lambda@Edge thêm compute chứ không phải lớp cache — đều không giải quyết origin bị ngập miss (đó là Origin Shield).",
+  "Interface endpoint vẫn tính phí theo giờ và theo GB; chỉ gateway endpoint (S3, DynamoDB) là miễn phí.",
+  "Gộp mọi thứ vào một AZ để hết phí inter-AZ làm mất luôn resilience; giải pháp là zonal affinity.",
+  "Transit Gateway luôn tính phí xử lý theo GB; với một cặp VPC cực nặng, peering không có phí xử lý (CIDR không được chồng lấn). Budgets alert chỉ báo, không ngăn hoá đơn bất ngờ."
+ ],
+ "flashcards": [
+  {
+   "q": "Luồng dữ liệu nào miễn phí trong AWS (liên quan chi phí)?",
+   "a": "Trong cùng một AZ qua private IP; origin AWS (ví dụ S3) tới CloudFront; truy cập S3/DynamoDB qua gateway endpoint."
+  },
+  {
+   "q": "Inter-AZ và inter-Region: cái nào tính phí?",
+   "a": "Cả hai. Inter-AZ tính phí mỗi chiều; inter-Region tính theo GB và cao hơn."
+  },
+  {
+   "q": "Cache hit ratio thấp trên CloudFront thường do đâu?",
+   "a": "Cache key chứa header/query string/cookie không làm thay đổi response; chỉnh cache policy để forward tối thiểu."
+  },
+  {
+   "q": "Khi nào dùng Origin Shield?",
+   "a": "Khi caching đã tune mà origin vẫn bị miss từ nhiều edge/địa điểm: thêm lớp cache Regional để gộp miss thành một fetch; tính phí theo request qua nó."
+  },
+  {
+   "q": "Traffic S3/DynamoDB nặng qua NAT gateway: giải pháp?",
+   "a": "Thêm gateway endpoints vào route table của private subnet (không phí theo giờ lẫn theo GB)."
+  },
+  {
+   "q": "Giảm phí inter-AZ nhưng vẫn phải chịu được mất một AZ?",
+   "a": "Zonal affinity: route mỗi instance tới cache/dependency trong cùng AZ, vẫn giữ capacity ở mọi AZ."
+  },
+  {
+   "q": "Một cặp VPC chuyển 300 TB/tháng qua Transit Gateway, CIDR không chồng lấn?",
+   "a": "Thêm VPC peering cho riêng cặp đó (không phí xử lý theo GB) với route cụ thể hơn; phần còn lại giữ trên TGW."
+  },
+  {
+   "q": "PrivateLink phù hợp khi nào trong so sánh chi phí kết nối VPC?",
+   "a": "Expose một service, CIDR chồng lấn; phí theo GB thấp hơn TGW nhưng không bằng 0."
+  },
+  {
+   "q": "CloudFront flat-rate plan có gì?",
+   "a": "Các tier Free/Pro/Business/Premium theo tháng, gộp delivery, WAF, DDoS protection, Route 53 DNS, logs, edge compute; không overage charge."
+  },
+  {
+   "q": "Price class của CloudFront làm gì?",
+   "a": "Giới hạn các edge location được dùng để giảm chi phí khi không cần phủ toàn cầu."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Khách hàng toàn cầu tải gói bản đồ 200 MB trực tiếp từ S3 bucket ở eu-west-1. Tải chậm ngoài châu Âu và data transfer out là khoản lớn nhất trên hoá đơn. Nên làm gì?",
+   "options": [
+    "Bật S3 Transfer Acceleration trên bucket",
+    "Sao chép bucket sang sáu Region bằng Cross-Region Replication",
+    "Phục vụ qua CloudFront distribution với bucket là origin dùng origin access control",
+    "Chuyển bucket sang storage class S3 Express One Zone"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "CloudFront cache ở edge, origin fetch từ S3 miễn phí và giá phân phối rẻ hơn. Transfer Acceleration thêm phí/GB và mọi lượt tải vẫn từ bucket; CRR sang 6 Region tốn 6 bản lưu trữ và phí replication; Express One Zone dùng cho truy cập độ trễ thấp trong một AZ."
+  },
+  {
+   "q": "Camera depot phát trực tiếp qua CloudFront từ một origin ở us-east-1, cache đã được tune. Nhiều edge location vẫn gửi request tới origin cho cùng các segment và origin đang quá tải. Nên thêm gì?",
+   "options": [
+    "Một origin thứ hai ở Region khác",
+    "CloudFront Origin Shield ở us-east-1",
+    "AWS Global Accelerator trước origin",
+    "Lambda@Edge để viết lại request"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Origin Shield là lớp cache Regional gộp miss từ nhiều edge thành một lần fetch mỗi object. Origin thứ hai nhân đôi hạ tầng thay vì giảm fetch; Global Accelerator tăng tốc đường mạng nhưng không cache; Lambda@Edge thêm compute, không phải lớp cache."
+  },
+  {
+   "q": "Các instance phân tích trong private subnet đọc 40 TB/tháng từ S3 và ghi nhiều vào DynamoDB, tất cả đi qua NAT gateway và phí xử lý NAT đã đáng kể. Nên làm gì?",
+   "options": [
+    "Thêm gateway endpoint cho S3 và DynamoDB vào route table của private subnet",
+    "Thêm interface endpoint cho S3 và DynamoDB",
+    "Chuyển instance sang public subnet với public IP",
+    "Thay NAT gateway bằng NAT instance lớn hơn"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Gateway endpoint không tính phí theo giờ lẫn theo GB và traffic bỏ qua NAT. Interface endpoint vẫn tính phí giờ và GB; public subnet làm yếu bảo mật chỉ để tiết kiệm; NAT instance thêm vận hành và traffic vẫn đi vòng."
+  },
+  {
+   "q": "Dịch vụ pricing chạy trên ba AZ và gọi cache cluster rất nhiều lần mỗi request; báo cáo chi phí cho thấy phí inter-AZ lớn giữa hai tầng. Dịch vụ phải chịu được mất một AZ. Nên làm gì?",
+   "options": [
+    "Chuyển cả hai tầng vào một AZ",
+    "Thêm transit gateway giữa các tầng",
+    "Dùng cache node lớn hơn để giảm số lần gọi",
+    "Route mỗi service instance tới cache node trong chính AZ của nó, giữ capacity ở cả ba AZ"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Zonal affinity giữ lời gọi trong từng zone mà mọi zone vẫn phục vụ. Một AZ bỏ phí nhưng bỏ luôn resilience; TGW thêm phí xử lý; số lần gọi do ứng dụng quyết định, không phải kích cỡ node."
+  },
+  {
+   "q": "Trang web marketing chạy trên CloudFront và S3. Team nhỏ muốn hoá đơn hằng tháng dự đoán được, gồm WAF và DDoS protection; năm ngoái một đợt bot tấn công gây hoá đơn bất ngờ. Nên khuyến nghị gì?",
+   "options": [
+    "Đăng ký AWS Shield Advanced",
+    "Giữ pay-as-you-go và thêm AWS Budgets alert",
+    "Chuyển distribution sang CloudFront flat-rate pricing plan",
+    "Đặt AWS Global Accelerator trước CloudFront"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Flat-rate plan có giá cố định hằng tháng, gồm WAF và DDoS protection, không overage. Shield Advanced bảo vệ mạnh nhưng phí tháng lớn cho site marketing; Budgets chỉ báo sau chứ không ngăn; Global Accelerator thêm chi phí và không giúp dự đoán hoá đơn."
+  }
+ ]
+}

@@ -1,0 +1,369 @@
+{
+ "id": "43",
+ "domain": 5,
+ "task": "5.2",
+ "title": "DevSecOps: Pipeline Security and AI Evaluation",
+ "titleVi": "DevSecOps: bảo mật pipeline và đánh giá AI",
+ "core": "Mỗi giai đoạn của pipeline đo một thứ gì đó và có thể dừng release: lỗ hổng, nguồn gốc (provenance) hoặc chất lượng model. Quét để an toàn, ký để chứng minh nguồn gốc, đánh giá để đảm bảo chất lượng.",
+ "services": [
+  "Amazon-Inspector",
+  "Amazon-Elastic-Container-Registry",
+  "AWS-Signer",
+  "AWS-CodeBuild",
+  "AWS-Lambda",
+  "Amazon-Bedrock",
+  "Amazon-Elastic-Kubernetes-Service",
+  "AWS-Security-Hub"
+ ],
+ "sections": [
+  {
+   "heading": "Kiểm tra bảo mật dọc pipeline",
+   "table": {
+    "head": [
+     "Giai đoạn",
+     "Kiểm tra",
+     "Service"
+    ],
+    "rows": [
+     [
+      "Pull request",
+      "SAST, SCA, IaC",
+      "Inspector code security"
+     ],
+     [
+      "Build",
+      "SBOM và CVE scan",
+      "Inspector SBOM generator, ScanSbom API"
+     ],
+     [
+      "Registry",
+      "Quét image liên tục",
+      "ECR enhanced scanning"
+     ],
+     [
+      "Publish",
+      "Ký artefact",
+      "AWS Signer, ECR managed signing"
+     ],
+     [
+      "Run",
+      "Xác minh chữ ký",
+      "Admission controller, Lambda code signing"
+     ]
+    ]
+   },
+   "exam": "Inspector code security quét repository GitHub và GitLab, GA từ tháng 6/2025."
+  },
+  {
+   "heading": "ECR: basic hay enhanced scanning?",
+   "table": {
+    "head": [
+     "",
+     "Basic scanning",
+     "Enhanced scanning"
+    ],
+    "rows": [
+     [
+      "Công cụ",
+      "ECR cung cấp sẵn",
+      "Amazon Inspector"
+     ],
+     [
+      "Khi quét",
+      "Khi push hoặc theo yêu cầu",
+      "Quét lại liên tục"
+     ],
+     [
+      "Phạm vi",
+      "Chỉ package của hệ điều hành",
+      "Package OS và thư viện ngôn ngữ"
+     ],
+     [
+      "CVE mới",
+      "Không quét lại khi có CVE mới",
+      "Tìm CVE mới trên image cũ"
+     ],
+     [
+      "Kết quả",
+      "Trong ECR",
+      "Findings trong Inspector và Security Hub"
+     ],
+     [
+      "Chi phí",
+      "Không tính thêm",
+      "Tính theo Inspector"
+     ]
+    ]
+   },
+   "exam": "Thư viện ngôn ngữ, hoặc CVE công bố sau khi push: enhanced scanning."
+  },
+  {
+   "heading": "Sign and verify: ký rồi xác minh",
+   "body": "Quét nói artefact an toàn; ký nói nó đến từ pipeline của bạn. Hai thứ này khác nhau.",
+   "points": [
+    "Bước 1 - Signing profile: **AWS Signer** giữ khoá và chứng chỉ.",
+    "Bước 2 - Ký khi push: **ECR managed signing** rule.",
+    "Bước 3 - Xác minh lúc admission: **Notation** cùng Kyverno hoặc Ratify trên EKS.",
+    "Với Lambda: **code signing config** ở enforce mode."
+   ],
+   "exam": "Muốn cam kết mật mã rằng chỉ image do pipeline build mới chạy: sign on push, verify at admission."
+  },
+  {
+   "heading": "Amazon Bedrock Evaluations",
+   "table": {
+    "head": [
+     "Loại đánh giá",
+     "Đo gì"
+    ],
+    "rows": [
+     [
+      "Programmatic",
+      "Exact match, F1, BERT score"
+     ],
+     [
+      "LLM as a judge",
+      "Correctness, completeness, harmfulness"
+     ],
+     [
+      "Human",
+      "Đội của bạn hoặc đội do AWS quản lý"
+     ],
+     [
+      "RAG, retrieve only",
+      "Context relevance và coverage"
+     ],
+     [
+      "RAG, retrieve and generate",
+      "Faithfulness, correctness"
+     ],
+     [
+      "Bring your own responses",
+      "Model được host ở bất kỳ đâu"
+     ]
+    ]
+   },
+   "exam": "So sánh các job cạnh nhau để quyết định model ứng viên có tốt hơn model hiện tại không."
+  },
+  {
+   "heading": "AI evaluation như một cổng của pipeline",
+   "points": [
+    "Bước 1 - Change: model, prompt hoặc knowledge base mới.",
+    "Bước 2 - Evaluate: cùng test set, cùng metrics.",
+    "Bước 3 - Compare: ứng viên so với baseline.",
+    "Bước 4 - Promote hoặc dừng: ngưỡng (threshold) quyết định."
+   ],
+   "exam": "Coi thay đổi prompt hoặc model như code: test với một bộ cố định trước khi release."
+  },
+  {
+   "heading": "Đọc đề: từ khoá → công cụ",
+   "table": {
+    "head": [
+     "Khi đề nói",
+     "Đang test"
+    ],
+    "rows": [
+     [
+      "CVE mới ở image cũ, thư viện ngôn ngữ",
+      "ECR enhanced scanning"
+     ],
+     [
+      "Fail build trước khi image được push",
+      "Inspector SBOM scan trong CodeBuild"
+     ],
+     [
+      "Findings trên pull request của developer",
+      "Inspector code security"
+     ],
+     [
+      "Chỉ chạy image do pipeline của mình build",
+      "Signing cộng admission verification"
+     ],
+     [
+      "Model/prompt mới có tốt bằng không?",
+      "Bedrock Evaluations so với baseline"
+     ],
+     [
+      "Model host ngoài Bedrock",
+      "Bring your own inference responses"
+     ]
+    ]
+   },
+   "exam": "Quét để an toàn, ký để chứng minh nguồn gốc, đánh giá để đảm bảo chất lượng."
+  },
+  {
+   "heading": "Scenario: quét image và SBOM",
+   "points": [
+    "400 image trong ECR (Python, Java), basic scanning chạy khi push; một lỗ hổng thư viện critical công bố tháng trước chưa bao giờ được báo với image push trước đó: bật **ECR enhanced scanning với continuous scanning**. Quét tay hằng tuần, rebuild mỗi đêm là tốn kém và không báo findings; GuardDuty Runtime Monitoring phát hiện mối đe doạ lúc chạy, không phải CVE gói.",
+    "Chặn image có lỗ hổng critical ngay ở stage CodeBuild, trước khi tới ECR, dùng cùng dữ liệu lỗ hổng mà Inspector dùng: trong CodeBuild **tạo SBOM bằng Inspector SBOM generator, quét bằng Inspector ScanSbom API và fail khi có critical**. Macie tìm dữ liệu nhạy cảm không phải CVE; enhanced scanning chạy sau khi image đã vào ECR; Security Hub CSPM kiểm tra cấu hình, không phải nội dung image."
+   ]
+  },
+  {
+   "heading": "Scenario: code security và sign/verify",
+   "points": [
+    "Developer dùng GitHub; cần báo lỗi code, dependency dễ tổn thương và sai cấu hình Terraform trên từng repository trước khi merge, kèm tầm nhìn toàn tổ chức: **Amazon Inspector code security tích hợp GitHub** (SAST, SCA, IaC). AWS Config đánh giá resource đã deploy chứ không phải source; ECR scanning chỉ cho image sau build; GuardDuty là threat detection.",
+    "EKS chỉ được chạy image do pipeline của mình build và push, đã có người deploy image kéo thẳng từ registry công khai; cần đảm bảo mật mã với signing key do AWS quản lý: **ECR managed signing với AWS Signer profile** và **admission controller trên EKS xác minh chữ ký bằng Notation**. Tag immutability chỉ chặn ghi đè tag; enhanced scanning tìm CVE chứ không chứng minh provenance; giới hạn quyền push ECR không chặn image đến từ registry khác."
+   ]
+  },
+  {
+   "heading": "Scenario: đánh giá AI làm cổng release",
+   "points": [
+    "Trợ lý hướng dẫn lâm sàng chạy trên Bedrock knowledge base; prompt, model, tài liệu đổi mỗi vài tuần, một thay đổi làm tăng câu trả lời không có căn cứ; mỗi thay đổi phải chứng minh không tệ hơn production: thêm vào pipeline một **Bedrock RAG evaluation job trên test set cố định, so sánh faithfulness và correctness với baseline production**. Guardrail lọc lúc runtime nhưng không so sánh release; xem 5 câu trả lời là quá ít; alarm latency đo tốc độ chứ không phải chất lượng.",
+    "Model open-weight đã fine-tune chạy trên endpoint SageMaker AI, muốn chấm bằng cùng metric LLM-as-a-judge như model Bedrock, không có kế hoạch chuyển sang Bedrock: dùng **Bedrock Evaluations với bring-your-own inference responses** từ model SageMaker trong prompt dataset. Viết judge riêng trên EC2 là dựng lại tính năng có sẵn với metric khác; import model vào Bedrock là migration đã bị loại; chỉ human evaluation thì chậm và khác metric."
+   ]
+  }
+ ],
+ "flow": {
+  "title": "Ký và xác minh image từ build tới runtime",
+  "steps": [
+   {
+    "title": "Build và quét",
+    "text": "CodeBuild build image, tạo SBOM, quét bằng Inspector và fail nếu có lỗ hổng critical.",
+    "icon": "AWS-CodeBuild",
+    "zone": "CI"
+   },
+   {
+    "title": "Push và ký",
+    "text": "Push lên ECR; managed signing rule dùng AWS Signer profile để ký image.",
+    "icon": "AWS-Signer",
+    "zone": "Registry"
+   },
+   {
+    "title": "Quét liên tục",
+    "text": "ECR enhanced scanning (Inspector) rescan khi có CVE mới.",
+    "icon": "Amazon-Inspector",
+    "zone": "Registry"
+   },
+   {
+    "title": "Xác minh khi chạy",
+    "text": "Admission controller trên EKS (Notation với Kyverno hoặc Ratify) chỉ cho image có chữ ký hợp lệ.",
+    "icon": "Amazon-Elastic-Kubernetes-Service",
+    "zone": "Runtime"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một công ty y tế có 400 image container trong ECR (Python và Java), basic scanning chạy khi push. Security phát hiện một lỗ hổng thư viện critical công bố tháng trước chưa bao giờ được báo cáo cho các image push trước đó.",
+  "answer": "Bật ECR enhanced scanning với continuous scanning (Amazon Inspector).",
+  "why": "Basic scanning chỉ quét package hệ điều hành lúc push và không quét lại khi có CVE mới. Enhanced scanning bao phủ thư viện ngôn ngữ và rescan liên tục. Quét tay/rebuild hằng đêm tốn kém và không báo findings; GuardDuty Runtime Monitoring phát hiện mối đe doạ runtime chứ không phải CVE của package."
+ },
+ "traps": [
+  "Basic scanning chỉ quét package OS, không rescan khi có CVE mới; thư viện ngôn ngữ hay CVE sau khi push cần enhanced scanning.",
+  "Quét không chứng minh nguồn gốc: image sạch vẫn có thể không do pipeline của bạn build. Cần signing và admission verification.",
+  "ECR tag immutability chỉ ngăn ghi đè tag, không chặn image từ registry khác.",
+  "Guardrail và alarm latency không thay cho evaluation job so sánh với baseline trước release.",
+  "Model host ngoài Bedrock vẫn dùng được Bedrock Evaluations qua bring-your-own inference responses, không cần import model."
+ ],
+ "flashcards": [
+  {
+   "q": "Dịch vụ nào quét code, dependency và IaC trên GitHub/GitLab?",
+   "a": "Amazon Inspector code security (SAST, SCA, IaC), GA tháng 6/2025."
+  },
+  {
+   "q": "Làm sao fail build ngay ở CodeBuild trước khi image vào ECR, dùng dữ liệu của Inspector?",
+   "a": "Tạo SBOM bằng Inspector SBOM generator rồi quét bằng ScanSbom API, fail khi có critical."
+  },
+  {
+   "q": "ECR basic và enhanced scanning khác nhau điểm cốt lõi nào?",
+   "a": "Basic: package OS, khi push, không rescan. Enhanced (Inspector): OS + thư viện ngôn ngữ, rescan liên tục khi có CVE mới."
+  },
+  {
+   "q": "Ký image trong ECR dùng gì?",
+   "a": "ECR managed signing rule với AWS Signer signing profile."
+  },
+  {
+   "q": "Xác minh chữ ký image trên EKS bằng gì?",
+   "a": "Admission controller: Notation với Kyverno hoặc Ratify."
+  },
+  {
+   "q": "Bảo đảm chỉ code đã ký chạy trên Lambda?",
+   "a": "Lambda code signing config ở enforce mode."
+  },
+  {
+   "q": "Quét và ký khác nhau thế nào?",
+   "a": "Quét nói artefact an toàn; ký nói artefact đến từ pipeline của bạn (provenance)."
+  },
+  {
+   "q": "Các loại đánh giá của Bedrock Evaluations?",
+   "a": "Programmatic, LLM as a judge, human, RAG (retrieve only / retrieve and generate), bring your own responses."
+  },
+  {
+   "q": "Metric của RAG retrieve-and-generate evaluation?",
+   "a": "Faithfulness và correctness (retrieve-only đo context relevance và coverage)."
+  },
+  {
+   "q": "Đánh giá model host trên SageMaker bằng metric LLM-as-a-judge của Bedrock?",
+   "a": "Bedrock Evaluations với bring-your-own inference responses."
+  },
+  {
+   "q": "AI evaluation làm cổng release gồm những bước nào?",
+   "a": "Change, evaluate trên cùng test set, compare với baseline, promote hoặc dừng theo threshold."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Công ty có 400 image trong ECR, chủ yếu dịch vụ Python và Java, đang dùng basic scanning khi push. Họ phát hiện một lỗ hổng thư viện critical công bố tháng trước chưa từng được báo cáo cho image push trước đó. Nên thay đổi gì?",
+   "options": [
+    "Quét lại tất cả image bằng tay mỗi tuần",
+    "Bật ECR enhanced scanning với continuous scanning",
+    "Bật Amazon GuardDuty Runtime Monitoring",
+    "Rebuild tất cả image mỗi đêm"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Enhanced scanning (Inspector) bao phủ thư viện ngôn ngữ và rescan khi có CVE mới. Quét tay/rebuild đêm tốn kém và không tạo findings; GuardDuty Runtime Monitoring phát hiện mối đe doạ runtime, không phải CVE gói."
+  },
+  {
+   "q": "Công ty muốn chặn image có lỗ hổng critical ở stage CodeBuild, trước khi chúng vào ECR, và phải dùng cùng dữ liệu lỗ hổng mà Inspector dùng cho workload đang chạy. Nên triển khai gì?",
+   "options": [
+    "Trong CodeBuild tạo SBOM bằng Inspector SBOM generator, quét bằng Inspector ScanSbom API và fail khi có finding critical",
+    "Bật Amazon Macie trên artefact bucket",
+    "Dựa vào ECR enhanced scanning sau khi push",
+    "Một control Security Hub CSPM"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "SBOM scan trong build dừng image trước registry và dùng dữ liệu của Inspector. Macie tìm dữ liệu nhạy cảm; enhanced scanning chạy sau khi image đã ở ECR; CSPM kiểm tra cấu hình chứ không phải nội dung image."
+  },
+  {
+   "q": "Developer dùng GitHub. Security muốn báo lỗi code, dependency dễ tổn thương và sai cấu hình Terraform trên từng repository để developer thấy trước khi merge, đồng thời có tầm nhìn toàn tổ chức. Nên dùng service nào?",
+   "options": [
+    "AWS Config với conformance packs",
+    "Amazon GuardDuty",
+    "ECR enhanced scanning",
+    "Amazon Inspector code security tích hợp với GitHub"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Inspector code security làm SAST, SCA, IaC trên repository và gom findings tập trung. Config đánh giá resource đã deploy; GuardDuty là phát hiện mối đe doạ; ECR scanning chỉ cho image sau build."
+  },
+  {
+   "q": "Các EKS cluster chỉ được chạy image do pipeline của công ty build và push. Một kỹ sư vừa deploy image kéo thẳng từ registry công khai. Security muốn đảm bảo mật mã, với signing key do AWS quản lý. Nên triển khai gì?",
+   "options": [
+    "ECR tag immutability",
+    "ECR enhanced scanning",
+    "IAM policy giới hạn ai được push lên ECR",
+    "ECR managed signing với AWS Signer profile và admission controller trên EKS xác minh chữ ký bằng Notation"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Ký khi push và xác minh khi admission thì image không ký bị từ chối. Tag immutability chặn ghi đè tag, scanning tìm CVE, quyền push không chặn image đến từ registry khác."
+  },
+  {
+   "q": "Trợ lý hướng dẫn lâm sàng chạy trên Bedrock knowledge base. Các team đổi prompt, model và tài liệu vài tuần một lần, và một thay đổi làm tăng câu trả lời không có căn cứ. Mỗi thay đổi giờ phải chứng minh không tệ hơn production trước khi release. Nên thêm gì vào pipeline?",
+   "options": [
+    "Bedrock guardrail với contextual grounding",
+    "Con người xem xét 5 câu trả lời mỗi release",
+    "Bedrock RAG evaluation job trên test set cố định, so sánh faithfulness và correctness với baseline production",
+    "CloudWatch alarm cho latency"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Evaluation job so điểm từng thay đổi với baseline trước khi release. Guardrail lọc ở runtime chứ không so sánh release; 5 câu quá ít để thấy regression; latency đo tốc độ chứ không phải chất lượng."
+  }
+ ]
+}

@@ -1,0 +1,404 @@
+{
+ "id": "46",
+ "domain": 5,
+ "task": "5.3",
+ "title": "User Experience Monitoring and SLOs",
+ "titleVi": "Giám sát trải nghiệm người dùng và SLO",
+ "core": "Đo trải nghiệm thực của người dùng, đánh giá nó so với một mục tiêu (SLO), và chỉ cảnh báo khi error budget đang cháy nhanh, không phải mọi gai nhọn nhỏ. Khi đã biết cách sửa thì cho sửa tự động.",
+ "services": [
+  "Amazon-CloudWatch",
+  "AWS-Systems-Manager",
+  "Amazon-EventBridge",
+  "AWS-Lambda",
+  "Amazon-Simple-Notification-Service",
+  "Amazon-EC2-Auto-Scaling"
+ ],
+ "sections": [
+  {
+   "heading": "Nhìn từ phía người dùng: 4 công cụ",
+   "body": "Mỗi công cụ đo một lớp khác nhau. Câu phân biệt quan trọng nhất: **Synthetics hoạt động khi không có người dùng**, còn **RUM cần có người dùng thật**.",
+   "table": {
+    "head": [
+     "Công cụ",
+     "Đo gì",
+     "Mạnh nhất ở"
+    ],
+    "rows": [
+     [
+      "CloudWatch Synthetics",
+      "Canary có script chạy theo lịch",
+      "Phát hiện hỏng trước khi người dùng biết"
+     ],
+     [
+      "CloudWatch RUM",
+      "Phiên trình duyệt/mobile thật",
+      "Thời gian tải và lỗi thực tế theo địa lý"
+     ],
+     [
+      "Application Signals",
+      "Operation và dependency của service",
+      "Latency, fault và SLO cho từng service"
+     ],
+     [
+      "Internet Monitor",
+      "Đường đi Internet tới ứng dụng",
+      "Vấn đề của nhà cung cấp mạng / vị trí"
+     ]
+    ]
+   },
+   "exam": "Synthetics works with no users; RUM needs them."
+  },
+  {
+   "heading": "Synthetics hay RUM?",
+   "body": "Đây là cặp dễ nhầm nhất của module. Hai bên bổ sung cho nhau chứ không thay thế nhau.",
+   "table": {
+    "head": [
+     "",
+     "Synthetics canaries",
+     "Real User Monitoring (RUM)"
+    ],
+    "rows": [
+     [
+      "Ai chạy",
+      "Người dùng mô phỏng",
+      "Người dùng thật"
+     ],
+     [
+      "Tần suất",
+      "Mỗi vài phút, bất kể giờ nào",
+      "Mỗi phiên thật"
+     ],
+     [
+      "Nội dung",
+      "Hành trình có script, ảnh chụp màn hình",
+      "Trình duyệt, thiết bị, quốc gia"
+     ],
+     [
+      "Cho biết",
+      "Hỏng lúc 3 giờ sáng",
+      "Web vitals, lỗi JavaScript"
+     ],
+     [
+      "Điểm yếu",
+      "Luôn đi một đường giống nhau",
+      "Im lặng khi không ai truy cập"
+     ]
+    ]
+   },
+   "exam": "Biết trước khi người dùng nhận ra, kể cả giờ vắng: Synthetics. Người dùng thật thấy gì theo vùng và thiết bị: RUM."
+  },
+  {
+   "heading": "Các khối xây dựng của SLO",
+   "body": "SLO trong **Application Signals** gồm SLI, mục tiêu đạt được, error budget và burn rate. Hai kiểu SLI: dựa trên khoảng thời gian (period-based) và dựa trên request (request-based).",
+   "table": {
+    "head": [
+     "Thuật ngữ",
+     "Ý nghĩa"
+    ],
+    "rows": [
+     [
+      "SLI",
+      "Thước đo: availability hoặc latency"
+     ],
+     [
+      "Attainment goal",
+      "Mục tiêu, ví dụ 99,9% trong 28 ngày"
+     ],
+     [
+      "Error budget",
+      "Mức lỗi mà mục tiêu cho phép"
+     ],
+     [
+      "Burn rate",
+      "Tốc độ tiêu hao budget"
+     ],
+     [
+      "Period-based SLI",
+      "Mỗi phút được tính là healthy hoặc unhealthy"
+     ],
+     [
+      "Request-based SLI",
+      "Số request tốt trên tổng số request"
+     ]
+    ]
+   },
+   "exam": "Burn rate above 1 means the goal will be missed if nothing changes."
+  },
+  {
+   "heading": "Cảnh báo theo burn rate",
+   "body": "Thay vì báo động mỗi lần có lỗi, ghép **hai cửa sổ**: cửa sổ dài (vd 1 giờ, burn cao) xác nhận budget bị mất thật; cửa sổ ngắn (bằng 1/12, tức 5 phút) xác nhận nó **vẫn đang xảy ra**. Hai alarm gộp bằng **composite alarm**, cả hai cùng ALARM mới gọi người (page).",
+   "points": [
+    "Long window: ví dụ 1 giờ, burn rate cao",
+    "Short window: một phần mười hai của cửa sổ dài, tức 5 phút",
+    "Composite alarm: cả hai cùng ở trạng thái alarm",
+    "Chỉ page khi sự cố còn đang diễn ra, tránh báo động cho chuyện đã qua"
+   ],
+   "exam": "Pair a long and a short window so pages fire for real, ongoing budget loss."
+  },
+  {
+   "heading": "Từ alarm đến hành động",
+   "body": "Alarm của CloudWatch có thể kích hoạt nhiều loại action. Với sự cố có cách sửa đã biết, hãy cho **SSM Automation** tự chạy.",
+   "table": {
+    "head": [
+     "Alarm action",
+     "Kết quả"
+    ],
+    "rows": [
+     [
+      "SNS topic",
+      "Thông báo người hoặc hệ thống"
+     ],
+     [
+      "Systems Manager OpsItem",
+      "Theo dõi và review trong OpsCenter"
+     ],
+     [
+      "EventBridge rule",
+      "Khởi chạy SSM Automation runbook"
+     ],
+     [
+      "Auto Scaling hoặc EC2 action",
+      "Scale, stop, reboot hoặc recover"
+     ],
+     [
+      "Lambda function",
+      "Chạy remediation tùy biến"
+     ]
+    ]
+   },
+   "exam": "Known fix for a known alarm: run it automatically with SSM Automation."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Khi đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Hỏng ban đêm, khách hàng mới phát hiện",
+      "Synthetics canary"
+     ],
+     [
+      "Chậm với một số người dùng ở vài quốc gia",
+      "CloudWatch RUM"
+     ],
+     [
+      "Cảnh báo theo mục tiêu, không theo từng gai",
+      "SLO với burn-rate alarm"
+     ],
+     [
+      "Bảo trì bị tính vào SLO",
+      "Exclusion windows"
+     ],
+     [
+      "Traffic thấp, một lỗi làm hỏng cả phút",
+      "Request-based SLI"
+     ],
+     [
+      "Có cách sửa biết trước, muốn chạy tự động",
+      "Alarm tới SSM Automation"
+     ]
+    ]
+   },
+   "exam": "Measure the user, judge against the objective, act automatically."
+  },
+  {
+   "heading": "Tình huống 1-2: canary vs RUM",
+   "body": "**Booking flow hỏng lúc 03:00, khách báo lúc 08:00**, traffic ban đêm rất thấp, cần kiểm tra toàn bộ hành trình mỗi 5 phút: chọn **Synthetics canary** có script hành trình + alarm trên success metric. RUM cần người dùng thật; Route 53 health check chỉ kiểm tra trang chủ; metric filter chỉ thấy lỗi mà app ghi log và cần traffic.",
+   "points": [
+    "Canary ở eu-west-1 nhanh nhưng khách ở Brazil/India chậm trên mobile: thêm **CloudWatch RUM** (web client) để lấy load time và lỗi JS theo quốc gia, trình duyệt, thiết bị.",
+    "Thêm canary cùng Region = cùng trình duyệt, không phải người dùng thật.",
+    "X-Ray chỉ đo phía back end; ALB access logs chỉ đo thời gian server, không thấy render hay lỗi JS."
+   ],
+   "exam": "Catch breakage when nobody is using the site: a Synthetics canary. What real users see, by place and device: RUM."
+  },
+  {
+   "heading": "Tình huống 3-5: SLO trong thực tế",
+   "points": [
+    "**Cam kết 99,9% trên 28 ngày, alarm 5xx tĩnh làm on-call bị page nhiều lần mỗi đêm**: dùng Application Signals SLO + burn-rate alarm (cửa sổ dài và ngắn) gộp bằng composite alarm. Anomaly detection chỉ nói bất thường, không nói cam kết bị đe dọa; nâng ngưỡng là tùy tiện và có thể che sự cố thật; dashboard không cảnh báo.",
+    "**Bảo trì định kỳ Chủ nhật 02:00-02:30 ăn error budget mỗi tuần dù hợp đồng loại trừ**: thêm **recurring exclusion window** vào SLO. Hạ mục tiêu làm sai cam kết; tắt alarm thủ công thì budget vẫn bị tính; xóa và tạo lại SLO mất lịch sử.",
+    "**API đối tác ~20 request/phút ban đêm, period-based SLI: một request lỗi làm cả phút unhealthy**: chuyển sang **request-based SLI** (request tốt / tổng). Kéo dài period làm một lỗi hỏng cả 5 phút; latency SLI đo thứ khác; loại trừ ban đêm là giấu lỗi thật."
+   ],
+   "exam": "Alert when the promise is at risk, not on every spike: SLO burn-rate alarms. Low or uneven traffic: request-based SLI."
+  },
+  {
+   "heading": "Tình huống 6: lặp lại một cách sửa thủ công",
+   "body": "EC2 batch server hay đầy ổ tạm; kỹ sư bị page, SSH vào, chạy cùng một lệnh dọn dẹp. Giải pháp: **alarm disk-usage tạo Systems Manager OpsItem**, đồng thời **EventBridge rule trên alarm** chạy **SSM Automation runbook** để dọn. Mỗi lần xảy ra đều có bản ghi trong OpsCenter để review.",
+   "points": [
+    "Email SNS cho cả team: vẫn thủ công và ồn hơn",
+    "Thay instance mỗi đêm: làm gián đoạn batch và bỏ qua nguyên nhân kích hoạt",
+    "Tăng gấp đôi volume: chỉ trì hoãn cùng một vấn đề"
+   ],
+   "exam": "Known fix, run automatically, with a record: alarm to SSM Automation and OpsItem."
+  },
+  {
+   "heading": "Ghi nhớ của module",
+   "points": [
+    "Synthetics trước khi người dùng nhận ra; RUM cho thứ người dùng thật thấy.",
+    "SLO trong Application Signals: SLI, mục tiêu, error budget.",
+    "Burn-rate alarm: cửa sổ dài + ngắn, gộp bằng composite alarm.",
+    "Exclusion window cho bảo trì; request-based SLI cho traffic thấp.",
+    "Alarm tới SSM Automation cho các lỗi đã biết cách sửa."
+   ],
+   "exam": "Measure the user, judge against the objective, act automatically."
+  }
+ ],
+ "flow": {
+  "title": "Cảnh báo burn rate rồi tự sửa",
+  "steps": [
+   {
+    "title": "Long window",
+    "text": "Alarm burn rate cửa sổ dài (vd 1 giờ) xác nhận error budget đang bị tiêu hao nhanh.",
+    "icon": "Amazon-CloudWatch",
+    "zone": "Application Signals"
+   },
+   {
+    "title": "Short window",
+    "text": "Alarm cửa sổ ngắn bằng 1/12 (5 phút) xác nhận sự cố vẫn đang xảy ra.",
+    "icon": "Amazon-CloudWatch",
+    "zone": "Application Signals"
+   },
+   {
+    "title": "Composite alarm",
+    "text": "Cả hai cùng ở trạng thái alarm mới kích hoạt; loại bỏ báo động giả do gai ngắn.",
+    "icon": "Amazon-CloudWatch",
+    "zone": "CloudWatch"
+   },
+   {
+    "title": "Page / Notify",
+    "text": "SNS gọi on-call, đồng thời tạo OpsItem để theo dõi.",
+    "icon": "Amazon-Simple-Notification-Service",
+    "zone": "Hành động"
+   },
+   {
+    "title": "Auto-remediate",
+    "text": "EventBridge rule khởi chạy SSM Automation runbook nếu cách sửa đã biết.",
+    "icon": "AWS-Systems-Manager",
+    "zone": "Hành động"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một công ty du lịch cam kết 99,9% availability cho search API trong 28 ngày lăn. Alarm tĩnh 'có phút nào trả 5xx' page on-call nhiều lần mỗi đêm vì các gai ngắn. Mỗi Chủ nhật 02:00-02:30 API bảo trì có báo trước và hợp đồng loại trừ khoảng này. Đội muốn chỉ bị page khi cam kết thật sự có nguy cơ bị vi phạm.",
+  "answer": "Tạo Application Signals SLO cho search API với recurring exclusion window cho khung bảo trì Chủ nhật, thêm burn-rate alarm cửa sổ dài và ngắn, gộp bằng composite alarm để page.",
+  "why": "SLO + burn rate đo đúng điều quan trọng (budget đang cháy), cửa sổ ngắn đảm bảo sự cố còn diễn ra. Exclusion window loại 30 phút bảo trì khỏi phép đo mà không phải tắt alarm thủ công. Anomaly detection chỉ cho biết 'bất thường' chứ không phải 'cam kết bị đe dọa'; nâng ngưỡng tĩnh là tùy tiện và có thể che sự cố thật; dashboard xem mỗi sáng thì không cảnh báo gì."
+ },
+ "traps": [
+  "RUM không phát hiện được lỗi lúc 3 giờ sáng nếu không ai truy cập: dùng Synthetics.",
+  "Thêm canary ở cùng Region không phản ánh người dùng ở Brazil hay India: cần RUM.",
+  "Anomaly detection không đồng nghĩa với 'SLO bị đe dọa': 'unusual' khác 'at risk'.",
+  "Hạ mục tiêu hoặc tắt alarm tay để né bảo trì là sai: dùng exclusion window.",
+  "Traffic thấp với period-based SLI làm số liệu sai lệch: chuyển sang request-based SLI."
+ ],
+ "flashcards": [
+  {
+   "q": "Synthetics hay RUM khi cần phát hiện lỗi lúc 3 giờ sáng, gần như không có ai truy cập?",
+   "a": "CloudWatch Synthetics canary: chạy theo lịch với người dùng mô phỏng. RUM cần người dùng thật nên im lặng khi vắng khách."
+  },
+  {
+   "q": "Cần số liệu load time và lỗi JavaScript theo quốc gia, trình duyệt, thiết bị của người dùng thật?",
+   "a": "CloudWatch RUM (thêm web client vào site)."
+  },
+  {
+   "q": "Application Signals dùng để làm gì?",
+   "a": "Theo dõi operation và dependency của service: latency, fault và tạo SLO cho từng service."
+  },
+  {
+   "q": "Internet Monitor đo gì?",
+   "a": "Các đường đi Internet tới ứng dụng: phát hiện vấn đề ở nhà cung cấp mạng hoặc vị trí địa lý."
+  },
+  {
+   "q": "Error budget là gì, burn rate là gì?",
+   "a": "Error budget: mức lỗi mà mục tiêu cho phép (vd 99,9% cho phép 0,1%). Burn rate: tốc độ tiêu hao budget; trên 1 nghĩa là sẽ trượt mục tiêu nếu không đổi gì."
+  },
+  {
+   "q": "Mẫu cảnh báo burn rate chuẩn?",
+   "a": "Một alarm cửa sổ dài (vd 1 giờ) + một alarm cửa sổ ngắn (1/12, tức 5 phút), gộp bằng composite alarm, chỉ page khi cả hai cùng alarm."
+  },
+  {
+   "q": "Period-based và request-based SLI khác nhau thế nào, và khi nào chọn request-based?",
+   "a": "Period-based: mỗi phút healthy/unhealthy. Request-based: request tốt / tổng request. Chọn request-based khi traffic thấp hoặc không đều."
+  },
+  {
+   "q": "Bảo trì có kế hoạch, hợp đồng loại trừ, nhưng đang ăn error budget: làm gì?",
+   "a": "Thêm recurring exclusion window vào SLO."
+  },
+  {
+   "q": "Alarm CloudWatch có thể kích hoạt những action nào?",
+   "a": "SNS topic, Systems Manager OpsItem, EventBridge rule (khởi chạy SSM Automation), Auto Scaling/EC2 action, Lambda function."
+  },
+  {
+   "q": "Lỗi lặp lại với cách sửa thủ công đã biết, cần chạy tự động và có bản ghi từng lần?",
+   "a": "Alarm tạo OpsItem + EventBridge rule khởi chạy SSM Automation runbook."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Một ngân hàng online có luồng chuyển khoản nhiều bước. Sau một lần deploy, luồng hỏng lúc 02:00 và khách báo lúc 07:30; ban đêm gần như không có traffic. Đội muốn kiểm tra toàn bộ hành trình mỗi 5 phút suốt 24 giờ và có alarm khi thất bại. Nên triển khai gì?",
+   "options": [
+    "CloudWatch RUM trên các trang chuyển khoản",
+    "CloudWatch Synthetics canary có script cho cả hành trình, alarm trên success metric",
+    "Route 53 health check trên trang chủ",
+    "Metric filter trên log lỗi của ứng dụng"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Canary chạy theo lịch kể cả khi không có người dùng và kiểm tra cả hành trình. RUM cần người dùng thật; health check trang chủ có thể vẫn xanh khi luồng chuyển khoản hỏng; metric filter chỉ thấy lỗi mà ứng dụng có ghi log và cần có traffic."
+  },
+  {
+   "q": "Các canary ở eu-west-1 cho thấy trang tải nhanh, nhưng khách ở Brazil và India phàn nàn site chậm trên điện thoại. Đội cần thời gian tải trang và lỗi JavaScript thực tế theo quốc gia, trình duyệt và thiết bị. Nên bổ sung gì?",
+   "options": [
+    "Thêm nhiều canary ở eu-west-1",
+    "X-Ray tracing cho back end",
+    "CloudWatch RUM với web client trên site",
+    "ALB access logs"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "RUM thu phiên thật của trình duyệt kèm quốc gia, trình duyệt, thiết bị, load time và lỗi JS. Canary thêm vào cùng Region vẫn không phải người dùng thật; X-Ray chỉ thấy back end; ALB logs chỉ có thời gian server, không có render hay lỗi JS."
+  },
+  {
+   "q": "Một service cam kết 99,9% availability trên 28 ngày lăn. Alarm tĩnh cho mỗi phút có 5xx liên tục page on-call vì các gai ngắn. Đội chỉ muốn page khi cam kết thực sự có nguy cơ. Giải pháp nào phù hợp nhất?",
+   "options": [
+    "Anomaly detection trên số lượng 5xx",
+    "Nâng ngưỡng tĩnh cho đến khi hết bị page",
+    "Dashboard xem mỗi sáng",
+    "Application Signals SLO với burn-rate alarm cửa sổ dài và ngắn, gộp bằng composite alarm"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Burn-rate alarm đo tốc độ tiêu hao error budget; cửa sổ dài xác nhận mất budget thật, cửa sổ ngắn xác nhận còn đang xảy ra, composite alarm gộp hai bên. Anomaly detection chỉ báo bất thường; ngưỡng cao hơn là tùy tiện; dashboard không cảnh báo."
+  },
+  {
+   "q": "API đối tác nhận khoảng 20 request/phút vào ban đêm. Với SLI availability dựa trên period, một request lỗi biến cả phút thành unhealthy nên attainment ban đêm trông tệ hơn nhiều so với tỷ lệ request lỗi thực. Nên thay đổi gì?",
+   "options": [
+    "Dùng request-based SLI đếm request tốt trên tổng request",
+    "Chuyển sang SLI latency",
+    "Kéo dài period lên 5 phút",
+    "Loại trừ ban đêm khỏi SLO"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Request-based SLI phản ánh đúng tỷ lệ lỗi khi traffic thấp. Period 5 phút làm một lỗi hỏng cả 5 phút; latency là thước đo khác; loại trừ ban đêm giấu lỗi thật khỏi mục tiêu."
+  },
+  {
+   "q": "Các EC2 batch server thường xuyên đầy volume tạm; mỗi lần một kỹ sư bị page, đăng nhập, chạy cùng bộ lệnh dọn dẹp. Đội muốn việc dọn chạy tự động và lưu lại từng lần xảy ra để review. Chọn giải pháp nào?",
+   "options": [
+    "Alarm dung lượng ổ đĩa gửi email SNS cho cả team",
+    "Thay toàn bộ instance mỗi đêm",
+    "Alarm tạo Systems Manager OpsItem, EventBridge rule trên alarm khởi chạy SSM Automation runbook dọn dẹp",
+    "Tăng gấp đôi kích thước volume"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "OpsItem ghi lại mỗi lần xảy ra và EventBridge + SSM Automation tự chạy cách sửa đã biết. Email vẫn thủ công, thay instance gián đoạn batch và không xử lý nguyên nhân kích hoạt, tăng volume chỉ trì hoãn."
+  }
+ ]
+}

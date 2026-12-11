@@ -1,0 +1,398 @@
+{
+ "id": "47",
+ "domain": 5,
+ "task": "5.3",
+ "title": "AI/ML Observability and Model Drift",
+ "titleVi": "Quan sát AI/ML và model drift",
+ "core": "Một model có thể vẫn chạy, vẫn nhanh nhưng trả lời sai. Phải đo chất lượng của nó (đầu vào, đầu ra, công bằng, chi phí) vì không có error code nào báo điều đó, và phải trace từng bước mà agent thực hiện.",
+ "services": [
+  "Amazon-SageMaker-AI",
+  "Amazon-Bedrock",
+  "Amazon-Bedrock-AgentCore",
+  "Amazon-CloudWatch",
+  "Amazon-EventBridge"
+ ],
+ "sections": [
+  {
+   "heading": "SageMaker Model Monitor: 4 loại giám sát",
+   "body": "Model Monitor so sánh dữ liệu production với một mốc tham chiếu. Mỗi loại cần một điều kiện đầu vào khác nhau.",
+   "table": {
+    "head": [
+     "Monitor",
+     "Phát hiện",
+     "Cần"
+    ],
+    "rows": [
+     [
+      "Data quality",
+      "Đầu vào lệch khỏi dữ liệu training",
+      "Baseline, data capture"
+     ],
+     [
+      "Model quality",
+      "Accuracy, precision giảm",
+      "Ground truth labels"
+     ],
+     [
+      "Bias drift",
+      "Dự đoán trở nên thiên lệch",
+      "Cấu hình SageMaker Clarify"
+     ],
+     [
+      "Feature attribution drift",
+      "Các feature chi phối kết quả thay đổi",
+      "Baseline của SageMaker Clarify"
+     ]
+    ]
+   },
+   "exam": "Inputs only: data quality. Correctness: model quality, which needs labels."
+  },
+  {
+   "heading": "Cách một drift monitor hoạt động",
+   "body": "Bốn bước: **Baseline** (thống kê từ dữ liệu training), **Capture** (endpoint ghi request và response), **Schedule** (so sánh dữ liệu capture với baseline theo lịch), **Alarm** (CloudWatch, rồi kích hoạt retrain pipeline).",
+   "points": [
+    "Không có baseline thì không có drift: phép so sánh cần một tham chiếu.",
+    "Data quality chỉ nhìn đầu vào; muốn biết model còn đúng không phải có label (ground truth), thường đến muộn và cần merge với prediction đã capture."
+   ],
+   "exam": "No baseline, no drift: the comparison needs a reference."
+  },
+  {
+   "heading": "Quan sát Amazon Bedrock",
+   "table": {
+    "head": [
+     "Tín hiệu",
+     "Nguồn"
+    ],
+    "rows": [
+     [
+      "Invocations, latency, throttles",
+      "CloudWatch runtime metrics"
+     ],
+     [
+      "Input và output tokens",
+      "CloudWatch metrics theo từng model"
+     ],
+     [
+      "Prompt và response đầy đủ",
+      "Model invocation logging (mặc định tắt)"
+     ],
+     [
+      "Chi phí theo ứng dụng",
+      "Application inference profiles kèm tag"
+     ],
+     [
+      "Guardrail can thiệp",
+      "Guardrail metrics và traces"
+     ]
+    ]
+   },
+   "exam": "Token metrics show how much; invocation logs show which prompts."
+  },
+  {
+   "heading": "Trace agent",
+   "body": "Khi hỏi 'vì sao agent làm vậy?', cần trace end-to-end của cả lượt chạy, không chỉ lời gọi model.",
+   "table": {
+    "head": [
+     "Nhu cầu",
+     "Tính năng"
+    ],
+    "rows": [
+     [
+      "Mọi bước của một lượt chạy agent",
+      "CloudWatch generative AI observability"
+     ],
+     [
+      "Lời gọi model, tool, memory, gateway",
+      "AgentCore observability spans"
+     ],
+     [
+      "Strands, LangChain, LangGraph",
+      "OpenTelemetry instrumentation"
+     ],
+     [
+      "Token, latency, lỗi theo agent",
+      "Dashboard dựng sẵn (curated)"
+     ]
+    ]
+   },
+   "exam": "Why did the agent do that? End-to-end trace of the run, not just the model call."
+  },
+  {
+   "heading": "Drift ở model dự đoán và ở ứng dụng LLM",
+   "table": {
+    "head": [
+     "",
+     "Predictive models",
+     "LLM applications"
+    ],
+    "rows": [
+     [
+      "Công cụ",
+      "Model Monitor",
+      "Evaluation trên mẫu production"
+     ],
+     [
+      "Dữ liệu",
+      "Đầu vào dạng bảng và label",
+      "Đầu vào và câu trả lời dạng văn bản tự do"
+     ],
+     [
+      "Cách đo",
+      "Baseline thống kê",
+      "Judge model chấm điểm"
+     ],
+     [
+      "Nguồn",
+      "Ground truth cho accuracy",
+      "Lấy mẫu từ invocation logs"
+     ],
+     [
+      "Xử lý khi drift",
+      "Retrain",
+      "Sửa prompt, model hoặc knowledge base"
+     ]
+    ]
+   },
+   "exam": "LLM answers getting worse with no labels: score sampled production responses with an evaluation job."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Khi đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Đầu vào không còn giống dữ liệu training",
+      "Data quality monitor"
+     ],
+     [
+      "Accuracy giảm, label đến sau",
+      "Model quality monitor"
+     ],
+     [
+      "Dự đoán trở nên bất công với một nhóm",
+      "Bias drift với Clarify"
+     ],
+     [
+      "Ứng dụng nào đốt token",
+      "Invocation logs, inference profiles"
+     ],
+     [
+      "Vì sao agent đi đường đó?",
+      "Generative AI observability traces"
+     ],
+     [
+      "Câu trả lời LLM kém đi, không có label",
+      "Evaluation trên mẫu traffic"
+     ]
+    ]
+   },
+   "exam": "Inputs, correctness, fairness, cost, and the agent's path."
+  },
+  {
+   "heading": "Tình huống 1-2: data quality và model quality",
+   "points": [
+    "**Fraud model trên SageMaker endpoint, đặc trưng giao dịch lệch khỏi dữ liệu training mà không ai được báo**: Model Monitor **data quality** schedule dùng baseline từ dữ liệu training + endpoint data capture + CloudWatch alarm. Retrain hàng tuần là mù và vẫn không cảnh báo; latency alarm không thấy đầu vào lệch; Clarify bias report một lần chỉ nói công bằng tại một thời điểm.",
+    "**Cần biết precision và recall có giảm không, điều tra viên xác nhận gian lận sau ~2 tuần**: Model Monitor **model quality** schedule, merge label của điều tra viên với prediction đã capture. Data quality thứ hai chỉ xem đầu vào; alarm lỗi invocation không bắt được dự đoán sai (sai không phải là lỗi); A/B test so sánh hai model chứ không giám sát một model."
+   ],
+   "exam": "Production inputs drifting from training data: data quality monitor. Is the model still correct, with labels arriving later: model quality monitor."
+  },
+  {
+   "heading": "Tình huống 3: bias drift",
+   "body": "Credit model đã qua review công bằng trước khi ra mắt; cơ quan quản lý nay yêu cầu bằng chứng liên tục rằng tỷ lệ phê duyệt không lệch bất lợi cho người trên 60 tuổi, kết quả ghi theo lịch. Chọn **Model Monitor bias drift schedule dùng SageMaker Clarify, với age làm facet**.",
+   "points": [
+    "Data quality trên feature age: chỉ xem phân phối tuổi, không phải kết quả",
+    "Bỏ age khỏi input: proxy vẫn có thể mang thiên lệch và không tạo bằng chứng",
+    "Review thủ công hàng quý: thưa, không liên tục"
+   ],
+   "exam": "Ongoing evidence that outcomes stay fair to a group: bias drift monitor."
+  },
+  {
+   "heading": "Tình huống 4-5: chi phí Bedrock và trace agent",
+   "points": [
+    "**Bốn ứng dụng dùng chung một Bedrock model, chi tiêu tăng gấp đôi, cần biết ứng dụng nào và prompt nào lớn nhất (hiện chỉ có token metric tổng)**: mỗi ứng dụng một **application inference profile có tag** + bật **model invocation logging** để phân tích kích thước prompt. CloudTrail không có số token hay nội dung prompt; X-Ray chỉ đo thời gian; chia đều hóa đơn là đoán mò.",
+    "**Agent Strands trên Bedrock AgentCore đôi khi gọi sai tool và mất 40 giây**: dùng **CloudWatch generative AI observability** với agent được instrument qua **OpenTelemetry**. Invocation logs chỉ có lời gọi model, không có tool, memory hay timeline; SLO chỉ báo chậm chứ không nói vì sao; CloudTrail là audit API, không phải trace lượt chạy."
+   ],
+   "exam": "Which application and which prompts drive token spend: inference profiles and invocation logs. Every step of an agent run, with timings: generative AI observability traces."
+  },
+  {
+   "heading": "Tình huống 6: LLM drift không có label",
+   "body": "Trợ lý chính sách trả lời từ knowledge base thay đổi hàng tuần; nhân viên thấy câu trả lời mơ hồ hơn sau 3 tháng, không có label cho câu hỏi production. Giải pháp: **mỗi ngày lấy mẫu response từ invocation logs, chấm bằng Bedrock LLM-as-a-judge evaluation**, đẩy điểm lên CloudWatch và đặt alarm.",
+   "points": [
+    "Guardrail chặt hơn: chặn nội dung, không đo chất lượng",
+    "Model Monitor: dành cho đầu vào có cấu trúc và SageMaker endpoint",
+    "Alarm số output token: độ dài không phải chất lượng"
+   ],
+   "exam": "Generative answers drifting, no labels: evaluate sampled production responses."
+  },
+  {
+   "heading": "Ghi nhớ của module",
+   "points": [
+    "Model Monitor: data quality, model quality, bias, attribution.",
+    "Baseline, capture, schedule, alarm, rồi retrain.",
+    "Bedrock: token metrics, invocation logs, inference profiles.",
+    "Generative AI observability trace mọi bước của agent.",
+    "LLM drift: chấm điểm các mẫu lấy từ production bằng judge."
+   ],
+   "exam": "Inputs, correctness, fairness, cost, and the agent's path."
+  }
+ ],
+ "flow": {
+  "title": "Giám sát drift của model trên SageMaker",
+  "steps": [
+   {
+    "title": "Baseline",
+    "text": "Tạo thống kê và ràng buộc từ dữ liệu training làm mốc tham chiếu.",
+    "icon": "Amazon-SageMaker-AI",
+    "zone": "SageMaker"
+   },
+   {
+    "title": "Capture",
+    "text": "Endpoint ghi lại request và response (data capture) vào S3.",
+    "icon": "Amazon-SageMaker-AI",
+    "zone": "SageMaker endpoint"
+   },
+   {
+    "title": "Schedule",
+    "text": "Monitoring schedule so sánh dữ liệu đã capture với baseline (cộng ground truth nếu là model quality).",
+    "icon": "Amazon-SageMaker-AI",
+    "zone": "Model Monitor"
+   },
+   {
+    "title": "Alarm",
+    "text": "Vi phạm được đẩy thành metric CloudWatch và kích hoạt alarm.",
+    "icon": "Amazon-CloudWatch",
+    "zone": "CloudWatch"
+   },
+   {
+    "title": "Retrain",
+    "text": "Alarm qua EventBridge khởi chạy pipeline retrain model.",
+    "icon": "Amazon-EventBridge",
+    "zone": "Automation"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một ngân hàng chạy fraud model trên SageMaker AI endpoint. Sau khi mở thêm nhóm merchant mới, phân phối đặc trưng giao dịch khác hẳn dữ liệu training nhưng không có gì cảnh báo. Điều tra viên xác nhận gian lận khoảng hai tuần sau giao dịch. Đội muốn được báo khi đầu vào production lệch khỏi dữ liệu training, và về sau muốn theo dõi cả precision/recall.",
+  "answer": "Model Monitor data quality schedule với baseline từ dữ liệu training và endpoint data capture, kèm CloudWatch alarm; sau đó bổ sung model quality schedule merge label của điều tra viên với prediction đã capture.",
+  "why": "Data quality so đầu vào live với baseline, đúng yêu cầu 'đầu vào lệch'. Precision/recall cần ground truth nên phải là model quality monitor. Alarm latency không thấy được input drift (dữ liệu lệch vẫn được phục vụ nhanh), retrain hàng tuần là mù và không phát cảnh báo, bias report một lần chỉ đo công bằng tại một thời điểm."
+ },
+ "traps": [
+  "Data quality monitor chỉ nhìn đầu vào; nó không nói model còn đúng hay không (đó là model quality, cần label).",
+  "Dự đoán sai không phải là lỗi: alarm invocation error hay latency không bắt được drift.",
+  "Model invocation logging của Bedrock mặc định tắt; token metrics cho biết bao nhiêu, invocation logs mới cho biết prompt nào.",
+  "Model Monitor dành cho model dự đoán có đầu vào dạng bảng; với LLM không có label dùng evaluation trên mẫu production (LLM-as-a-judge).",
+  "Guardrail chặn nội dung, không đo chất lượng câu trả lời; CloudTrail là audit API, không phải trace của agent."
+ ],
+ "flashcards": [
+  {
+   "q": "Bốn loại giám sát của SageMaker Model Monitor?",
+   "a": "Data quality, model quality, bias drift, feature attribution drift."
+  },
+  {
+   "q": "Model quality monitor cần điều kiện gì mà data quality không cần?",
+   "a": "Ground truth labels (merge với prediction đã capture) để tính accuracy, precision, recall."
+  },
+  {
+   "q": "Bias drift và feature attribution drift của Model Monitor dựa trên dịch vụ nào?",
+   "a": "SageMaker Clarify (cấu hình bias, baseline attribution)."
+  },
+  {
+   "q": "Bốn bước của một drift monitor?",
+   "a": "Baseline từ dữ liệu training, Capture request/response, Schedule so sánh, Alarm CloudWatch rồi retrain pipeline."
+  },
+  {
+   "q": "Vì sao cần baseline?",
+   "a": "Không có mốc tham chiếu thì không có phép so sánh nên không phát hiện được drift."
+  },
+  {
+   "q": "Làm sao biết ứng dụng nào trong số nhiều ứng dụng dùng chung một Bedrock model đang tốn token?",
+   "a": "Mỗi ứng dụng một application inference profile có tag, cộng model invocation logging để xem prompt."
+  },
+  {
+   "q": "Model invocation logging của Bedrock mặc định bật hay tắt?",
+   "a": "Tắt; phải bật để có prompt và response đầy đủ."
+  },
+  {
+   "q": "Cần thấy mọi bước (model call, tool, memory, gateway) của một lượt chạy agent trên AgentCore?",
+   "a": "CloudWatch generative AI observability / AgentCore observability spans, instrument bằng OpenTelemetry."
+  },
+  {
+   "q": "Câu trả lời của app LLM kém dần, không có label. Cách đo?",
+   "a": "Lấy mẫu response từ invocation logs, chấm bằng evaluation job (LLM-as-a-judge), đẩy điểm lên CloudWatch và đặt alarm."
+  },
+  {
+   "q": "Cần bằng chứng liên tục rằng tỷ lệ phê duyệt không lệch bất lợi cho một nhóm tuổi?",
+   "a": "Model Monitor bias drift schedule dùng SageMaker Clarify, với tuổi làm facet."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Một fintech chạy model chấm điểm rủi ro trên SageMaker AI endpoint. Sau khi ra mắt thị trường mới, phân phối các feature đầu vào khác hẳn dữ liệu training nhưng không có cảnh báo nào. Đội muốn được báo khi đầu vào production lệch khỏi dữ liệu training. Nên làm gì?",
+   "options": [
+    "Alarm CloudWatch trên latency của endpoint",
+    "Retrain model mỗi tuần bất kể điều kiện",
+    "Chạy Clarify bias report một lần khi deploy",
+    "Model Monitor data quality schedule với baseline từ dữ liệu training, endpoint data capture và CloudWatch alarm"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Data quality monitor so dữ liệu live đã capture với baseline thống kê của training. Latency không đổi khi đầu vào lệch; retrain mù và không cảnh báo; bias report một lần đo công bằng tại một thời điểm, không phải input drift."
+  },
+  {
+   "q": "Cùng fraud model đó, đầu vào đã được giám sát. Đội cần biết precision và recall có đang giảm không; điều tra viên xác nhận gian lận khoảng hai tuần sau mỗi giao dịch. Nên bổ sung gì?",
+   "options": [
+    "Model Monitor model quality schedule merge label của điều tra viên với prediction đã capture",
+    "Thêm một data quality monitor thứ hai",
+    "Alarm trên số lỗi invocation",
+    "A/B test với model trước đó"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Precision/recall cần ground truth: model quality monitor kết hợp label đến muộn với prediction đã capture. Data quality chỉ xem đầu vào, dự đoán sai không phải là lỗi invocation, A/B test so sánh hai model chứ không giám sát liên tục một model."
+  },
+  {
+   "q": "Bốn ứng dụng dùng chung một Bedrock foundation model. Chi tiêu của model tăng gấp đôi tháng trước; finance muốn biết ứng dụng nào gây ra và prompt nào lớn nhất. Hiện chỉ có token metric tổng hợp trên CloudWatch. Nên làm gì?",
+   "options": [
+    "Đọc CloudTrail management events",
+    "Bật X-Ray tracing cho model",
+    "Chia đều hóa đơn cho bốn ứng dụng",
+    "Cho mỗi ứng dụng một application inference profile có tag và bật model invocation logging để phân tích kích thước prompt"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Application inference profile có tag cho phép quy chi phí/token theo ứng dụng; invocation logging (mặc định tắt) cho prompt và response đầy đủ. CloudTrail không có số token hay nội dung prompt, X-Ray đo thời gian không phải token, chia đều là đoán."
+  },
+  {
+   "q": "Agent chăm sóc khách hàng xây bằng Strands Agents trên Bedrock AgentCore đôi khi gọi sai tool và mất 40 giây để trả lời. Kỹ sư cần thấy từng bước của một lượt chạy: model call, tool call, đọc memory, kèm thời gian. Nên dùng gì?",
+   "options": [
+    "Model invocation logs đứng một mình",
+    "CloudWatch generative AI observability, agent được instrument qua OpenTelemetry",
+    "Application Signals availability SLO",
+    "CloudTrail data events"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Generative AI observability cho trace end-to-end từng bước với timing. Invocation logs chỉ có lời gọi model; SLO cho biết chậm nhưng không nói vì sao; CloudTrail là audit API chứ không phải trace của lượt chạy."
+  },
+  {
+   "q": "Trợ lý chính sách của một công ty trả lời từ một knowledge base đổi hàng tuần. Nhân viên thấy câu trả lời mơ hồ dần sau ba tháng; không có label cho câu hỏi production. Đội muốn đo liên tục chất lượng câu trả lời ở production. Nên làm gì?",
+   "options": [
+    "Siết guardrail Bedrock chặt hơn",
+    "Chạy Model Monitor data quality schedule",
+    "Mỗi ngày lấy mẫu response từ invocation logs, chấm bằng Bedrock LLM-as-a-judge evaluation, đẩy điểm lên CloudWatch với alarm",
+    "Đặt alarm trên số output token"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Không có label thì đánh giá bằng judge model trên mẫu production, theo dõi theo thời gian. Guardrail chặn nội dung chứ không đo chất lượng, Model Monitor dành cho đầu vào có cấu trúc trên SageMaker endpoint, độ dài output không phải chất lượng."
+  }
+ ]
+}

@@ -1,0 +1,383 @@
+{
+ "id": "21",
+ "domain": 2,
+ "task": "2.3",
+ "title": "Centralised Logging and Security Aggregation",
+ "titleVi": "Tập trung log và tổng hợp bảo mật",
+ "core": "Bằng chứng (evidence) phải sống lâu hơn account đã sinh ra nó. Hãy gửi nó tới nơi mà bên tạo ra không với tới được.",
+ "services": [
+  "AWS-CloudTrail",
+  "AWS-Config",
+  "Amazon-CloudWatch",
+  "Amazon-GuardDuty",
+  "Amazon-Security-Lake",
+  "AWS-Security-Hub",
+  "AWS-Resource-Access-Manager",
+  "Amazon-Bedrock"
+ ],
+ "sections": [
+  {
+   "heading": "Stream nào chứa bằng chứng gì",
+   "table": {
+    "head": [
+     "Service",
+     "Ghi lại",
+     "Tập trung bằng"
+    ],
+    "rows": [
+     [
+      "CloudTrail",
+      "Who called which API, when, from where",
+      "Organisation trail tới log archive"
+     ],
+     [
+      "AWS Config",
+      "Cấu hình resource theo thời gian",
+      "Organisation aggregator"
+     ],
+     [
+      "CloudWatch Logs",
+      "Application và service logs",
+      "Centralisation rules"
+     ],
+     [
+      "GuardDuty",
+      "Threat findings từ hoạt động",
+      "Delegated administrator"
+     ],
+     [
+      "Bedrock invocation logs",
+      "Prompts, responses, tokens",
+      "S3 và CloudWatch Logs theo từng Region"
+     ]
+    ]
+   },
+   "exam": "API activity là CloudTrail. Resource trông thế nào là Config. Prompts và responses là invocation logs."
+  },
+  {
+   "heading": "CloudTrail trên toàn organisation",
+   "points": [
+    "**Organisation trail** bao phủ mọi member account; member không dừng hay sửa được.",
+    "Gửi về **log archive account**, kèm **S3 Object Lock** và KMS key.",
+    "Data events (S3 object, Lambda) là phần thêm, phải chọn riêng.",
+    "**CloudTrail Lake** đã đóng cho khách hàng mới từ 31/5/2026; AWS hướng sang CloudWatch.",
+    "Trails, Insights và aggregated events không bị ảnh hưởng."
+   ],
+   "exam": "Nếu đáp án bắt đầu một CloudTrail Lake event data store mới thì đã lỗi thời với khách hàng mới."
+  },
+  {
+   "heading": "Copy log hay chỉ xem?",
+   "body": "Quyết định dựa trên nhu cầu: cần **retention và chống sửa/xoá** thì phải có bản **copy**; chỉ cần một màn hình chung thì **xem tại chỗ** là đủ.",
+   "table": {
+    "head": [
+     "",
+     "Log centralisation rules (CloudWatch)",
+     "Cross-account observability"
+    ],
+    "rows": [
+     [
+      "Cách làm",
+      "Copy vào một account",
+      "View in place"
+     ],
+     [
+      "Thiết lập",
+      "Rules trong management hoặc delegated admin; chọn accounts, OUs hoặc cả organisation",
+      "Monitoring account liên kết tới source accounts"
+     ],
+     [
+      "Dữ liệu",
+      "Copy lúc ingestion, tuỳ chọn backup Region; chỉ log mới, không có lịch sử",
+      "Logs, metrics, traces nằm nguyên tại nguồn"
+     ],
+     [
+      "Kiểm soát",
+      "Bản copy trung tâm nằm ngoài tầm của source admin",
+      "Source admin vẫn kiểm soát retention"
+     ],
+     [
+      "Dùng khi",
+      "Retention và tamper resistance",
+      "Unified dashboards và queries"
+     ]
+    ]
+   },
+   "exam": "Retention và tamper resistance cần một bản copy. Single pane of glass chỉ cần xem."
+  },
+  {
+   "heading": "Amazon Security Lake",
+   "points": [
+    "Chuẩn hoá về **OCSF** (open schema), lưu dạng **Parquet** trong S3 của bạn.",
+    "Nguồn AWS: CloudTrail, VPC Flow Logs, Route 53 resolver, EKS audit, WAF, findings.",
+    "Custom sources từ on-premises, cloud khác và bên thứ ba.",
+    "Subscribers: data access tới objects, hoặc query access qua Lake Formation.",
+    "**Rollup Regions** gộp dữ liệu về một Region, hỗ trợ data residency."
+   ],
+   "exam": "Nhiều định dạng log, một open schema, nhiều consumer gồm cả SIEM: Security Lake."
+  },
+  {
+   "heading": "GuardDuty, Inspector, Security Hub CSPM và Security Hub",
+   "table": {
+    "head": [
+     "Service",
+     "Trả lời câu hỏi"
+    ],
+    "rows": [
+     [
+      "GuardDuty",
+      "Có gì độc hại đang xảy ra không?"
+     ],
+     [
+      "Inspector",
+      "Workload nào có lỗ hổng đã biết?"
+     ],
+     [
+      "Security Hub CSPM",
+      "Resource có cấu hình đúng chuẩn không?"
+     ],
+     [
+      "Security Hub",
+      "Rủi ro nào quan trọng nhất và chúng có thể nối chuỗi thế nào?"
+     ]
+    ]
+   },
+   "body": "**Security Hub** (GA từ 12/2025) tương quan ba service còn lại thành các **exposure** được ưu tiên, kèm attack paths.",
+   "exam": "Muốn một rủi ro ưu tiên duy nhất từ GuardDuty + Inspector + CSPM: Security Hub mới, không phải thêm CSPM standards."
+  },
+  {
+   "heading": "Log các lần gọi AI model (Bedrock invocation logging)",
+   "points": [
+    "Model invocation logging ghi **request, response và token counts** đầy đủ.",
+    "**Mặc định tắt**, cấu hình **theo từng account và từng Region**.",
+    "Đích: S3, CloudWatch Logs, hoặc cả hai, cùng account và Region.",
+    "Dữ liệu lớn hoặc binary trên 100 KB (ví dụ ảnh) chỉ đi vào S3.",
+    "CloudTrail chỉ ghi lời gọi và caller, không ghi prompt hay response."
+   ],
+   "exam": "Audit model được hỏi gì và trả lời gì = invocation logging, bật ở mọi account và Region."
+  },
+  {
+   "heading": "Chia sẻ resource giữa các account",
+   "table": {
+    "head": [
+     "Chia sẻ",
+     "Với",
+     "Qua"
+    ],
+    "rows": [
+     [
+      "Transit gateway, subnets, prefix lists",
+      "Workload accounts",
+      "AWS RAM"
+     ],
+     [
+      "Route 53 resolver rules",
+      "Mọi VPC account",
+      "AWS RAM"
+     ],
+     [
+      "IPAM pools, License Manager configs",
+      "OUs hoặc cả organisation",
+      "AWS RAM"
+     ],
+     [
+      "S3 buckets, KMS keys, SQS queues",
+      "Principals khác",
+      "Resource-based policies"
+     ]
+    ]
+   },
+   "exam": "Share với OU hoặc organisation để account mới tự được bao gồm."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Member admins không được dừng API logging",
+      "Organisation trail"
+     ],
+     [
+      "Copy log từ mọi account, kèm backup",
+      "CloudWatch centralisation rules"
+     ],
+     [
+      "Chuẩn hoá nhiều nguồn log cho SIEM",
+      "Security Lake"
+     ],
+     [
+      "Ưu tiên các rủi ro nối chuỗi giữa nhiều service",
+      "Security Hub"
+     ],
+     [
+      "Audit prompts và responses",
+      "Model invocation logging"
+     ],
+     [
+      "Workload accounts dùng TGW của team network",
+      "AWS RAM share"
+     ]
+    ]
+   },
+   "exam": "Gọi tên bằng chứng trước: API calls, configuration, logs, findings hay prompts. Service sẽ theo sau."
+  }
+ ],
+ "flow": {
+  "title": "Đưa bằng chứng ra khỏi tầm của account nguồn",
+  "steps": [
+   {
+    "title": "Sinh bằng chứng",
+    "text": "Mỗi member account tạo CloudTrail, Config, CloudWatch Logs, GuardDuty findings.",
+    "icon": "AWS-CloudTrail",
+    "zone": "Member accounts"
+   },
+   {
+    "title": "Copy ra ngoài tầm với",
+    "text": "Organisation trail và centralisation rules gửi bản copy tới log archive account (S3 Object Lock, KMS).",
+    "icon": "Amazon-Simple-Storage-Service",
+    "zone": "Log archive account"
+   },
+   {
+    "title": "Chuẩn hoá",
+    "text": "Security Lake đưa log về OCSF/Parquet trong S3 của bạn, kể cả nguồn on-premises.",
+    "icon": "Amazon-Security-Lake",
+    "zone": "Security account"
+   },
+   {
+    "title": "Phân tích và ưu tiên",
+    "text": "Security Hub tương quan GuardDuty, Inspector, CSPM thành exposure được ưu tiên; SIEM/Athena query qua subscribers.",
+    "icon": "AWS-Security-Hub",
+    "zone": "Security account"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Auditor yêu cầu bản ghi mọi API call trong 140 member account, lưu 7 năm tại log archive account. Account administrator không được dừng hay sửa việc ghi log, và bản ghi phải được bảo vệ khỏi bị xoá.",
+  "answer": "Organisation trail gửi tới S3 bucket ở log archive account với Object Lock compliance mode.",
+  "why": "Organisation trail không bị member dừng/sửa; Object Lock compliance mode chống xoá. Trail riêng từng account thì admin dừng được và xoá được bucket của họ. CloudTrail Lake event data store mới đã đóng cho khách hàng mới. Config aggregator ghi cấu hình, không ghi mọi API call."
+ },
+ "traps": [
+  "CloudTrail ghi API call, không ghi prompt/response của Bedrock; Config ghi cấu hình chứ không phải API call.",
+  "Cross-account observability chỉ xem tại chỗ; source admin vẫn kiểm soát retention, nên không thay được bản copy bảo vệ.",
+  "Log centralisation rules chỉ copy log mới từ khi tạo rule, không copy lịch sử.",
+  "Security Hub (mới) khác Security Hub CSPM: CSPM chỉ kiểm tra cấu hình theo chuẩn; thêm CSPM standards chỉ làm thêm findings, không ưu tiên rủi ro.",
+  "Bedrock invocation logging mặc định tắt và theo từng account/Region; dữ liệu lớn hoặc ảnh phải đi S3.",
+  "Muốn share transit gateway/subnets cho account hiện tại và tương lai thì RAM share với OU, không dùng peering hay role chéo account."
+ ],
+ "flashcards": [
+  {
+   "q": "Bảo đảm member admin không dừng được API logging cho cả organisation?",
+   "a": "Organisation trail, gửi tới log archive account có S3 Object Lock và KMS."
+  },
+  {
+   "q": "Config aggregator ghi gì?",
+   "a": "Cấu hình resource theo thời gian, không ghi từng API call."
+  },
+  {
+   "q": "Centralisation rules hay cross-account observability khi cần retention và chống tamper?",
+   "a": "Centralisation rules (copy). Cross-account observability chỉ xem tại chỗ."
+  },
+  {
+   "q": "Centralisation rules copy những gì?",
+   "a": "Log mới lúc ingestion (không có lịch sử), theo accounts/OUs/cả organisation, có tuỳ chọn backup Region."
+  },
+  {
+   "q": "Security Lake dùng schema và định dạng gì?",
+   "a": "OCSF (open schema), lưu Parquet trong S3 của bạn; có custom sources và subscribers."
+  },
+  {
+   "q": "Khi nào chọn Security Lake?",
+   "a": "Nhiều định dạng log (kể cả on-premises/bên thứ ba), một open schema, nhiều consumer như SIEM và Athena."
+  },
+  {
+   "q": "GuardDuty, Inspector, Security Hub CSPM, Security Hub khác nhau thế nào?",
+   "a": "GuardDuty: có gì độc hại; Inspector: lỗ hổng đã biết; CSPM: cấu hình theo chuẩn; Security Hub: tương quan thành exposure được ưu tiên."
+  },
+  {
+   "q": "Bedrock invocation logging mặc định ra sao và log ở đâu?",
+   "a": "Mặc định tắt, cấu hình theo account và Region; đích S3, CloudWatch Logs hoặc cả hai; dữ liệu lớn/binary trên 100 KB chỉ vào S3."
+  },
+  {
+   "q": "Có audit được prompt/response Bedrock bằng CloudTrail không?",
+   "a": "Không. CloudTrail ghi call và caller; cần model invocation logging."
+  },
+  {
+   "q": "Chia sẻ transit gateway và subnets cho mọi account hiện tại và tương lai của một OU?",
+   "a": "AWS RAM share với OU."
+  },
+  {
+   "q": "S3 bucket, KMS key, SQS queue được chia sẻ cross-account bằng gì?",
+   "a": "Resource-based policies (không qua RAM)."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Auditors yêu cầu bản ghi mọi API call trong 140 member account, lưu 7 năm trong log archive account. Account administrator không được dừng hay sửa việc ghi log và bản ghi phải được bảo vệ khỏi bị xoá. Nên triển khai gì?",
+   "options": [
+    "Một trail ở mỗi account (qua StackSets) gửi tới bucket riêng của account",
+    "Organisation trail gửi tới S3 bucket ở log archive account với Object Lock compliance mode",
+    "CloudTrail Lake organisation event data store mới với retention 7 năm",
+    "AWS Config organisation aggregator"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Organisation trail không bị member đổi và Object Lock compliance mode chống xoá. Trail từng account bị admin dừng/xoá; CloudTrail Lake đã đóng cho khách hàng mới; Config chỉ ghi cấu hình."
+  },
+  {
+   "q": "Security team cần bản copy application logs từ 200 account ở bốn Region, giữ trong một security account kèm bản thứ hai ở backup Region. Account mới vào Workloads OU phải tự được bao gồm, và source admin không được xoá bản trung tâm. Nên làm gì?",
+   "options": [
+    "CloudWatch Logs centralisation rule cho Workloads OU với destination account và backup Region",
+    "Subscription filter trên từng log group stream tới Firehose ở mỗi account",
+    "CloudWatch cross-account observability với security account làm monitoring account",
+    "Export task hằng đêm từ từng log group sang S3"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Centralisation rule copy lúc ingestion theo OU, có backup Region sẵn. Subscription filter là theo từng log group/account; cross-account observability chỉ xem tại chỗ và source admin vẫn kiểm soát; export hằng đêm là batch thủ công."
+  },
+  {
+   "q": "SOC dùng SIEM bên thứ ba và Amazon Athena. Cần CloudTrail, VPC Flow Logs, Route 53 resolver logs từ mọi account, cộng log firewall on-premises, tất cả theo một open schema trong S3 của công ty để cả hai công cụ query mà không cần transform tuỳ chỉnh. Đề xuất gì?",
+   "options": [
+    "Security Hub với mọi integration được bật",
+    "CloudWatch Logs centralisation rules",
+    "OpenSearch Service domain với custom ingestion pipelines",
+    "Amazon Security Lake với AWS sources, custom source cho firewall và subscribers cho SIEM và Athena"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Security Lake chuẩn hoá về OCSF trong S3 của bạn, hỗ trợ custom source và nhiều subscriber. Security Hub tổng hợp findings chứ không phải raw log; centralisation rules không có open schema/on-premises; OpenSearch pipelines cần transform tuỳ chỉnh."
+  },
+  {
+   "q": "Security team nhận hàng nghìn findings GuardDuty, Inspector và cấu hình mỗi tuần và không biết cái nào quan trọng. Họ muốn tương quan để một instance có lỗ hổng, public ra internet, với role quá quyền truy cập dữ liệu nhạy cảm được hiện thành một rủi ro ưu tiên. Đề xuất gì?",
+   "options": [
+    "Security Hub CSPM bật thêm standards",
+    "Chỉ GuardDuty Extended Threat Detection",
+    "AWS Security Hub bật toàn organisation, dùng exposure findings và attack paths",
+    "Athena queries trên Security Lake do team tự viết"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Security Hub tương quan threats, vulnerabilities, misconfigurations thành exposure ưu tiên. Thêm CSPM standards chỉ thêm findings; GuardDuty chỉ nhìn threat activity; Athena tự viết là tự xây correlation."
+  },
+  {
+   "q": "Compliance team phải giữ đầy đủ prompt và response của mọi lời gọi Amazon Bedrock, gồm cả ảnh sinh ra, từ ứng dụng chạy trong 12 account ở hai Region. Nên làm gì?",
+   "options": [
+    "Bật model invocation logging tới S3 ở mọi account và Region bằng infrastructure as code",
+    "Model invocation logging chỉ tới CloudWatch Logs",
+    "CloudTrail data events cho Bedrock trong organisation trail",
+    "Code ứng dụng ghi prompt vào DynamoDB"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Invocation logging ghi đầy đủ body gồm ảnh, đích S3 cho dữ liệu lớn/binary, phải bật theo từng account và Region. CloudWatch Logs không chứa được ảnh/dữ liệu lớn; CloudTrail chỉ ghi call và caller; code ứng dụng bỏ sót lời gọi trực tiếp."
+  }
+ ]
+}

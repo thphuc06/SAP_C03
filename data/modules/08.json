@@ -1,0 +1,478 @@
+{
+ "id": "08",
+ "domain": 1,
+ "task": "1.3",
+ "title": "Hybrid Connectivity and Data Synchronisation",
+ "titleVi": "Kết nối hybrid và đồng bộ dữ liệu",
+ "core": "Thiết kế hybrid cho ngày link bị đứt, không phải ngày mọi thứ chạy tốt. Mỗi câu hỏi connectivity đều có một sự cố ẩn: tìm nó trước khi đọc đáp án. Đồng bộ dữ liệu liên tục khác với di chuyển dữ liệu một lần.",
+ "services": [
+  "AWS-Direct-Connect",
+  "AWS-Site-to-Site-VPN",
+  "AWS-Transit-Gateway",
+  "AWS-DataSync",
+  "AWS-Storage-Gateway",
+  "Amazon-MQ",
+  "AWS-Transfer-Family",
+  "Amazon-EventBridge"
+ ],
+ "sections": [
+  {
+   "heading": "Direct Connect hay Site-to-Site VPN?",
+   "table": {
+    "head": [
+     "",
+     "Direct Connect",
+     "Site-to-Site VPN"
+    ],
+    "rows": [
+     [
+      "Bản chất",
+      "Riêng tư, dự đoán được",
+      "Nhanh, được mã hoá"
+     ],
+     [
+      "Băng thông",
+      "Cổng dedicated 1, 10, 100 hoặc 400 Gbps",
+      "1.25 Gbps mỗi tunnel; 5 Gbps với large bandwidth tunnel"
+     ],
+     [
+      "Latency",
+      "Ổn định, không đi qua internet",
+      "Theo internet"
+     ],
+     [
+      "Thời gian dựng",
+      "Vài tuần",
+      "Vài phút"
+     ],
+     [
+      "Mã hoá",
+      "Không mã hoá mặc định",
+      "IPsec mặc định"
+     ]
+    ]
+   },
+   "exam": "Cần trong tuần này = VPN. Throughput bền vững và dự đoán được = Direct Connect. Hầu hết đáp án dùng cả hai."
+  },
+  {
+   "heading": "Ba loại virtual interface (VIF)",
+   "table": {
+    "head": [
+     "VIF",
+     "Kết nối tới",
+     "Dùng để"
+    ],
+    "rows": [
+     [
+      "Private",
+      "Virtual private gateway hoặc DX gateway",
+      "Vào VPC bằng địa chỉ private"
+     ],
+     [
+      "Public",
+      "Các public endpoint của AWS",
+      "S3, DynamoDB và dịch vụ public qua circuit"
+     ],
+     [
+      "Transit",
+      "Chỉ DX gateway",
+      "Vào Transit Gateway và mọi thứ phía sau nó"
+     ]
+    ]
+   },
+   "exam": "Direct Connect và Transit Gateway cùng xuất hiện trong câu hỏi = transit VIF qua DX gateway."
+  },
+  {
+   "heading": "Các mô hình resiliency của Direct Connect",
+   "table": {
+    "head": [
+     "Model",
+     "Hình dạng",
+     "Dành cho"
+    ],
+    "rows": [
+     [
+      "Maximum",
+      "Các connection riêng trên các thiết bị riêng tại 2 location trở lên",
+      "Production quan trọng (critical)"
+     ],
+     [
+      "High",
+      "Một connection ở mỗi trong 2 location",
+      "Hầu hết production"
+     ],
+     [
+      "Development and Test",
+      "Hai connection, thiết bị riêng, một location",
+      "Công việc không quan trọng"
+     ],
+     [
+      "Classic",
+      "Tạo ra không qua toolkit; không có resiliency",
+      "Link đơn đã có sẵn"
+     ]
+    ]
+   },
+   "exam": "Sống sót khi mất cả một location cần ít nhất High. Sống sót cả location lẫn một thiết bị hỏng cần Maximum."
+  },
+  {
+   "heading": "Những con số về VPN quyết định đáp án",
+   "points": [
+    "Mỗi VPN connection có **2 tunnel**, đặt ở các AWS endpoint khác nhau để dự phòng.",
+    "**Virtual private gateway** bị trần khoảng 1.25 Gbps tổng, dù bạn thêm bao nhiêu connection.",
+    "**Large bandwidth tunnels**: 5 Gbps, từ tháng 11/2025; chỉ với Transit Gateway hoặc Cloud WAN.",
+    "**ECMP** rải traffic qua nhiều tunnel để tăng băng thông; cần BGP và Transit Gateway.",
+    "Với cùng một prefix, **Direct Connect được ưu tiên hơn VPN**, nên failover là tự động."
+   ],
+   "exam": "VPN throughput trên khoảng 1.25 Gbps cần Transit Gateway. Virtual private gateway là nút cổ chai."
+  },
+  {
+   "heading": "Mã hoá traffic trên Direct Connect",
+   "table": {
+    "head": [
+     "",
+     "MACsec (mã hoá circuit)",
+     "Private IP VPN (mã hoá hành trình)"
+    ],
+    "rows": [
+     [
+      "Phạm vi",
+      "Từ router của bạn tới router AWS",
+      "End to end, bất kể trung gian"
+     ],
+     [
+      "Điều kiện",
+      "Chỉ dedicated ports được hỗ trợ; không dùng cho hosted connection",
+      "IPsec qua transit VIF; cần Transit Gateway"
+     ],
+     [
+      "Hiệu năng",
+      "Line rate, không mất throughput",
+      "Bị giới hạn bởi băng thông tunnel"
+     ]
+    ]
+   },
+   "exam": "Mã hoá line rate trên dedicated port của chính bạn = MACsec. End-to-end hoặc hosted connection = private IP VPN."
+  },
+  {
+   "heading": "Đường hybrid chịu lỗi",
+   "body": "Mô hình tham chiếu: hai location DX cho năng lực, VPN cho tình huống xấu nhất, một Transit Gateway để routing đơn giản.",
+   "points": [
+    "On premises: hai router, hai location Direct Connect.",
+    "Transit VIF: mỗi connection một VIF, vào một DX gateway.",
+    "Transit Gateway: hub cho các VPC ở nhiều account.",
+    "VPN backup: large tunnels về cùng Transit Gateway đó.",
+    "BGP quyết định: DX được ưu tiên, VPN tiếp quản khi lỗi."
+   ]
+  },
+  {
+   "heading": "Các dịch vụ dữ liệu hybrid",
+   "table": {
+    "head": [
+     "Dịch vụ",
+     "Làm gì"
+    ],
+    "rows": [
+     [
+      "AWS DataSync",
+      "Copy theo lịch, incremental, có kiểm tra tính toàn vẹn; agentless với cloud khác"
+     ],
+     [
+      "S3 File Gateway",
+      "Share NFS/SMB on premises, file lưu thành S3 object, có local cache"
+     ],
+     [
+      "Volume Gateway",
+      "Block volume iSCSI, sao lưu thành EBS snapshot"
+     ],
+     [
+      "Tape Gateway",
+      "Virtual tape library cho phần mềm backup sẵn có"
+     ],
+     [
+      "AWS Transfer Family",
+      "Endpoint SFTP, FTPS, FTP, AS2 được quản lý trên S3 hoặc EFS"
+     ],
+     [
+      "FSx File Gateway",
+      "Đã đóng cho khách hàng mới từ tháng 10/2024"
+     ]
+    ]
+   },
+   "exam": "DataSync di chuyển dữ liệu theo lịch. Gateway cho ứng dụng on premises một giao thức cục bộ nhưng dữ liệu hạ cánh trong AWS."
+  },
+  {
+   "heading": "DataSync hay S3 File Gateway?",
+   "table": {
+    "head": [
+     "",
+     "DataSync",
+     "S3 File Gateway"
+    ],
+    "rows": [
+     [
+      "Mô hình",
+      "Copy theo lịch (batch)",
+      "Ứng dụng ghi thẳng vào S3 (liên tục)"
+     ],
+     [
+      "Hệ thống file",
+      "Giữ nguyên file system hiện có",
+      "Ứng dụng giữ share NFS hoặc SMB"
+     ],
+     [
+      "Điểm nổi bật",
+      "Dữ liệu cần ở AWS theo giờ/ngày; validate integrity, throttling; cũng dùng cho AWS to AWS, cloud to AWS",
+      "Mỗi file thành một S3 object; local cache cho đọc lại nhanh"
+     ]
+    ]
+   },
+   "exam": "Ứng dụng phải tiếp tục ghi vào một share và file phải liên tục hiện trong S3: File Gateway."
+  },
+  {
+   "heading": "Tích hợp hệ thống legacy",
+   "body": "Kỹ năng 1.3.3 nói về data transformation: phía legacy không đổi, lớp tích hợp làm phiên dịch.",
+   "points": [
+    "**Amazon MQ** chạy ActiveMQ hoặc RabbitMQ: app JMS, AMQP, STOMP, MQTT chuyển sang không cần sửa.",
+    "**API Gateway REST mapping templates** định hình lại request/response, ví dụ XML sang JSON.",
+    "**Lambda** làm adapter giữa giao diện legacy và hiện đại.",
+    "**EventBridge Pipes** lọc, làm giàu, biến đổi giữa source và target.",
+    "**Transfer Family AS2** cho trao đổi file business-to-business."
+   ]
+  },
+  {
+   "heading": "Amazon MQ hay SQS và SNS?",
+   "table": {
+    "head": [
+     "",
+     "Amazon MQ",
+     "SQS và SNS"
+    ],
+    "rows": [
+     [
+      "Bản chất",
+      "Giao thức broker sẵn có",
+      "Messaging cloud-native"
+     ],
+     [
+      "Giao thức/API",
+      "JMS, AMQP, STOMP, MQTT, OpenWire",
+      "AWS SDK và HTTPS API"
+     ],
+     [
+      "Khi nào",
+      "Code messaging không sửa được; lift-and-shift ActiveMQ/RabbitMQ",
+      "Ứng dụng mới hoặc viết lại"
+     ],
+     [
+      "Vận hành",
+      "Broker instance bạn tự chọn kích cỡ",
+      "Scale gần như không giới hạn, không phải size hay patch"
+     ]
+    ]
+   },
+   "exam": "Không sửa được code messaging = Amazon MQ. Code mới hoặc rewrite = SQS và SNS."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Cần kết nối trong tuần này",
+      "Site-to-Site VPN trước, Direct Connect sau"
+     ],
+     [
+      "Sống sót khi mất một location và một thiết bị",
+      "Maximum resiliency"
+     ],
+     [
+      "VPN backup phải mang vài Gbps",
+      "Transit Gateway với large tunnels"
+     ],
+     [
+      "Mã hoá line rate trên DX 100 Gbps",
+      "MACsec"
+     ],
+     [
+      "App vẫn ghi vào share; file lên S3",
+      "S3 File Gateway"
+     ],
+     [
+      "Ứng dụng JMS, không sửa được code",
+      "Amazon MQ"
+     ]
+    ]
+   },
+   "exam": "Số liệu cũ đã lỗi thời: VPN tunnel không còn bị cap 1.25 Gbps (large tunnel 5 Gbps), và FSx File Gateway đã đóng cho khách hàng mới."
+  }
+ ],
+ "flow": {
+  "title": "Đường hybrid chịu lỗi: DX là chính, VPN là dự phòng",
+  "steps": [
+   {
+    "title": "Hai router, hai location",
+    "text": "Datacenter có hai router, mỗi router nối vào một location Direct Connect khác nhau.",
+    "icon": "AWS-Direct-Connect",
+    "zone": "On premises"
+   },
+   {
+    "title": "Transit VIF vào DX gateway",
+    "text": "Mỗi connection một transit VIF, cùng vào một Direct Connect gateway.",
+    "icon": "AWS-Direct-Connect",
+    "zone": "Direct Connect"
+   },
+   {
+    "title": "Transit Gateway làm hub",
+    "text": "DX gateway gắn vào Transit Gateway, hub cho các VPC ở nhiều account.",
+    "icon": "AWS-Transit-Gateway",
+    "zone": "AWS"
+   },
+   {
+    "title": "VPN backup",
+    "text": "Site-to-Site VPN với large bandwidth tunnels (5 Gbps) về cùng Transit Gateway.",
+    "icon": "AWS-Site-to-Site-VPN",
+    "zone": "AWS"
+   },
+   {
+    "title": "BGP quyết định",
+    "text": "DX được ưu tiên cho cùng prefix; khi DX lỗi, VPN tiếp quản tự động.",
+    "icon": "AWS-Transit-Gateway",
+    "zone": "AWS"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một trung tâm phân phối mới phải kết nối với các VPC thông qua Transit Gateway có sẵn trong vòng một tuần. Ở trạng thái ổn định, site sẽ gửi khoảng 3 Gbps traffic dự đoán được. Đặt Direct Connect tại location gần nhất mất khoảng sáu tuần.",
+  "answer": "Site-to-Site VPN tới Transit Gateway ngay bây giờ, sau đó triển khai Direct Connect và giữ VPN làm backup.",
+  "why": "Deadline ngắn hơn thời gian giao DX nên VPN phải đi trước; traffic dự đoán được và bền vững về lâu dài thì DX phù hợp, và VPN còn lại là đường failover. Chờ DX trễ năm tuần. VPN tới virtual private gateway ở từng VPC bỏ qua Transit Gateway có sẵn và mỗi VGW bị trần khoảng 1.25 Gbps. Client VPN kết nối từng người dùng, không phải mạng của cả site."
+ },
+ "traps": [
+  "Thêm nhiều VPN connection vào cùng một virtual private gateway không tăng được trần khoảng 1.25 Gbps; phải chuyển sang Transit Gateway (large tunnels 5 Gbps, ECMP).",
+  "Accelerated VPN cải thiện đường qua internet, không gỡ được trần của gateway và không hỗ trợ cùng large tunnels.",
+  "Direct Connect không mã hoá mặc định: line rate dùng MACsec (dedicated port), end-to-end/hosted dùng private IP VPN, còn TLS ở mỗi ứng dụng không đảm bảo bao phủ mọi traffic.",
+  "Một connection ở mỗi trong hai location là High, không phải Maximum: mất location rồi lại hỏng thiết bị ở location còn lại thì mất link.",
+  "Volume Gateway là iSCSI block + EBS snapshot, không phải share NFS; DataSync theo lịch không đáp ứng 'trong vài phút'.",
+  "Không sửa được code JMS thì loại mọi dịch vụ dùng AWS API (SQS, EventBridge); tự chạy ActiveMQ trên EC2 thì thua Amazon MQ về overhead."
+ ],
+ "flashcards": [
+  {
+   "q": "Cần kết nối trong một tuần nhưng DX mất sáu tuần. Làm gì?",
+   "a": "Site-to-Site VPN trước, sau đó Direct Connect và giữ VPN làm backup."
+  },
+  {
+   "q": "Loại VIF nào để vào Transit Gateway qua Direct Connect?",
+   "a": "Transit VIF, kết nối tới Direct Connect gateway (chỉ DX gateway)."
+  },
+  {
+   "q": "Resiliency model nào chịu được mất một location lẫn một thiết bị, giữ full bandwidth?",
+   "a": "Maximum: các connection riêng trên thiết bị riêng tại 2+ location. High (một connection mỗi location) chỉ chịu mất location."
+  },
+  {
+   "q": "Băng thông VPN mỗi tunnel và với large bandwidth tunnel?",
+   "a": "1.25 Gbps mỗi tunnel; 5 Gbps với large bandwidth tunnel (từ 11/2025, chỉ với Transit Gateway hoặc Cloud WAN)."
+  },
+  {
+   "q": "Vì sao VPN backup chỉ mang được một phần của 4 Gbps trên virtual private gateway?",
+   "a": "VGW bị trần khoảng 1.25 Gbps tổng; chuyển sang Transit Gateway với large tunnels (hoặc ECMP)."
+  },
+  {
+   "q": "ECMP trên VPN cần gì?",
+   "a": "BGP và Transit Gateway; rải traffic qua nhiều tunnel để tăng băng thông."
+  },
+  {
+   "q": "MACsec hay private IP VPN cho mã hoá DX 100 Gbps không mất throughput?",
+   "a": "MACsec (line rate, dedicated port). Private IP VPN bị giới hạn băng thông tunnel."
+  },
+  {
+   "q": "DataSync hay S3 File Gateway khi app NFS không đổi được và file phải lên S3 trong vài phút, có đọc lại gần đây?",
+   "a": "S3 File Gateway: giữ NFS/SMB, mỗi file là S3 object, local cache cho đọc lại."
+  },
+  {
+   "q": "Volume Gateway cung cấp gì?",
+   "a": "Block volume iSCSI, sao lưu thành EBS snapshot (không phải share NFS và không lưu object)."
+  },
+  {
+   "q": "Ứng dụng JMS/ActiveMQ không sửa được code, ít vận hành nhất?",
+   "a": "Amazon MQ for ActiveMQ (managed broker, client vẫn dùng JMS như cũ)."
+  },
+  {
+   "q": "EventBridge Pipes dùng để làm gì?",
+   "a": "Lọc, làm giàu và biến đổi dữ liệu giữa một source và một target."
+  },
+  {
+   "q": "Dịch vụ nào cho SFTP/FTPS/FTP/AS2 vào S3 hoặc EFS, không tự chạy server?",
+   "a": "AWS Transfer Family."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Công ty có Direct Connect 4 Gbps và VPN backup trên virtual private gateway. Khi circuit DX hỏng, VPN chỉ mang được một phần traffic. Backup phải mang đủ 4 Gbps trong lần lỗi tới. Nên làm gì?",
+   "options": [
+    "Thêm ba VPN connection nữa vào cùng virtual private gateway",
+    "Bật accelerated VPN trên connection hiện tại",
+    "Chuyển VPN sang Transit Gateway và dùng large bandwidth tunnels",
+    "Thay customer gateway bằng thiết bị nhanh hơn"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Virtual private gateway là nút cổ chai (trần khoảng 1.25 Gbps tổng, dù thêm bao nhiêu connection). Transit Gateway gỡ trần đó và một large tunnel 5 Gbps đủ cho 4 Gbps. Accelerated VPN cải thiện đường internet chứ không gỡ trần gateway (và không hỗ trợ large tunnels); nút cổ chai nằm phía AWS nên đổi customer gateway không giúp."
+  },
+  {
+   "q": "Hệ thống order platform quan trọng cần giữ full bandwidth Direct Connect ngay cả khi mất cả một location, đồng thời một thiết bị khác hỏng. Không chấp nhận VPN backup. Thiết kế nào đáp ứng?",
+   "options": [
+    "Hai connection trên hai thiết bị riêng ở cùng một location",
+    "Một connection ở mỗi trong hai location",
+    "Các connection riêng trên thiết bị riêng tại hai location trở lên",
+    "Một connection Direct Connect cộng Site-to-Site VPN backup"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Mất location và thiết bị cùng lúc mà không giảm bandwidth là định nghĩa của Maximum resiliency. Hai thiết bị cùng một location là Development and Test (mất location là mất hết); một connection mỗi location là High, không chịu được hỏng thiết bị ở location còn sống; VPN bị loại bởi đề bài."
+  },
+  {
+   "q": "Quy định mới yêu cầu mã hoá toàn bộ traffic trên Direct Connect 100 Gbps dedicated của công ty. Link chạy gần hết công suất cuối tháng và mã hoá không được làm giảm throughput. Giải pháp nào đáp ứng?",
+   "options": [
+    "Private IP VPN trên transit VIF",
+    "Site-to-Site VPN trên public VIF",
+    "TLS trong mọi ứng dụng dùng link",
+    "MACsec trên dedicated connection"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Chỉ MACsec thoả cả bốn điều kiện: mã hoá toàn bộ traffic của circuit, ở line rate 100 Gbps, không mất throughput, trên dedicated port. Hai loại VPN bị giới hạn băng thông tunnel xa so với 100 Gbps; TLS phụ thuộc từng ứng dụng nên không đảm bảo bao phủ tất cả."
+  },
+  {
+   "q": "Máy quét ở kho lưu ảnh giao hàng vào một NFS share on premises. Ảnh phải xuất hiện trong S3 để phân tích trong vòng vài phút, và ứng dụng ở kho thường xuyên mở lại ảnh gần đây. Không thể sửa ứng dụng. Giải pháp nào phù hợp?",
+   "options": [
+    "AWS DataSync task chạy mỗi giờ",
+    "AWS Transfer Family với endpoint SFTP",
+    "Volume Gateway chế độ cached",
+    "S3 File Gateway trình bày NFS share cho ứng dụng"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "S3 File Gateway giữ nguyên giao thức NFS, mỗi file thành S3 object gần như liên tục, và cache cục bộ phục vụ đọc lại nhanh. DataSync mỗi giờ có thể trễ tới một giờ; Transfer Family buộc ứng dụng đổi sang SFTP; Volume Gateway là iSCSI block lưu snapshot, không phải NFS share và không tạo S3 object."
+  },
+  {
+   "q": "Hệ thống xử lý đơn hàng legacy được chuyển lên AWS. Các thành phần trao đổi message qua Apache ActiveMQ bằng JMS với queue và topic. Code messaging không được sửa và công ty muốn LEAST operational overhead. Nên dùng gì?",
+   "options": [
+    "Amazon SQS cùng SQS Java Messaging Library",
+    "Amazon MQ for ActiveMQ",
+    "ActiveMQ cluster tự quản lý trên EC2",
+    "Amazon EventBridge với custom event bus"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Amazon MQ chạy cùng broker ActiveMQ được quản lý, client kết nối bằng JMS như trước. SQS với JMS library cần đổi cấu hình/code và chỉ có queue, không có topic; ActiveMQ tự quản lý tương thích nhưng công ty phải patch, scale và failover; EventBridge dùng AWS API chứ không phải JMS."
+  }
+ ]
+}

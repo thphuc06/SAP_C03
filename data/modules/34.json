@@ -1,0 +1,376 @@
+{
+ "id": "34",
+ "domain": 4,
+ "task": "4.1",
+ "title": "Database and Data Migration",
+ "titleVi": "Migration database và dữ liệu",
+ "core": "Copy toàn bộ một lần, rồi tiếp tục copy các thay đổi cho đến lúc chuyển. Downtime chỉ là bước catch-up cuối cùng.",
+ "services": [
+  "AWS-Database-Migration-Service",
+  "AWS-DataSync",
+  "AWS-Transfer-Family",
+  "AWS-Storage-Gateway",
+  "AWS-Snowball-Edge",
+  "Amazon-Aurora"
+ ],
+ "sections": [
+  {
+   "heading": "Homogeneous hay heterogeneous?",
+   "body": "Đổi engine thêm một bước conversion trước khi dữ liệu di chuyển. Cùng engine thì đường đi ít rủi ro nhất.",
+   "table": {
+    "head": [
+     "",
+     "Cùng engine (homogeneous)",
+     "Khác engine (heterogeneous)"
+    ],
+    "rows": [
+     [
+      "Ví dụ",
+      "MySQL sang RDS for MySQL",
+      "Oracle sang Aurora PostgreSQL"
+     ],
+     [
+      "Schema",
+      "Không cần convert",
+      "Schema và code phải convert"
+     ],
+     [
+      "Công cụ",
+      "Native tools hoặc DMS homogeneous migrations",
+      "DMS Schema Conversion, rồi DMS"
+     ],
+     [
+      "Dữ liệu",
+      "Full load cộng replication",
+      "Full load cộng change data capture (CDC)"
+     ],
+     [
+      "Lưu ý",
+      "Đường rủi ro thấp nhất",
+      "Test kỹ SQL của ứng dụng"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Các khối của AWS DMS",
+   "table": {
+    "head": [
+     "Thành phần",
+     "Vai trò"
+    ],
+    "rows": [
+     [
+      "Schema Conversion",
+      "Convert schema và code; dùng rule trước, generative AI cho phần còn lại"
+     ],
+     [
+      "Full load",
+      "Copy dữ liệu hiện có"
+     ],
+     [
+      "Change data capture (CDC)",
+      "Stream thay đổi liên tục cho đến cutover"
+     ],
+     [
+      "Replication instance hoặc DMS Serverless",
+      "Chạy task; serverless tự scale"
+     ],
+     [
+      "Data validation",
+      "So sánh row nguồn và đích"
+     ]
+    ]
+   },
+   "exam": "Heterogeneous với downtime tối thiểu: Schema Conversion, rồi full load cộng CDC, rồi validate."
+  },
+  {
+   "heading": "Thực hành tốt khi migrate database",
+   "points": [
+    "Điều kiện nguồn: bật archive log hoặc binary log để dùng CDC.",
+    "Bảng lớn: parallel full load theo partition hoặc range.",
+    "LOB làm task chậm; chọn limited LOB mode khi kích thước cho phép.",
+    "Secondary index và trigger tạo sau full load, trước cutover.",
+    "Cutover: dừng write, chờ CDC lag về 0, validate, rồi chuyển."
+   ],
+   "exam": "CDC cần transaction log của nguồn còn sẵn và được giữ đủ lâu."
+  },
+  {
+   "heading": "Di chuyển file và object",
+   "table": {
+    "head": [
+     "Nhu cầu",
+     "Dịch vụ"
+    ],
+    "rows": [
+     [
+      "NFS, SMB, HDFS, object store sang S3, EFS, FSx",
+      "AWS DataSync"
+     ],
+     [
+      "Storage của cloud khác sang S3",
+      "DataSync Enhanced mode, agentless"
+     ],
+     [
+      "Đối tác vẫn gửi file qua SFTP hoặc FTPS",
+      "AWS Transfer Family"
+     ],
+     [
+      "Truy cập file hybrid liên tục",
+      "Storage Gateway (không phải công cụ migration)"
+     ],
+     [
+      "Petabyte, mạng quá chậm",
+      "AWS Data Transfer Terminal"
+     ]
+    ]
+   },
+   "exam": "Copy hàng loạt một lần hoặc theo lịch, có verification và incremental pass: DataSync."
+  },
+  {
+   "heading": "Khi mạng quá chậm",
+   "table": {
+    "head": [
+     "Lựa chọn",
+     "Tình trạng"
+    ],
+    "rows": [
+     [
+      "AWS Snowball Edge và Snow Family",
+      "Đóng cho khách hàng mới"
+     ],
+     [
+      "AWS Data Transfer Terminal",
+      "Mang thiết bị của bạn tới một cơ sở AWS"
+     ],
+     [
+      "Nâng băng thông Direct Connect",
+      "Mất nhiều tuần để provision"
+     ],
+     [
+      "DataSync qua link hiện có",
+      "Ổn nếu ngân sách thời gian cho phép"
+     ]
+    ]
+   },
+   "exam": "Đáp án Snowball cho khách hàng mới là lỗi thời. Data Transfer Terminal là thay thế được AWS nêu tên."
+  },
+  {
+   "heading": "Tính toán băng thông",
+   "points": [
+    "1 Gbps dùng hết công suất chuyển được khoảng 10 TB mỗi ngày.",
+    "Link thực tế hiếm khi duy trì quá khoảng 80% line rate.",
+    "500 TB trên 1 Gbps: khoảng hai tháng, nếu không ai khác dùng link.",
+    "2 PB trên 1 Gbps: hơn nửa năm, nên chuyển bằng đường vật lý.",
+    "Sau khi bulk copy đã hạ cánh, sync phần delta qua online."
+   ],
+   "exam": "Bulk bằng đường vật lý, rồi catch-up các thay đổi online bằng DataSync."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Oracle sang PostgreSQL, downtime tối thiểu",
+      "Schema Conversion, DMS full load cộng CDC"
+     ],
+     [
+      "Cùng engine, downtime tối thiểu",
+      "Homogeneous migration hoặc native replication"
+     ],
+     [
+      "Petabyte, link chậm, khách hàng mới",
+      "Data Transfer Terminal"
+     ],
+     [
+      "NAS share sang EFS hoặc FSx, rồi cutover",
+      "DataSync incremental task"
+     ],
+     [
+      "Đối tác phải tiếp tục dùng SFTP",
+      "Transfer Family"
+     ],
+     [
+      "Tải thay đổi lớn, không muốn sizing",
+      "DMS Serverless"
+     ]
+    ]
+   },
+   "exam": "Đổi engine nghĩa là conversion trước. Mạng quá chậm nghĩa là vật lý. Snowball nghĩa là lỗi thời."
+  },
+  {
+   "heading": "Các tình huống đã giải",
+   "points": [
+    "Oracle 3 TB với hàng trăm PL/SQL procedure sang Aurora PostgreSQL, offline tối đa 15 phút: DMS Schema Conversion, rồi task DMS full load cộng CDC. Full load only là offline quá lâu; rehost Oracle giữ licence Oracle; CSV và viết lại thủ công chậm và dễ lỗi.",
+    "MySQL 8.0 5 TB sang RDS for MySQL 8.0, dưới 10 phút downtime, ưu tiên native replication: DMS homogeneous data migration. mysqldump offline mất hàng giờ; copy data directory không nhất quán và RDS không nhận.",
+    "400 TB NFS sang EFS qua DX 10 Gbps, user dùng liên tục đến cutover cuối tuần, cửa sổ 4 giờ, phải verify: DataSync full copy, incremental theo lịch, một lần incremental cuối lúc cutover. File Gateway là truy cập hybrid sang S3; Transfer Family dành cho client SFTP/FTP.",
+    "40 broker gửi file tới SFTP server sắp tắt, không đổi được software, credential, hostname: Transfer Family SFTP server trên S3, import key, trỏ DNS của hostname về đó.",
+    "Tải DMS biến thiên, không muốn chọn hoặc resize replication instance: DMS Serverless. Glue là ETL, không phải CDC dựa trên log; Lambda polling bỏ sót delete."
+   ]
+  }
+ ],
+ "flow": {
+  "title": "Migrate database khác engine với downtime tối thiểu",
+  "steps": [
+   {
+    "title": "Convert",
+    "text": "DMS Schema Conversion chuyển schema và code (PL/SQL...) sang engine đích; test kỹ SQL của ứng dụng.",
+    "icon": "AWS-Database-Migration-Service",
+    "zone": "AWS"
+   },
+   {
+    "title": "Full load",
+    "text": "Copy dữ liệu hiện có, parallel theo partition cho bảng lớn; tạo secondary index/trigger sau full load.",
+    "icon": "AWS-Database-Migration-Service",
+    "zone": "AWS"
+   },
+   {
+    "title": "CDC",
+    "text": "Stream thay đổi từ transaction log của nguồn cho đến cutover (cần archive/binary log).",
+    "icon": "Amazon-Aurora",
+    "zone": "AWS"
+   },
+   {
+    "title": "Validate",
+    "text": "Data validation so sánh row nguồn và đích.",
+    "icon": "AWS-Database-Migration-Service",
+    "zone": "AWS"
+   },
+   {
+    "title": "Cutover",
+    "text": "Dừng write, chờ CDC lag về 0, chuyển ứng dụng sang database đích; downtime chỉ là bước catch-up cuối.",
+    "icon": "Amazon-Aurora",
+    "zone": "AWS"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một công ty chuyển database Oracle 3 TB sang Aurora PostgreSQL để chấm dứt licence Oracle. Database có hàng trăm PL/SQL procedure và ứng dụng chỉ được offline tối đa 15 phút lúc cutover. Song song, họ phải đưa kho lưu trữ 2 PB tài liệu scan từ một data centre có link internet 1 Gbps lên S3 trong 6 tuần; công ty chưa từng dùng thiết bị Snow Family.",
+  "answer": "Database: DMS Schema Conversion cho schema và code, rồi task DMS full load cộng CDC đến cutover. Archive 2 PB: copy ra ổ đĩa và upload tại AWS Data Transfer Terminal, sau đó dùng DataSync sync các thay đổi gần đây.",
+  "why": "Đổi engine bắt buộc có conversion; full load kèm CDC giữ đích luôn cập nhật nên downtime chỉ còn catch-up cuối. Full load only offline suốt đợt copy; rehost Oracle giữ licence; CSV và viết lại thủ công chậm. Với 2 PB, 1 Gbps cần hơn nửa năm nên phải chuyển vật lý; Snowball Edge không còn mở cho khách hàng mới, và Transfer Acceleration vẫn bị giới hạn bởi link 1 Gbps. Sau bulk, DataSync bắt kịp phần delta."
+ },
+ "traps": [
+  "Đổi engine (Oracle sang PostgreSQL) cần Schema Conversion trước DMS; chỉ chạy DMS full load không convert được code.",
+  "Full load only nghĩa là offline suốt thời gian copy; phải thêm CDC để downtime chỉ là catch-up cuối.",
+  "CDC cần archive log hoặc binary log của nguồn được bật và giữ đủ lâu.",
+  "Storage Gateway là truy cập hybrid liên tục, không phải công cụ migration; Transfer Family dành cho client SFTP/FTPS, không phải bulk NFS migration.",
+  "Snowball là đáp án lỗi thời cho khách hàng mới; nhưng tăng DX hay Transfer Acceleration không giải quyết bài toán PB trên link chậm."
+ ],
+ "flashcards": [
+  {
+   "q": "Oracle sang Aurora PostgreSQL, downtime tối thiểu: quy trình?",
+   "a": "DMS Schema Conversion (schema và code), rồi DMS full load cộng CDC, validate, cutover."
+  },
+  {
+   "q": "MySQL sang RDS for MySQL cùng phiên bản, downtime ngắn, ưu tiên native replication?",
+   "a": "DMS homogeneous data migration (dùng native tool cho full load và ongoing replication)."
+  },
+  {
+   "q": "CDC của DMS cần điều kiện gì ở nguồn?",
+   "a": "Archive log hoặc binary log được bật và giữ đủ lâu."
+  },
+  {
+   "q": "Cutover database với CDC thực hiện thế nào?",
+   "a": "Dừng write, chờ CDC lag về 0, validate, rồi chuyển ứng dụng."
+  },
+  {
+   "q": "Tải DMS biến thiên mạnh, không muốn chọn replication instance?",
+   "a": "DMS Serverless (tự provision và scale capacity)."
+  },
+  {
+   "q": "Migrate NFS/SMB/HDFS/object store sang S3, EFS, FSx với verification và incremental?",
+   "a": "AWS DataSync (full copy, scheduled incremental, incremental cuối lúc cutover)."
+  },
+  {
+   "q": "Đối tác không đổi được client SFTP, dữ liệu phải vào S3?",
+   "a": "AWS Transfer Family SFTP server trên S3; import key, trỏ DNS hostname cũ về server mới."
+  },
+  {
+   "q": "Petabyte, link chậm, khách hàng mới của AWS?",
+   "a": "AWS Data Transfer Terminal (không phải Snowball, vì Snowball đóng cho khách hàng mới), rồi DataSync cho delta."
+  },
+  {
+   "q": "1 Gbps dùng hết chuyển được bao nhiêu mỗi ngày?",
+   "a": "Khoảng 10 TB/ngày; link thực tế chỉ duy trì khoảng 80% line rate."
+  },
+  {
+   "q": "2 PB trên link 1 Gbps mất bao lâu?",
+   "a": "Hơn nửa năm; phải chuyển vật lý rồi sync delta online."
+  },
+  {
+   "q": "Làm sao tăng tốc full load bảng lớn và xử lý LOB?",
+   "a": "Parallel full load theo partition/range; dùng limited LOB mode khi kích thước cho phép."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Một công ty chuyển database Oracle 3 TB sang Aurora PostgreSQL để chấm dứt licence Oracle. Có hàng trăm PL/SQL procedure và ứng dụng chỉ được offline tối đa 15 phút lúc cutover. Khuyến nghị nào?",
+   "options": [
+    "DMS full load only, ứng dụng offline trong lúc copy",
+    "Rehost Oracle server lên EC2 bằng AWS Transform MGN",
+    "DMS Schema Conversion cho schema và code, rồi task DMS full load cộng CDC đến cutover",
+    "Export ra CSV, load vào Aurora và viết lại procedure thủ công"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Đổi engine cần conversion; full load cộng CDC giữ đích đồng bộ nên cutover ngắn. Full load only offline quá lâu, rehost Oracle giữ licence muốn bỏ, CSV và viết tay chậm, downtime dài."
+  },
+  {
+   "q": "Database MySQL 8.0 5 TB on-premises phải chuyển sang Amazon RDS for MySQL 8.0 với dưới 10 phút downtime. Team muốn dùng native replication của engine thay vì copy từng row. Dùng gì?",
+   "options": [
+    "DMS Schema Conversion sang PostgreSQL",
+    "DMS homogeneous data migration dùng native MySQL tool cho full load và replication liên tục",
+    "mysqldump với database offline",
+    "AWS DataSync copy data directory của MySQL"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Cùng engine và cùng phiên bản: homogeneous migration, full load rồi replication, cutover ngắn. Chuyển sang PostgreSQL vô cớ; dump offline mất hàng giờ cho 5 TB; copy data directory không nhất quán và RDS không nhận raw data directory."
+  },
+  {
+   "q": "Một công ty chưa từng dùng thiết bị Snow Family có 2 PB tài liệu scan ở một data centre với link internet 1 Gbps; dữ liệu phải ở S3 trong 6 tuần. Khuyến nghị nào?",
+   "options": [
+    "Đặt hàng AWS Snowball Edge",
+    "DataSync qua link 1 Gbps hiện có",
+    "Copy ra ổ đĩa, upload tại AWS Data Transfer Terminal, rồi sync thay đổi gần đây bằng DataSync",
+    "Bật S3 Transfer Acceleration"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "1 Gbps cần hơn nửa năm cho 2 PB nên phải đi vật lý; Snowball Edge đã đóng cho khách hàng mới, nên Data Transfer Terminal thay thế, DataSync bắt kịp delta. Transfer Acceleration vẫn bị giới hạn bởi link 1 Gbps."
+  },
+  {
+   "q": "Bốn mươi hải quan broker gửi file tới SFTP server on-premises sắp bị tắt. Họ không đổi được phần mềm, credential hay hostname; file phải vào S3. Giải pháp nào?",
+   "options": [
+    "AWS Transfer Family SFTP server trên S3, import key của broker và trỏ DNS của hostname về đó",
+    "AWS DataSync từ SFTP server cũ, giữ chạy vô thời hạn",
+    "Yêu cầu broker upload bằng AWS CLI",
+    "EC2 chạy SFTP daemon rồi copy sang S3"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Transfer Family là SFTP managed vào S3, giữ nguyên hostname và key. DataSync giữ lại server đang muốn tắt, AWS CLI buộc broker đổi phần mềm, EC2 SFTP là server phải tự patch và scale."
+  },
+  {
+   "q": "Công ty chuyển 400 TB NFS share sang Amazon EFS qua Direct Connect 10 Gbps. User vẫn làm việc đến cutover cuối tuần; mọi file phải được verify và cửa sổ cutover là 4 giờ. Nên dùng gì?",
+   "options": [
+    "Storage Gateway File Gateway đặt trước EFS",
+    "AWS DataSync: full copy ban đầu, task incremental theo lịch, và một lần incremental cuối lúc cutover có verification",
+    "Script rsync tự viết chạy trên nhiều server",
+    "AWS Transfer Family"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "DataSync copy bulk sớm, delta cuối nhỏ và có verification tích hợp. File Gateway là truy cập hybrid vào S3, không phải migration sang EFS; rsync là tự viết và tự gánh verification; Transfer Family dành cho client SFTP/FTP."
+  }
+ ]
+}

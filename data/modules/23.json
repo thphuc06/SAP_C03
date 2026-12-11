@@ -1,0 +1,338 @@
+{
+ "id": "23",
+ "domain": 2,
+ "task": "2.4",
+ "title": "Compliance, Data Residency and Sovereignty",
+ "titleVi": "Compliance, data residency và data sovereignty",
+ "core": "Residency là vị trí của dữ liệu; sovereignty là ai kiểm soát truy cập và vận hành. Cần tách location khỏi control, và bằng chứng của AWS khỏi bằng chứng của bạn.",
+ "services": [
+  "AWS-Organizations",
+  "Amazon-Bedrock",
+  "AWS-Artifact",
+  "AWS-CloudTrail",
+  "Amazon-Simple-Storage-Service",
+  "AWS-Outposts-family",
+  "AWS-Local-Zones",
+  "AWS-Config"
+ ],
+ "sections": [
+  {
+   "heading": "Residency hay sovereignty?",
+   "body": "Hai khái niệm hay bị nhầm. **Residency** trả lời dữ liệu nằm ở đâu; **sovereignty** trả lời ai kiểm soát nó.",
+   "table": {
+    "head": [
+     "",
+     "Data residency",
+     "Digital sovereignty"
+    ],
+    "rows": [
+     [
+      "Câu hỏi",
+      "Where data is stored and processed",
+      "Who controls and operates it"
+     ],
+     [
+      "Nội dung",
+      "Chọn Region; deny Region khác bằng policy; kiểm soát replication và copy; để ý feature cross-Region",
+      "Ai truy cập dữ liệu, ai vận hành hạ tầng, luật và pháp nhân nào áp dụng, kiểm soát key và metadata"
+     ]
+    ]
+   },
+   "exam": "Residency giải bằng Regions và policy. Sovereignty có thể cần một mô hình vận hành khác."
+  },
+  {
+   "heading": "Ép buộc lựa chọn Region",
+   "points": [
+    "**SCP deny** trên aws:RequestedRegion ngoài danh sách được duyệt.",
+    "Miễn trừ **global services** như IAM, Organizations, CloudFront, Route 53.",
+    "Control Tower có **Region deny control** đóng gói cùng ý tưởng.",
+    "Opt-in Regions mặc định tắt trừ khi bật; **default Regions không thể tắt**.",
+    "Miễn trừ break-glass role theo principal ARN khi cần."
+   ],
+   "exam": "Default Regions không tắt được. Residency được enforce bằng deny guardrail, không phải bằng cách disable Regions."
+  },
+  {
+   "heading": "Nơi dữ liệu có thể lặng lẽ vượt biên giới",
+   "table": {
+    "head": [
+     "Tính năng",
+     "Kiểm soát residency"
+    ],
+    "rows": [
+     [
+      "S3 replication",
+      "Deny replication rules sang Region khác"
+     ],
+     [
+      "AWS Backup copies",
+      "Giới hạn đích copy bằng policy"
+     ],
+     [
+      "Bedrock cross-Region inference",
+      "Chỉ dùng geographic profile; deny global profiles"
+     ],
+     [
+      "DynamoDB global tables, Aurora Global Database",
+      "Chỉ thêm replica ở Region được duyệt"
+     ],
+     [
+      "CloudFront",
+      "Edge cache toàn cầu; dùng geo restriction hoặc tránh"
+     ]
+    ]
+   },
+   "exam": "Region deny chặn việc tạo resource, nhưng không chặn các feature copy hoặc xử lý dữ liệu ở nơi khác."
+  },
+  {
+   "heading": "Bedrock inference và residency",
+   "points": [
+    "**Geographic profiles** (US, EU, APAC, JP) chỉ route trong địa lý đó.",
+    "**Global profiles** có thể route tới bất kỳ commercial Region được hỗ trợ.",
+    "Dữ liệu lưu trữ ở lại Region nguồn: logs, knowledge bases, configuration.",
+    "CloudTrail ghi ở Region nguồn, cho thấy Region inference đã dùng.",
+    "Chỉ muốn đúng một Region? Gọi model trực tiếp ở Region đó, không dùng profile."
+   ],
+   "exam": "Deny global profiles bằng SCP trên bedrock:InferenceProfileArn; cho phép prefix của geography bạn."
+  },
+  {
+   "heading": "Các lựa chọn sovereignty trên AWS",
+   "table": {
+    "head": [
+     "Lựa chọn",
+     "Bổ sung điều gì"
+    ],
+    "rows": [
+     [
+      "Standard Region + controls",
+      "Residency, Nitro isolation, key của bạn, thậm chí external key store"
+     ],
+     [
+      "Dedicated Local Zones",
+      "Hạ tầng dành riêng cho một khách hàng, ở vị trí chọn"
+     ],
+     [
+      "Outposts",
+      "Hạ tầng AWS trong cơ sở của chính bạn"
+     ],
+     [
+      "AWS European Sovereign Cloud",
+      "Partition riêng, vận hành bởi cư dân EU, pháp nhân EU"
+     ]
+    ]
+   },
+   "exam": "Vận hành chỉ bởi cư dân EU, độc lập với các Region khác: European Sovereign Cloud."
+  },
+  {
+   "heading": "Audit trail cho workload được quản lý và AI",
+   "points": [
+    "**Ai làm gì**: organisation CloudTrail, gồm cả lời gọi Bedrock và AgentCore.",
+    "**Đã nói gì**: Bedrock model invocation logging vào S3.",
+    "**Cái gì bị chặn**: guardrail trace, trả về trong response được log.",
+    "**Giữ chống sửa**: S3 Object Lock ở compliance mode.",
+    "**Tách account**: log archive, ngoài tầm của workload administrators."
+   ],
+   "exam": "Audit trail AI được quản lý cần cuộc gọi, nội dung và kết quả guardrail, tất cả bị khoá."
+  },
+  {
+   "heading": "Bằng chứng của ai?",
+   "table": {
+    "head": [
+     "",
+     "Controls của AWS",
+     "Controls của bạn"
+    ],
+    "rows": [
+     [
+      "Nguồn",
+      "AWS Artifact",
+      "Evidence pipeline của bạn"
+     ],
+     [
+      "Nội dung",
+      "SOC, ISO, PCI và các report khác; chứng minh AWS đáp ứng phần của mình; agreements như HIPAA BAA",
+      "Config compliance history, Security Hub CSPM standard scores, CloudTrail và invocation logs, report từ dữ liệu tổng hợp"
+     ],
+     [
+      "Cách lấy",
+      "Download theo yêu cầu, self-service",
+      "Tự xây từ dữ liệu của bạn"
+     ]
+    ]
+   },
+   "exam": "Auditor đòi chứng chỉ của AWS hoặc BAA: AWS Artifact. Chứng minh controls của bạn: dữ liệu của chính bạn."
+  },
+  {
+   "heading": "Threat modelling một thiết kế",
+   "points": [
+    "1. **Model**: vẽ components, data flows và trust boundaries.",
+    "2. **Identify**: hỏi cái gì có thể sai, ví dụ theo STRIDE.",
+    "3. **Mitigate**: ánh xạ mỗi threat tới một control hoặc chấp nhận rủi ro.",
+    "4. **Validate**: test mitigations; ghi lại quyết định.",
+    "5. **Revisit**: lặp lại khi thiết kế thay đổi."
+   ],
+   "exam": "Threat modelling diễn ra khi thiết kế, và lại ở mỗi thay đổi đáng kể."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Chỉ những Region này, global services vẫn chạy",
+      "SCP Region deny kèm exemptions"
+     ],
+     [
+      "AI requests phải ở trong EU",
+      "EU geographic profile, deny global"
+     ],
+     [
+      "Vận hành bởi cư dân EU, tách khỏi AWS toàn cầu",
+      "European Sovereign Cloud"
+     ],
+     [
+      "Auditor muốn report của AWS hoặc BAA",
+      "AWS Artifact"
+     ],
+     [
+      "Chứng minh ai prompt gì, chống sửa",
+      "CloudTrail, invocation logs, Object Lock"
+     ],
+     [
+      "Tìm rủi ro thiết kế trước khi launch",
+      "Threat model khi thiết kế"
+     ]
+    ]
+   },
+   "exam": "Tách vị trí khỏi kiểm soát, và bằng chứng của AWS khỏi bằng chứng của bạn."
+  }
+ ],
+ "example": {
+  "scenario": "Một nhà quản lý yêu cầu công ty con tại EU chỉ tạo resource ở eu-central-1 và eu-west-1. Admin vẫn phải dùng được IAM, Route 53 và CloudFront, và quy tắc phải áp dụng cho mọi account trong OU của công ty con.",
+  "answer": "SCP gắn vào OU, deny request có aws:RequestedRegion không thuộc hai Region đó, miễn trừ các global services.",
+  "why": "SCP mang tính preventive, áp dụng cho mọi principal trong OU và vẫn cho global services hoạt động. Disable Region chỉ làm được với opt-in Regions, default Regions không tắt được. IAM policy theo role có thể bị admin sửa hoặc né. AWS Config rule chỉ báo cáo sau khi tạo, không ngăn được."
+ },
+ "traps": [
+  "Region deny SCP chỉ giải quyết residency của resource; replication, backup copy, cross-Region inference và CloudFront vẫn có thể đưa dữ liệu ra ngoài.",
+  "Default Regions không thể disable; chỉ opt-in Regions mới bật/tắt được.",
+  "Residency không đồng nghĩa sovereignty: ở Region EU nhưng vận hành bởi AWS toàn cầu thì chưa thoả yêu cầu operator EU-only và độc lập.",
+  "External key store (XKS) kiểm soát key chứ không kiểm soát ai vận hành hạ tầng; Outposts vẫn quản lý từ parent Region.",
+  "AWS Artifact cung cấp báo cáo và agreement của AWS; Config conformance pack hay CSPM chỉ chứng minh cấu hình của bạn.",
+  "CloudTrail chỉ ghi ai gọi, không ghi prompt/response/guardrail; pentest sau launch hay GuardDuty không thay threat model khi thiết kế."
+ ],
+ "flashcards": [
+  {
+   "q": "Data residency và digital sovereignty khác nhau thế nào?",
+   "a": "Residency: dữ liệu được lưu và xử lý ở đâu. Sovereignty: ai kiểm soát và vận hành, luật nào áp dụng, ai truy cập, kiểm soát key và metadata."
+  },
+  {
+   "q": "Cách enforce residency theo Region cho cả OU?",
+   "a": "SCP deny trên aws:RequestedRegion ngoài danh sách, miễn trừ global services (IAM, Organizations, CloudFront, Route 53), có thể miễn trừ break-glass role bằng principal ARN."
+  },
+  {
+   "q": "Có thể tắt default Regions để ép residency không?",
+   "a": "Không. Default Regions không tắt được; chỉ opt-in Regions mới mặc định tắt/bật được. Dùng deny guardrail."
+  },
+  {
+   "q": "Bedrock geographic profile khác global profile ra sao?",
+   "a": "Geographic (US, EU, APAC, JP) chỉ route trong geography đó; global có thể route tới bất kỳ commercial Region được hỗ trợ."
+  },
+  {
+   "q": "Chặn developers dùng Bedrock global inference profile như thế nào?",
+   "a": "SCP deny dựa trên bedrock:InferenceProfileArn cho global profile, cho phép prefix của geography."
+  },
+  {
+   "q": "Chỉ cần đúng một Region cho Bedrock thì làm gì?",
+   "a": "Invoke model trực tiếp ở Region đó, không dùng inference profile."
+  },
+  {
+   "q": "Yêu cầu vận hành chỉ bởi cư dân EU, pháp nhân EU, độc lập với Region khác?",
+   "a": "AWS European Sovereign Cloud (partition riêng, metadata EU)."
+  },
+  {
+   "q": "Lấy SOC/ISO/PCI report của AWS hoặc ký HIPAA BAA ở đâu?",
+   "a": "AWS Artifact (self-service)."
+  },
+  {
+   "q": "Audit trail cho AI được quản lý cần những gì?",
+   "a": "Organisation CloudTrail (ai), Bedrock model invocation logging vào S3 (nội dung, kèm guardrail trace), S3 Object Lock compliance mode, ở log archive account riêng."
+  },
+  {
+   "q": "Các bước threat modelling?",
+   "a": "Model (components, data flows, trust boundaries), Identify (ví dụ STRIDE), Mitigate, Validate, Revisit khi thiết kế thay đổi."
+  },
+  {
+   "q": "Những tính năng nào có thể đưa dữ liệu qua Region dù đã có Region deny?",
+   "a": "S3 replication, AWS Backup copies, Bedrock cross-Region inference, DynamoDB global tables/Aurora Global Database, CloudFront edge caches."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Một nhà quản lý yêu cầu công ty con EU chỉ tạo resource ở eu-central-1 và eu-west-1. Admin vẫn phải dùng được IAM, Route 53 và CloudFront, và quy tắc áp dụng cho mọi account trong OU. Nên triển khai gì?",
+   "options": [
+    "Disable mọi Region khác trong trang settings của từng account",
+    "SCP trên OU deny request có aws:RequestedRegion ngoài hai Region đó, miễn trừ global services",
+    "IAM policy trên mọi role deny các Region khác",
+    "AWS Config rule báo cáo resource ở Region khác"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "SCP preventive áp dụng cho cả OU và global services vẫn hoạt động. Default Regions không disable được; IAM policy từng role admin sửa/né được; Config chỉ báo cáo sau khi tạo."
+  },
+  {
+   "q": "Trợ lý chăm sóc khách hàng EU dùng Amazon Bedrock ở eu-central-1 và cần thêm throughput lúc cao điểm. Prompt của khách không bao giờ được xử lý ngoài EU, và developers không được chuyển sang profile có thể route ra ngoài. Nên làm gì?",
+   "options": [
+    "Dùng global cross-Region inference profile để throughput tối đa",
+    "Provisioned throughput ở một Region US",
+    "Gọi trực tiếp chỉ ở eu-central-1",
+    "Dùng EU geographic inference profile, kèm SCP deny các global inference profile ARN"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "EU profile cho thêm năng lực qua các Region EU, SCP chặn global profile. Global profile có thể route ra ngoài EU; US xử lý prompt ngoài EU; gọi trực tiếp một Region giữ dữ liệu ở EU nhưng không thêm throughput."
+  },
+  {
+   "q": "Một khách hàng khu vực công của Đức yêu cầu workload chạy trên hạ tầng được vận hành và hỗ trợ chỉ bởi cư dân EU, quản lý bởi pháp nhân EU, độc lập với các Region khác của AWS, và metadata do khách tạo (IAM roles, tags) cũng phải ở EU. Đề xuất gì?",
+   "options": [
+    "Dùng eu-central-1 với SCP Region deny",
+    "Triển khai workload trong AWS European Sovereign Cloud",
+    "Dùng eu-central-1 với external key store",
+    "Dùng AWS Outposts đặt trong colocation ở Đức"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Operator, pháp nhân và độc lập là từ khoá sovereignty: European Sovereign Cloud (partition riêng, vận hành EU, metadata EU). Region deny chỉ là residency; XKS chỉ kiểm soát key; Outposts chỉ là vị trí phần cứng, vẫn quản lý từ parent Region."
+  },
+  {
+   "q": "Một dịch vụ logistics y tế xử lý PHI ở Mỹ. Compliance team phải ký business associate addendum với AWS và auditor muốn báo cáo SOC 2 và ISO 27001 hiện hành của AWS. Lấy ở đâu?",
+   "options": [
+    "Config conformance pack cho HIPAA",
+    "Security Hub CSPM bật standard liên quan",
+    "Support case yêu cầu tài liệu",
+    "AWS Artifact, cho cả agreement lẫn reports"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "AWS Artifact cung cấp self-service các agreement (BAA) và báo cáo compliance của AWS. Conformance pack và CSPM chỉ đánh giá cấu hình của bạn; support case là không cần thiết."
+  },
+  {
+   "q": "Một nhà quản lý tài chính yêu cầu giữ mười năm bản ghi ai đã gọi model, prompt và response đầy đủ, và guardrail có chặn hay che nội dung hay không. Bản ghi không thể bị sửa hay xoá, kể cả bởi administrator. Nên triển khai gì?",
+   "options": [
+    "CloudWatch Logs trong workload account với retention mười năm",
+    "Chỉ một organisation CloudTrail trail",
+    "Application logs ghi vào DynamoDB với point-in-time recovery",
+    "CloudTrail cùng model invocation logging (gồm guardrail results) gửi tới log archive account trong S3 với Object Lock compliance mode"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Cần ai (CloudTrail), cái gì và kết quả guardrail (invocation logging) trong lưu trữ bất biến ngoài workload account. CloudWatch Logs cục bộ admin xoá được; DynamoDB sửa được và phụ thuộc code; CloudTrail một mình không có prompt/response/guardrail."
+  }
+ ]
+}

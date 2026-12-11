@@ -1,0 +1,388 @@
+{
+ "id": "41",
+ "domain": 5,
+ "task": "5.1",
+ "title": "Policy as Code and Drift Remediation",
+ "titleVi": "Policy as Code và khắc phục drift",
+ "core": "Kiểm tra hạ tầng theo quy tắc ở mọi giai đoạn, từ laptop developer tới resource đang chạy: bắt vi phạm càng sớm càng tốt, chặn ở nơi không thể bypass, và phát hiện rồi tự sửa những gì lọt qua.",
+ "services": [
+  "AWS-Cloud-Development-Kit",
+  "AWS-CloudFormation",
+  "AWS-Config",
+  "AWS-Systems-Manager",
+  "AWS-Organizations",
+  "AWS-CodePipeline",
+  "AWS-Lambda",
+  "AWS-Control-Tower"
+ ],
+ "sections": [
+  {
+   "heading": "Mỗi công cụ tác động ở thời điểm nào",
+   "body": "Nhớ các lớp theo vòng đời: viết code, build, deploy, gọi API, sau khi tạo.",
+   "table": {
+    "head": [
+     "Thời điểm",
+     "Công cụ",
+     "Hiệu ứng"
+    ],
+    "rows": [
+     [
+      "Synthesis",
+      "CDK aspects, cdk-nag",
+      "Sửa hoặc đánh dấu construct trong code"
+     ],
+     [
+      "Pipeline",
+      "cfn-guard, cfn-lint, policy checks",
+      "Fail build"
+     ],
+     [
+      "Deployment",
+      "CloudFormation Hooks",
+      "Cảnh báo hoặc chặn trước khi provision"
+     ],
+     [
+      "Mọi lời gọi API",
+      "SCPs, RCPs, declarative policies",
+      "Deny bất kể dùng công cụ nào"
+     ],
+     [
+      "Sau khi tạo",
+      "AWS Config rules",
+      "Phát hiện rồi remediate"
+     ]
+    ]
+   },
+   "exam": "Hooks chỉ bao phủ CloudFormation và Cloud Control API. Thay đổi từ console và CLI cần SCP hoặc Config."
+  },
+  {
+   "heading": "CDK aspects",
+   "points": [
+    "Aspect **duyệt qua mọi construct** trong app trước khi synthesise.",
+    "**Fix**: tự đặt encryption, tag hoặc removal policy.",
+    "**Flag**: thêm error/warning để dừng synthesis.",
+    "**cdk-nag** đóng gói các rule pack dưới dạng aspect.",
+    "Chỉ áp cho **CDK app**; template khác cần cách kiểm tra khác."
+   ],
+   "exam": "Áp dụng hoặc sửa một chuẩn lên mọi construct trong mọi CDK app: dùng aspect."
+  },
+  {
+   "heading": "CloudFormation Hooks",
+   "table": {
+    "head": [
+     "Loại Hook",
+     "Rule viết bằng",
+     "Phù hợp"
+    ],
+    "rows": [
+     [
+      "Guard Hook",
+      "Guard policy language",
+      "Rule thuộc tính khai báo (declarative)"
+     ],
+     [
+      "Lambda Hook",
+      "Code Lambda của bạn",
+      "Cần lookup hoặc logic phức tạp"
+     ],
+     [
+      "Proactive control Hook",
+      "Control Catalog (Control Tower)",
+      "Rule chuẩn do AWS quản lý"
+     ],
+     [
+      "Stack-level Hook",
+      "Toàn bộ template",
+      "Rule xuyên nhiều resource"
+     ]
+    ]
+   },
+   "exam": "Triển khai rule mới: bắt đầu ở warn mode, đọc kết quả, rồi chuyển sang fail."
+  },
+  {
+   "heading": "Phát hiện và remediate bằng AWS Config",
+   "table": {
+    "head": [
+     "Thành phần",
+     "Vai trò"
+    ],
+    "rows": [
+     [
+      "Managed và custom rules",
+      "Đánh giá mọi resource, bất kể tạo bằng cách nào"
+     ],
+     [
+      "Proactive evaluation mode",
+      "Kiểm tra định nghĩa resource trước khi tạo"
+     ],
+     [
+      "Automatic remediation",
+      "Chạy SSM Automation runbook để sửa"
+     ],
+     [
+      "Conformance packs",
+      "Triển khai rule và remediation cùng nhau"
+     ],
+     [
+      "Aggregator",
+      "Gom tuân thủ qua nhiều account và Region"
+     ]
+    ]
+   },
+   "exam": "Resource tạo bằng cách nào cũng được tìm ra và sửa: Config rules với remediation."
+  },
+  {
+   "heading": "Hai loại drift",
+   "body": "Phân biệt drift so với template và drift so với policy. Mỗi loại có công cụ riêng.",
+   "table": {
+    "head": [
+     "",
+     "Drift khỏi template",
+     "Drift khỏi policy"
+    ],
+    "rows": [
+     [
+      "Là gì",
+      "Resource trong stack bị sửa tay",
+      "Bất kỳ resource nào vi phạm rule"
+     ],
+     [
+      "Phát hiện",
+      "CloudFormation drift detection",
+      "Config rules"
+     ],
+     [
+      "Sửa",
+      "Drift-aware change sets hoàn nguyên, có preview",
+      "Remediation runbooks"
+     ],
+     [
+      "Nguồn sự thật",
+      "Template",
+      "Rule"
+     ],
+     [
+      "Phạm vi",
+      "Chỉ stack resources",
+      "Cả resource ngoài stack"
+     ]
+    ]
+   },
+   "exam": "Resource của stack bị sửa trên console: drift-aware change set. Bất kỳ resource nào vi phạm rule: Config remediation."
+  },
+  {
+   "heading": "Đọc đề: từ khoá → công cụ",
+   "table": {
+    "head": [
+     "Khi đề nói",
+     "Đang test"
+    ],
+    "rows": [
+     [
+      "Sửa mọi CDK construct tự động",
+      "CDK aspect"
+     ],
+     [
+      "Chặn resource xấu trước khi provision",
+      "CloudFormation Guard Hook"
+     ],
+     [
+      "Rule cần lookup hoặc logic tuỳ biến",
+      "Lambda Hook"
+     ],
+     [
+      "Tạo tay, cần phát hiện và sửa",
+      "Config rule với remediation"
+     ],
+     [
+      "Triển khai rule mới mà không phá các team",
+      "Hook ở warn mode trước"
+     ],
+     [
+      "Deny bất kể dùng công cụ nào",
+      "SCP, RCP hoặc declarative policy"
+     ]
+    ]
+   },
+   "exam": "Kiểm tra sớm thân thiện, chặn không thể bypass, rồi phát hiện và sửa."
+  },
+  {
+   "heading": "Scenario: CDK aspect và Guard Hook",
+   "points": [
+    "30 team dùng CDK, security muốn mọi S3 bucket có encryption, versioning, access logging, áp tự động trước khi tạo template mà không bắt từng team viết: **CDK aspect trong shared library**. SCP chỉ chặn ở API, không set thuộc tính, và không bao phủ cả 3 thuộc tính; Config rule chạy sau deploy; checklist là thủ công.",
+    "Một số team dùng CloudFormation, số khác Terraform với Cloud Control provider; cần từ chối RDS không mã hoá storage trước khi provision ở mọi account, rule chỉ là kiểm tra thuộc tính: **CloudFormation Guard Hook ở fail mode**, bao phủ CloudFormation và Cloud Control API. Config remediation chạy sau khi instance đã tồn tại (encryption không thêm vào tại chỗ được); CDK aspect không áp cho các team này."
+   ]
+  },
+  {
+   "heading": "Scenario: Lambda Hook và Config remediation",
+   "points": [
+    "Chỉ cho phép EC2 launch từ AMI trong catalogue được duyệt, lưu trong bảng DynamoDB cập nhật hằng ngày; stack dùng AMI khác phải bị dừng trước khi tạo resource: **Lambda Hook** truy vấn catalogue sống lúc deploy. Guard với ID cố định lỗi thời ngay hôm sau; SCP liệt kê AMI ID phải sửa hằng ngày và vướng giới hạn kích thước policy; aspect chỉ cho CDK.",
+    "Security group cho phép SSH từ internet, tạo tay trên console qua nhiều năm, Hooks không bắt được: **Config rule cho unrestricted SSH + automatic remediation qua SSM Automation runbook, triển khai toàn tổ chức**. Hooks không thấy thay đổi console; drift-aware change set chỉ cho resource trong stack; aspect chỉ cho CDK."
+   ]
+  },
+  {
+   "heading": "Scenario: rollout rule và guarantee không thể bypass",
+   "points": [
+    "25 Guard rule mới, chưa biết bao nhiêu deployment sẽ fail: kích hoạt Hook ở **warn mode**, xem invocation results và annotations, giúp team sửa, rồi chuyển sang **fail mode**. Bật fail ngay làm gãy nhiều pipeline; chạy local là tự nguyện; chỉ áp account mới bỏ sót rủi ro cũ.",
+    "Đảm bảo không ai tắt S3 Block Public Access ở cấp account hay xoá CloudTrail trail, dù dùng CloudFormation, Terraform, CLI hay console, ở mọi member account: **SCP deny s3:PutAccountPublicAccessBlock và cloudtrail:DeleteTrail**, có break-glass exception. Aspect chỉ cho CDK; Hook bỏ sót CLI/console; Config remediation sửa sau khi đã xảy ra nên có khoảng hở."
+   ],
+   "exam": "Guarantee xuyên mọi công cụ: deny ở API bằng organisation policy."
+  }
+ ],
+ "flow": {
+  "title": "Các lớp policy as code theo vòng đời",
+  "steps": [
+   {
+    "title": "Synthesis",
+    "text": "CDK aspects và cdk-nag sửa hoặc đánh dấu construct trước khi ra template.",
+    "icon": "AWS-Cloud-Development-Kit",
+    "zone": "Dev"
+   },
+   {
+    "title": "Pipeline",
+    "text": "cfn-guard, cfn-lint và policy checks làm fail build khi vi phạm.",
+    "icon": "AWS-CodePipeline",
+    "zone": "CI/CD"
+   },
+   {
+    "title": "Deployment",
+    "text": "CloudFormation Hooks (Guard/Lambda) cảnh báo hoặc chặn trước khi provision.",
+    "icon": "AWS-CloudFormation",
+    "zone": "Deploy"
+   },
+   {
+    "title": "Mọi API call",
+    "text": "SCP, RCP, declarative policy deny bất kể dùng công cụ nào, kể cả console và CLI.",
+    "icon": "AWS-Organizations",
+    "zone": "Organization"
+   },
+   {
+    "title": "Sau khi tạo",
+    "text": "Config rules phát hiện, SSM Automation runbook tự remediate.",
+    "icon": "AWS-Config",
+    "zone": "Runtime"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một công ty có nhóm dùng CloudFormation trực tiếp, nhóm khác dùng Terraform với AWS Cloud Control provider. Security muốn mọi RDS instance không bật mã hoá storage bị từ chối TRƯỚC khi được provision, ở mọi account. Rule chỉ là kiểm tra thuộc tính của resource.",
+  "answer": "CloudFormation Guard Hook ở fail mode, triển khai tới mọi account.",
+  "why": "Guard Hook chặn trước khi provision và bao phủ cả CloudFormation lẫn Cloud Control API (nên có Terraform Cloud Control provider). Config remediation chỉ chạy sau khi instance đã tồn tại, mà không thêm encryption tại chỗ được; CDK aspect không áp cho các team này; báo cáo hằng tháng quá muộn và không phải enforcement."
+ },
+ "traps": [
+  "Hooks không thấy thay đổi từ console hoặc CLI; muốn guarantee xuyên mọi công cụ phải dùng SCP/RCP/declarative policy.",
+  "CDK aspect chỉ chạy trong CDK app, không áp cho team dùng Terraform hay CloudFormation thuần.",
+  "Config rule + remediation hành động SAU khi resource tồn tại, nên có khoảng hở; không thay cho block ở deploy hay API.",
+  "Drift-aware change set chỉ xử lý resource thuộc stack; resource tạo tay ngoài stack cần Config.",
+  "Rule cần lookup dữ liệu sống (catalogue thay đổi hằng ngày) thì dùng Lambda Hook, không hard-code vào Guard hay SCP."
+ ],
+ "flashcards": [
+  {
+   "q": "Công cụ nào sửa/áp chuẩn lên mọi construct trong mọi CDK app?",
+   "a": "CDK aspect (cdk-nag đóng gói rule pack dưới dạng aspect)."
+  },
+  {
+   "q": "Guard Hook khác Lambda Hook thế nào?",
+   "a": "Guard Hook viết rule khai báo bằng Guard language; Lambda Hook viết bằng code Lambda, dùng khi cần lookup hoặc logic phức tạp."
+  },
+  {
+   "q": "CloudFormation Hooks bao phủ những gì, và không bao phủ gì?",
+   "a": "Bao phủ CloudFormation và Cloud Control API; không thấy thay đổi từ console/CLI."
+  },
+  {
+   "q": "Rollout Hook rule mới không phá pipeline của team?",
+   "a": "Bật warn mode, đọc kết quả, giúp team sửa, rồi chuyển sang fail mode."
+  },
+  {
+   "q": "Làm sao tìm và tự sửa resource tạo tay vi phạm rule trên nhiều account?",
+   "a": "AWS Config rule + automatic remediation bằng SSM Automation runbook, dùng conformance pack/aggregator."
+  },
+  {
+   "q": "Config proactive evaluation mode làm gì?",
+   "a": "Kiểm tra định nghĩa resource trước khi nó được tạo."
+  },
+  {
+   "q": "Drift khỏi template khác drift khỏi policy thế nào?",
+   "a": "Template drift (nguồn sự thật là template) dùng drift-aware change set; policy drift (nguồn sự thật là rule) dùng Config remediation, bao phủ cả resource ngoài stack."
+  },
+  {
+   "q": "Guarantee không ai tắt S3 Block Public Access dù dùng CLI hay console?",
+   "a": "SCP deny API tương ứng (có break-glass exception), áp cho mọi member account."
+  },
+  {
+   "q": "Hook stack-level dùng khi nào?",
+   "a": "Khi rule cần xét xuyên nhiều resource, tức toàn bộ template."
+  },
+  {
+   "q": "Proactive control Hook dùng rule từ đâu?",
+   "a": "Control Catalog (Control Tower): rule chuẩn do AWS quản lý."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "30 team dùng AWS CDK. Security yêu cầu mọi S3 bucket có encryption, versioning và access logging. Platform team muốn áp dụng tự động ở mọi app, trước khi template được tạo, mà không bắt từng team tự viết. Nên làm gì?",
+   "options": [
+    "SCP từ chối s3:CreateBucket khi thiếu encryption header",
+    "CDK aspect trong shared library đặt các thuộc tính này trên mọi bucket construct",
+    "AWS Config rule cho cấu hình bucket",
+    "Checklist khi code review"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Aspect duyệt mọi construct lúc synthesis và đặt thuộc tính tự động. SCP chỉ chặn chứ không set thuộc tính và không phủ cả 3; Config chạy sau deploy; checklist là thủ công."
+  },
+  {
+   "q": "Một số team dùng CloudFormation, số khác dùng Terraform với AWS Cloud Control provider. Security muốn mọi RDS instance không mã hoá storage bị từ chối trước khi provision ở tất cả account. Rule chỉ là kiểm tra thuộc tính resource. Nên triển khai gì?",
+   "options": [
+    "AWS Config rule với remediation",
+    "CDK aspect",
+    "Báo cáo tuân thủ hằng tháng",
+    "CloudFormation Guard Hook ở fail mode, triển khai tới mọi account"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Guard Hook chặn trước khi provision cho cả CloudFormation và Cloud Control API. Config tác động sau khi instance đã tồn tại; aspect không áp cho các team này; báo cáo quá muộn."
+  },
+  {
+   "q": "Công ty chỉ cho EC2 chạy từ AMI trong catalogue được duyệt, lưu trong bảng DynamoDB do đội image cập nhật hằng ngày. Stack tham chiếu AMI khác phải bị dừng trước khi tạo resource. Nên triển khai gì?",
+   "options": [
+    "Guard Hook với danh sách AMI ID viết thẳng vào rule",
+    "CDK aspect",
+    "SCP liệt kê AMI ID được phép",
+    "Lambda Hook kiểm tra từng AMI ID với bảng catalogue"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Rule cần tra cứu dữ liệu sống nên cần Lambda Hook (code query DynamoDB lúc deploy). Guard với ID cố định lỗi thời mỗi khi catalogue đổi; SCP phải sửa hằng ngày và vướng giới hạn kích thước; aspect chỉ cho CDK."
+  },
+  {
+   "q": "Kiểm toán thấy nhiều account có security group cho phép SSH từ internet, được tạo tay trên console qua nhiều năm; Hooks không bắt được. Security muốn tìm tất cả các rule như vậy xuyên account và tự động gỡ. Nên triển khai gì?",
+   "options": [
+    "CloudFormation Hook nghiêm ngặt hơn",
+    "Drift-aware change set trên mọi stack",
+    "AWS Config rule cho unrestricted SSH với automatic remediation bằng SSM Automation runbook, triển khai toàn tổ chức",
+    "CDK aspect"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Config đánh giá mọi resource bất kể cách tạo và remediate bằng SSM runbook. Hooks không thấy thay đổi console; drift-aware change set chỉ cho resource trong stack; aspect chỉ cho CDK."
+  },
+  {
+   "q": "Công ty phải đảm bảo không ai tắt được S3 Block Public Access ở cấp account hay xoá CloudTrail trail, dù dùng CloudFormation, Terraform, CLI hay console, ở mọi member account. Layer policy-as-code nào phù hợp?",
+   "options": [
+    "SCP từ chối s3:PutAccountPublicAccessBlock và cloudtrail:DeleteTrail, có break-glass exception",
+    "CDK aspect",
+    "CloudFormation Hook",
+    "AWS Config rule với remediation"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "SCP deny chính API call, bất kể công cụ. Aspect chỉ cho CDK; Hook bỏ sót CLI và console; Config remediation sửa sau khi đã xảy ra nên vẫn có khoảng hở."
+  }
+ ]
+}

@@ -1,0 +1,489 @@
+{
+ "id": "06",
+ "domain": 1,
+ "task": "1.2",
+ "title": "AI Integration: Bedrock and Agents",
+ "titleVi": "Tích hợp AI: Bedrock và Agents",
+ "core": "Tích hợp generative AI là bài toán kiến trúc: truy cập, safeguard, capacity, data residency và chi phí. Hãy gọi model xuyên nhiều account và cho agent công cụ mà không giao luôn chìa khoá.",
+ "services": [
+  "Amazon-Bedrock",
+  "Amazon-Bedrock-AgentCore",
+  "AWS-Organizations",
+  "AWS-Identity-and-Access-Management",
+  "Amazon-CloudWatch",
+  "AWS-Lambda",
+  "Amazon-SageMaker-AI",
+  "AWS-PrivateLink"
+ ],
+ "sections": [
+  {
+   "heading": "Ý cốt lõi",
+   "body": "Tích hợp generative AI là một bài toán **kiến trúc**: access, safeguard, capacity, residency và cost. Hầu hết câu hỏi AI trong đề thực chất là câu hỏi governance và capacity khoác áo AI."
+  },
+  {
+   "heading": "Các mảnh của Bedrock mà architect làm việc cùng",
+   "table": {
+    "head": [
+     "Mảnh ghép",
+     "Dùng để"
+    ],
+    "rows": [
+     [
+      "Converse API",
+      "Một định dạng request cho mọi model, gồm cả tool use"
+     ],
+     [
+      "Inference profiles",
+      "Cross-Region routing, và theo dõi chi phí theo từng application"
+     ],
+     [
+      "Service tiers",
+      "Priority, Standard hoặc Flex, chọn theo từng request"
+     ],
+     [
+      "Guardrails",
+      "Content filter và safeguard trên input và output"
+     ],
+     [
+      "Knowledge Bases",
+      "Managed retrieval cho RAG (module 7)"
+     ],
+     [
+      "Agents và AgentCore",
+      "Model gọi tool để hoàn thành tác vụ"
+     ]
+    ]
+   },
+   "exam": "Trong nhóm AI của exam guide chỉ có Bedrock và SageMaker AI. Amazon Q, Kendra và Comprehend không xuất hiện."
+  },
+  {
+   "heading": "Các cách trả tiền cho inference",
+   "table": {
+    "head": [
+     "Option",
+     "Chọn khi"
+    ],
+    "rows": [
+     [
+      "On-demand, Standard tier",
+      "Traffic tương tác hằng ngày"
+     ],
+     [
+      "Priority tier",
+      "Nhạy latency, hướng người dùng; giá cao hơn"
+     ],
+     [
+      "Flex tier",
+      "Việc không tương tác, có thể chờ; được giảm giá"
+     ],
+     [
+      "Batch inference",
+      "Job offline lớn nộp dưới dạng file"
+     ],
+     [
+      "Provisioned Throughput",
+      "Capacity được đảm bảo cho một model"
+     ],
+     [
+      "Cross-Region inference",
+      "Thêm throughput bằng cách trải ra nhiều Region"
+     ]
+    ]
+   },
+   "exam": "Service tiers xuất hiện từ 11/2025. Flex là đáp án chi phí cho các bước agent và evaluation có thể chờ."
+  },
+  {
+   "heading": "Cross-Region inference: geographic hay global?",
+   "table": {
+    "head": [
+     "",
+     "Geographic profile",
+     "Global profile"
+    ],
+    "rows": [
+     [
+      "Phạm vi",
+      "Ở trong một địa lý (US, EU hoặc APAC)",
+      "Mọi commercial Region"
+     ],
+     [
+      "Giá",
+      "Giá Standard",
+      "Rẻ hơn khoảng 10 phần trăm"
+     ],
+     [
+      "Throughput",
+      "Trong khu vực đó",
+      "Cao nhất có thể"
+     ],
+     [
+      "Residency",
+      "Phù hợp quy định data residency",
+      "Không có ranh giới địa lý"
+     ],
+     [
+      "SCP",
+      "Phải cho phép từng Region được liệt kê",
+      "Phải cho phép RequestedRegion unspecified"
+     ]
+    ]
+   },
+   "exam": "Có yêu cầu residency thì chọn geographic. Không có ràng buộc residency và mục tiêu là chi phí thì chọn global."
+  },
+  {
+   "heading": "Mô hình multi-account cho generative AI",
+   "points": [
+    "**Define**: team Responsible AI tạo guardrail ở management account.",
+    "**Enforce**: một Bedrock policy trong Organizations áp guardrail lên các OU.",
+    "**Restrict**: SCP giới hạn model và Region được duyệt.",
+    "**Invoke**: workload account gọi Bedrock qua VPC endpoint.",
+    "**Observe**: invocation log chảy về central log archive."
+   ],
+   "exam": "Bedrock policies (từ 4/2026) áp guardrail lên mọi invocation trong một OU mà không cần cấu hình từng account."
+  },
+  {
+   "heading": "Central gateway hay governed direct access?",
+   "table": {
+    "head": [
+     "",
+     "Central gateway account",
+     "Direct, governed access"
+    ],
+    "rows": [
+     [
+      "Cách gọi",
+      "Workload gọi một internal API (một cửa trước)",
+      "Mỗi account gọi thẳng Bedrock"
+     ],
+     [
+      "Safeguard",
+      "Quota, caching, model routing tập trung; một chỗ để xoay vòng và quản trị truy cập",
+      "Bedrock policy áp guardrail; SCP giới hạn model và Region"
+     ],
+     [
+      "Chi phí",
+      "Cost theo gateway",
+      "Cost theo IAM principal tag hoặc application profile"
+     ],
+     [
+      "Nhược điểm",
+      "Nút cổ chai dùng chung cần scale",
+      "Không có service thêm trên đường đi của request"
+     ]
+    ]
+   },
+   "exam": "Routing, caching hoặc quota tập trung tuỳ biến mới biện minh cho gateway. Chỉ cần safeguard nhất quán thì không còn cần."
+  },
+  {
+   "heading": "Các kiểm soát thuộc về mọi account",
+   "points": [
+    "Bedrock policy ghim một phiên bản guardrail từ management account. Mỗi Region một policy.",
+    "SCP deny `bedrock:InvokeModel` với các model ARN chưa được duyệt.",
+    "Interface VPC endpoint cho Bedrock runtime, kèm endpoint policy.",
+    "Model invocation logging ra CloudWatch Logs hoặc S3. Mặc định tắt cho tới khi bật.",
+    "Prompt và output không được dùng để huấn luyện model hay chia sẻ với provider."
+   ],
+   "exam": "Bedrock policy là Regional. Muốn enforce ở ba Region thì cần một guardrail và policy cho mỗi Region."
+  },
+  {
+   "heading": "Agent là gì",
+   "body": "Agent là một **model trong một vòng lặp**: chọn tool, gọi tool, đọc kết quả rồi quyết định tiếp."
+  },
+  {
+   "heading": "Các thành phần Amazon Bedrock AgentCore",
+   "table": {
+    "head": [
+     "Thành phần",
+     "Cung cấp gì"
+    ],
+    "rows": [
+     [
+      "Runtime",
+      "Session cô lập cho mỗi user; session microVM tới 8 giờ"
+     ],
+     [
+      "Gateway",
+      "Biến API, Lambda và OpenAPI spec thành MCP tool"
+     ],
+     [
+      "Memory",
+      "Ngắn hạn trong một session, dài hạn qua nhiều session"
+     ],
+     [
+      "Identity",
+      "Đăng nhập inbound; token vault outbound cho OAuth và API key"
+     ],
+     [
+      "Policy",
+      "Kiểm tra mọi lời gọi tool; deny by default, viết bằng Cedar"
+     ],
+     [
+      "Observability",
+      "OpenTelemetry trace, token và latency trong CloudWatch"
+     ]
+    ]
+   },
+   "exam": "AgentCore không phụ thuộc framework hay model. Code Interpreter, Browser và Evaluations hoàn thiện bộ này."
+  },
+  {
+   "heading": "Bedrock Agents hay AgentCore?",
+   "table": {
+    "head": [
+     "",
+     "Bedrock Agents",
+     "AgentCore"
+    ],
+    "rows": [
+     [
+      "Triết lý",
+      "Cấu hình, không code",
+      "Mang agent của riêng bạn"
+     ],
+     [
+      "Thành phần",
+      "Instructions, action groups, knowledge bases",
+      "Framework nào cũng được: Strands, LangGraph, CrewAI"
+     ],
+     [
+      "Model",
+      "Model chạy trên Bedrock",
+      "Model nào cũng được, trong hoặc ngoài Bedrock"
+     ],
+     [
+      "Điểm mạnh",
+      "Ít code nhất tới agent chạy được",
+      "MCP tool, truy cập VPC, session dài, agent-to-agent"
+     ],
+     [
+      "Trạng thái",
+      "Vẫn hỗ trợ cho người dùng hiện có",
+      "Hướng cho workload mới phức tạp"
+     ]
+    ]
+   },
+   "exam": "Framework có sẵn, model ngoài Bedrock, MCP hoặc session dài = AgentCore."
+  },
+  {
+   "heading": "Cấp tool cho agent một cách an toàn",
+   "points": [
+    "Least privilege theo từng tool: role của agent chỉ chạm tới những gì tool cần.",
+    "Credential lấy từ token vault của Identity, không bao giờ nằm trong prompt, code hay environment variable.",
+    "Policy chặn từng lời gọi tool, nên một model bị \"lú\" cũng không vượt được giới hạn.",
+    "Prompt injection trong nội dung được truy xuất có thể lái agent: validate trước khi hành động.",
+    "Hành động tác động lớn phải chờ human approval (module 24 nói về pattern này)."
+   ],
+   "exam": "Coi model là không đáng tin. Thực thi giới hạn ở tầng tool, nơi một prompt không thể thuyết phục để vượt qua."
+  },
+  {
+   "heading": "Đọc đề: cụm từ nào ám chỉ gì",
+   "table": {
+    "head": [
+     "Đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Swap models without code changes",
+      "Converse API"
+     ],
+     [
+      "Throttled, but data must stay in the EU",
+      "Geographic cross-Region profile"
+     ],
+     [
+      "Guardrail in every account, automatically",
+      "Bedrock policy trong Organizations"
+     ],
+     [
+      "Bedrock cost per team, no code changes",
+      "Tag trên IAM role của từng team"
+     ],
+     [
+      "Existing LangGraph agent, hours-long sessions",
+      "AgentCore Runtime"
+     ],
+     [
+      "Act on a user's behalf in a SaaS app",
+      "AgentCore Identity token vault"
+     ]
+    ]
+   },
+   "exam": "Hầu hết câu hỏi AI là câu hỏi governance và capacity khoác áo AI."
+  },
+  {
+   "heading": "Cần nhớ sau module này",
+   "points": [
+    "Converse API cho model portability. Inference profile cho routing và cost tag.",
+    "Geographic profile khi residency quan trọng; global khi không.",
+    "Bedrock policy enforce guardrail trên cả OU; Regional và ghim phiên bản.",
+    "AgentCore cho framework có sẵn, session dài, MCP tool, delegated credential.",
+    "Coi model là không đáng tin. Thực thi giới hạn ở tầng tool."
+   ],
+   "exam": "Mọi ngày tháng trong module này là 2025 trở đi. Khóa học cũ không thể dạy được phần này."
+  }
+ ],
+ "flow": {
+  "title": "Mô hình governance multi-account cho generative AI",
+  "steps": [
+   {
+    "title": "Define",
+    "text": "Team Responsible AI tạo guardrail (content filter, denied topics) ở management account.",
+    "icon": "Amazon-Bedrock",
+    "zone": "Management account"
+   },
+   {
+    "title": "Enforce",
+    "text": "Một Bedrock policy trong Organizations ghim phiên bản guardrail và áp lên các OU.",
+    "icon": "AWS-Organizations",
+    "zone": "Management account"
+   },
+   {
+    "title": "Restrict",
+    "text": "SCP giới hạn model được duyệt và Region được phép gọi.",
+    "icon": "AWS-Identity-and-Access-Management",
+    "zone": "Organization"
+   },
+   {
+    "title": "Invoke",
+    "text": "Workload account gọi Bedrock qua interface VPC endpoint.",
+    "icon": "AWS-PrivateLink",
+    "zone": "Workload account"
+   },
+   {
+    "title": "Observe",
+    "text": "Invocation log chảy về central log archive để audit.",
+    "icon": "Amazon-CloudWatch",
+    "zone": "Log archive"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một công ty có 60 AWS account, nhiều team đang xây tính năng generative AI trên Bedrock. Team Responsible AI đã định nghĩa guardrail với content filter và denied topics. Mọi model invocation ở mọi account phải đi qua guardrail này, kể cả khi một team quên cấu hình, với ít vận hành nhất.",
+  "answer": "Một Bedrock policy trong AWS Organizations tham chiếu phiên bản guardrail, gắn vào root.",
+  "why": "Bedrock policy (từ 4/2026) áp guardrail lên mọi invocation tự động, không cần cấu hình từng account. AWS Config rule chỉ phát hiện sau sự việc. SCP yêu cầu guardrail ID vẫn bắt từng team tự cấu hình và làm gãy caller quên. Central gateway tuy ép được nhưng bạn phải xây và vận hành một service mà mọi request phụ thuộc."
+ },
+ "traps": [
+  "Residency loại global profile; chi phí loại Provisioned Throughput (trả capacity đỉnh cả ngày). Geographic profile nằm giữa hai thứ đó.",
+  "Bedrock policy là Regional và ghim một phiên bản guardrail: enforce ở ba Region cần guardrail và policy cho mỗi Region.",
+  "Application inference profile theo team cũng tách chi phí nhưng buộc mỗi team đổi model ID trong code; tag trên IAM role thì không cần đổi code (từ 4/2026).",
+  "Lambda có giới hạn 15 phút nên không giữ nổi session agent bốn giờ; Bedrock Agents buộc dựng lại agent đã viết bằng LangGraph.",
+  "Model invocation logging mặc định tắt cho tới khi bật; token OAuth không được nằm trong prompt, code hay config: dùng AgentCore Identity token vault."
+ ],
+ "flashcards": [
+  {
+   "q": "Đổi model giữa nhiều provider mà không sửa code: dùng gì?",
+   "a": "Converse API (một định dạng message cho mọi model, gồm tool use); đọc model ID từ configuration."
+  },
+  {
+   "q": "Geographic hay global cross-Region inference profile?",
+   "a": "Geographic (US/EU/APAC, giá Standard) khi có data residency; global (mọi commercial Region, rẻ hơn khoảng 10%, throughput cao nhất) khi không có ràng buộc."
+  },
+  {
+   "q": "SCP cần cho phép gì để dùng global inference profile?",
+   "a": "Cho phép aws:RequestedRegion \"unspecified\" (còn geographic: phải cho phép từng Region được liệt kê)."
+  },
+  {
+   "q": "Flex tier của Bedrock dùng cho việc gì?",
+   "a": "Công việc không tương tác, có thể chờ (bước agent, evaluation) với giá giảm. Priority cho nhạy latency, giá cao."
+  },
+  {
+   "q": "Bedrock Provisioned Throughput là gì và khi nào dùng?",
+   "a": "Capacity đảm bảo cho một model, trả cả khi không dùng; dùng khi cần throughput ổn định, không phải để tiết kiệm."
+  },
+  {
+   "q": "Làm sao ép guardrail lên mọi invocation trong cả OU mà không cấu hình từng account?",
+   "a": "Bedrock policy trong AWS Organizations (từ 4/2026) ghim phiên bản guardrail; Regional, mỗi Region một policy."
+  },
+  {
+   "q": "SCP giới hạn model Bedrock được duyệt bằng cách nào?",
+   "a": "Deny bedrock:InvokeModel cho các model ARN không được duyệt (và giới hạn Region)."
+  },
+  {
+   "q": "Chi phí Bedrock theo team trong Cost Explorer, không đổi code và account?",
+   "a": "Gắn tag lên IAM role của từng team và kích hoạt làm cost allocation tag (từ 4/2026). Application inference profile cũng được nhưng phải đổi model ID trong code."
+  },
+  {
+   "q": "Model invocation logging mặc định thế nào?",
+   "a": "Tắt cho tới khi bật; ghi ra CloudWatch Logs hoặc S3."
+  },
+  {
+   "q": "Bedrock Agents hay AgentCore?",
+   "a": "Bedrock Agents: cấu hình, ít code, model Bedrock. AgentCore: framework/model bất kỳ (LangGraph, Strands, CrewAI), MCP, VPC, session dài tới 8 giờ, agent-to-agent."
+  },
+  {
+   "q": "AgentCore Gateway, Identity, Policy làm gì?",
+   "a": "Gateway: biến API/Lambda/OpenAPI thành MCP tool. Identity: sign-in inbound + token vault outbound (OAuth, API key). Policy: kiểm tra mọi tool call, deny by default, viết bằng Cedar."
+  },
+  {
+   "q": "Agent cần truy cập calendar bên thứ ba thay mặt từng khách hàng qua OAuth?",
+   "a": "AgentCore Identity token vault, giữ token theo từng user; token không bao giờ nằm trong prompt, code hay config."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Trợ lý hỗ trợ khách hàng hiện gọi một model qua InvokeModel với request body riêng của model. Team muốn so sánh model của ba provider và chuyển đổi tự do, không phải đổi code ứng dụng khi đổi model. Nên khuyến nghị gì?",
+   "options": [
+    "Viết adapter cho định dạng request của từng provider phía sau InvokeModel",
+    "Dùng Converse API và đọc model ID từ configuration",
+    "Mua Provisioned Throughput cho mỗi model ứng viên",
+    "Host mỗi model trên một SageMaker AI endpoint riêng"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Converse API cho một định dạng message chung giữa các provider; đổi model chỉ là đổi cấu hình. Adapter là code mà Converse đã loại bỏ. Provisioned Throughput mua capacity chứ không giải quyết định dạng request và rất tốn cho thử nghiệm. SageMaker AI endpoint thêm hosting phải quản lý."
+  },
+  {
+   "q": "Trợ lý khách hàng chạy ở eu-west-1 bị throttle vào cao điểm buổi sáng châu Âu. Hợp đồng yêu cầu prompt của khách chỉ được xử lý ở các Region EU. Công ty muốn hết throttle với chi phí hiệu quả nhất. Làm gì?",
+   "options": [
+    "Chuyển sang global cross-Region inference profile",
+    "Chuyển sang EU geographic cross-Region inference profile",
+    "Mua Provisioned Throughput ở eu-west-1 theo kích thước cao điểm",
+    "Gửi request tràn sang us-east-1 lúc cao điểm"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Geographic profile trải tải qua các Region EU với giá Standard và giữ residency. Global profile có thể xử lý prompt ngoài EU; Provisioned Throughput giải quyết throttle nhưng trả tiền capacity đỉnh cả ngày; tràn sang us-east-1 vi phạm yêu cầu xử lý trong EU."
+  },
+  {
+   "q": "Công ty có 60 AWS account, nhiều team xây tính năng generative AI trên Bedrock. Mọi model invocation ở mọi account phải đi qua một guardrail đã định nghĩa, kể cả khi team quên cấu hình, với ÍT vận hành nhất. Cần triển khai gì?",
+   "options": [
+    "AWS Config rule gắn cờ ứng dụng gọi Bedrock không có guardrail",
+    "Central gateway account mà mọi request Bedrock phải đi qua",
+    "SCP deny InvokeModel trừ khi cung cấp guardrail identifier",
+    "Bedrock policy trong AWS Organizations tham chiếu phiên bản guardrail, gắn vào root"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Bedrock policy áp guardrail lên mọi invocation tự động không cần cấu hình từng account. Config rule chỉ phát hiện sau. SCP buộc mỗi team phải tự gửi guardrail và làm gãy caller quên. Central gateway ép được nhưng bạn phải xây và vận hành service mà mọi request phụ thuộc."
+  },
+  {
+   "q": "Mười hai team dùng chung một AI platform account; mỗi ứng dụng gọi Bedrock bằng IAM role riêng. Finance muốn chi phí Bedrock hằng tháng theo team trong Cost Explorer. Platform team muốn ít công sức nhất, không đổi cấu trúc account và không đổi code ứng dụng. Nên làm gì?",
+   "options": [
+    "Tag IAM role của mỗi team bằng team tag và kích hoạt làm cost allocation tag",
+    "Tạo AWS account riêng cho mỗi team",
+    "Application inference profile cho mỗi team, gắn cost allocation tag",
+    "Phân tích invocation log rồi nhân số token với giá công bố"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Từ 4/2026 chi phí Bedrock được phân bổ theo tag của principal gọi, không cần đổi code. Account riêng bị đề loại (không đổi cấu trúc account). Application inference profile cũng tách chi phí nhưng mỗi team phải đổi model ID trong code. Tự phân tích log là xây hệ thống billing thủ công và lệch với charge thực."
+  },
+  {
+   "q": "Một claims agent viết bằng LangGraph có phiên làm việc kéo dài tới bốn giờ và phải gọi các API nội bộ chỉ truy cập được trong VPC. Team muốn cô lập session của từng user và không muốn viết lại agent. Chạy agent ở đâu?",
+   "options": [
+    "Dựng lại thành Bedrock Agent với action groups",
+    "AWS Lambda function gọi cho mỗi claim",
+    "AgentCore Runtime, với AgentCore Gateway lộ các API nội bộ thành tool",
+    "Dịch vụ ECS tự quản với cơ chế cô lập session tự làm"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Có framework sẵn nên loại Bedrock Agents (phải viết lại); bốn giờ vượt giới hạn 15 phút của Lambda; AgentCore Runtime chạy code LangGraph hiện có, cô lập từng session (microVM, tới 8 giờ) và Gateway biến API nội bộ trong VPC thành tool. ECS tự quản bắt bạn tự xây cô lập session."
+  }
+ ]
+}

@@ -1,0 +1,372 @@
+{
+ "id": "09",
+ "domain": 1,
+ "task": "1.3",
+ "title": "Hybrid DNS and Hybrid Compute",
+ "titleVi": "DNS hybrid và compute hybrid",
+ "core": "Hybrid DNS có hai chiều: gọi tên đúng chiều trong đề trước khi chọn endpoint. Hybrid compute dành cho workload phải nằm gần thiết bị, người dùng, dữ liệu hoặc cơ quan quản lý.",
+ "services": [
+  "Amazon-Route-53",
+  "AWS-Outposts-rack",
+  "AWS-Local-Zones",
+  "Amazon-Elastic-Kubernetes-Service",
+  "Amazon-Elastic-Container-Service",
+  "AWS-Systems-Manager",
+  "AWS-Resource-Access-Manager",
+  "AWS-Identity-and-Access-Management"
+ ],
+ "sections": [
+  {
+   "heading": "Inbound hay outbound endpoint?",
+   "body": "Hỏi: **ai cần câu trả lời?** On premises hỏi AWS thì inbound; AWS hỏi on premises thì outbound.",
+   "table": {
+    "head": [
+     "",
+     "Inbound endpoint (on premises hỏi AWS)",
+     "Outbound endpoint (AWS hỏi on premises)"
+    ],
+    "rows": [
+     [
+      "Bản chất",
+      "Có IP trong VPC để on premises truy vấn",
+      "Cho VPC Resolver forward ra ngoài"
+     ],
+     [
+      "Công dụng",
+      "Phân giải tên trong private hosted zone",
+      "Dùng với forwarding rule; rule nêu tên domain"
+     ],
+     [
+      "Cấu hình",
+      "DNS của datacenter forward về endpoint này",
+      "Traffic ra qua Direct Connect hoặc VPN"
+     ],
+     [
+      "Đường đi",
+      "Đến qua Direct Connect hoặc VPN",
+      "Rời đi qua Direct Connect hoặc VPN"
+     ]
+    ]
+   },
+   "exam": "Bên cần câu trả lời quyết định endpoint: on premises hỏi = inbound; AWS hỏi = outbound."
+  },
+  {
+   "heading": "Rule, zone và chia sẻ ở quy mô lớn",
+   "points": [
+    "**Forwarding rules** chia sẻ được qua RAM, nhưng phải được **associate với từng VPC**.",
+    "**Route 53 Profiles** gói zone, rule và DNS Firewall, áp lên nhiều VPC và account.",
+    "**Private hosted zone** chỉ trả lời cho VPC được associate; association có thể xuyên account.",
+    "**Split-horizon**: zone public và private cùng tên trả lời khác nhau tuỳ nguồn truy vấn.",
+    "VPC phải bật **DNS hostnames và DNS resolution**, nếu không private zone bị bỏ qua."
+   ],
+   "exam": "Share không phải associate. Profiles tồn tại vì associate rule cho hàng trăm VPC không scale."
+  },
+  {
+   "heading": "Đổi tên và Resolver mới",
+   "points": [
+    "**Route 53 Resolver** nay là **Route 53 VPC Resolver**: cùng một dịch vụ, tên mới.",
+    "Việc đổi tên xảy ra khi **Route 53 Global Resolver** ra mắt.",
+    "Global Resolver (GA tháng 3/2026): truy cập được từ internet, anycast, dành cho branch và remote client.",
+    "Nó phân giải tên private hosted zone và lọc domain độc hại cho các client đó.",
+    "Inbound và outbound endpoint vẫn thuộc về VPC Resolver."
+   ],
+   "exam": "Đề có thể ghi VPC Resolver hoặc Resolver: cùng một dịch vụ. Global Resolver là dịch vụ khác."
+  },
+  {
+   "heading": "Inbound endpoint hay Global Resolver?",
+   "table": {
+    "head": [
+     "",
+     "VPC Resolver inbound endpoint",
+     "Route 53 Global Resolver"
+    ],
+    "rows": [
+     [
+      "Mô hình",
+      "Datacenter nằm trên network của bạn",
+      "Nhiều site, một dịch vụ"
+     ],
+     [
+      "Cách tới",
+      "Network interface trong VPC, qua Direct Connect hoặc VPN; DNS datacenter forward tới",
+      "Anycast, Region gần nhất trả lời; internet-reachable cho client được uỷ quyền"
+     ],
+     [
+      "Phù hợp",
+      "Ít site lớn",
+      "Hàng trăm branch; lọc domain độc hại tập trung; thay appliance DNS ở từng site"
+     ]
+    ]
+   },
+   "exam": "Hàng trăm branch, lọc DNS tập trung, không muốn appliance mỗi site: Global Resolver."
+  },
+  {
+   "heading": "Các lựa chọn hybrid compute",
+   "table": {
+    "head": [
+     "Option",
+     "Là gì",
+     "Chọn khi"
+    ],
+    "rows": [
+     [
+      "Outposts racks",
+      "Phần cứng AWS đặt trong cơ sở của bạn",
+      "Bắt buộc chạy on premises, dùng AWS API"
+     ],
+     [
+      "Outposts servers",
+      "Server AWS 1U hoặc 2U",
+      "Chi nhánh, bán lẻ, edge site"
+     ],
+     [
+      "Local Zones",
+      "Hạ tầng AWS trong một khu đô thị",
+      "Độ trễ single-digit ms tới người dùng thành phố"
+     ],
+     [
+      "EKS Hybrid Nodes",
+      "Server của bạn join vào EKS cluster",
+      "Link ổn định; AWS chạy control plane"
+     ],
+     [
+      "EKS Anywhere",
+      "Toàn bộ Kubernetes cluster trên phần cứng của bạn",
+      "Site mất kết nối hoặc gián đoạn"
+     ],
+     [
+      "ECS Anywhere",
+      "Server của bạn chạy ECS task",
+      "ECS trên phần cứng sẵn có"
+     ]
+    ]
+   },
+   "exam": "EKS Hybrid Nodes là hàng mới nhất. Nó cần kết nối ổn định; EKS Anywhere thì không."
+  },
+  {
+   "heading": "EKS Hybrid Nodes hay EKS Anywhere?",
+   "table": {
+    "head": [
+     "",
+     "EKS Hybrid Nodes",
+     "EKS Anywhere"
+    ],
+    "rows": [
+     [
+      "Control plane",
+      "Trong AWS; AWS vận hành và scale",
+      "Trên site; bạn vận hành toàn bộ cluster"
+     ],
+     [
+      "Mô hình",
+      "Server của bạn là node của EKS cluster",
+      "Control plane và node chạy local"
+     ],
+     [
+      "Kết nối",
+      "Cần link ổn định tới AWS",
+      "Vẫn chạy khi mất kết nối; hợp air-gapped hoặc gián đoạn"
+     ],
+     [
+      "Tính phí",
+      "Theo vCPU-giờ khi được attach",
+      "Bạn vận hành"
+     ]
+    ]
+   },
+   "exam": "Link bị đứt, gián đoạn hoặc không liên tục = EKS Anywhere. AWS nói rõ điều này trong tài liệu Hybrid Nodes."
+  },
+  {
+   "heading": "Outposts hay Local Zones?",
+   "table": {
+    "head": [
+     "",
+     "Outposts",
+     "Local Zones"
+    ],
+    "rows": [
+     [
+      "Lý do tồn tại",
+      "Phải ở on premises của bạn",
+      "Phải gần người dùng"
+     ],
+     [
+      "Vị trí",
+      "Cạnh thiết bị hoặc hệ thống local; dữ liệu phải ở lại cơ sở của bạn",
+      "Single-digit ms tới một khu đô thị; AWS vận hành cơ sở"
+     ],
+     [
+      "Bạn lo gì",
+      "Cung cấp không gian, điện, làm mát; service link tối thiểu 500 Mbps",
+      "Không cài, không host gì; trả tiền như trong Region"
+     ]
+    ]
+   },
+   "exam": "On premises là yêu cầu của Outposts. Chỉ cần độ trễ thấp tới một thành phố thì dùng Local Zone."
+  },
+  {
+   "heading": "Một mô hình vận hành cho cả hai hệ",
+   "points": [
+    "**Systems Manager hybrid activations** quản lý server on premises như EC2.",
+    "**ECS Anywhere** dùng SSM agent để đăng ký external instance.",
+    "**IAM Roles Anywhere** cấp credential tạm thời cho workload on premises.",
+    "**CloudWatch** và **Managed Prometheus** cho một góc nhìn chung của cả hai hệ.",
+    "Access key dài hạn đặt on premises là anti-pattern mà các dịch vụ trên thay thế."
+   ],
+   "exam": "Hybrid compute dễ bắt đầu, khó vận hành. Đáp án thống nhất vận hành thường thắng."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "On premises phải phân giải tên private của AWS",
+      "Inbound endpoint"
+     ],
+     [
+      "AWS phải phân giải tên on premises",
+      "Outbound endpoint và forwarding rule"
+     ],
+     [
+      "Cùng cấu hình DNS cho nhiều VPC",
+      "Route 53 Profiles"
+     ],
+     [
+      "Hàng trăm branch, lọc DNS tập trung",
+      "Route 53 Global Resolver"
+     ],
+     [
+      "Site mất link nhiều ngày",
+      "EKS Anywhere, không phải Hybrid Nodes"
+     ],
+     [
+      "Độ trễ thấp tới một thành phố, không cần on premises",
+      "Local Zones"
+     ]
+    ]
+   },
+   "exam": "Câu hỏi DNS xoay quanh chiều và quy mô. Câu hỏi compute xoay quanh kết nối và vị trí."
+  }
+ ],
+ "example": {
+  "scenario": "Một công ty có 80 VPC trên 30 account. Mỗi VPC cần cùng ba forwarding rule, hai private hosted zone và một DNS Firewall rule group. Mỗi tuần có VPC mới. Hiện một script chia sẻ và associate từng mục cho từng VPC, và thường xuyên sót.",
+  "answer": "Một Route 53 Profile chứa các zone, rule và firewall group, được share và associate với các VPC.",
+  "why": "Cùng một cấu hình DNS cho nhiều VPC/account chính là thứ Profiles đóng gói và áp như một đơn vị. Share bằng RAM không phải vấn đề, vấn đề là association từng VPC, nếu giữ script thì vẫn sót. DNS server trên EC2 là single point of failure tự quản và bỏ qua DNS Firewall. Global Resolver dành cho branch và client từ xa ngoài AWS, không dành cho các VPC."
+ },
+ "traps": [
+  "Nhầm chiều: data centre hỏi private hosted zone của AWS là inbound endpoint (kèm conditional forwarder on premises); outbound endpoint là chiều ngược lại.",
+  "RAM share forwarding rule rồi nhưng vẫn phải associate với từng VPC; nhiều VPC thì dùng Route 53 Profiles.",
+  "Biến private hosted zone thành public để on premises resolve sẽ lộ tên nội bộ ra internet.",
+  "EKS Hybrid Nodes và ECS Anywhere đều dựa vào control plane trong AWS: link đứt nhiều ngày thì loại cả hai, chọn EKS Anywhere.",
+  "Outposts cần lý do phải ở on premises; chỉ cần độ trễ thấp tới một thành phố thì dùng Local Zone, không dùng Outposts trong colocation.",
+  "CloudFront chỉ cache nội dung, Global Accelerator chỉ cải thiện đường mạng: cả hai không loại bỏ được khoảng cách vật lý của workload động như dispatch."
+ ],
+ "flashcards": [
+  {
+   "q": "On premises cần phân giải tên trong private hosted zone. Dùng gì?",
+   "a": "Route 53 VPC Resolver inbound endpoint; DNS datacenter forward domain đó tới endpoint."
+  },
+  {
+   "q": "AWS workload cần phân giải tên on premises. Dùng gì?",
+   "a": "VPC Resolver outbound endpoint cộng forwarding rule cho domain đó."
+  },
+  {
+   "q": "Cùng cấu hình DNS (rule, zone, DNS Firewall) cho hàng chục VPC ở nhiều account?",
+   "a": "Route 53 Profiles, share và associate với các VPC."
+  },
+  {
+   "q": "Route 53 Resolver sau khi đổi tên là gì?",
+   "a": "Route 53 VPC Resolver: cùng một dịch vụ. Global Resolver (GA 3/2026) là dịch vụ khác."
+  },
+  {
+   "q": "Hàng trăm branch cần phân giải private name và lọc domain độc hại tập trung, bỏ appliance DNS?",
+   "a": "Route 53 Global Resolver (anycast, internet-reachable cho client được uỷ quyền)."
+  },
+  {
+   "q": "Private hosted zone không phân giải được trong VPC. Cần kiểm tra gì?",
+   "a": "VPC phải bật DNS hostnames và DNS resolution, và zone phải được associate với VPC."
+  },
+  {
+   "q": "Site có link vệ tinh đứt nhiều ngày, muốn Kubernetes tooling của EKS. Chọn gì?",
+   "a": "EKS Anywhere: control plane và node chạy local, hoạt động khi mất kết nối."
+  },
+  {
+   "q": "Server GPU on premises cần giữ lại, link DX dự phòng ổn định, không muốn vận hành control plane?",
+   "a": "EKS Hybrid Nodes: AWS chạy control plane, server của bạn là node."
+  },
+  {
+   "q": "Outposts hay Local Zones khi cần độ trễ single-digit ms cho tài xế trong một thành phố, không có dữ liệu phải ở on premises?",
+   "a": "Local Zones (AWS vận hành cơ sở); Outposts cần lý do phải ở on premises."
+  },
+  {
+   "q": "Yêu cầu tối thiểu của service link Outposts?",
+   "a": "Ít nhất 500 Mbps; bạn cung cấp không gian, điện và làm mát."
+  },
+  {
+   "q": "Cấp credential tạm thời cho workload on premises thay vì access key dài hạn?",
+   "a": "IAM Roles Anywhere."
+  },
+  {
+   "q": "Quản lý server on premises như EC2?",
+   "a": "Systems Manager hybrid activations (ECS Anywhere cũng dùng SSM agent)."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Ứng dụng ở datacenter phải gọi các API nội bộ có tên chỉ tồn tại trong một Route 53 private hosted zone. Datacenter nối với AWS bằng Direct Connect và chạy DNS server riêng. Workload trên AWS không cần phân giải tên on premises. Cấu hình nào đúng?",
+   "options": [
+    "Resolver outbound endpoint với forwarding rule cho domain on premises",
+    "Resolver inbound endpoint, DNS datacenter forward domain của zone tới endpoint",
+    "Chuyển private hosted zone thành public hosted zone",
+    "DNS server trên EC2 sao chép các record của zone"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Datacenter đang hỏi vào AWS: đó là inbound endpoint, kèm conditional forwarder ở DNS on premises. Outbound phục vụ chiều ngược lại, không cần ở đây. Public zone lộ tên nội bộ ra internet; DNS trên EC2 dựng lại thủ công thứ inbound endpoint đã cung cấp và dễ lệch với zone."
+  },
+  {
+   "q": "300 kho mỗi nơi chạy một DNS appliance nhỏ để máy quét cầm tay phân giải tên API nội bộ trong Route 53 private hosted zone. Bộ phận bảo mật muốn chặn domain độc hại ở mọi kho. Công ty muốn bỏ appliance và quản lý DNS tập trung. Giải pháp nào?",
+   "options": [
+    "Route 53 Global Resolver có quyền truy cập private hosted zone và lọc domain",
+    "VPC Resolver inbound endpoint với VPN từ mọi kho",
+    "VPC Resolver outbound endpoint với forwarding rule tới từng kho",
+    "Chuyển private hosted zone sang public và giữ lọc trên appliance"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Hàng trăm site, lọc tập trung, không appliance mỗi site là Global Resolver (GA 3/2026): một dịch vụ anycast phân giải private name và lọc mối đe doạ. Inbound endpoint thay 300 appliance bằng 300 VPN và không có lọc; outbound sai chiều; public zone lộ tên nội bộ và vẫn giữ appliance."
+  },
+  {
+   "q": "Các cảng container ở xa dùng link vệ tinh, thường đứt hàng giờ hoặc nhiều ngày. Workload phải tiếp tục chạy và quản lý được tại chỗ khi mất kết nối. Công ty muốn chuẩn hoá Kubernetes tooling của Amazon EKS. Chọn gì?",
+   "options": [
+    "Amazon EKS Hybrid Nodes",
+    "Amazon ECS Anywhere",
+    "EKS cluster trong Local Zone gần nhất",
+    "Amazon EKS Anywhere trên phần cứng tại mỗi cảng"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Link đứt nhiều ngày loại mọi lựa chọn có control plane trong AWS. EKS Anywhere chạy cả cluster tại chỗ và quản lý local khi mất kết nối. Hybrid Nodes cần link ổn định; ECS Anywhere không phải Kubernetes và cũng dựa control plane AWS; Local Zone vẫn tới qua link vệ tinh."
+  },
+  {
+   "q": "Một công ty có cụm Kubernetes tự quản trên server GPU mua năm ngoái, phải tiếp tục dùng. Datacenter có Direct Connect dự phòng tới AWS. Đội muốn thôi vận hành Kubernetes control plane và dùng EKS tooling, ít overhead nhất. Nên làm gì?",
+   "options": [
+    "Thay cluster bằng EKS Anywhere trên cùng server",
+    "Chuyển mọi workload sang EKS trong Region và bỏ server GPU",
+    "EKS Hybrid Nodes, join server GPU vào một EKS cluster",
+    "Dùng AWS Outposts racks thay server GPU"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Link ổn định, phần cứng phải giữ, không muốn chạy control plane: đúng ca của EKS Hybrid Nodes (AWS chạy control plane, server GPU thành node). EKS Anywhere vẫn để control plane chạy tại chỗ nên đội vẫn vận hành; bỏ server vi phạm điều kiện; Outposts thay phần cứng phải giữ với chi phí mới lớn."
+  }
+ ]
+}

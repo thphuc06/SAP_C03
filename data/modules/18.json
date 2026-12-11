@@ -1,0 +1,357 @@
+{
+ "id": "18",
+ "domain": 2,
+ "task": "2.2",
+ "title": "Encryption and Key Management",
+ "titleVi": "Mã hoá và quản lý khoá",
+ "core": "Bật mã hoá thì dễ. Kiến trúc nằm ở: ai kiểm soát khoá, material của khoá nằm ở đâu, và khoá thay đổi thế nào (rotation, certificate cho TLS 1.3, khi nào cần HSM chuyên dụng).",
+ "services": [
+  "AWS-Key-Management-Service",
+  "AWS-CloudHSM",
+  "AWS-Certificate-Manager",
+  "AWS-Private-Certificate-Authority",
+  "Elastic-Load-Balancing",
+  "Amazon-Simple-Storage-Service",
+  "Amazon-DynamoDB",
+  "Amazon-CloudFront"
+ ],
+ "sections": [
+  {
+   "heading": "Ba loại KMS key",
+   "table": {
+    "head": [
+     "Loại key",
+     "Bạn kiểm soát",
+     "Rotation"
+    ],
+    "rows": [
+     [
+      "AWS owned",
+      "Không gì cả; không thấy trong account của bạn",
+      "Do AWS đặt"
+     ],
+     [
+      "AWS managed",
+      "Chỉ xem và audit việc sử dụng",
+      "Hàng năm, không đổi được"
+     ],
+     [
+      "Customer managed",
+      "Key policy, grants, enable, disable, delete",
+      "Tuỳ chọn, 90 đến 2560 ngày"
+     ]
+    ]
+   },
+   "exam": "Yêu cầu kiểm soát truy cập, audit việc dùng, chia sẻ cross-account hoặc chọn chu kỳ rotation = customer managed key."
+  },
+  {
+   "heading": "Automatic rotation",
+   "points": [
+    "Chu kỳ: giá trị bất kỳ từ **90 đến 2560 ngày**; mặc định **365**.",
+    "Có cả **on-demand rotation** để có phiên bản mới ngay lập tức.",
+    "Cùng key ID và ARN. Các phiên bản cũ được giữ, nên dữ liệu cũ vẫn giải mã được.",
+    "Hỗ trợ: symmetric key với material do KMS tạo, gồm cả multi-Region keys.",
+    "**Không tự động**: asymmetric, HMAC, imported material, custom key stores."
+   ],
+   "exam": "Rotation đổi key material, không đổi key. Không có gì phải re-encrypt và ứng dụng không đổi."
+  },
+  {
+   "heading": "Key material nằm ở đâu?",
+   "table": {
+    "head": [
+     "Lựa chọn",
+     "Material nằm ở",
+     "Chọn khi"
+    ],
+    "rows": [
+     [
+      "Standard KMS",
+      "KMS HSMs, multi-tenant",
+      "Mặc định; FIPS 140-3 Level 3 validated"
+     ],
+     [
+      "Imported key material",
+      "KMS, do bạn tạo",
+      "Phải tự tạo hoặc escrow material"
+     ],
+     [
+      "CloudHSM key store",
+      "CloudHSM cluster chuyên dụng của bạn",
+      "HSM single-tenant, có tích hợp KMS"
+     ],
+     [
+      "External key store",
+      "HSM của bạn ngoài AWS",
+      "Material không bao giờ được ở trong AWS"
+     ]
+    ]
+   },
+   "exam": "Mọi lựa chọn đều giữ KMS API, nên mã hoá S3, EBS, RDS vẫn chạy nguyên."
+  },
+  {
+   "heading": "CloudHSM trực tiếp hay qua KMS?",
+   "table": {
+    "head": [
+     "",
+     "KMS custom key store",
+     "CloudHSM trực tiếp"
+    ],
+    "rows": [
+     [
+      "Mô hình",
+      "HSM chuyên dụng, tích hợp AWS",
+      "Ứng dụng của bạn gọi HSM"
+     ],
+     [
+      "Vị trí key",
+      "Trong CloudHSM cluster của bạn",
+      "Trong HSM"
+     ],
+     [
+      "Tích hợp dịch vụ",
+      "S3, EBS, RDS dùng qua KMS; KMS policies, grants, CloudTrail",
+      "Không có tích hợp native với AWS service"
+     ],
+     [
+      "Giao diện / thuật toán",
+      "Chỉ symmetric encryption keys",
+      "PKCS#11, JCE, OpenSSL; mọi thuật toán HSM hỗ trợ"
+     ],
+     [
+      "Dùng cho",
+      "—",
+      "TLS offload, Oracle TDE, code signing"
+     ]
+    ]
+   },
+   "exam": "HSM chuyên dụng cộng với mã hoá native của AWS service: custom key store. Tự làm crypto operations: CloudHSM trực tiếp."
+  },
+  {
+   "heading": "Multi-Region keys",
+   "points": [
+    "Primary và replicas dùng chung **key ID và key material** ở các Region.",
+    "Mã hoá ở Region này, giải mã ở Region khác, không phải gọi cross-Region.",
+    "Mỗi replica có key policy riêng; rotation được đồng bộ.",
+    "Dùng cho client-side encryption với global tables, DR, ký cross-Region.",
+    "Không cần khi service tự re-encrypt lúc replicate, ví dụ S3 CRR."
+   ],
+   "exam": "Ciphertext di chuyển giữa các Region và cần giải mã khi một Region sập: multi-Region keys."
+  },
+  {
+   "heading": "Certificate cho encryption in transit",
+   "table": {
+    "head": [
+     "Nhu cầu",
+     "Dịch vụ"
+    ],
+    "rows": [
+     [
+      "Public TLS trên ALB, CloudFront, API Gateway",
+      "ACM public certificate, miễn phí, tự gia hạn"
+     ],
+     [
+      "Public certificate cài trên server của bạn",
+      "ACM exportable public certificate"
+     ],
+     [
+      "Tên nội bộ, client identity, mutual TLS",
+      "AWS Private CA"
+     ],
+     [
+      "Certificate nội bộ rất ngắn hạn",
+      "Private CA short-lived certificate mode"
+     ]
+    ]
+   },
+   "exam": "ACM public certificate nay mặc định 198 ngày (theo slide), nên việc gia hạn phải tự động, không phải nhắc lịch."
+  },
+  {
+   "heading": "TLS 1.3 và mutual TLS",
+   "points": [
+    "**Security policies** trên ALB, NLB, CloudFront chọn TLS 1.3 và các cipher được phép.",
+    "Có policy **chỉ TLS 1.3** để từ chối client cũ.",
+    "**ALB mutual TLS verify mode**: kiểm tra client certificate với trust store.",
+    "**Passthrough mode**: chuyển tiếp client certificate để target tự kiểm tra.",
+    "End-to-end: re-encrypt từ load balancer tới target khi quy định yêu cầu."
+   ],
+   "exam": "Load balancer xác thực client certificate từ private CA của bạn: ALB mutual TLS ở verify mode."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Khi đề nói",
+     "Nó đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Rotate every 180 days, no app change",
+      "Customer managed key, custom rotation period"
+     ],
+     [
+      "Single-tenant HSM, keep S3 and EBS encryption",
+      "KMS custom key store on CloudHSM"
+     ],
+     [
+      "Key material must stay outside AWS",
+      "External key store"
+     ],
+     [
+      "Decrypt in another Region during an outage",
+      "Multi-Region keys"
+     ],
+     [
+      "Public certificate on an EC2 appliance",
+      "ACM exportable certificate"
+     ],
+     [
+      "Clients prove identity with certificates",
+      "Private CA plus ALB mutual TLS"
+     ]
+    ]
+   },
+   "exam": "FIPS 140-3 Level 3 một mình không đòi CloudHSM: standard KMS cũng được validate. Single tenancy mới đòi."
+  },
+  {
+   "heading": "Cần mang theo từ module này",
+   "points": [
+    "Customer managed keys cho kiểm soát, cross-account use và rotation tuỳ chỉnh.",
+    "Rotation 90 đến 2560 ngày, cùng key ID, chỉ symmetric key do KMS tạo.",
+    "Single tenant: CloudHSM key store. Ngoài AWS: external key store.",
+    "ACM public và exportable; Private CA cho nội bộ và client identity.",
+    "Multi-Region keys khi ciphertext đi qua Region và phải giải mã ở đó."
+   ],
+   "exam": "Hỏi: ai kiểm soát khoá, material nằm ở đâu, và rotate thế nào."
+  }
+ ],
+ "example": {
+  "scenario": "Một công ty mã hoá hồ sơ hải quan trong S3 bằng SSE-KMS với AWS managed key; quy định mới đòi key material rotate mỗi 180 ngày mà không re-encrypt object hay đổi ứng dụng. Công ty con ngân hàng bị yêu cầu giữ key trong HSM single-tenant do chính họ quản trị, nhưng vẫn dùng SSE-KMS cho S3 và mã hoá KMS cho EBS, RDS. Một khách hàng châu Âu đòi key không bao giờ tồn tại trong AWS. Ngoài ra ứng dụng mã hoá field phía client vào DynamoDB global table hai Region và phải giải mã được ở Region thứ hai khi Region đầu sập hoàn toàn.",
+  "answer": "Customer managed key với automatic rotation 180 ngày; KMS custom key store trên CloudHSM; external key store (HSM của khách ngoài AWS); multi-Region customer managed key với replica ở Region thứ hai.",
+  "why": "Chu kỳ tuỳ chỉnh chỉ có ở customer managed key với material do KMS tạo (AWS managed rotate hàng năm cố định, imported material không rotate tự động). Single-tenant + native service encryption = CloudHSM key store (standard KMS đã FIPS nhưng multi-tenant; CloudHSM trực tiếp mất SSE-KMS). 'Không bao giờ ở trong AWS' loại mọi phương án giữ material trên phần cứng AWS, chỉ external key store phù hợp. Replica multi-Region giải mã cục bộ vì dùng chung material; gọi cross-Region sẽ thất bại đúng lúc Region đầu sập."
+ },
+ "traps": [
+  "Rotation chỉ đổi key material, không đổi key ID/ARN: không cần re-encrypt hay sửa ứng dụng. Đừng chọn 'tạo key mới rồi re-encrypt bằng S3 Batch Operations' khi đề cấm re-encrypt.",
+  "AWS managed key rotate hàng năm và không đổi được chu kỳ; imported material và custom key store không có automatic rotation.",
+  "FIPS 140-3 Level 3 không buộc phải CloudHSM; standard KMS cũng đã validated. Điều buộc dùng CloudHSM là single tenancy.",
+  "Imported key material không phải 'không ở trong AWS': bản sao nằm trong KMS khi đang dùng. Chỉ external key store giữ material ngoài AWS.",
+  "ACM public certificate chuẩn không export được private key và không gắn vào instance; cần exportable certificate. Private CA không được browser công cộng tin.",
+  "Với S3 CRR dịch vụ tự re-encrypt khi replicate nên không cần multi-Region keys."
+ ],
+ "flashcards": [
+  {
+   "q": "Rotation tự động của customer managed key: khoảng và mặc định?",
+   "a": "90 đến 2560 ngày; mặc định 365. Có on-demand rotation."
+  },
+  {
+   "q": "Sau rotation, key ID và dữ liệu cũ ra sao?",
+   "a": "Cùng key ID/ARN; phiên bản cũ được giữ nên dữ liệu cũ vẫn giải mã; không re-encrypt, không đổi ứng dụng."
+  },
+  {
+   "q": "Loại key nào không có automatic rotation?",
+   "a": "Asymmetric, HMAC, imported material, và custom key stores."
+  },
+  {
+   "q": "AWS managed key: rotation thế nào?",
+   "a": "Hàng năm, không thay đổi được chu kỳ; bạn chỉ xem và audit việc dùng."
+  },
+  {
+   "q": "Cần HSM single-tenant do công ty quản trị mà vẫn dùng SSE-KMS/EBS/RDS?",
+   "a": "KMS custom key store backed by CloudHSM cluster."
+  },
+  {
+   "q": "Custom key store hỗ trợ loại key nào?",
+   "a": "Chỉ symmetric encryption keys."
+  },
+  {
+   "q": "Key material phải không bao giờ ở trong AWS và công ty có thể rút quyền bất cứ lúc nào?",
+   "a": "KMS external key store (HSM của bạn ngoài AWS); ngắt kết nối là dừng mọi giải mã."
+  },
+  {
+   "q": "Khi nào gọi CloudHSM trực tiếp thay vì qua KMS?",
+   "a": "Ứng dụng tự làm crypto (PKCS#11, JCE, OpenSSL): TLS offload, Oracle TDE, code signing; không có tích hợp native AWS service."
+  },
+  {
+   "q": "Multi-Region keys dùng khi nào?",
+   "a": "Ciphertext qua các Region cần giải mã ở Region đích (client-side encryption với global tables, DR, ký cross-Region); replica dùng chung key ID và material."
+  },
+  {
+   "q": "Public certificate cần cài trên appliance EC2 và AWS lo gia hạn?",
+   "a": "ACM exportable public certificate (redeploy lên appliance khi ACM gia hạn)."
+  },
+  {
+   "q": "Client phải xuất trình certificate do công ty cấp, kiểm tra ở ALB, certificate sống ngắn?",
+   "a": "AWS Private CA (short-lived certificate mode) + ALB mutual TLS verify mode với trust store."
+  },
+  {
+   "q": "ALB mutual TLS verify khác passthrough thế nào?",
+   "a": "Verify: ALB kiểm tra client certificate với trust store. Passthrough: ALB chuyển tiếp certificate cho target kiểm tra."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Công ty mã hoá hồ sơ hải quan trong S3 bằng SSE-KMS với AWS managed key. Quy định mới yêu cầu key material rotate mỗi 180 ngày, không được re-encrypt object hiện có hay đổi ứng dụng. Nên làm gì?",
+   "options": [
+    "Giữ AWS managed key và đặt rotation period 180 ngày",
+    "Chuyển sang customer managed key với automatic rotation 180 ngày",
+    "Tạo key mới mỗi 180 ngày và re-encrypt toàn bộ object bằng S3 Batch Operations",
+    "Import key material vào customer managed key và bật automatic rotation"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Chu kỳ tuỳ chỉnh được hỗ trợ ở customer managed key với material do KMS tạo; phiên bản cũ vẫn giải mã object hiện có. AWS managed key rotate hàng năm và không đổi được. Key mới + re-encrypt vi phạm điều cấm re-encrypt. Imported material không có automatic rotation."
+  },
+  {
+   "q": "Cơ quan quản lý ngân hàng yêu cầu công ty con thanh toán giữ encryption key trong HSM single-tenant mà chỉ công ty quản trị. Công ty con vẫn muốn dùng SSE-KMS cho S3 và mã hoá KMS cho EBS, RDS. Khuyến nghị nào?",
+   "options": [
+    "KMS custom key store do CloudHSM cluster mà công ty quản trị hậu thuẫn",
+    "Customer managed KMS key chuẩn, vì đã dùng HSM validated FIPS",
+    "CloudHSM dùng trực tiếp, mã hoá client-side trong từng ứng dụng",
+    "External key store trỏ tới HSM on-premises"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Custom key store cho HSM chuyên dụng do công ty kiểm soát phía sau KMS API mà các service dùng. KMS chuẩn được validate nhưng multi-tenant và do AWS quản trị. CloudHSM trực tiếp là single-tenant nhưng mất SSE-KMS và mã hoá native. External key store thêm phụ thuộc on-premises mà yêu cầu không đòi."
+  },
+  {
+   "q": "Khách hàng châu Âu yêu cầu encryption key của công ty không bao giờ tồn tại bên trong AWS, và công ty có thể làm dữ liệu không đọc được với AWS bất cứ lúc nào bằng cách rút quyền truy cập key. Dữ liệu vẫn ở S3 với SSE-KMS. Thiết kế nào đáp ứng?",
+   "options": [
+    "Customer managed key với imported key material, xoá đi khi cần chấm dứt truy cập",
+    "KMS custom key store do CloudHSM hậu thuẫn",
+    "Customer managed key có key policy deny AWS service principals",
+    "KMS external key store kết nối với HSM của công ty ngoài AWS"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "External key store giữ material trong HSM của công ty; ngắt kết nối là dừng mọi giải mã. Imported material vẫn có bản sao trong KMS khi đang dùng. CloudHSM key store là phần cứng chuyên dụng nhưng vẫn nằm trong AWS. Key policy deny service principals làm hỏng SSE-KMS vì S3 cần KMS để giải mã."
+  },
+  {
+   "q": "API đối tác nằm sau Application Load Balancer. Mỗi hệ thống đối tác phải xác thực bằng client certificate trước khi request tới ứng dụng. Certificate do công ty cấp và ngắn hạn để certificate bị lộ hết hạn trong vài ngày. Nên triển khai gì?",
+   "options": [
+    "ACM public certificate cấp cho từng đối tác",
+    "Self-signed certificate được kiểm tra trong code ứng dụng",
+    "Network Load Balancer với TLS passthrough, không validate",
+    "AWS Private CA ở short-lived certificate mode, với ALB mutual TLS verify mode dùng trust store"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Private CA cấp certificate do công ty phát hành, ngắn hạn; ALB verify mode kiểm tra ở rìa trước khi request vào ứng dụng. ACM public certificate là server certificate cho domain của bạn, không phải client identity. Self-signed kiểm tra trong code thì request đã tới ứng dụng. NLB passthrough không validate gì."
+  },
+  {
+   "q": "Ứng dụng mã hoá field nhạy cảm phía client bằng KMS trước khi ghi vào DynamoDB global table ở hai Region. Khi Region đầu sập hoàn toàn, ứng dụng ở Region thứ hai phải giải mã các field đó mà không gọi Region đầu. Nên dùng gì?",
+   "options": [
+    "Một single-Region key, gọi cross-Region từ Region thứ hai",
+    "Multi-Region customer managed key với replica ở Region thứ hai",
+    "Mã hoá mặc định của bảng DynamoDB bằng AWS owned key",
+    "Key riêng mỗi Region, mỗi item mã hoá dưới cả hai key"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Replica dùng chung key material nên giải mã cục bộ mà không cần Region đầu. Gọi cross-Region thất bại đúng lúc Region đầu sập. Mã hoá mặc định của bảng bảo vệ at rest chứ không phải client-side field encryption yêu cầu. Mã hoá dưới cả hai key chạy được nhưng nhân đôi chi phí và độ phức tạp."
+  }
+ ]
+}

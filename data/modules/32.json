@@ -1,0 +1,351 @@
+{
+ "id": "32",
+ "domain": 4,
+ "task": "4.1",
+ "title": "Discovery and Wave Planning",
+ "titleVi": "Khám phá hiện trạng và lập kế hoạch theo đợt (wave)",
+ "core": "Migration thất bại vì những thứ không ai biết là đang tồn tại. Discovery biến giả định thành inventory (kiểm kê), và biến dependency thành các wave di chuyển.",
+ "services": [
+  "AWS-Transform",
+  "AWS-Application-Discovery-Service",
+  "AWS-Migration-Evaluator",
+  "AWS-Application-Migration-Service",
+  "AWS-Direct-Connect"
+ ],
+ "sections": [
+  {
+   "heading": "Bộ công cụ discovery: trước đây và bây giờ",
+   "body": "Đề thi cũ (thời C02) hỏi bằng tên dịch vụ cũ; đề mới dùng **AWS Transform** làm điểm vào cho chương trình migration mới. Hãy nhớ cả hai cột để nhận ra câu hỏi \"stale\" (lỗi thời).",
+   "table": {
+    "head": [
+     "Nhu cầu",
+     "Công cụ thời C02",
+     "Hiện nay"
+    ],
+    "rows": [
+     [
+      "Thu thập inventory và dependency",
+      "Application Discovery Service (ADS)",
+      "AWS Transform discovery"
+     ],
+     [
+      "Theo dõi và điều phối chương trình migration",
+      "Migration Hub",
+      "AWS Transform"
+     ],
+     [
+      "Business case và TCO",
+      "Migration Evaluator",
+      "AWS Transform assessment"
+     ],
+     [
+      "Rehost server",
+      "Application Migration Service",
+      "AWS Transform MGN"
+     ]
+    ]
+   },
+   "exam": "Migration Hub và Application Discovery Service đã đóng cho khách hàng mới từ 7/11/2025 (theo slide). Nếu đáp án nêu ADS hoặc Migration Hub cho một chương trình mới thì đó là đáp án lỗi thời."
+  },
+  {
+   "heading": "Discovery thu thập những dữ liệu gì",
+   "body": "Mỗi loại dữ liệu phục vụ một quyết định cụ thể. Thu thập tối thiểu **1–2 tuần** để các job hàng tuần/hàng tháng kịp xuất hiện trong số liệu.",
+   "table": {
+    "head": [
+     "Dữ liệu",
+     "Dùng để"
+    ],
+    "rows": [
+     [
+      "Inventory và cấu hình server",
+      "Xác định scope, licensing, sizing đích"
+     ],
+     [
+      "Mức dùng CPU, memory, disk, network",
+      "Right-size theo thực tế, không like-for-like"
+     ],
+     [
+      "Kết nối mạng, port, process",
+      "Dependency mapping, chia wave"
+     ],
+     [
+      "Metadata và metrics của database",
+      "Chọn đường migration cho database"
+     ],
+     [
+      "Business owner, mức critical, change window",
+      "Sắp xếp thứ tự và thời điểm wave"
+     ]
+    ]
+   },
+   "exam": "Đo, đừng hỏi: số liệu đo trong nhiều tuần thay cho khảo sát bằng ý kiến."
+  },
+  {
+   "heading": "Cách thu thập: collector không agent hay import",
+   "body": "Hai hướng: dùng **agentless collector** (một appliance phục vụ nhiều server) hoặc **import** dữ liệu có sẵn.",
+   "points": [
+    "Agentless collector: virtual appliance trong vCenter, lấy VM inventory và utilisation, lấy connection qua OS credentials, không cài phần mềm lên từng server.",
+    "Import: RVTools export, dữ liệu từ tool/CMDB sẵn có. Bắt đầu nhanh nhất nhưng thiếu chiều sâu về dependency.",
+    "Tiebreaker: không cho cài agent, site air-gapped thì triển khai discovery appliance tại on-premises, rồi upload file export lên AWS khi được phép."
+   ]
+  },
+  {
+   "heading": "Bảy chiến lược (7 Rs) cho mỗi application",
+   "body": "Mỗi application chỉ nhận **một** R. Retire thứ không ai dùng là cách migration rẻ nhất.",
+   "table": {
+    "head": [
+     "Chiến lược",
+     "Ý nghĩa",
+     "Tín hiệu điển hình"
+    ],
+    "rows": [
+     [
+      "Retire",
+      "Tắt hẳn",
+      "Không còn user, chức năng trùng lặp"
+     ],
+     [
+      "Retain",
+      "Giữ lại, chưa chuyển",
+      "Vừa đầu tư xong, chưa sẵn sàng"
+     ],
+     [
+      "Rehost",
+      "Lift and shift lên EC2",
+      "Cần tốc độ, có hạn chót thoát data centre"
+     ],
+     [
+      "Relocate",
+      "Chuyển nguyên hypervisor estate",
+      "VMware estate, thay đổi tối thiểu"
+     ],
+     [
+      "Repurchase",
+      "Chuyển sang SaaS",
+      "Chức năng commodity, đến kỳ gia hạn licence"
+     ],
+     [
+      "Replatform",
+      "Lift, tinker, shift lên managed service",
+      "Giảm vận hành, ít sửa code"
+     ],
+     [
+      "Refactor",
+      "Thiết kế lại kiến trúc",
+      "Cần scale, agility, thay đổi lớn cho hệ thống critical"
+     ]
+    ]
+   },
+   "exam": "Retire những gì không ai dùng là migration rẻ nhất."
+  },
+  {
+   "heading": "Xây wave từ dependency",
+   "points": [
+    "Gom các hệ thống gắn chặt (chatty, low-latency) vào cùng wave.",
+    "Liên kết lỏng có thể nằm ở các wave khác nhau, nối qua hybrid connectivity.",
+    "Pilot wave đầu tiên: rủi ro thấp, ít dependency, đại diện cho các pattern sau này.",
+    "Tôn trọng lịch kinh doanh: freeze, mùa cao điểm, change window.",
+    "Shared services (identity, DNS, monitoring) phải sẵn sàng sớm, trước các workload."
+   ],
+   "exam": "Tách một application chatty khỏi database của nó sang hai wave khác nhau sẽ biến độ trễ LAN thành độ trễ WAN."
+  },
+  {
+   "heading": "Chương trình migration từ đầu đến cuối",
+   "body": "Thứ tự là Discover, Assess, Plan, Prepare, Migrate. Landing zone và connectivity phải có **trước** wave đầu tiên, không phải trong lúc chạy wave.",
+   "points": [
+    "Discover: inventory, utilisation, connections.",
+    "Assess: 7 Rs, business case.",
+    "Plan: nhóm application và wave.",
+    "Prepare: landing zone, connectivity, shared services.",
+    "Migrate: pilot, rồi các wave, rồi cutover."
+   ]
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Bắt đầu discovery năm 2026",
+      "AWS Transform, không phải Migration Hub"
+     ],
+     [
+      "Không cho dùng agent, air-gapped",
+      "Discovery appliance, upload file export"
+     ],
+     [
+      "Application và database liên tục gọi nhau",
+      "Cùng một wave"
+     ],
+     [
+      "Không dùng nhiều tháng",
+      "Retire"
+     ],
+     [
+      "Chức năng commodity, đến hạn licence",
+      "Repurchase"
+     ],
+     [
+      "Chọn wave đầu tiên",
+      "Pilot rủi ro thấp, mang tính đại diện"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Ví dụ nhanh từ worked scenarios",
+   "points": [
+    "Billing app gửi hàng nghìn query nhỏ mỗi transaction tới Oracle DB, reporting đọc hằng đêm: billing + DB cùng wave, reporting wave sau qua hybrid connectivity (batch chịu được WAN).",
+    "Ứng dụng expenses tự host, licence hết hạn sau 6 tháng, có sẵn SaaS tương đương, không cần tuỳ biến: Repurchase.",
+    "40 wave, cần chứng minh quy trình: wave đầu là vài app rủi ro thấp, ít dependency, dùng pattern công nghệ phổ biến, không phải booking platform hay app lớn nhất.",
+    "140 server gần như 0% CPU và network trong 6 tháng, owner của 120 server xác nhận đã bị thay thế: Retire, sau khi kiểm tra hidden dependency và archive dữ liệu cần thiết."
+   ]
+  }
+ ],
+ "flow": {
+  "title": "Chương trình migration từ Discover đến Migrate",
+  "steps": [
+   {
+    "title": "Discover",
+    "text": "Thu thập inventory, utilisation và connection bằng discovery tool (appliance hoặc import), ít nhất 1–2 tuần.",
+    "icon": "AWS-Application-Discovery-Service",
+    "zone": "On-premises"
+   },
+   {
+    "title": "Assess",
+    "text": "Gán một trong 7 Rs cho từng application và dựng business case/TCO.",
+    "icon": "AWS-Migration-Evaluator",
+    "zone": "AWS Transform"
+   },
+   {
+    "title": "Plan",
+    "text": "Nhóm application theo dependency thành wave; chọn pilot wave rủi ro thấp trước.",
+    "icon": "AWS-Transform",
+    "zone": "AWS Transform"
+   },
+   {
+    "title": "Prepare",
+    "text": "Dựng landing zone, connectivity và shared services (identity, DNS, monitoring) trước wave đầu.",
+    "icon": "AWS-Direct-Connect",
+    "zone": "AWS"
+   },
+   {
+    "title": "Migrate",
+    "text": "Chạy pilot, rồi các wave, rồi cutover; rehost bằng AWS Transform MGN.",
+    "icon": "AWS-Application-Migration-Service",
+    "zone": "AWS"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một công ty logistics bắt đầu chương trình thoát data centre năm 2026 với 1.200 VMware VM. Họ chưa từng dùng công cụ migration của AWS. Lãnh đạo muốn có inventory, sizing theo utilisation, dependency map, đề xuất wave và business case. Một site thuộc công ty con bị quản lý chặt: không có internet và chính sách cấm cài phần mềm lên server production.",
+  "answer": "Dùng AWS Transform (discovery tool + assessment) làm điểm vào. Với site bị cô lập, triển khai discovery appliance trong vCenter, thu thập offline, rồi upload file export khi được phê duyệt.",
+  "why": "AWS Transform gom discovery, dependency, wave và business case vào một dịch vụ cho khách hàng mới. ADS/Migration Hub đã đóng cho khách mới; khảo sát bằng spreadsheet chỉ là ý kiến và bỏ sót dependency; MGN replication agent là công cụ replicate, không phải công cụ discovery, và cũng vi phạm chính sách cấm cài agent. Appliance trong vCenter không cần cài gì lên từng server nên phù hợp site air-gapped."
+ },
+ "traps": [
+  "ADS và Migration Hub vẫn xuất hiện trong đáp án nhưng với chương trình mới thì đã đóng cho khách hàng mới; chọn AWS Transform.",
+  "Khảo sát owner hoặc spreadsheet không phải discovery: thiếu số liệu đo và dependency thực.",
+  "MGN là công cụ replicate/rehost, không phải công cụ discovery.",
+  "Pilot wave không phải ứng dụng quan trọng nhất hay lớn nhất; phải rủi ro thấp, ít dependency, mang tính đại diện.",
+  "Tách app chatty và database sang hai wave khác nhau gây độ trễ WAN; còn batch reader thì được tách."
+ ],
+ "flashcards": [
+  {
+   "q": "Chương trình migration mới năm 2026 cần discovery, dependency map, wave và business case: dùng gì?",
+   "a": "AWS Transform (discovery + assessment), không phải Migration Hub/ADS vì chúng đã đóng cho khách hàng mới."
+  },
+  {
+   "q": "Discovery nên thu thập dữ liệu trong bao lâu?",
+   "a": "Ít nhất 1–2 tuần để các job hàng tuần/hàng tháng xuất hiện trong dữ liệu."
+  },
+  {
+   "q": "Không được cài agent, site air-gapped: thu thập discovery thế nào?",
+   "a": "Triển khai discovery appliance on-premises (vCenter), thu thập offline và upload file export."
+  },
+  {
+   "q": "Liệt kê 7 Rs.",
+   "a": "Retire, Retain, Rehost, Relocate, Repurchase, Replatform, Refactor."
+  },
+  {
+   "q": "Server không dùng nhiều tháng, owner xác nhận đã bị thay thế: chiến lược nào?",
+   "a": "Retire (sau khi kiểm tra hidden dependency và archive dữ liệu)."
+  },
+  {
+   "q": "Chức năng commodity, đến kỳ gia hạn licence, không cần tuỳ biến: R nào?",
+   "a": "Repurchase (chuyển sang SaaS)."
+  },
+  {
+   "q": "Application và database chatty có nên ở khác wave không?",
+   "a": "Không; đặt cùng wave, nếu không latency LAN thành latency WAN. Liên kết lỏng/batch thì có thể tách wave."
+  },
+  {
+   "q": "Wave đầu tiên nên gồm ứng dụng nào?",
+   "a": "Vài ứng dụng rủi ro thấp, ít dependency, dùng pattern phổ biến (đại diện cho các wave sau)."
+  },
+  {
+   "q": "Thứ tự các giai đoạn chương trình migration?",
+   "a": "Discover, Assess, Plan, Prepare (landing zone, connectivity), Migrate (pilot, waves, cutover)."
+  },
+  {
+   "q": "Right-size đích dựa vào đâu?",
+   "a": "Số liệu utilisation thực đo từ discovery, không phải cấu hình phần cứng nguồn."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Một công ty sắp bắt đầu chương trình migration 1.500 server vào cuối 2026 và chưa từng dùng công cụ migration của AWS. Họ cần inventory, dependency map, đề xuất wave và business case từ một dịch vụ. Giải pháp nào phù hợp nhất?",
+   "options": [
+    "Application Discovery Service agents kết hợp Migration Hub",
+    "AWS Transform với discovery tool và assessment",
+    "Khảo sát application owner bằng spreadsheet",
+    "AWS Transform MGN replication agents cài trên mọi server"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "AWS Transform gom discovery, dependency, wave planning và business case cho chương trình mới. ADS/Migration Hub đã đóng cho khách hàng mới, spreadsheet chỉ là ý kiến không đo được, còn MGN dùng để replicate server chứ không phải discovery."
+  },
+  {
+   "q": "Dependency map cho thấy một billing application gửi hàng nghìn query nhỏ mỗi giao dịch tới Oracle database; database cũng được một hệ thống reporting đọc batch mỗi đêm. Bạn nên lập wave thế nào?",
+   "options": [
+    "Billing wave 1, database wave sau một tháng",
+    "Database wave 1, billing và reporting sau",
+    "Billing và database cùng wave; reporting wave sau, truy cập qua hybrid connectivity",
+    "Cả ba ở các wave riêng theo business owner"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Cặp chatty và nhạy latency phải cùng wave để giữ liên kết trong LAN. Reporting batch chịu được độ trễ WAN nên có thể ở wave khác. Chia theo owner bỏ qua dependency kỹ thuật."
+  },
+  {
+   "q": "Một subsidiary không có internet và chính sách cấm cài phần mềm lên server production. Team vẫn cần inventory, utilisation và network dependency. Cách thu thập nào phù hợp?",
+   "options": [
+    "Cài discovery agent trên từng server",
+    "Triển khai discovery appliance trong vCenter, thu thập offline và upload file export khi được phê duyệt",
+    "Bắt đầu replicate server bằng MGN rồi quan sát traffic trên AWS",
+    "Nhờ application owner tự mô tả dependency"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Appliance agentless không cần cài lên từng server và có thể hoạt động offline, export upload sau. Agent bị chính sách cấm; MGN cài replication agent và migrate trước khi assess; owner documentation không đo được."
+  },
+  {
+   "q": "Dữ liệu discovery cho thấy 140 server gần như không có CPU và network trong 6 tháng; owner của 120 server xác nhận hệ thống đã bị thay thế từ lâu. Chương trình cần giảm scope và chi phí. Nên khuyến nghị gì cho 120 server đó?",
+   "options": [
+    "Rehost sang EC2 trong wave cuối",
+    "Retain tại on-premises",
+    "Retire sau khi xác nhận không còn hidden dependency và archive dữ liệu cần thiết",
+    "Replatform sang managed service"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Retire loại bỏ hẳn scope và chi phí. Rehost/replatform tốn công cho hệ thống chết; retain tiếp tục trả tiền server rỗng và cản việc thoát data centre."
+  }
+ ]
+}

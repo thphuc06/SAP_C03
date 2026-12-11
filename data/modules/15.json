@@ -1,0 +1,413 @@
+{
+ "id": "15",
+ "domain": 2,
+ "task": "2.1",
+ "title": "Application Authentication and Authorisation",
+ "titleVi": "Xác thực và phân quyền cho ứng dụng",
+ "core": "Authentication trả lời 'bạn là ai', authorisation trả lời 'bạn được làm gì'. Đặt mỗi thứ đúng chỗ: token cho đăng nhập, một policy engine cho quy tắc, và mỗi pod có identity AWS riêng.",
+ "services": [
+  "Amazon-Cognito",
+  "Amazon-API-Gateway",
+  "Amazon-Verified-Permissions",
+  "AWS-Lambda",
+  "Amazon-Elastic-Kubernetes-Service",
+  "AWS-Fargate",
+  "AWS-Identity-and-Access-Management",
+  "Amazon-Simple-Storage-Service"
+ ],
+ "sections": [
+  {
+   "heading": "Cognito user pool hay identity pool?",
+   "table": {
+    "head": [
+     "",
+     "User pool",
+     "Identity pool"
+    ],
+    "rows": [
+     [
+      "Câu hỏi",
+      "Who are you?",
+      "What may you touch in AWS?"
+     ],
+     [
+      "Chức năng",
+      "Sign-up, sign-in, MFA, account recovery",
+      "Đổi token lấy AWS credentials"
+     ],
+     [
+      "Federation",
+      "Social, SAML và OIDC federation",
+      "Map user vào IAM roles"
+     ],
+     [
+      "Đầu ra",
+      "Phát hành ID token và access token; groups thành claims trong token",
+      "Policy variables giới hạn phạm vi từng user"
+     ],
+     [
+      "Khác",
+      "—",
+      "Có thể có guest role cho unauthenticated"
+     ]
+    ]
+   },
+   "exam": "Nếu user gọi thẳng AWS service (ví dụ S3 từ mobile app), thêm identity pool."
+  },
+  {
+   "heading": "Các OAuth 2.0 flow cần biết",
+   "table": {
+    "head": [
+     "Flow",
+     "Ai dùng",
+     "Ghi chú"
+    ],
+    "rows": [
+     [
+      "Authorization code with PKCE",
+      "Web và mobile app cho user đăng nhập",
+      "Mặc định cho user sign-in"
+     ],
+     [
+      "Client credentials",
+      "Service-to-service, không có user",
+      "Cognito tính phí theo token phát hành"
+     ],
+     [
+      "Refresh token",
+      "App gia hạn access ngầm",
+      "Revocable; giữ session ngắn"
+     ],
+     [
+      "Scopes",
+      "Mọi token",
+      "Giới hạn token được phép làm gì"
+     ]
+    ]
+   },
+   "exam": "Không có con người trong vòng lặp = client credentials. Có người đăng nhập = authorization code with PKCE."
+  },
+  {
+   "heading": "Cognito user pool feature plans",
+   "table": {
+    "head": [
+     "Plan",
+     "Bổ sung"
+    ],
+    "rows": [
+     [
+      "Lite",
+      "Sign-up và sign-in cốt lõi, social và enterprise federation"
+     ],
+     [
+      "Essentials",
+      "Mặc định: managed login, passwordless (passkeys), access token customisation"
+     ],
+     [
+      "Plus",
+      "Threat protection: adaptive authentication, compromised credentials"
+     ]
+    ]
+   },
+   "exam": "Risk-based MFA và compromised-password detection là tính năng Plus. Passkeys và managed login là Essentials."
+  },
+  {
+   "heading": "Authorise request ở API Gateway",
+   "table": {
+    "head": [
+     "Authorizer",
+     "Validate",
+     "Chọn khi"
+    ],
+    "rows": [
+     [
+      "Cognito authorizer",
+      "User pool tokens và scopes",
+      "REST API, user trong Cognito"
+     ],
+     [
+      "JWT authorizer",
+      "Token từ bất kỳ OIDC/OAuth issuer",
+      "HTTP API, token chuẩn"
+     ],
+     [
+      "IAM authorization",
+      "AWS principal ký bằng SigV4",
+      "Caller là AWS roles"
+     ],
+     [
+      "Lambda authorizer",
+      "Bất cứ gì code của bạn kiểm tra",
+      "Logic tuỳ chỉnh hoặc Verified Permissions"
+     ]
+    ]
+   },
+   "exam": "Quy tắc chi tiết vượt quá group membership thường là Lambda authorizer gọi Verified Permissions."
+  },
+  {
+   "heading": "Quy tắc trong code hay Verified Permissions?",
+   "table": {
+    "head": [
+     "",
+     "Authorisation trong code",
+     "Amazon Verified Permissions"
+    ],
+    "rows": [
+     [
+      "Vị trí logic",
+      "Rải rác, lặp ở mỗi service",
+      "Một policy engine"
+     ],
+     [
+      "Ngôn ngữ",
+      "Code",
+      "Cedar policies trong policy store"
+     ],
+     [
+      "Thay đổi",
+      "Mỗi lần đổi phải deploy",
+      "Services gọi IsAuthorized lúc runtime; không redeploy"
+     ],
+     [
+      "Mô hình",
+      "Dễ drift giữa services",
+      "Rule dựa trên role và attribute"
+     ],
+     [
+      "Kiểm toán",
+      "Auditor khó review",
+      "Policy review và versioning tập trung"
+     ]
+    ]
+   },
+   "exam": "Cùng quy tắc bị lặp ở nhiều service, hoặc auditor cần đọc được chúng = Verified Permissions."
+  },
+  {
+   "heading": "Verified Permissions trong thực tế",
+   "points": [
+    "**Policy store** chứa Cedar policies và schema của principals, actions, resources.",
+    "**Identity source**: Cognito user pool hoặc OIDC provider, để token trở thành principals.",
+    "**API-linked policy store** tạo sẵn Lambda authorizer cho API Gateway.",
+    "Rule dựa trên attribute: region, role, amount, tenant, kết hợp với groups.",
+    "Quyết định của authorizer được cache mặc định **120 giây**; thu hồi quyền có độ trễ."
+   ],
+   "exam": "Verified Permissions quyết định hành động của ứng dụng. IAM vẫn quyết định truy cập tài nguyên AWS."
+  },
+  {
+   "heading": "EKS Pod Identity hay IRSA?",
+   "body": "Mỗi pod nên có quyền AWS riêng, không mượn quyền của node.",
+   "table": {
+    "head": [
+     "",
+     "EKS Pod Identity",
+     "IAM Roles for Service Accounts (IRSA)"
+    ],
+    "rows": [
+     [
+      "Vị thế",
+      "Mặc định AWS khuyến nghị",
+      "Vẫn cần ở một số nơi"
+     ],
+     [
+      "OIDC provider",
+      "Không cần mỗi cluster",
+      "Cần một OIDC provider cho mỗi cluster"
+     ],
+     [
+      "Trust policy",
+      "Role trust một service principal",
+      "Trust policy phải nêu từng cluster"
+     ],
+     [
+      "Tái dùng role",
+      "Cùng role dùng được ở nhiều cluster",
+      "Phải sửa trust khi thêm/đổi cluster"
+     ],
+     [
+      "ABAC",
+      "Session tags",
+      "—"
+     ],
+     [
+      "Bắt buộc dùng khi",
+      "Còn lại",
+      "Fargate, Windows nodes, EKS Anywhere, Kubernetes tự quản lý"
+     ]
+    ]
+   },
+   "exam": "Pod Identity bất cứ khi nào được hỗ trợ. Fargate pods, Windows nodes và EKS Anywhere vẫn cần IRSA."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Khi đề nói",
+     "Nó đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Mobile users upload straight to S3",
+      "User pool plus identity pool"
+     ],
+     [
+      "Partner backends, no human user",
+      "Client credentials grant with scopes"
+     ],
+     [
+      "Risk-based MFA, compromised passwords",
+      "Cognito Plus plan"
+     ],
+     [
+      "Same permission rules in many services",
+      "Verified Permissions with Cedar"
+     ],
+     [
+      "Cluster upgrades break role trust",
+      "EKS Pod Identity"
+     ],
+     [
+      "Pods on Fargate need AWS access",
+      "IRSA, not Pod Identity"
+     ]
+    ]
+   },
+   "exam": "Câu hỏi authentication xoay quanh ai là caller. Câu hỏi authorisation xoay quanh quy tắc nằm ở đâu."
+  },
+  {
+   "heading": "Cần mang theo từ module này",
+   "points": [
+    "User pool chứng minh bạn là ai; identity pool cấp quyền AWS khi user gọi thẳng AWS.",
+    "Client credentials cho máy; authorization code với PKCE cho người.",
+    "Plus plan cho adaptive authentication và compromised-password detection.",
+    "Verified Permissions cho rule của ứng dụng, viết bằng Cedar, review tập trung.",
+    "Pod Identity mặc định; IRSA trên Fargate, Windows và EKS Anywhere."
+   ],
+   "exam": "IAM quản lý AWS APIs. Verified Permissions quản lý các hành động riêng của ứng dụng bạn."
+  }
+ ],
+ "example": {
+  "scenario": "Một app tài xế cho phép đăng nhập và upload ảnh chứng từ giao hàng thẳng lên S3 bằng AWS SDK để tránh đi qua backend. Mỗi tài xế chỉ được ghi vào prefix của mình. Backend của ba đối tác sẽ gọi rate API tự động, không có người; token phải giới hạn ở rate endpoints và hết hạn trong một giờ. Các quy tắc ai được duyệt shipment nào (theo region, role, giá trị shipment) hiện nằm trong code của sáu microservice và đã lệch nhau, auditor muốn xem ở một nơi.",
+  "answer": "Cognito user pool + identity pool (policy variable theo identity ID làm prefix) cho app tài xế; Cognito app client với client credentials grant và custom scopes cho đối tác; Amazon Verified Permissions với Cedar policies cho quy tắc duyệt.",
+  "why": "User gọi thẳng S3 = identity pool đổi token lấy credential tạm và policy variable giới hạn prefix; IAM user mỗi tài xế là key dài hạn trên điện thoại, API Gateway authorizer vẫn bắt upload đi qua backend. Máy với máy, token ngắn hạn, scope hạn chế = client credentials; API key không hết hạn và không phải cơ chế authorisation. Rule theo thuộc tính, review tập trung, không redeploy = policy engine; shared library vẫn phải redeploy, IAM không quản lý đối tượng ứng dụng như giá trị shipment, Cognito groups không diễn đạt được giá trị."
+ },
+ "traps": [
+  "User pool chỉ xác thực và phát token; không tự cấp AWS credentials. Muốn gọi thẳng S3/DynamoDB phải thêm identity pool.",
+  "API key trong usage plan dùng để định danh caller cho quota, không hết hạn và không phải cơ chế authorisation.",
+  "AWS WAF rate-based rule hay pre-authentication Lambda trigger không chấm điểm rủi ro từng lần sign-in hay biết mật khẩu bị lộ; đó là Plus plan.",
+  "Pod execution role của Fargate dùng để pull image và ghi log, không phải credential cho application trong pod; node instance role thì cho mọi pod mọi quyền.",
+  "EKS Pod Identity không hỗ trợ pod chạy trên Fargate; nhìn thấy chữ Fargate là IRSA."
+ ],
+ "flashcards": [
+  {
+   "q": "Mobile app cho user upload thẳng lên S3 theo prefix riêng: cần gì?",
+   "a": "Cognito user pool (sign-in) + identity pool (credentials tạm), role policy dùng identity ID làm policy variable cho prefix."
+  },
+  {
+   "q": "User pool phát hành gì?",
+   "a": "ID token và access token (groups thành claims)."
+  },
+  {
+   "q": "OAuth flow nào cho backend đối tác gọi API, không có người?",
+   "a": "Client credentials grant với custom scopes (app client per partner)."
+  },
+  {
+   "q": "OAuth flow mặc định cho user đăng nhập trên web/mobile?",
+   "a": "Authorization code with PKCE."
+  },
+  {
+   "q": "Plan Cognito nào có adaptive authentication và compromised-credentials detection?",
+   "a": "Plus (threat protection). Essentials có managed login, passkeys; Lite chỉ core sign-in."
+  },
+  {
+   "q": "Authorizer nào cho HTTP API với token từ OIDC issuer bất kỳ?",
+   "a": "JWT authorizer. Cognito authorizer cho REST API; IAM authorization khi caller là AWS role (SigV4)."
+  },
+  {
+   "q": "Quy tắc phân quyền lặp ở nhiều microservice, auditor cần review tập trung, không muốn redeploy?",
+   "a": "Amazon Verified Permissions với Cedar policies (services gọi IsAuthorized)."
+  },
+  {
+   "q": "Thời gian cache mặc định của quyết định Lambda authorizer (Verified Permissions) là bao lâu?",
+   "a": "120 giây; thu hồi quyền có độ trễ."
+  },
+  {
+   "q": "EKS Pod Identity khác IRSA ở điểm trust nào?",
+   "a": "Pod Identity: role trust một service principal, không cần OIDC provider mỗi cluster; IRSA: trust policy nêu OIDC provider của từng cluster."
+  },
+  {
+   "q": "Khi nào vẫn phải dùng IRSA thay vì Pod Identity?",
+   "a": "Pod trên Fargate, Windows nodes, EKS Anywhere / Kubernetes tự quản lý."
+  },
+  {
+   "q": "IAM hay Verified Permissions quản lý việc 'dispatcher này duyệt shipment giá trị X'?",
+   "a": "Verified Permissions (hành động của ứng dụng). IAM chỉ quản lý AWS API calls."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "App tài xế cho đăng nhập và upload ảnh proof-of-delivery thẳng lên S3 bằng AWS SDK để khỏi đi qua backend. Mỗi tài xế chỉ được ghi vào prefix của mình. Nên triển khai gì?",
+   "options": [
+    "IAM user cho mỗi tài xế với access key",
+    "Cognito user pool với API Gateway Cognito authorizer",
+    "Cognito user pool để đăng nhập và identity pool có role policy dùng identity ID làm prefix variable",
+    "Identity pool chỉ cho phép unauthenticated access trong app"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "User gọi thẳng AWS service là mục đích của identity pool; policy variable giới hạn prefix. IAM user = key dài hạn trên hàng nghìn điện thoại. API Gateway authorizer bảo vệ API nhưng upload sẽ đi qua backend. Chỉ unauthenticated thì không phân biệt được tài xế."
+  },
+  {
+   "q": "Backend của ba đối tác logistics sẽ gọi rate API tự động, không có người. Mỗi đối tác phải nhận token giới hạn ở các rate endpoint và token hết hạn trong vòng một giờ. Nên làm gì?",
+   "options": [
+    "API key trong API Gateway usage plan cho mỗi đối tác",
+    "Managed login pages để đối tác đăng nhập",
+    "IAM user với access key cho mỗi đối tác, xoay mỗi ngày",
+    "Cognito app client cho mỗi đối tác dùng client credentials grant với custom scopes cho rate endpoints"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Machine-to-machine, token hết hạn, scope hạn chế = client credentials. API key không hết hạn và không phải authorisation. Managed login dành cho người. IAM user là credential dài hạn và biến đối tác thành principal trong account bạn."
+  },
+  {
+   "q": "Customer portal dùng Cognito user pool Essentials, bị credential-stuffing bằng mật khẩu lộ từ site khác. Công ty muốn xác minh thêm chỉ khi sign-in đáng ngờ và chặn mật khẩu đã bị lộ. Nên làm gì?",
+   "options": [
+    "Thêm AWS WAF rate-based rule cho sign-in endpoint",
+    "Chuyển user pool sang Plus plan và bật threat protection với adaptive authentication",
+    "Bật passwordless sign-in bằng passkeys",
+    "Dùng pre-authentication Lambda trigger đếm số lần thất bại"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Adaptive authentication và compromised-credential detection là tính năng Plus. WAF rate limit làm chậm tấn công hàng loạt nhưng không chấm điểm rủi ro từng sign-in hay biết mật khẩu bị lộ. Passkeys tốt nhưng user dùng mật khẩu hiện có vẫn rủi ro. Pre-auth trigger là code tự viết, không có risk scoring."
+  },
+  {
+   "q": "Quy tắc quyết định dispatcher nào được duyệt shipment nào phụ thuộc region, role của dispatcher và giá trị shipment. Quy tắc được code riêng ở sáu microservice và đã lệch nhau. Auditor muốn review ở một nơi và thay đổi không phải redeploy. Khuyến nghị nào?",
+   "options": [
+    "Thư viện authorisation dùng chung import vào từng service",
+    "Amazon Verified Permissions, quy tắc là Cedar policies và các service gọi để lấy quyết định",
+    "IAM policies gắn vào role của từng dispatcher",
+    "Cognito groups cho mỗi tổ hợp region và role"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Verified Permissions: một policy store có thể review, services hỏi lúc runtime, đổi rule không redeploy. Shared library giảm drift nhưng mỗi thay đổi phải redeploy sáu service. IAM quản lý AWS API call, không phải đối tượng ứng dụng như giá trị shipment. Cognito groups không diễn đạt được giá trị và nhân số group."
+  },
+  {
+   "q": "Một team chạy workload EKS mới hoàn toàn trên AWS Fargate. Pod cần đọc một bảng DynamoDB và ghi một SQS queue; mỗi pod chỉ có đúng các quyền đó, không dùng credential dài hạn. Pod lấy credential thế nào?",
+   "options": [
+    "EKS Pod Identity associations cho service account",
+    "Pod execution role của Fargate, thêm quyền DynamoDB và SQS",
+    "IAM roles for service accounts (IRSA) dùng OIDC provider của cluster",
+    "Access keys mount từ Kubernetes secret"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Pod Identity không hỗ trợ pod trên Fargate; IRSA được hỗ trợ, scope theo service account, credential tạm. Pod execution role dùng để Fargate pull image và ghi log, không dành cho ứng dụng. Access keys trong secret là credential dài hạn, bị loại."
+  }
+ ]
+}

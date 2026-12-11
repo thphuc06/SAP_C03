@@ -1,0 +1,385 @@
+{
+ "id": "19",
+ "domain": 2,
+ "task": "2.2",
+ "title": "Post-Quantum Cryptography",
+ "titleVi": "Mật mã hậu lượng tử (Post-Quantum Cryptography)",
+ "core": "Máy tính lượng tử đe doạ mật mã khoá công khai (public-key). Rủi ro cấp bách nhất là traffic bị ghi lại hôm nay rồi giải mã sau này (harvest now, decrypt later).",
+ "services": [
+  "AWS-Key-Management-Service",
+  "AWS-Private-Certificate-Authority",
+  "Elastic-Load-Balancing",
+  "Amazon-CloudFront",
+  "AWS-Certificate-Manager",
+  "AWS-Secrets-Manager",
+  "AWS-CloudHSM"
+ ],
+ "sections": [
+  {
+   "heading": "Lượng tử phá cái gì, không phá cái gì",
+   "body": "Máy tính lượng tử phá được các thuật toán dựa trên bài toán toán học của **public-key crypto**. Mã hoá đối xứng và hàm băm chỉ bị ==yếu đi một phần== nhưng vẫn đủ mạnh. Vì vậy hành động đầu tiên là chuyển **key exchange** và **signature**, không phải mã hoá dữ liệu lưu trữ.",
+   "table": {
+    "head": [
+     "Thuật toán",
+     "Tác động lượng tử",
+     "Hành động"
+    ],
+    "rows": [
+     [
+      "RSA, ECDH (key exchange)",
+      "Broken",
+      "Chuyển sang ML-KEM, hybrid trước"
+     ],
+     [
+      "RSA, ECDSA (signatures)",
+      "Broken",
+      "Chuyển sang ML-DSA cho long-lived trust"
+     ],
+     [
+      "AES-256 at rest",
+      "Weakened, still strong",
+      "Không cần đổi"
+     ],
+     [
+      "SHA-256 và hash lớn hơn",
+      "Weakened, still strong",
+      "Không cần đổi"
+     ]
+    ]
+   },
+   "exam": "Data at rest dùng AES-256 không phải vấn đề. Re-encrypt nó không mang lại gì."
+  },
+  {
+   "heading": "Harvest now, decrypt later",
+   "body": "Kẻ tấn công có thể **ghi lại traffic mã hoá hôm nay** và chờ có máy lượng tử để giải mã sau. Phần dễ bị tổn thương nằm ở **handshake (key exchange)** lúc thiết lập phiên. Vì thế dữ liệu cần giữ bí mật nhiều năm (ví dụ 20 năm) phải được bảo vệ bằng key exchange hậu lượng tử ngay từ bây giờ.",
+   "points": [
+    "Rủi ro cấp bách = traffic in transit bị ghi lại, không phải data at rest.",
+    "Fix nằm ở handshake, và với ALB/NLB bạn phải tự opt in.",
+    "Chờ chuẩn pure post-quantum là sai: mỗi ngày chờ là thêm traffic bị thu thập."
+   ]
+  },
+  {
+   "heading": "ML-KEM hay ML-DSA?",
+   "body": "Hai thuật toán chuẩn NIST đóng hai vai trò khác nhau, ==không bao giờ hoán đổi==. Giữ bí mật = ML-KEM. Chứng minh nguồn gốc/toàn vẹn = ML-DSA.",
+   "table": {
+    "head": [
+     "",
+     "ML-KEM (FIPS 203)",
+     "ML-DSA (FIPS 204)"
+    ],
+    "rows": [
+     [
+      "Mục đích",
+      "Agree a secret key",
+      "Prove who signed it"
+     ],
+     [
+      "Loại",
+      "Key encapsulation mechanism",
+      "Digital signature algorithm"
+     ],
+     [
+      "Thay thế",
+      "RSA và ECDH key exchange",
+      "RSA và ECDSA signatures"
+     ],
+     [
+      "Bảo vệ",
+      "Confidentiality",
+      "Authenticity và integrity"
+     ],
+     [
+      "Dùng cho",
+      "Hybrid TLS handshakes",
+      "Code signing, certificates, roots of trust"
+     ]
+    ]
+   },
+   "exam": "Keeping data secret means ML-KEM. Proving origin or integrity means ML-DSA."
+  },
+  {
+   "heading": "Vì sao dùng hybrid key exchange",
+   "body": "**Hybrid** kết hợp một exchange cổ điển (như ECDH) với ML-KEM. An toàn nếu **một trong hai** còn vững: cổ điển chống tấn công hôm nay, ML-KEM chống tấn công tương lai. Hybrid không phải sự thoả hiệp mà là cách AWS và ngành triển khai ML-KEM hiện nay; AWS dự kiến sẽ có pure post-quantum exchange sau này.",
+   "points": [
+    "Được thương lượng trong TLS 1.3.",
+    "Client không offer hybrid sẽ fall back về key exchange cổ điển.",
+    "Nghĩa là: server hỗ trợ chưa đủ, client cũng phải hỗ trợ."
+   ],
+   "exam": "Hybrid is not a compromise. It is how AWS and the industry deploy ML-KEM today."
+  },
+  {
+   "heading": "Hybrid post-quantum TLS trên AWS: cái nào tự bật, cái nào phải opt in",
+   "table": {
+    "head": [
+     "Thành phần",
+     "Trạng thái"
+    ],
+    "rows": [
+     [
+      "KMS, ACM, Secrets Manager, STS, IAM, S3 endpoints",
+      "On server-side; bạn cập nhật client (SDK/TLS)"
+     ],
+     [
+      "CloudFront, viewer to edge",
+      "On by default cho mọi security policy"
+     ],
+     [
+      "ALB và NLB listeners",
+      "Opt in: chọn PQ TLS security policy"
+     ],
+     [
+      "Aurora, RDS, Transfer Family SFTP",
+      "Opt in: nâng engine hoặc đổi policy"
+     ],
+     [
+      "Classic Load Balancer",
+      "Không có kế hoạch; migrate đi"
+     ]
+    ]
+   },
+   "exam": "AWS endpoints đã sẵn sàng. Load balancer và client của bạn là trách nhiệm của bạn."
+  },
+  {
+   "heading": "Post-quantum keys trong KMS",
+   "body": "KMS hỗ trợ key hậu lượng tử cho **workload của bạn**. Đây là tính năng tách biệt với PQ TLS (PQ TLS chỉ bảo vệ cuộc gọi tới KMS).",
+   "table": {
+    "head": [
+     "Key spec",
+     "Key usage",
+     "Operations"
+    ],
+    "rows": [
+     [
+      "ML-DSA 44, 65, 87",
+      "SIGN_VERIFY",
+      "Sign, Verify, GetPublicKey"
+     ],
+     [
+      "ML-KEM 512, 768, 1024",
+      "ENCAPSULATE_DECAPSULATE",
+      "Encapsulate, Decapsulate"
+     ]
+    ]
+   },
+   "points": [
+    "ML-KEM key dùng để thiết lập shared secret: bên kia Encapsulate bằng public key, bạn gọi Decapsulate; private key không rời HSM.",
+    "ML-KEM không mã hoá bulk data at rest và không ký được.",
+    "ML-DSA key ký artefact, key không bao giờ rời HSM."
+   ],
+   "exam": "Post-quantum TLS bảo vệ các lệnh gọi tới KMS. PQ keys trong KMS là tính năng riêng cho mục đích của bạn."
+  },
+  {
+   "heading": "Signatures và roots of trust",
+   "points": [
+    "Ưu tiên **long-lived trust** trước: firmware, code signing, device roots of trust.",
+    "**AWS Private CA** phát hành ML-DSA certificates và CA.",
+    "**KMS ML-DSA keys** ký artefact; key không rời HSM.",
+    "Session authentication ít cấp bách hơn vì không thể bị giả mạo hồi tố (retroactively)."
+   ],
+   "exam": "Thiết bị ngoài hiện trường 10 năm cần post-quantum root of trust trước khi xuất xưởng."
+  },
+  {
+   "heading": "Kế hoạch migration sang post-quantum",
+   "points": [
+    "1. Inventory: tìm mọi chỗ dùng public-key crypto.",
+    "2. Prioritise: long-lived secrets và long-lived trust trước.",
+    "3. Transit: hybrid ML-KEM trên listeners và clients.",
+    "4. Signing: ML-DSA cho code, firmware và roots.",
+    "5. Agility: để thuật toán cấu hình được, không hard-code."
+   ],
+   "exam": "Crypto agility, đổi thuật toán bằng cấu hình, là mục tiêu lâu dài."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Recorded traffic, decrypted in future",
+      "Hybrid ML-KEM TLS"
+     ],
+     [
+      "Firmware hoặc code được tin cậy nhiều năm",
+      "ML-DSA signatures"
+     ],
+     [
+      "Re-encrypt stored data for quantum",
+      "Không cần; AES-256 vẫn mạnh"
+     ],
+     [
+      "Agree a shared secret with a partner",
+      "ML-KEM key trong KMS"
+     ],
+     [
+      "ALB clients vẫn dùng classical exchange",
+      "Listener PQ security policy"
+     ],
+     [
+      "Endpoint hỗ trợ PQ, log lại thấy classical",
+      "Update the client"
+     ]
+    ]
+   },
+   "exam": "Confidentiality: ML-KEM. Authenticity: ML-DSA. At rest: leave it."
+  }
+ ],
+ "flow": {
+  "title": "Lộ trình migration sang post-quantum",
+  "steps": [
+   {
+    "title": "Inventory",
+    "text": "Tìm mọi nơi dùng public-key crypto: TLS, chữ ký code/firmware, certificates.",
+    "icon": "AWS-Certificate-Manager",
+    "zone": "Đánh giá"
+   },
+   {
+    "title": "Prioritise",
+    "text": "Ưu tiên dữ liệu và trust sống lâu; harvest-now-decrypt-later làm transit lên đầu.",
+    "icon": "AWS-Secrets-Manager",
+    "zone": "Đánh giá"
+   },
+   {
+    "title": "Transit: hybrid ML-KEM",
+    "text": "Chọn PQ TLS security policy cho ALB/NLB listeners và nâng client để offer hybrid ML-KEM.",
+    "icon": "Elastic-Load-Balancing",
+    "zone": "Network edge"
+   },
+   {
+    "title": "Signing: ML-DSA",
+    "text": "Dùng ML-DSA key trong KMS và Private CA cho code, firmware và roots of trust.",
+    "icon": "AWS-Key-Management-Service",
+    "zone": "Trust"
+   },
+   {
+    "title": "Crypto agility",
+    "text": "Làm thuật toán cấu hình được để đổi mà không sửa code.",
+    "icon": "AWS-Private-Certificate-Authority",
+    "zone": "Kiến trúc"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một công ty logistics có API hải quan chạy sau Application Load Balancer với TLS 1.3 security policy. Dữ liệu thương mại phải giữ bí mật 20 năm. Bộ phận security lo ngại traffic bị ghi lại hôm nay có thể bị giải mã bởi máy tính lượng tử trong tương lai. Dữ liệu ở S3 đã mã hoá bằng SSE-KMS với symmetric customer managed key.",
+  "answer": "Đổi ALB listener sang security policy hỗ trợ hybrid post-quantum key exchange (ML-KEM) và cập nhật client để offer hybrid.",
+  "why": "Đây là kịch bản harvest now, decrypt later, fix nằm ở handshake và ALB yêu cầu opt in. Re-encrypt S3 là vô ích vì AES-256 at rest vẫn mạnh. RSA 4096 thay RSA 2048 không giúp vì lượng tử phá RSA bất kể độ dài key. Chờ pure post-quantum chuẩn hoá chỉ làm thêm traffic bị thu thập."
+ },
+ "traps": [
+  "ML-KEM chỉ để thiết lập shared secret, không ký được; ML-DSA chỉ ký, không thiết lập secret. Đề hay đổi chỗ hai thứ này.",
+  "Re-encrypt data at rest AES-256 (kể cả KMS symmetric key) hay chuyển sang CloudHSM không làm tăng độ kháng lượng tử.",
+  "Tăng độ dài key RSA hoặc dùng ECDSA/ECDH không giải quyết được vì chúng đều bị lượng tử phá.",
+  "Endpoint AWS đã hỗ trợ PQ TLS nhưng log vẫn thấy classical: lỗi nằm ở client (SDK/TLS), không có setting nào để bật trên server hay resource policy.",
+  "Site-to-Site VPN IPsec dùng key exchange cổ điển riêng, không giải quyết bài toán hybrid ML-KEM TLS."
+ ],
+ "flashcards": [
+  {
+   "q": "Rủi ro lượng tử cấp bách nhất là gì?",
+   "a": "Harvest now, decrypt later: traffic bị ghi lại hôm nay và giải mã sau; fix là post-quantum key exchange trong transit."
+  },
+  {
+   "q": "AES-256 at rest và SHA-256 có cần đổi vì lượng tử không?",
+   "a": "Không. Chỉ bị weakened, vẫn mạnh; re-encrypt không mang lại gì."
+  },
+  {
+   "q": "ML-KEM khác ML-DSA thế nào?",
+   "a": "ML-KEM (FIPS 203) thiết lập shared secret, bảo vệ confidentiality, thay RSA/ECDH. ML-DSA (FIPS 204) ký/xác thực, bảo vệ authenticity và integrity, thay RSA/ECDSA."
+  },
+  {
+   "q": "Vì sao dùng hybrid key exchange?",
+   "a": "Kết hợp classical (ECDH) với ML-KEM: an toàn nếu một trong hai còn vững. Đây là cách triển khai chuẩn hiện nay."
+  },
+  {
+   "q": "Client không offer hybrid ML-KEM thì sao?",
+   "a": "TLS 1.3 fall back về classical key exchange; phải update client/SDK."
+  },
+  {
+   "q": "Hybrid PQ TLS: thành phần nào tự bật, nào phải opt in?",
+   "a": "Tự bật: AWS endpoints (KMS, S3, ...) server-side và CloudFront viewer. Opt in: ALB/NLB (chọn PQ security policy), Aurora/RDS, Transfer Family SFTP. Classic LB: không hỗ trợ."
+  },
+  {
+   "q": "KMS key spec hậu lượng tử nào có, và usage ra sao?",
+   "a": "ML-DSA 44/65/87 (SIGN_VERIFY: Sign, Verify, GetPublicKey) và ML-KEM 512/768/1024 (ENCAPSULATE_DECAPSULATE: Encapsulate, Decapsulate)."
+  },
+  {
+   "q": "Dịch vụ nào phát hành ML-DSA certificates?",
+   "a": "AWS Private CA."
+  },
+  {
+   "q": "Thiết bị IoT dùng 15 năm cần verify firmware, chọn gì?",
+   "a": "ML-DSA signing key trong KMS, public key (root) cài vào thiết bị trước khi xuất xưởng."
+  },
+  {
+   "q": "Mục tiêu lâu dài của kế hoạch PQ migration là gì?",
+   "a": "Crypto agility: đổi thuật toán bằng cấu hình thay vì hard-code."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Dữ liệu thương mại của một công ty phải giữ bí mật 20 năm và được phục vụ qua ALB với TLS 1.3 policy. Security lo traffic bị ghi lại hôm nay sẽ bị giải mã bởi máy tính lượng tử tương lai. Solutions architect nên làm gì trước tiên?",
+   "options": [
+    "Re-encrypt dữ liệu S3 bằng customer managed key mới",
+    "Thay certificate RSA 2048 bằng RSA 4096",
+    "Đổi ALB listener sang security policy hỗ trợ hybrid post-quantum key exchange và cập nhật client",
+    "Chờ pure post-quantum key exchange được chuẩn hoá"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Đây là harvest now, decrypt later, fix nằm ở handshake và ALB cần opt in. Re-encrypt AES-256 at rest không giải quyết, RSA 4096 vẫn bị lượng tử phá, chờ đợi chỉ làm tăng lượng traffic bị thu thập."
+  },
+  {
+   "q": "Firmware cho thiết bị telematics sẽ dùng 15 năm. Mỗi thiết bị phải verify firmware update; signing key phải nằm trong HSM đã được validate và scheme phải còn đáng tin nếu có máy lượng tử lớn. Chọn cách nào?",
+   "options": [
+    "ECDSA P-384 signing keys trong KMS",
+    "ML-DSA signing key trong KMS, public key được cài vào thiết bị trước khi xuất xưởng",
+    "ML-KEM key trong KMS để ký firmware",
+    "RSA 4096 signing keys trong CloudHSM"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Ký + sống lâu + rủi ro lượng tử = ML-DSA. ECDSA và RSA bị lượng tử phá (HSM chuyên dụng không làm RSA kháng lượng tử), ML-KEM là KEM nên không ký được."
+  },
+  {
+   "q": "Một công ty muốn re-encrypt 4 PB dữ liệu S3 và EBS đang dùng SSE-KMS với symmetric customer managed key như dự án post-quantum đầu tiên, trong khi phần lớn dữ liệu nhạy cảm đi qua internet giữa đối tác và AWS. Nên tư vấn gì?",
+   "options": [
+    "Re-encrypt toàn bộ bằng symmetric key mới",
+    "Re-encrypt toàn bộ bằng ML-KEM keys trong KMS",
+    "Chuyển tất cả sang CloudHSM custom key store",
+    "Giữ nguyên data at rest vì KMS symmetric encryption vẫn kháng lượng tử, ưu tiên post-quantum key exchange cho transit"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Symmetric AES-256 at rest vẫn mạnh; traffic bị ghi lại mới là rủi ro. CloudHSM chỉ đổi nơi giữ key, key mới cũng tương đương mạnh, ML-KEM thiết lập key chứ không mã hoá bulk data."
+  },
+  {
+   "q": "Một công ty muốn mọi điểm vào bên ngoài đều cung cấp hybrid post-quantum key exchange: CloudFront distribution, NLB với TLS listeners, và ứng dụng gọi KMS/S3 API bằng SDK hiện tại. Thành phần nào đòi hỏi team phải cấu hình?",
+   "options": [
+    "Viewer connections của CloudFront",
+    "TLS listeners của Network Load Balancer",
+    "KMS service endpoint",
+    "S3 service endpoint"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "CloudFront viewer bật mặc định cho mọi security policy; KMS và S3 endpoint hỗ trợ server-side. NLB/ALB listeners là opt in: phải chọn PQ TLS security policy."
+  },
+  {
+   "q": "Audit CloudTrail cho Secrets Manager cho thấy ứng dụng Java on-premises vẫn dùng classical key exchange dù endpoint Secrets Manager đã hỗ trợ hybrid PQ TLS. Nên làm gì?",
+   "options": [
+    "Bật post-quantum TLS trong Secrets Manager resource policy",
+    "Mở support case để AWS bật PQ TLS cho account",
+    "Nâng cấp SDK và TLS client của ứng dụng lên phiên bản offer hybrid ML-KEM",
+    "Định tuyến lời gọi qua AWS Site-to-Site VPN"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Server đã hỗ trợ sẵn; client phải offer ML-KEM thì handshake mới dùng. Không có setting resource policy hay support case; IPsec của VPN dùng key exchange cổ điển riêng."
+  }
+ ]
+}

@@ -1,0 +1,407 @@
+{
+ "id": "16",
+ "domain": 2,
+ "task": "2.1",
+ "title": "Least Privilege and Cross-Account Access",
+ "titleVi": "Least privilege và truy cập cross-account",
+ "core": "Least privilege là một vòng lặp, không phải một tài liệu: cấp quyền, quan sát, tinh chỉnh, và chặn thay đổi kế tiếp. Chỉ cấp những gì được dùng, chứng minh bằng Access Analyzer, và vượt ranh giới account mà không mở cửa ngoài ý muốn.",
+ "services": [
+  "AWS-Identity-and-Access-Management",
+  "AWS-Organizations",
+  "AWS-CloudTrail",
+  "AWS-Key-Management-Service",
+  "Amazon-Simple-Storage-Service",
+  "Amazon-Simple-Notification-Service",
+  "AWS-Resource-Access-Manager",
+  "AWS-CodePipeline"
+ ],
+ "sections": [
+  {
+   "heading": "Ai phải nói 'đồng ý'?",
+   "table": {
+    "head": [
+     "Request",
+     "Policy nào phải cho phép"
+    ],
+    "rows": [
+     [
+      "Cùng account",
+      "Identity policy HOẶC resource policy"
+     ],
+     [
+      "Cross-account, resource policy",
+      "CẢ HAI: identity policy của caller và resource policy"
+     ],
+     [
+      "Cross-account, assume role",
+      "Caller được AssumeRole, và role trust caller"
+     ],
+     [
+      "Mọi request",
+      "Không có explicit deny, và SCPs, RCPs, boundaries đều cho phép"
+     ]
+    ]
+   },
+   "exam": "Trong một account, một bên cấp là đủ. Giữa các account, cả hai bên phải cấp."
+  },
+  {
+   "heading": "Assume role hay resource-based policy?",
+   "table": {
+    "head": [
+     "",
+     "Assume a role",
+     "Resource-based policy"
+    ],
+    "rows": [
+     [
+      "Cách hoạt động",
+      "Trở thành một principal ở bên kia",
+      "Với tới bên kia với tư cách chính bạn"
+     ],
+     [
+      "Phạm vi",
+      "Hoạt động với mọi service",
+      "S3, KMS, SQS, SNS, Lambda và một số khác"
+     ],
+     [
+      "Quyền của caller",
+      "Bỏ quyền của chính caller (role thay quyền)",
+      "Giữ nguyên quyền của caller"
+     ],
+     [
+      "Kiểm soát",
+      "Trust policy quyết định ai được vào",
+      "Resource owner nêu các principal được phép"
+     ],
+     [
+      "Log",
+      "Session được ghi trong account đích",
+      "—"
+     ]
+    ]
+   },
+   "exam": "Chuyển dữ liệu giữa resource của bạn và của họ trong một lời gọi cần resource policy, vì assume role sẽ đổi quyền."
+  },
+  {
+   "heading": "Organisation-aware conditions",
+   "points": [
+    "**aws:PrincipalOrgID** trong resource policy: mọi principal trong organisation của tôi.",
+    "**aws:PrincipalOrgPaths**: chỉ principal dưới một OU nhất định.",
+    "**aws:ResourceOrgID** trong identity policy: chỉ resource trong organisation của tôi.",
+    "**aws:SourceOrgID**: cho AWS service principal hành động thay mặt organisation của tôi.",
+    "Account mới tự được bao phủ; không phải duy trì danh sách account ID."
+   ],
+   "exam": "Liệt kê account ID trong policy là đáp án gây nhiễu. Condition theo organisation mới là đáp án scale được."
+  },
+  {
+   "heading": "Phòng thủ confused deputy nào?",
+   "table": {
+    "head": [
+     "",
+     "sts:ExternalId",
+     "aws:SourceArn và aws:SourceAccount"
+    ],
+    "rows": [
+     [
+      "Tình huống",
+      "Bên thứ ba assume role của bạn",
+      "AWS service hành động thay mặt bạn"
+     ],
+     [
+      "Principal",
+      "Account của vendor là principal",
+      "Service principal như sns.amazonaws.com"
+     ],
+     [
+      "Cơ chế",
+      "ID duy nhất cho mỗi khách hàng, do vendor đặt",
+      "Ghim chính xác bucket, topic hoặc rule"
+     ],
+     [
+      "Đặt ở đâu",
+      "Condition trong trust policy của role",
+      "Condition trong resource policy"
+     ],
+     [
+      "Ngăn điều gì",
+      "Khách hàng này gọi tên role của khách hàng khác",
+      "Resource của account khác dùng được quyền đó"
+     ]
+    ]
+   },
+   "exam": "ExternalId cho vendor assume role. SourceArn và SourceAccount cho AWS service principal."
+  },
+  {
+   "heading": "IAM Access Analyzer: ba analyser",
+   "table": {
+    "head": [
+     "Analyser",
+     "Trả lời",
+     "Chi phí"
+    ],
+    "rows": [
+     [
+      "External access",
+      "Cái gì đang được chia sẻ ra ngoài zone of trust của tôi?",
+      "Miễn phí"
+     ],
+     [
+      "Internal access",
+      "Principal nào của tôi chạm được resource này?",
+      "Theo resource được monitor"
+     ],
+     [
+      "Unused access",
+      "Role, key, permission nào không được dùng?",
+      "Theo role hoặc user"
+     ]
+    ]
+   },
+   "exam": "Đặt zone of trust là organisation, để việc chia sẻ giữa member accounts không bị báo là external."
+  },
+  {
+   "heading": "Khép vòng least privilege",
+   "table": {
+    "head": [
+     "Công cụ",
+     "Khi nào tác động",
+     "Làm gì"
+    ],
+    "rows": [
+     [
+      "Policy generation",
+      "Sau khi có hoạt động",
+      "Soạn policy từ CloudTrail usage"
+     ],
+     [
+      "Unused access findings",
+      "Liên tục",
+      "Gợi ý permission nên gỡ"
+     ],
+     [
+      "Policy validation",
+      "Lúc soạn policy",
+      "Báo lỗi và cảnh báo bảo mật"
+     ],
+     [
+      "Custom policy checks",
+      "Trong pipeline",
+      "Chặn access mới, public access, các action được nêu tên"
+     ]
+    ]
+   },
+   "exam": "Chặn policy xấu trước khi deploy = custom policy checks. Tìm drift sau đó = analyser findings."
+  },
+  {
+   "heading": "Uỷ quyền quản trị an toàn",
+   "table": {
+    "head": [
+     "",
+     "Permissions boundary",
+     "SCPs và RCPs"
+    ],
+    "rows": [
+     [
+      "Là gì",
+      "Trần quyền trên một principal",
+      "Trần quyền trên account"
+     ],
+     [
+      "Gắn vào",
+      "Role hoặc user",
+      "Organisation, OU hoặc account"
+     ],
+     [
+      "Hiệu lực",
+      "Quyền hiệu dụng là giao (intersection)",
+      "Áp dụng cho mọi principal (SCP) hoặc resource (RCP)"
+     ],
+     [
+      "Tự cấp quyền?",
+      "Không",
+      "Không"
+     ],
+     [
+      "Lưu ý",
+      "Cho phép developer tạo role an toàn",
+      "Management account không bị ảnh hưởng"
+     ]
+    ]
+   },
+   "exam": "Cho team tự tạo role, nhưng bắt buộc boundary trên mọi role họ tạo (và cấm gỡ boundary)."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Khi đề nói",
+     "Nó đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Vendor assumes a role in many customers' accounts",
+      "sts:ExternalId"
+     ],
+     [
+      "Service principal writes to your topic or bucket",
+      "aws:SourceArn, aws:SourceAccount"
+     ],
+     [
+      "Share with every account, including future ones",
+      "aws:PrincipalOrgID"
+     ],
+     [
+      "Developers create roles without escalation",
+      "Required permissions boundary"
+     ],
+     [
+      "Permissions granted but never used",
+      "Unused access analyser"
+     ],
+     [
+      "Block risky policies before deployment",
+      "Custom policy checks"
+     ]
+    ]
+   },
+   "exam": "Detective findings giải thích cái gì đang sai. Preventive checks chặn thay đổi kế tiếp."
+  },
+  {
+   "heading": "Cần mang theo từ module này",
+   "points": [
+    "Cross-account: cả hai bên phải cho phép. Trong một account: một bên là đủ.",
+    "ExternalId cho vendor assume role; SourceArn cho service principal.",
+    "Condition theo organisation thay cho danh sách account ID và bao phủ account tương lai.",
+    "Unused access findings tinh chỉnh; custom policy checks ngăn chặn.",
+    "Uỷ quyền bằng required boundary, và deny việc gỡ nó."
+   ],
+   "exam": "Least privilege là cấp quyền, quan sát, tinh chỉnh, và chặn thay đổi kế tiếp."
+  }
+ ],
+ "example": {
+  "scenario": "Một công ty có 180 account trong AWS Organizations. Một vendor monitoring assume role trong từng account từ account của vendor; công ty lo khách hàng khác của vendor có thể trỏ nền tảng vào dữ liệu của mình. Một S3 bucket tập trung chứa reference data phải đọc được từ mọi account, kể cả account tạo sau này, mà không phải sửa bucket policy. Đội ứng dụng muốn tự tạo IAM role cho Lambda nhưng không được vượt một tập quyền đã duyệt. Pipeline CI/CD cần fail nếu thay đổi policy làm bucket public.",
+  "answer": "sts:ExternalId trong trust policy cho vendor; aws:PrincipalOrgID trong bucket policy; yêu cầu permissions boundary khi iam:CreateRole (và deny sửa/xoá boundary); IAM Access Analyzer custom policy checks (CheckNoPublicAccess, CheckAccessNotGranted) trong pipeline.",
+  "why": "Vendor bên thứ ba assume role trên nhiều khách hàng là trường hợp kinh điển của ExternalId (PrincipalOrgID sẽ khoá vendor vì nó nằm ngoài organisation; SourceArn dành cho service principal). Condition theo organisation tự bao phủ account tương lai, khác với danh sách account ID hay RAM (RAM không share S3 bucket). Required boundary cho tự phục vụ nhưng có trần; SCP deny CreateRole mất luôn tự phục vụ. Custom policy checks là preventive, còn external access analyser chỉ báo sau khi bucket đã public."
+ },
+ "traps": [
+  "Dùng aws:SourceArn cho vendor assume role là sai; đó là việc của sts:ExternalId. Ngược lại ExternalId không dùng cho service principal.",
+  "aws:PrincipalOrgID không áp dụng cho service principal (không thuộc organisation của bạn) và sẽ khoá một vendor ngoài organisation.",
+  "SCPs và permissions boundaries không tự cấp quyền; chúng chỉ là trần. Và SCP không ảnh hưởng management account.",
+  "Credential report chỉ cover user và key theo từng account, không có chi tiết permission; AWS Config rule chỉ tìm một policy được đặt tên, không phát hiện permission không dùng.",
+  "Syntax linter chỉ kiểm tra cú pháp; policy hợp lệ vẫn có thể cấp quyền nguy hiểm.",
+  "AWS RAM không chia sẻ S3 bucket; truy cập S3 cross-account đi qua bucket policy hoặc role."
+ ],
+ "flashcards": [
+  {
+   "q": "Cross-account qua resource policy: policy nào phải cho phép?",
+   "a": "Cả identity policy của caller lẫn resource policy. (Cùng account thì một trong hai là đủ.)"
+  },
+  {
+   "q": "Cross-account assume role cần gì?",
+   "a": "Caller được phép sts:AssumeRole VÀ trust policy của role tin caller."
+  },
+  {
+   "q": "Copy dữ liệu trực tiếp giữa resource ở hai account: assume role hay resource policy?",
+   "a": "Resource-based policy, vì assume role đổi (bỏ) quyền của caller."
+  },
+  {
+   "q": "Vendor assume role trong nhiều account khách hàng; chống confused deputy bằng gì?",
+   "a": "sts:ExternalId trong trust policy của role (ID duy nhất cho mỗi khách hàng)."
+  },
+  {
+   "q": "S3 service principal publish vào SNS topic của bạn; chỉ bucket của bạn được phép. Thêm gì?",
+   "a": "aws:SourceArn (ARN bucket) và aws:SourceAccount trong topic policy."
+  },
+  {
+   "q": "Chia sẻ resource cho mọi account trong organisation, kể cả account tương lai, không sửa policy?",
+   "a": "aws:PrincipalOrgID trong resource policy (hoặc PrincipalOrgPaths cho một OU)."
+  },
+  {
+   "q": "Ba analyser của IAM Access Analyzer là gì và cái nào miễn phí?",
+   "a": "External access (miễn phí), internal access (theo resource), unused access (theo role/user)."
+  },
+  {
+   "q": "Làm sao để việc chia sẻ giữa các member account không bị báo là external?",
+   "a": "Đặt zone of trust của analyser là organisation."
+  },
+  {
+   "q": "Chặn policy xấu trước khi deploy trong pipeline?",
+   "a": "IAM Access Analyzer custom policy checks (CheckNoPublicAccess, CheckAccessNotGranted). Findings là detective, đến sau deploy."
+  },
+  {
+   "q": "Permissions boundary khác SCP ở đâu?",
+   "a": "Boundary là trần trên một role/user; SCP là trần trên account/OU. Cả hai không tự cấp quyền; SCP không ảnh hưởng management account."
+  },
+  {
+   "q": "Cho developer tự tạo role mà không leo thang đặc quyền?",
+   "a": "Allow iam:CreateRole chỉ khi iam:PermissionsBoundary là boundary đã duyệt, và deny việc đổi/xoá boundary."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Một vendor monitoring cần quyền đọc vào các AWS account của công ty. Nền tảng vendor assume role trong từng account khách hàng từ account AWS riêng của vendor. Security lo một khách hàng khác của vendor có thể cấu hình nền tảng để đọc dữ liệu của công ty. Cần thêm gì vào role?",
+   "options": [
+    "Condition aws:SourceArn trỏ tới nền tảng của vendor",
+    "Condition aws:PrincipalOrgID của organisation công ty",
+    "Cấp access key IAM user cho vendor thay vì dùng role",
+    "Condition sts:ExternalId trong trust policy, dùng ID duy nhất vendor gán cho công ty"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Bên thứ ba assume role cho nhiều khách hàng là trường hợp kinh điển của ExternalId. SourceArn dành cho AWS service principal. PrincipalOrgID sẽ khoá vendor vì vendor nằm ngoài organisation. Access key là bí mật dài hạn và không chống được confused deputy."
+  },
+  {
+   "q": "Công ty muốn team ứng dụng tự tạo IAM role cho Lambda mà không chờ security team. Team không được tạo role có nhiều quyền hơn tập đã duyệt, cũng không được gỡ giới hạn đó sau này. Nên triển khai gì?",
+   "options": [
+    "Allow iam:CreateRole chỉ khi condition iam:PermissionsBoundary nêu boundary đã duyệt, và deny việc đổi hoặc xoá boundary",
+    "SCP deny iam:CreateRole ở mọi application account",
+    "AdministratorAccess cho team lead kèm cảnh báo CloudTrail khi có thay đổi IAM",
+    "Security team review role mới hàng tuần"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Required boundary cho phép tự phục vụ nhưng bị chặn trần và không gỡ được. SCP deny xoá hẳn tự phục vụ. Admin + cảnh báo chỉ phát hiện sau khi leo thang. Review hàng tuần để lộ một tuần và vẫn là cổng thủ công."
+  },
+  {
+   "q": "Tổ chức có 180 account; audit thấy nhiều role có quyền rộng sao chép từ template cũ. Security muốn góc nhìn liên tục, toàn organisation về role và permission không dùng, kèm gợi ý thay đổi policy. Khuyến nghị nào?",
+   "options": [
+    "Sinh policy từ CloudTrail cho từng role, từng cái một",
+    "AWS Config rule gắn cờ role có AdministratorAccess",
+    "Tải IAM credential report của từng account hàng tháng",
+    "Unused access analyser với organisation là zone of trust, dùng recommendations để gỡ permission"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Liên tục + toàn organisation + không dùng + có gợi ý = unused access analyser. Policy generation hữu ích cho một role, không phải góc nhìn liên tục 180 account. Config rule chỉ tìm một policy đặt tên. Credential report chỉ có user và key theo account, không chi tiết permission."
+  },
+  {
+   "q": "Một S3 bucket trung tâm chứa reference data phải đọc được từ mọi account trong organisation, kể cả account tạo sau. Platform team không muốn sửa bucket policy mỗi khi thêm account. Bucket policy nên dùng gì?",
+   "options": [
+    "Danh sách mọi member account ID làm principal",
+    "Allow s3:GetObject cho mọi principal với condition aws:PrincipalOrgID khớp organisation ID",
+    "Chia sẻ bucket cho organisation qua AWS RAM",
+    "Cho bucket public và giới hạn bằng S3 gateway endpoint"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "PrincipalOrgID bao phủ mọi account hiện tại và tương lai, không cần sửa. Danh sách account ID cần sửa cho mỗi account mới. RAM không share S3 bucket. Bucket public vi phạm Block Public Access."
+  },
+  {
+   "q": "Pipeline CI/CD deploy IAM và resource policy. Một thay đổi gần đây làm bucket public, một thay đổi khác cấp s3:DeleteBucket cho role ứng dụng. Team muốn pipeline fail các thay đổi như vậy TRƯỚC khi deploy. Cần thêm gì vào pipeline?",
+   "options": [
+    "External access analyser cảnh báo khi có public finding mới",
+    "SCP deny s3:DeleteBucket toàn organisation",
+    "IAM Access Analyzer custom policy checks dùng CheckNoPublicAccess và CheckAccessNotGranted cho các action được liệt kê",
+    "Linter template kiểm tra cú pháp policy"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Trước khi deploy = preventive: custom policy checks làm fail build khi có public access hoặc action bị cấm. External access analyser là detective, báo sau khi bucket đã public. SCP chỉ chặn một action và không phải cổng pipeline, cũng không xử lý public access. Cú pháp hợp lệ vẫn có thể nguy hiểm."
+  }
+ ]
+}

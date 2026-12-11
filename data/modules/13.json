@@ -1,0 +1,556 @@
+{
+ "id": "13",
+ "domain": 1,
+ "task": "1.5",
+ "title": "Data Lakes, Lakehouse and Analytics Pipelines",
+ "titleVi": "Data lake, lakehouse và pipeline phân tích dữ liệu",
+ "core": "Lakehouse giữ dữ liệu ở dạng file mở trên S3 rồi thêm hành vi của một bảng lên trên: transaction, schema và governance. Một bản dữ liệu, nhiều engine cùng đọc; catalogue và permission là thứ làm cho điều đó an toàn.",
+ "services": [
+  "Amazon-Simple-Storage-Service",
+  "AWS-Lake-Formation",
+  "AWS-Glue",
+  "Amazon-Athena",
+  "Amazon-Redshift",
+  "AWS-Clean-Rooms",
+  "Amazon-Managed-Streaming-for-Apache-Kafka",
+  "Amazon-Kinesis-Data-Streams"
+ ],
+ "sections": [
+  {
+   "heading": "Lakehouse từng lớp một",
+   "body": "Lakehouse = dữ liệu nằm ở **open files trên S3** + lớp bảng (transaction, schema, governance). Có 6 lớp, và đề thi hay hỏi 'lớp nào giải quyết vấn đề nào'.",
+   "table": {
+    "head": [
+     "Lớp",
+     "Dịch vụ",
+     "Vai trò"
+    ],
+    "rows": [
+     [
+      "1. Ingest",
+      "Kinesis, MSK, AppFlow, DMS",
+      "Đưa dữ liệu vào S3"
+     ],
+     [
+      "2. Store",
+      "Iceberg tables trên S3, hoặc S3 Tables",
+      "Lưu trữ dạng bảng mở"
+     ],
+     [
+      "3. Catalogue",
+      "Glue Data Catalog",
+      "Giữ schema và vị trí dữ liệu"
+     ],
+     [
+      "4. Govern",
+      "Lake Formation",
+      "Cấp quyền theo table, column, row"
+     ],
+     [
+      "5. Query",
+      "Athena, Redshift, EMR",
+      "Cùng đọc chung một bảng"
+     ],
+     [
+      "6. Share",
+      "Cross-account grants, Clean Rooms",
+      "Chia sẻ dữ liệu / kết quả"
+     ]
+    ]
+   },
+   "exam": "One copy of the data, many engines. The catalogue and the permissions are what make that safe."
+  },
+  {
+   "heading": "Iceberg tables hay plain Parquet?",
+   "body": "Plain Parquet chỉ là 'file có quy ước đặt tên'. **Apache Iceberg** là 'file có ngữ nghĩa của bảng'.",
+   "table": {
+    "head": [
+     "",
+     "Plain Parquet folders",
+     "Apache Iceberg tables"
+    ],
+    "rows": [
+     [
+      "Bản chất",
+      "Files + naming scheme",
+      "Files với table semantics"
+     ],
+     [
+      "Ghi / sửa",
+      "Append-friendly, muốn đổi phải rewrite",
+      "ACID transactions trên S3"
+     ],
+     [
+      "Xoá 1 khách hàng",
+      "Phải rewrite cả partition",
+      "Row-level UPDATE, DELETE, MERGE"
+     ],
+     [
+      "Nhiều writer cùng lúc",
+      "Dễ đụng độ (collide)",
+      "An toàn nhờ transaction"
+     ],
+     [
+      "Schema",
+      "Đổi schema rất mong manh",
+      "Schema và partition evolution"
+     ],
+     [
+      "Lịch sử",
+      "Không có",
+      "Time travel về snapshot cũ"
+     ]
+    ]
+   },
+   "exam": "Row-level deletes, upserts hoặc concurrent writers trên lake = Iceberg."
+  },
+  {
+   "heading": "S3 Tables hay Iceberg tự quản lý?",
+   "body": "Cả hai đều là Iceberg; khác nhau ở **ai chạy phần bảo trì** (compaction, dọn snapshot).",
+   "table": {
+    "head": [
+     "",
+     "Self-managed Iceberg",
+     "Amazon S3 Tables"
+    ],
+    "rows": [
+     [
+      "Nơi lưu",
+      "General purpose bucket",
+      "Table buckets (một loại bucket riêng)"
+     ],
+     [
+      "Bảo trì",
+      "Tự lên lịch compaction và cleanup (hoặc bật Glue Data Catalog compaction)",
+      "Tự động compaction và snapshot cleanup"
+     ],
+     [
+      "Quyền",
+      "Bucket và prefix permissions",
+      "Table-level permissions"
+     ],
+     [
+      "Điều khiển layout",
+      "Toàn quyền",
+      "Do AWS quản lý"
+     ],
+     [
+      "Hiệu năng",
+      "Phụ thuộc bạn tune",
+      "Lên đến 3x query nhanh hơn (AWS claim)"
+     ]
+    ]
+   },
+   "exam": "Iceberg mà không muốn chạy maintenance job = S3 Tables. Có sẵn bảng và cần toàn quyền kiểm soát = self-managed."
+  },
+  {
+   "heading": "Lake Formation permissions",
+   "points": [
+    "Grant trên **database, table, column**; dùng **data filters** để giới hạn **row**.",
+    "**LF-tags** cấp quyền theo phân loại (classification): bảng mới tự thừa hưởng quyền từ tag của nó.",
+    "Chia sẻ cross-account dùng **AWS RAM**, theo named resource hoặc theo LF-tag.",
+    "**Resource links** cho phép Athena và Redshift Spectrum query bảng được chia sẻ.",
+    "Cùng organization: có hiệu lực ngay. Khác organization: phải có lời mời (invitation) và bên kia chấp nhận."
+   ],
+   "exam": "Hàng trăm bảng, nhiều consumer: dùng tag-based access control (LF-tags). Named grants không scale."
+  },
+  {
+   "heading": "Lake Formation sharing hay AWS Clean Rooms?",
+   "body": "Câu hỏi là: đối tác có được **thấy dữ liệu thô** không?",
+   "table": {
+    "head": [
+     "",
+     "Lake Formation sharing",
+     "AWS Clean Rooms"
+    ],
+    "rows": [
+     [
+      "Chia sẻ gì",
+      "Quyền truy cập vào dữ liệu",
+      "Kết quả, không phải các dòng dữ liệu"
+     ],
+     [
+      "Consumer thấy",
+      "Đọc được các row được share",
+      "Không bên nào thấy raw records của bên kia"
+     ],
+     [
+      "Kiểm soát",
+      "Column và row filters",
+      "Analysis rules: aggregation, list, custom; differential privacy cho aggregate"
+     ],
+     [
+      "Phạm vi",
+      "Trong hoặc giữa các organization",
+      "Dữ liệu ở lại account của từng member"
+     ],
+     [
+      "Mức tin cậy",
+      "Tin consumer với dữ liệu",
+      "Không cần tin nhau với raw data"
+     ]
+    ]
+   },
+   "exam": "Nếu đối tác tuyệt đối không được thấy raw records, share quyền truy cập là sai. Clean Rooms chỉ chia sẻ kết quả được cho phép."
+  },
+  {
+   "heading": "Chọn engine theo hình dạng workload",
+   "table": {
+    "head": [
+     "Engine",
+     "Chọn khi"
+    ],
+    "rows": [
+     [
+      "Amazon Athena",
+      "Serverless SQL trên S3, ad hoc, trả tiền theo dữ liệu được scan"
+     ],
+     [
+      "Amazon Redshift",
+      "Warehouse: concurrency cao, join phức tạp, dashboard"
+     ],
+     [
+      "Redshift Spectrum",
+      "Redshift query vươn ra các bảng trên S3"
+     ],
+     [
+      "Amazon EMR",
+      "Spark và framework khác; chạy trên EC2, EKS hoặc Serverless"
+     ],
+     [
+      "AWS Glue ETL",
+      "Spark job serverless, crawlers, Data Catalog"
+     ],
+     [
+      "Amazon OpenSearch Service",
+      "Search và log analytics"
+     ]
+    ]
+   },
+   "exam": "Các engine dùng chung catalogue và bảng. Chọn theo hình dạng workload, không phải theo nơi dữ liệu nằm."
+  },
+  {
+   "heading": "Athena hay Redshift?",
+   "table": {
+    "head": [
+     "",
+     "Athena",
+     "Redshift"
+    ],
+    "rows": [
+     [
+      "Kiểu dùng",
+      "Thỉnh thoảng, serverless",
+      "Liên tục, đồng thời"
+     ],
+     [
+      "Người dùng",
+      "Ad hoc, ít query",
+      "Hàng trăm user cả ngày"
+     ],
+     [
+      "Truy vấn",
+      "Trả tiền theo TB scanned",
+      "Join phức tạp, dashboard sub-second"
+     ],
+     [
+      "Capacity",
+      "Không cluster, không capacity",
+      "Serverless hoặc provisioned"
+     ],
+     [
+      "Dữ liệu",
+      "Đã ở trong S3 tables",
+      "Spectrum vẫn đọc được lake"
+     ]
+    ]
+   },
+   "exam": "Dashboard cả ngày cho hàng trăm user vượt khả năng Athena. Khám phá thỉnh thoảng thì không cần Redshift."
+  },
+  {
+   "heading": "Streaming và SaaS ingestion",
+   "table": {
+    "head": [
+     "Dịch vụ",
+     "Chọn khi"
+    ],
+    "rows": [
+     [
+      "Kinesis Data Streams",
+      "Stream AWS-native, thứ tự theo partition key"
+     ],
+     [
+      "Amazon MSK",
+      "Cần Kafka API, Kafka client và connector hiện có"
+     ],
+     [
+      "MSK Express brokers",
+      "Throughput mỗi broker cao hơn đến 3x, không phải tính storage"
+     ],
+     [
+      "Amazon AppFlow",
+      "Flow theo lịch hoặc sự kiện từ SaaS như Salesforce"
+     ],
+     [
+      "AWS DMS",
+      "Change data capture từ database vào lake"
+     ]
+    ]
+   },
+   "exam": "Có Kafka client sẵn = MSK. Nguồn SaaS mà không muốn viết code tích hợp = AppFlow."
+  },
+  {
+   "heading": "Kinesis Data Streams hay Amazon MSK?",
+   "table": {
+    "head": [
+     "",
+     "Kinesis Data Streams",
+     "Amazon MSK"
+    ],
+    "rows": [
+     [
+      "Bản chất",
+      "AWS-native",
+      "Kafka-compatible"
+     ],
+     [
+      "Client",
+      "AWS SDK producers/consumers",
+      "Kafka client giữ nguyên, không sửa"
+     ],
+     [
+      "Capacity",
+      "On-demand hoặc provisioned shards",
+      "Standard, Express hoặc Serverless"
+     ],
+     [
+      "Hệ sinh thái",
+      "Tích hợp chặt với Lambda",
+      "Kafka Connect và các tool trong ecosystem"
+     ],
+     [
+      "Điểm mạnh",
+      "Ít phải học nhất trên AWS",
+      "Portability ra ngoài AWS"
+     ]
+    ]
+   },
+   "exam": "Đã dùng Kafka = MSK. Bắt đầu mới trên AWS và muốn ít vận hành nhất = Kinesis."
+  },
+  {
+   "heading": "Pipeline xử lý serverless",
+   "body": "Mô hình điển hình: không server, scale theo shard, trả tiền theo mức dùng (skill 1.1.3). Nếu phần transform nặng thì chuyển sang **Glue ETL jobs**.",
+   "points": [
+    "Khi rảnh thì không có gì chạy, không tốn tiền (Athena query theo yêu cầu).",
+    "Lambda xử lý batch từ mỗi shard của Kinesis."
+   ]
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Khi đề nói",
+     "Nó đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Delete one customer's rows across the lake",
+      "Iceberg tables"
+     ],
+     [
+      "Iceberg without maintenance jobs",
+      "Amazon S3 Tables"
+     ],
+     [
+      "Hundreds of tables, share by classification",
+      "Lake Formation LF-tags"
+     ],
+     [
+      "Partner must not see our raw records",
+      "AWS Clean Rooms"
+     ],
+     [
+      "Hundreds of analysts, dashboards all day",
+      "Redshift, not Athena"
+     ],
+     [
+      "Existing Kafka clients and connectors",
+      "Amazon MSK"
+     ]
+    ]
+   },
+   "exam": "Câu hỏi analytics xoay quanh: thay đổi dữ liệu, quy mô governance, mức tin cậy và concurrency."
+  },
+  {
+   "heading": "Cần mang theo từ module này",
+   "points": [
+    "Iceberg cho row-level change và concurrent writers; S3 Tables để khỏi phải bảo trì.",
+    "Lake Formation LF-tags cho governance ở quy mô lớn; RAM cho cross-account.",
+    "Clean Rooms khi các bên không được thấy raw records của nhau.",
+    "Athena cho query thỉnh thoảng; Redshift cho dashboard đồng thời.",
+    "MSK cho Kafka sẵn có; Kinesis cho AWS-native; AppFlow cho SaaS."
+   ],
+   "exam": "Toàn bộ module này là mới với kỳ thi professional; các khoá SAP cũ không dạy."
+  }
+ ],
+ "flow": {
+  "title": "Pipeline serverless: từ stream đến truy vấn",
+  "steps": [
+   {
+    "title": "Stream",
+    "text": "Kinesis Data Streams nhận sự kiện đến.",
+    "icon": "Amazon-Kinesis-Data-Streams",
+    "zone": "Ingest"
+   },
+   {
+    "title": "Transform",
+    "text": "Lambda xử lý từng batch từ mỗi shard.",
+    "icon": "AWS-Lambda",
+    "zone": "Process"
+   },
+   {
+    "title": "Land",
+    "text": "Kết quả ghi vào Iceberg tables trên S3.",
+    "icon": "Amazon-Simple-Storage-Service",
+    "zone": "Store"
+   },
+   {
+    "title": "Catalogue",
+    "text": "Bảng được đăng ký trong Glue Data Catalog (schema, vị trí).",
+    "icon": "AWS-Glue",
+    "zone": "Catalogue"
+   },
+   {
+    "title": "Query",
+    "text": "Athena query theo yêu cầu; lúc rảnh không có gì chạy.",
+    "icon": "Amazon-Athena",
+    "zone": "Query"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một công ty logistics có data lake 200 TB dạng Parquet trên S3, partition theo ngày. Yêu cầu quyền riêng tư buộc phải xoá bản ghi của từng khách hàng, hiện phải rewrite cả partition qua đêm. Nhiều ingestion job cùng ghi vào các dataset. Họ muốn thêm bảng Iceberg mới nhưng không muốn tự xây job compaction, đồng thời cần chia sẻ 600 bảng cho 40 account theo mức độ nhạy cảm (public/internal/restricted), bảng mới thêm mỗi tuần.",
+  "answer": "Chuyển sang Apache Iceberg đặt trong S3 table buckets (S3 Tables); đăng ký trong Glue Data Catalog; dùng Lake Formation LF-tags (tag theo sensitivity) và RAM để chia sẻ cho 40 account.",
+  "why": "Row-level DELETE + concurrent writers = Iceberg (ACID). Không muốn maintenance job = S3 Tables (auto compaction, snapshot cleanup). Bảng mới phải tự được chia sẻ đúng mà không sửa grant = LF-tags; named grants cho 600 bảng x 40 account không scale, bucket policy không có column/row control, copy 40 bản thì khó đồng bộ."
+ },
+ "traps": [
+  "Redshift data sharing hay Lake Formation share cho phép bên kia đọc dữ liệu thật; nếu đề nói đối tác không được thấy raw records thì phải là Clean Rooms.",
+  "Thêm Athena workgroups chỉ tổ chức và giới hạn chi phí, mỗi query vẫn scan và tốn như cũ; vấn đề concurrency + join phức tạp là bài của Redshift.",
+  "S3 Object Lambda chỉ ẩn dữ liệu chứ không xoá, và đã đóng với khách hàng mới.",
+  "Hash email trao đổi qua S3 bucket không an toàn: hash của dữ liệu phổ biến có thể bị đảo ngược bằng cách so khớp.",
+  "OpenSearch là search/log analytics, không phải relational join; DynamoDB là key-value, không phải analytics table store."
+ ],
+ "flashcards": [
+  {
+   "q": "Cần row-level DELETE/UPSERT và nhiều writer đồng thời trên data lake S3: dùng gì?",
+   "a": "Apache Iceberg tables (ACID, MERGE, schema evolution, time travel)."
+  },
+  {
+   "q": "Iceberg mà không muốn tự chạy compaction/snapshot cleanup?",
+   "a": "Amazon S3 Tables (table buckets, tự động maintenance)."
+  },
+  {
+   "q": "Hàng trăm bảng, nhiều account consumer, chia sẻ theo phân loại: cách nào scale?",
+   "a": "Lake Formation LF-tags (tag-based access control) + AWS RAM cho cross-account."
+  },
+  {
+   "q": "Lake Formation giới hạn row bằng gì?",
+   "a": "Data filters (còn column thì grant theo column)."
+  },
+  {
+   "q": "Đối tác không được thấy raw records nhưng muốn có kết quả join chung?",
+   "a": "AWS Clean Rooms (analysis rules: aggregation, list, custom; differential privacy)."
+  },
+  {
+   "q": "Athena hay Redshift cho hàng trăm analyst dùng dashboard cả ngày với join phức tạp?",
+   "a": "Redshift (Spectrum để vẫn đọc lịch sử trên lake). Athena hợp với ad hoc, thỉnh thoảng."
+  },
+  {
+   "q": "Đã có Kafka client và Kafka Connect connector, throughput tăng, mệt vì quản lý storage broker?",
+   "a": "Amazon MSK với Express brokers (không phải tính storage, throughput mỗi broker cao hơn đến 3x)."
+  },
+  {
+   "q": "Lấy dữ liệu từ Salesforce vào lake mà không viết code tích hợp?",
+   "a": "Amazon AppFlow."
+  },
+  {
+   "q": "Change data capture từ database vào lake?",
+   "a": "AWS DMS."
+  },
+  {
+   "q": "Resource link trong Lake Formation dùng để làm gì?",
+   "a": "Cho Athena và Redshift Spectrum query bảng được chia sẻ cross-account."
+  },
+  {
+   "q": "Kinesis Data Streams hay MSK khi bắt đầu mới trên AWS, muốn ít vận hành nhất?",
+   "a": "Kinesis Data Streams (AWS-native, tích hợp chặt với Lambda)."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Data lake 150 TB Parquet trên S3 partition theo ngày. Yêu cầu GDPR đòi xoá từng khách hàng; hiện phải rewrite partition hàng đêm, và nhiều job ingestion ghi đồng thời gây xung đột. Nên làm gì?",
+   "options": [
+    "Chuyển dataset sang Apache Iceberg tables và dùng row-level DELETE",
+    "Giữ Parquet và chạy Glue job rewrite partition mỗi đêm",
+    "Lọc khách hàng đã xoá lúc đọc bằng S3 Object Lambda",
+    "Nạp toàn bộ lake vào Redshift rồi xoá ở đó"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Iceberg cung cấp ACID transaction và row-level DELETE chỉ chạm file bị ảnh hưởng, an toàn với concurrent writers. Rewrite partition chính là quy trình đắt đỏ hiện tại. Object Lambda chỉ ẩn dữ liệu chứ không xoá. Chuyển sang Redshift bỏ mất open lake mà các engine khác đọc."
+  },
+  {
+   "q": "Team thử Iceberg trong general purpose bucket nhưng hiệu năng query giảm vì file nhỏ tích tụ. Họ không muốn xây hoặc lên lịch job bảo trì. Khuyến nghị nào?",
+   "options": [
+    "Lên lịch EMR job để compaction và expire snapshots",
+    "Lưu bảng trong Amazon S3 table bucket",
+    "Quay lại plain Parquet",
+    "Chuyển dữ liệu sang DynamoDB"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "S3 Tables chạy compaction và snapshot cleanup tự động. EMR job chính là việc team không muốn xây. Quay lại Parquet bỏ đi lợi ích của Iceberg. DynamoDB là key-value database, không phải analytics table store."
+  },
+  {
+   "q": "Tài khoản data trung tâm có 600 bảng; 40 account consumer trong organization cần quyền theo mức nhạy cảm (public, internal, restricted). Bảng mới được thêm hàng tuần và phải được chia sẻ đúng mà không ai sửa grant. Nên triển khai gì?",
+   "options": [
+    "S3 bucket policy cho từng account theo prefix",
+    "Lake Formation named-resource grants cho mọi bảng tới mọi account",
+    "Lake Formation LF-tags trên bảng, cấp tag expression cho các consumer account",
+    "Copy từng bảng được phép vào từng consumer account"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "LF-tags: gắn tag một lần, quyền đi theo phân loại, bảng mới tự thừa hưởng. Named grants tạo hàng nghìn grant và mỗi bảng mới cần grant mới. Bucket policy chỉ ở mức object, không có column/row control và vướng giới hạn kích thước policy. Copy 40 bản khó đồng bộ và govern."
+  },
+  {
+   "q": "Hai công ty muốn biết số khách hàng chung và sản lượng theo vùng. Mỗi bên có dữ liệu khách hàng trong account riêng, không bên nào được thấy bản ghi của bên kia, và kết quả không được nhận diện được cá nhân. Giải pháp nào đáp ứng?",
+   "options": [
+    "Lake Formation cross-account share cho bảng khách hàng",
+    "AWS Clean Rooms collaboration với aggregation analysis rules và minimum aggregation threshold",
+    "Trao đổi hashed email qua S3 bucket dùng chung",
+    "Redshift data sharing giữa hai warehouse"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Clean Rooms trả về kết quả tổng hợp, raw records không rời account. Lake Formation share và Redshift data sharing cho đối tác đọc được dữ liệu. Hash email có thể bị đảo ngược bằng cách so khớp dữ liệu phổ biến."
+  },
+  {
+   "q": "Khoảng 300 analyst dùng dashboard trên dữ liệu shipment cả ngày, join phức tạp 8 bảng lớn. Dashboard chạy Athena trên lake; chi phí query tăng gấp ba và dashboard chậm. Nên làm gì?",
+   "options": [
+    "Tạo thêm Athena workgroups để chia tải",
+    "Phục vụ dashboard từ Amazon Redshift, dùng Spectrum cho lịch sử cũ trên lake",
+    "Chạy Presto trên EMR cluster chạy dài hạn",
+    "Index các bảng trong Amazon OpenSearch Service"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Concurrency bền vững và join phức tạp là workload của warehouse; Spectrum giữ lịch sử trên lake. Workgroups chỉ giới hạn/tổ chức chi tiêu, mỗi query vẫn scan như cũ. Presto trên EMR là tự dựng lại warehouse. OpenSearch dành cho search/log, không join quan hệ."
+  }
+ ]
+}

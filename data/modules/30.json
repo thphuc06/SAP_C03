@@ -1,0 +1,336 @@
+{
+ "id": "30",
+ "domain": 3,
+ "task": "3.3",
+ "title": "Cost Visibility, Chargeback and Alerting",
+ "titleVi": "Hiển thị chi phí, chargeback và cảnh báo",
+ "core": "Lấy dữ liệu billing chi tiết ở nơi bạn truy vấn được, tính chargeback công bằng cho nền tảng dùng chung (kể cả token AI), và biết về chi tiêu vượt mức trước khi hoá đơn tới. Chi tiết là CUR, chia sẻ là split allocation, giới hạn là Budgets, bất ngờ là anomaly detection.",
+ "services": [
+  "AWS-Cost-Explorer",
+  "AWS-Cost-and-Usage-Report",
+  "AWS-Budgets",
+  "Amazon-Athena",
+  "Amazon-Elastic-Kubernetes-Service",
+  "Amazon-Bedrock",
+  "Amazon-CloudWatch",
+  "AWS-Organizations"
+ ],
+ "sections": [
+  {
+   "heading": "Showback hay chargeback?",
+   "table": {
+    "head": [
+     "",
+     "Showback",
+     "Chargeback"
+    ],
+    "rows": [
+     [
+      "Bản chất",
+      "Cho team thấy họ đã dùng gì",
+      "Tính tiền team theo những gì họ dùng"
+     ],
+     [
+      "Tiền",
+      "Chỉ báo cáo, không chuyển tiền",
+      "Chi phí chuyển giữa các ngân sách"
+     ],
+     [
+      "Tác dụng",
+      "Tạo nhận thức",
+      "Thay đổi hành vi thật"
+     ],
+     [
+      "Yêu cầu allocation",
+      "Chấp nhận thô",
+      "Phải bảo vệ được; chia công bằng chi phí dùng chung"
+     ],
+     [
+      "Vị trí",
+      "Thường là bước đầu tiên",
+      "Bước sau, khi allocation được các team chấp nhận"
+     ]
+    ]
+   },
+   "exam": "Chargeback cần allocation mà các team chấp nhận: usage đo được và quy tắc công bằng cho chi phí dùng chung."
+  },
+  {
+   "heading": "Dữ liệu chi phí nằm ở đâu",
+   "table": {
+    "head": [
+     "Công cụ",
+     "Độ chi tiết",
+     "Tốt nhất cho"
+    ],
+    "rows": [
+     [
+      "Cost Explorer",
+      "Theo ngày hoặc tháng, một số hourly",
+      "Phân tích tương tác, forecast"
+     ],
+     [
+      "Data Exports: CUR 2.0",
+      "Line item theo giờ, có resource ID",
+      "Phân tích chi tiết trong Athena hoặc BI"
+     ],
+     [
+      "Data Exports: FOCUS",
+      "Schema chuẩn billing mở",
+      "Công cụ FinOps multi-cloud"
+     ],
+     [
+      "Cost categories",
+      "Bất kỳ loại nào ở trên",
+      "View và rule theo business unit"
+     ]
+    ]
+   },
+   "exam": "Line-item, resource-level cho truy vấn riêng của bạn: CUR 2.0 qua Data Exports."
+  },
+  {
+   "heading": "Split cost allocation data",
+   "points": [
+    "**ECS task và EKS pod** có dòng chi phí riêng trong CUR.",
+    "Dựa trên phần chia CPU và memory của mỗi container trên instance.",
+    "EKS accelerated instance: tính cả phần **GPU, Trainium, Inferentia**.",
+    "Thuộc tính Kubernetes dùng như tag: **cluster, namespace, workload**.",
+    "Bật trong **cost management preferences** của management account."
+   ],
+   "exam": "Một cluster dùng chung, nhiều team, tính tiền theo những gì pod tiêu thụ: split cost allocation data."
+  },
+  {
+   "heading": "Theo dõi token usage của Bedrock",
+   "table": {
+    "head": [
+     "Nhu cầu",
+     "Cơ chế"
+    ],
+    "rows": [
+     [
+      "Token theo model, theo thời gian thực",
+      "CloudWatch metrics: số input và output token"
+     ],
+     [
+      "Chi phí theo ứng dụng",
+      "Application inference profiles với cost allocation tags"
+     ],
+     [
+      "Chi phí theo người gọi",
+      "IAM principal cost allocation, với role được tag"
+     ],
+     [
+      "Chi tiết từng request",
+      "Model invocation logs có số token"
+     ]
+    ]
+   },
+   "exam": "Nhiều ứng dụng dùng chung một model, tính tiền riêng: một tagged inference profile cho mỗi ứng dụng."
+  },
+  {
+   "heading": "Cost categories và split charge",
+   "points": [
+    "Rule map **account, tag, service và cost category khác** thành các giá trị.",
+    "**Split charge rules** chia một khoản chi phí cho nhiều giá trị: **even, proportional, hoặc fixed**.",
+    "Chi phí dùng chung điển hình: phí support, platform account, chi tiêu không có tag.",
+    "Hiển thị trong **Cost Explorer, Budgets và CUR**.",
+    "Phí support không phải resource nên **không thể gắn tag**."
+   ],
+   "exam": "Phân phối chi phí dùng chung như phí support cho các business unit: split charge rules."
+  },
+  {
+   "heading": "Budgets hay Cost Anomaly Detection?",
+   "table": {
+    "head": [
+     "",
+     "AWS Budgets",
+     "Cost Anomaly Detection"
+    ],
+    "rows": [
+     [
+      "Câu hỏi",
+      "Chúng ta có vượt một ngưỡng không?",
+      "Điều này có bất thường không?"
+     ],
+     [
+      "Cơ chế",
+      "Ngưỡng bạn đặt: cost, usage, coverage",
+      "Machine learning trên pattern chi tiêu"
+     ],
+     [
+      "Cảnh báo",
+      "Actual hoặc forecasted",
+      "Managed monitor theo service, account, tag, category"
+     ],
+     [
+      "Hành động",
+      "Budget actions: gán IAM/SCP policy, stop instance",
+      "Root cause, có AI investigations"
+     ],
+     [
+      "Hợp với",
+      "Giới hạn đã biết",
+      "Bất ngờ chưa biết"
+     ]
+    ]
+   },
+   "exam": "Giới hạn đã biết: Budgets. Bất ngờ chưa ai đặt ngưỡng: Cost Anomaly Detection. Dùng cả hai."
+  },
+  {
+   "heading": "Đọc đề: tín hiệu → đáp án",
+   "table": {
+    "head": [
+     "Khi đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Dữ liệu theo giờ, mức resource, trong Athena",
+      "CUR 2.0 qua Data Exports"
+     ],
+     [
+      "Nhiều team chung một Kubernetes cluster",
+      "Split cost allocation data"
+     ],
+     [
+      "Nhiều app dùng chung một Bedrock model",
+      "Tagged application inference profiles"
+     ],
+     [
+      "Forecast vượt giới hạn, tự động hành động",
+      "Budgets với budget actions"
+     ],
+     [
+      "Tăng đột biến bất ngờ, mọi team, không có ngưỡng",
+      "Cost Anomaly Detection"
+     ],
+     [
+      "Chia phí support cho các unit",
+      "Cost category split charges"
+     ]
+    ]
+   },
+   "exam": "Detail is CUR, sharing is split allocation, limits are Budgets, surprises are anomalies."
+  }
+ ],
+ "example": {
+  "scenario": "Các account development có giới hạn 20.000 USD mỗi tháng. Team muốn được cảnh báo khi chi tiêu được dự báo sẽ vượt giới hạn, và nếu chi tiêu thực tế chạm giới hạn thì phải tự động chặn tạo resource mới cho tới tháng sau.",
+  "answer": "AWS Budget với forecasted alert và một budget action áp dụng SCP hạn chế khi đạt 100% chi tiêu thực tế.",
+  "why": "Đây là giới hạn đã biết, có cảnh báo forecast và hành động tự động: đúng thế mạnh của Budgets với budget actions. Cost Anomaly Detection tìm chi tiêu bất thường, không phải ngưỡng cố định; CloudWatch billing alarm chỉ cảnh báo trên chi phí thực tế và không áp dụng được SCP; báo cáo Cost Explorer hằng tuần không kịp thời cũng không tự động."
+ },
+ "traps": [
+  "Cost Explorer là phân tích tương tác ở mức tổng hợp; muốn SQL trên line item theo giờ có resource ID phải dùng CUR 2.0 qua Data Exports + Athena.",
+  "Chia đều cluster cho 8 team hay gán tag ở node không phản ánh pod thực dùng; node chạy pod của nhiều team. Dùng split cost allocation data.",
+  "CloudWatch metrics theo model ID gộp mọi ứng dụng dùng chung model; muốn tách theo ứng dụng trong billing cần application inference profile có tag đã activate.",
+  "Budgets cần ngưỡng do bạn đặt (40 team = 40 budget phải bảo trì); với team mới liên tục xuất hiện, dùng managed monitor của Cost Anomaly Detection trên tag.",
+  "Phí support và networking account dùng chung không gắn tag được: dùng split charge rules trong cost category, đừng để unallocated."
+ ],
+ "flashcards": [
+  {
+   "q": "Showback khác chargeback ở đâu?",
+   "a": "Showback chỉ báo cáo usage cho team (chấp nhận allocation thô); chargeback tính tiền thật giữa các ngân sách nên cần allocation công bằng, bảo vệ được."
+  },
+  {
+   "q": "Muốn dữ liệu hourly, resource-level, truy vấn SQL, join với DB riêng?",
+   "a": "CUR 2.0 qua Data Exports ra S3, truy vấn bằng Athena."
+  },
+  {
+   "q": "FOCUS export dùng cho gì?",
+   "a": "Schema billing chuẩn mở, phục vụ các công cụ FinOps multi-cloud."
+  },
+  {
+   "q": "Nhiều team chung một EKS cluster, tính tiền theo pod (cả GPU)?",
+   "a": "Split cost allocation data (bật trong cost management preferences của management account); namespace/cluster/workload như tag."
+  },
+  {
+   "q": "Bedrock: tách chi phí token theo ứng dụng trong Cost Explorer?",
+   "a": "Application inference profile cho mỗi ứng dụng, kèm cost allocation tag đã activate."
+  },
+  {
+   "q": "Bedrock: chi phí theo người gọi (caller)?",
+   "a": "IAM principal cost allocation, với role/user được tag."
+  },
+  {
+   "q": "Cost category split charge rule có những kiểu chia nào?",
+   "a": "Even, proportional, hoặc fixed — dùng cho support fees, platform account, chi tiêu không có tag."
+  },
+  {
+   "q": "Budgets hay Cost Anomaly Detection khi cần cảnh báo forecast vượt 20.000 USD và tự chặn?",
+   "a": "AWS Budgets: forecasted alert + budget action (IAM/SCP policy hoặc stop instance)."
+  },
+  {
+   "q": "Cost Anomaly Detection khác Budgets thế nào?",
+   "a": "Dùng ML học pattern chi tiêu, không cần ngưỡng; managed monitor theo service/account/tag/cost category; có root cause và AI investigations. Budgets cần ngưỡng đã biết."
+  },
+  {
+   "q": "Budget actions có thể làm gì?",
+   "a": "Áp dụng IAM policy hoặc SCP, hoặc stop instance khi vượt ngưỡng."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Đội FinOps muốn dữ liệu chi phí theo giờ ở mức resource cho mọi account, truy vấn bằng SQL và join với database dự án của công ty. Dữ liệu phải tự động cập nhật. Nên cấu hình gì?",
+   "options": [
+    "Cost Explorer saved reports",
+    "CUR 2.0 export qua Data Exports vào S3, truy vấn bằng Athena",
+    "Hoá đơn PDF hằng tháng",
+    "AWS Budgets reports"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "CUR 2.0 cho line item theo giờ có resource ID, tự refresh và truy vấn được bằng Athena. Cost Explorer là tổng hợp tương tác, không phải raw line item để join; PDF chỉ là tài liệu; Budgets reports theo dõi ngân sách chứ không phải line item."
+  },
+  {
+   "q": "Tám team dùng chung một EKS cluster, mỗi team một namespace, gồm cả GPU node của team data science. Finance muốn tính tiền mỗi team theo compute mà pod của họ thực sự reserve, gồm GPU, mà không tách cluster. Nên bật gì?",
+   "options": [
+    "Cost allocation tag trên từng node",
+    "Chia đều chi phí cluster cho tám",
+    "Split cost allocation data cho EKS, chargeback theo tag namespace",
+    "Một account riêng cho mỗi team"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Split cost allocation data tạo chi phí ở mức pod từ CPU, memory, GPU reservation, gắn theo namespace. Node tag không đúng vì node chạy pod của nhiều team; chia đều không phản ánh usage; account riêng đồng nghĩa với cluster riêng, bị loại."
+  },
+  {
+   "q": "Bốn ứng dụng trong cùng một account gọi chung một model Bedrock. Finance phải tính tiền token cho team sở hữu từng ứng dụng, và muốn phép chia xuất hiện trong Cost Explorer mà không phải parse log. Nên làm gì?",
+   "options": [
+    "Chuyển mỗi ứng dụng sang account riêng",
+    "Parse model invocation logs hằng đêm",
+    "Dùng CloudWatch token metrics nhóm theo model ID",
+    "Tạo application inference profile cho mỗi ứng dụng, kèm cost allocation tag đã activate"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Mỗi lời gọi qua profile mang tag riêng vào billing nên Cost Explorer tách được theo ứng dụng. Account riêng là restructure lớn chỉ để có billing view; parse log là việc tự làm mà team muốn tránh; metric theo model ID gộp cả bốn ứng dụng."
+  },
+  {
+   "q": "Công ty có 40 team được nhận diện bằng cost allocation tag Team, và team mới xuất hiện mỗi quý. Tháng trước chi tiêu của một team tăng gấp đôi một tuần mà không ai biết. Công ty muốn chi tiêu bất thường của bất kỳ team nào được báo nhanh kèm nguyên nhân khả dĩ, mà không phải duy trì ngưỡng. Nên cấu hình gì?",
+   "options": [
+    "Một CloudWatch alarm cho mỗi team",
+    "Một AWS Budget cho mỗi team với ngưỡng cố định",
+    "Cost Anomaly Detection với AWS managed monitor trên tag Team, subscription cảnh báo và investigations",
+    "Review Cost Explorer hằng tháng"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Managed anomaly monitor học pattern mỗi team, giá trị tag mới được giám sát tự động, có root cause. Alarm và budget theo team là 40 ngưỡng làm tay và tăng mỗi quý; review hằng tháng quá chậm."
+  },
+  {
+   "q": "Bốn business unit được tính tiền hằng tháng. Phí Enterprise Support và một networking account dùng chung không thể gắn cho một unit nào. Finance muốn các chi phí chung được phân phối theo tỷ lệ chi tiêu riêng của từng unit, hiển thị trong Cost Explorer. Nên cấu hình gì?",
+   "options": [
+    "Gắn tag business unit vào phí support",
+    "Một organization riêng cho mỗi business unit",
+    "Bỏ mặc chi phí chung không được phân bổ",
+    "Business-unit cost category với split charge rules phân phối chi phí chung theo tỷ lệ"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Split charge rules chia chi phí chung theo even/proportional/fixed và hiện trong Cost Explorer. Phí support không phải resource nên không gắn tag được; tách organization nhân đôi support và networking; để unallocated thì chargeback bỏ sót chi phí thật."
+  }
+ ]
+}

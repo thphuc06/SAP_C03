@@ -1,0 +1,365 @@
+{
+ "id": "44",
+ "domain": 5,
+ "task": "5.2",
+ "title": "Deployment Strategies and Rollback",
+ "titleVi": "Chiến lược deploy và rollback",
+ "core": "Mỗi chiến lược đánh đổi blast radius và tốc độ rollback với chi phí và thời gian release. Phơi bày release cho càng ít người dùng càng tốt cho đến khi nó chứng minh được, và làm cho việc quay lại nhanh hơn việc đi tới.",
+ "services": [
+  "AWS-CodeDeploy",
+  "AWS-Lambda",
+  "Amazon-Elastic-Container-Service",
+  "Amazon-EC2-Auto-Scaling",
+  "Amazon-API-Gateway",
+  "Amazon-CloudWatch",
+  "AWS-CloudFormation",
+  "Elastic-Load-Balancing"
+ ],
+ "sections": [
+  {
+   "heading": "Các chiến lược deploy",
+   "table": {
+    "head": [
+     "Chiến lược",
+     "Blast radius",
+     "Rollback",
+     "Chi phí thêm"
+    ],
+    "rows": [
+     [
+      "All at once",
+      "Mọi người",
+      "Redeploy bản cũ",
+      "Không"
+     ],
+     [
+      "Rolling",
+      "Tăng dần theo batch",
+      "Rollback từng batch",
+      "Không, hoặc một batch"
+     ],
+     [
+      "Blue/green",
+      "Mọi người ngay lúc switch",
+      "Switch lại, tức thì",
+      "Gấp đôi capacity"
+     ],
+     [
+      "Canary",
+      "Một lát nhỏ trước",
+      "Đẩy lát đó quay lại",
+      "Nhỏ"
+     ],
+     [
+      "Linear",
+      "Từng bước đều nhau",
+      "Đẩy ngược lại",
+      "Nhỏ"
+     ]
+    ]
+   },
+   "exam": "Phơi bày ít nhất: canary. Quay lại nhanh nhất: blue/green. Rẻ nhất: rolling."
+  },
+  {
+   "heading": "Chiến lược theo loại compute",
+   "table": {
+    "head": [
+     "Compute",
+     "Tính năng",
+     "Chiến lược"
+    ],
+    "rows": [
+     [
+      "Lambda",
+      "Alias weights với CodeDeploy",
+      "Canary, linear, all at once"
+     ],
+     [
+      "ECS",
+      "Deployment controller tích hợp sẵn",
+      "Rolling, blue/green, canary, linear"
+     ],
+     [
+      "EC2 Auto Scaling",
+      "Instance refresh",
+      "Rolling với checkpoints"
+     ],
+     [
+      "EC2",
+      "CodeDeploy",
+      "In-place hoặc blue/green"
+     ],
+     [
+      "API Gateway",
+      "Canary release trên một stage",
+      "Canary"
+     ]
+    ]
+   },
+   "exam": "ECS có blue/green tích hợp từ tháng 7/2025, canary và linear từ tháng 10/2025."
+  },
+  {
+   "heading": "ECS: built-in hay CodeDeploy?",
+   "table": {
+    "head": [
+     "",
+     "ECS built-in deployments",
+     "CodeDeploy for ECS"
+    ],
+    "rows": [
+     [
+      "Vị thế",
+      "Mặc định cho service mới",
+      "Vẫn được hỗ trợ"
+     ],
+     [
+      "Chiến lược",
+      "Blue/green, canary, linear",
+      "Dùng cho pipeline hiện có xây trên nó"
+     ],
+     [
+      "Tính năng",
+      "Service Connect, nhiều target group",
+      "Không hỗ trợ Service Connect"
+     ],
+     [
+      "Bake time",
+      "Có bake time trước khi bỏ bản cũ",
+      "Điều phối release cùng CodeDeploy"
+     ],
+     [
+      "Rollback",
+      "Alarm và hook rollback",
+      "Governance đã thiết lập sẵn"
+     ]
+    ]
+   },
+   "exam": "Service ECS mới, hoặc dùng Service Connect: built-in. Đã có quy trình CodeDeploy: giữ nguyên."
+  },
+  {
+   "heading": "Trigger rollback tự động",
+   "table": {
+    "head": [
+     "Ở đâu",
+     "Trigger"
+    ],
+    "rows": [
+     [
+      "CodeDeploy",
+      "CloudWatch alarms, failed hooks"
+     ],
+     [
+      "ECS built-in",
+      "Alarms, lifecycle hooks, bake time"
+     ],
+     [
+      "ECS rolling",
+      "Deployment circuit breaker"
+     ],
+     [
+      "Instance refresh",
+      "Alarms, failed health checks"
+     ],
+     [
+      "CloudFormation",
+      "Rollback triggers với monitoring time"
+     ]
+    ]
+   },
+   "exam": "Một chiến lược không có trigger tự động vẫn phụ thuộc vào việc có ai đó nhận ra sự cố."
+  },
+  {
+   "heading": "Thay đổi database: expand và contract",
+   "body": "Rollback chỉ hiệu quả nếu phiên bản cũ vẫn dùng được database. Dùng mô hình expand/contract để schema tương thích hai chiều trong suốt release.",
+   "points": [
+    "Bước 1 - **Expand**: chỉ thêm cột/bảng mới.",
+    "Bước 2 - **Deploy app**: chạy được với cả schema cũ và mới.",
+    "Bước 3 - **Migrate**: backfill dữ liệu và chuyển đọc sang cột mới.",
+    "Bước 4 - **Contract**: xoá cột cũ sau này, khi không còn cần rollback."
+   ],
+   "exam": "Rollback chỉ hoạt động nếu phiên bản cũ vẫn dùng được database."
+  },
+  {
+   "heading": "Đọc đề: từ khoá → chiến lược",
+   "table": {
+    "head": [
+     "Khi đề nói",
+     "Đang test"
+    ],
+    "rows": [
+     [
+      "Một phần trăm nhỏ trước, revert nếu lỗi",
+      "Canary với alarm rollback"
+     ],
+     [
+      "Switch lại tức thì, test full stack trước",
+      "Blue/green"
+     ],
+     [
+      "Task cứ fail, deployment treo",
+      "ECS deployment circuit breaker"
+     ],
+     [
+      "AMI mới trên Auto Scaling group",
+      "Instance refresh, checkpoints"
+     ],
+     [
+      "Rollback hỏng vì đổi schema",
+      "Expand và contract"
+     ],
+     [
+      "ECS với Service Connect",
+      "Deployment tích hợp sẵn của ECS"
+     ]
+    ]
+   },
+   "exam": "Khớp rủi ro với chiến lược, rồi khớp compute với tính năng."
+  },
+  {
+   "heading": "Scenario: Lambda canary và ECS built-in",
+   "points": [
+    "Lambda xử lý card authorisation: phiên bản mới nhận 10% traffic trong 10 phút rồi phần còn lại; nếu alarm lỗi kêu thì traffic tự quay về bản cũ: **CodeDeploy với cấu hình Canary10Percent10Minutes trên function alias, gắn error alarm**. Trỏ vào $LATEST là toàn bộ traffic và không rollback; Route 53 weighted bị DNS cache và không tự rollback; rolling không hợp vì Lambda không có instance để cuốn chiếu.",
+    "Service ECS mới trên Fargate dùng Service Connect, muốn canary, bake time trước khi bỏ revision cũ, rollback theo alarm, ít service thêm nhất: **ECS built-in deployment controller với canary, bake time và CloudWatch alarms**. CodeDeploy không hỗ trợ Service Connect và thêm một service; rolling không có lát traffic và bake time; chia bằng Route 53 là tự chế, thiếu rollback tự động."
+   ]
+  },
+  {
+   "heading": "Scenario: circuit breaker và instance refresh",
+   "points": [
+    "ECS rolling update cho service nội bộ, image lỗi khiến task mới liên tục fail health check, deployment thử lại 3 giờ mới có người rollback tay: bật **ECS deployment circuit breaker với rollback**. Blue/green là thay đổi lớn hơn nhu cầu; grace period dài hơn làm phát hiện chậm hơn; minimum healthy percent chỉ giữ capacity, không dừng retry.",
+    "200 EC2 instance trong Auto Scaling group, AMI mới phải thay dần, dừng ở 20% để validate, alarm latency kêu thì quay về launch template cũ tự động: **instance refresh với checkpoint tại 20%, alarms và auto rollback**. Terminate tay không có checkpoint/rollback; CodeDeploy in-place deploy code chứ không phải AMI; ASG thứ hai là blue/green, không dần dần và phải tự dựng thêm."
+   ]
+  },
+  {
+   "heading": "Scenario: schema change và blue/green đúng chỗ",
+   "points": [
+    "Blue/green cho release đổi tên một cột database; khi lỗi buộc switch back, phiên bản cũ fail vì cột nó cần đã mất: dùng **expand and contract** (thêm cột mới trước, giữ cột cũ cho tới khi không cần rollback). Restore snapshot mỗi lần rollback làm mất transaction ghi sau snapshot; all at once làm rollback khó hơn; hai database riêng cho blue/green thì dữ liệu phân tách (thanh toán chia hai kho).",
+    "Settlement service trên EC2 sau ALB, release 2 lần/năm, phải test end-to-end ở điều kiện production trước khi có customer traffic, quay lại phải tức thì, chấp nhận gấp đôi capacity một ngày: **blue/green với CodeDeploy, test môi trường green trước khi shift traffic**. Canary đưa khách vào bản mới trước khi test đầy đủ; rolling trộn phiên bản và rollback chậm; all at once không có test pre-traffic và không quay lại nhanh."
+   ]
+  }
+ ],
+ "example": {
+  "scenario": "Một công ty thanh toán chạy card authorisation trên Lambda. Phiên bản mới nên nhận 10% traffic trong 10 phút rồi mới chuyển hết. Nếu alarm lỗi kêu trong thời gian đó, traffic phải tự động quay về phiên bản cũ.",
+  "answer": "CodeDeploy với cấu hình Canary10Percent10Minutes trên alias của function, gắn error alarm.",
+  "why": "CodeDeploy dịch chuyển weight giữa hai version qua alias và rollback tự động khi alarm kêu. Trỏ caller vào $LATEST là toàn bộ traffic một lúc, không rollback; Route 53 weighted bị cache DNS và không có rollback tự động; rolling không áp dụng cho Lambda vì không có instance."
+ },
+ "traps": [
+  "Canary = phơi bày ít nhất; blue/green = rollback nhanh nhất nhưng tốn gấp đôi capacity; rolling = rẻ nhất. Đừng nhầm các tiêu chí.",
+  "Rolling update của ECS cần deployment circuit breaker để tự dừng và rollback khi task cứ fail; grace period dài hơn chỉ làm chậm phát hiện.",
+  "CodeDeploy for ECS không hỗ trợ Service Connect; service mới dùng Service Connect thì dùng deployment tích hợp sẵn của ECS.",
+  "Instance refresh thay AMI cho Auto Scaling group; CodeDeploy in-place chỉ deploy code lên instance đã có.",
+  "Rollback sau khi đổi schema thất bại nếu xoá/đổi tên cột; dùng expand and contract thay vì restore snapshot (mất dữ liệu mới)."
+ ],
+ "flashcards": [
+  {
+   "q": "Chiến lược nào phơi bày ít người dùng nhất, và nào rollback nhanh nhất?",
+   "a": "Phơi bày ít nhất: canary. Rollback nhanh nhất: blue/green (switch lại). Rẻ nhất: rolling."
+  },
+  {
+   "q": "Lambda deploy canary/linear dùng gì?",
+   "a": "CodeDeploy với alias weights, ví dụ Canary10Percent10Minutes, gắn CloudWatch alarm để tự rollback."
+  },
+  {
+   "q": "Thay AMI dần dần cho Auto Scaling group, dừng ở mốc validate, rollback theo alarm?",
+   "a": "Instance refresh với checkpoints, alarms và auto rollback."
+  },
+  {
+   "q": "ECS rolling update cứ retry task fail hàng giờ, cần gì?",
+   "a": "ECS deployment circuit breaker với rollback bật."
+  },
+  {
+   "q": "ECS service mới dùng Service Connect, muốn canary + bake time?",
+   "a": "Deployment controller tích hợp sẵn của ECS (không phải CodeDeploy for ECS)."
+  },
+  {
+   "q": "Khi nào vẫn dùng CodeDeploy cho ECS?",
+   "a": "Khi đã có pipeline và governance xây trên CodeDeploy; nó không hỗ trợ Service Connect."
+  },
+  {
+   "q": "Blue/green test full stack trước khi nhận traffic, chấp nhận gấp đôi capacity?",
+   "a": "Blue/green (CodeDeploy cho EC2 sau ALB): test green trước rồi shift traffic, switch lại tức thì."
+  },
+  {
+   "q": "Các bước expand and contract?",
+   "a": "Expand (thêm cột/bảng mới) → deploy app tương thích hai schema → migrate/backfill, chuyển đọc → contract (xoá cột cũ sau này)."
+  },
+  {
+   "q": "Vì sao restore snapshot DB mỗi lần rollback là tệ?",
+   "a": "Mất các transaction ghi sau thời điểm snapshot."
+  },
+  {
+   "q": "API Gateway hỗ trợ chiến lược deploy nào?",
+   "a": "Canary release trên một stage."
+  },
+  {
+   "q": "Trigger rollback tự động của CodeDeploy?",
+   "a": "CloudWatch alarms và failed hooks."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Hàm Lambda xử lý card authorisation cần phiên bản mới nhận 10% traffic trong 10 phút, sau đó phần còn lại. Nếu alarm lỗi kêu trong thời gian đó, traffic phải tự quay về phiên bản cũ. Nên triển khai gì?",
+   "options": [
+    "Publish version mới và trỏ caller vào $LATEST",
+    "Route 53 weighted records cho hai function",
+    "CodeDeploy với cấu hình Canary10Percent10Minutes trên alias của function, gắn error alarm",
+    "Rolling deployment cho function"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "CodeDeploy dịch chuyển traffic qua alias theo canary và tự rollback khi alarm kêu. $LATEST chuyển toàn bộ traffic và không rollback; Route 53 bị DNS cache và không tự rollback; Lambda không có instance để rolling."
+  },
+  {
+   "q": "Một ECS service mới trên Fargate giao tiếp với các service khác qua ECS Service Connect. Cần canary release, bake time trước khi gỡ revision cũ và rollback theo alarm, với càng ít service thêm vào càng tốt. Nên dùng gì?",
+   "options": [
+    "CodeDeploy blue/green cho ECS",
+    "Rolling update với minimum healthy percent 50",
+    "Hai ECS service sau Route 53 weighted records",
+    "ECS built-in deployment controller với chiến lược canary, bake time và CloudWatch alarms"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Deployment tích hợp của ECS hỗ trợ canary, bake time, alarm rollback và Service Connect. CodeDeploy không hỗ trợ Service Connect và thêm service; rolling thiếu lát traffic và bake time; Route 53 là tự chế và không rollback tự động."
+  },
+  {
+   "q": "Một service nội bộ dùng ECS rolling update. Release có image lỗi khiến task mới liên tục fail health check; deployment thử lại 3 giờ trước khi có người rollback tay. Nên bật gì?",
+   "options": [
+    "ECS deployment circuit breaker với rollback bật",
+    "Blue/green với gấp đôi capacity",
+    "Health check grace period dài hơn",
+    "Minimum healthy percent lớn hơn"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Circuit breaker dừng rollout đang fail và quay về revision tốt gần nhất. Blue/green lớn hơn nhu cầu; grace period dài làm phát hiện chậm hơn; minimum healthy bảo vệ capacity nhưng không dừng retry."
+  },
+  {
+   "q": "200 EC2 instance trong một Auto Scaling group phải được thay bằng AMI mới dần dần, dừng ở 20% để validate. Nếu alarm latency kêu giữa rollout, group phải tự quay lại launch template trước. Nên dùng gì?",
+   "options": [
+    "Terminate instance theo batch bằng tay",
+    "CodeDeploy in-place deployment",
+    "Tạo Auto Scaling group thứ hai và đổi DNS",
+    "Instance refresh với checkpoint 20%, alarms và auto rollback bật"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Instance refresh thay AMI dần, dừng ở checkpoint và rollback theo alarm. Terminate tay không có checkpoint/rollback; CodeDeploy in-place deploy code chứ không phải AMI; group thứ hai là blue/green, không dần và phải tự dựng."
+  },
+  {
+   "q": "Settlement service chạy trên EC2 sau Application Load Balancer, release hai lần mỗi năm. Mỗi release phải được test end-to-end trong điều kiện production trước khi có customer traffic. Nếu có vấn đề, quay lại phải tức thì; gấp đôi capacity trong một ngày là chấp nhận được. Chiến lược nào phù hợp?",
+   "options": [
+    "Canary 5% traffic trong một giờ",
+    "Rolling từng instance một",
+    "Blue/green với CodeDeploy, test môi trường green trước khi shift traffic",
+    "All at once trong maintenance window"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Blue/green cho phép test full green trước khi có traffic và switch lại ngay. Canary cho khách vào bản mới trước khi test đầy đủ; rolling trộn phiên bản và rollback chậm; all at once không test trước và không quay lại nhanh."
+  }
+ ]
+}

@@ -1,0 +1,398 @@
+{
+ "id": "48",
+ "domain": 5,
+ "task": "5.4",
+ "title": "Operational Automation and Resilience Patterns",
+ "titleVi": "Tự động hóa vận hành và các mẫu resilience",
+ "core": "Thiết kế để hệ thống tự khoanh vùng lỗi và tự sửa, con người chỉ quyết định những gì automation không làm được: sự kiện kích hoạt cách sửa, code sống sót khi dependency hỏng, capacity đến trước tải, và phần tử lỗi tự được thay.",
+ "services": [
+  "AWS-Systems-Manager",
+  "Amazon-EventBridge",
+  "AWS-Lambda",
+  "Amazon-EC2-Auto-Scaling",
+  "Elastic-Load-Balancing",
+  "Amazon-Simple-Queue-Service",
+  "Amazon-API-Gateway",
+  "AWS-WAF"
+ ],
+ "sections": [
+  {
+   "heading": "Các mẫu resilience trong code",
+   "body": "Mỗi mẫu ngăn một kiểu hỏng cụ thể. Điểm đề hay hỏi: **retry không có backoff, jitter và idempotency sẽ làm sự cố tệ hơn**.",
+   "table": {
+    "head": [
+     "Mẫu",
+     "Ngăn",
+     "Trên AWS"
+    ],
+    "rows": [
+     [
+      "Timeout",
+      "Chờ mãi một lời gọi chậm",
+      "Cài đặt SDK và client"
+     ],
+     [
+      "Retry, backoff, jitter",
+      "Retry storm đồng loạt",
+      "AWS SDK retry modes"
+     ],
+     [
+      "Circuit breaker",
+      "Đập liên tục vào dependency đang hỏng",
+      "Thư viện hoặc logic Step Functions"
+     ],
+     [
+      "Bulkhead",
+      "Một workload bóp nghẹt workload khác",
+      "Reserved concurrency, pool tách riêng"
+     ],
+     [
+      "Rate limit",
+      "Quá tải từ một caller",
+      "API Gateway usage plans, WAF rate rules"
+     ],
+     [
+      "Idempotency",
+      "Tác dụng trùng lặp do retry",
+      "Idempotency key, Powertools"
+     ]
+    ]
+   },
+   "exam": "Retries without backoff, jitter and idempotency make an outage worse."
+  },
+  {
+   "heading": "Chính sách scaling",
+   "table": {
+    "head": [
+     "Chính sách",
+     "Quyết định thế nào",
+     "Hợp nhất cho"
+    ],
+    "rows": [
+     [
+      "Target tracking",
+      "Giữ một metric ở mức mục tiêu",
+      "Đa số workload, mặc định"
+     ],
+     [
+      "Step scaling",
+      "Hành động theo mức vượt ngưỡng alarm",
+      "Phản ứng tùy biến theo bậc"
+     ],
+     [
+      "Scheduled",
+      "Đổi capacity vào giờ cố định",
+      "Sự kiện đã biết, một lần"
+     ],
+     [
+      "Predictive",
+      "Dự báo từ lịch sử, khởi chạy sớm",
+      "Chu kỳ ngày/tuần, khởi động chậm"
+     ]
+    ]
+   },
+   "exam": "Regular cycle, slow warm-up: add predictive scaling alongside target tracking."
+  },
+  {
+   "heading": "Self-healing theo từng loại compute",
+   "table": {
+    "head": [
+     "Compute",
+     "Cơ chế"
+    ],
+    "rows": [
+     [
+      "EC2 Auto Scaling",
+      "ELB health checks thay thế instance không phản hồi"
+     ],
+     [
+      "EC2 đơn lẻ",
+      "Automatic recovery khi lỗi phần cứng"
+     ],
+     [
+      "ECS",
+      "Task unhealthy bị dừng và thay"
+     ],
+     [
+      "Lambda, bất đồng bộ",
+      "Retry, rồi on-failure destination hoặc DLQ"
+     ],
+     [
+      "Lambda, nguồn SQS",
+      "Message lỗi chuyển tới dead-letter queue"
+     ]
+    ]
+   },
+   "exam": "EC2 status checks pass while the application hangs: use ELB health checks."
+  },
+  {
+   "heading": "Vận hành hướng sự kiện",
+   "body": "Chuỗi chuẩn: **Event** (alarm, health event, thay đổi config) -> **EventBridge** (rule khớp hoặc scheduler kích hoạt) -> **Runbook** (SSM Automation, có thể có approval) -> **Record** (OpsItem, thông báo, audit).",
+   "points": [
+    "Incident Manager và Change Manager đã đóng cho khách hàng mới từ 7/11/2025: đừng chọn chúng cho tài khoản mới."
+   ],
+   "exam": "Incident Manager and Change Manager closed to new customers on 7 Nov 2025."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Khi đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Dependency chậm, lỗi lan ra cả hệ thống",
+      "Circuit breaker và timeout"
+     ],
+     [
+      "Retry kéo đến theo từng đợt",
+      "Exponential backoff with jitter"
+     ],
+     [
+      "Workload này bóp nghẹt workload kia",
+      "Bulkhead, reserved concurrency"
+     ],
+     [
+      "Đỉnh hằng ngày, scale quá muộn",
+      "Predictive scaling"
+     ],
+     [
+      "App treo, instance không được thay",
+      "Loại health check của ELB"
+     ],
+     [
+      "Chạm quota ở nhiều account",
+      "Service Quotas automatic management"
+     ]
+    ]
+   },
+   "exam": "Contain, repair, scale ahead, automate the fix."
+  },
+  {
+   "heading": "Tình huống 1: circuit breaker",
+   "body": "Checkout gọi nhà cung cấp thanh toán bên thứ ba; khi nhà cung cấp chậm 30 giây, thread của checkout đầy và cả site ngừng phản hồi. Đội muốn sự cố nhà cung cấp chỉ làm checkout **suy giảm**, không kéo sập site. Chọn: **timeout ngắn + circuit breaker** dừng gọi khi nhà cung cấp lỗi và trả fallback (ví dụ đưa thanh toán vào queue).",
+   "points": [
+    "Tăng timeout lên 60 giây: thread chờ lâu hơn",
+    "Retry ngay 5 lần: nhân tải lên nhà cung cấp đang yếu",
+    "Instance lớn hơn: nhiều thread hơn để lấp đầy, kết quả như cũ"
+   ],
+   "exam": "Slow dependency spreading to the whole system: timeouts and a circuit breaker."
+  },
+  {
+   "heading": "Tình huống 2: backoff, jitter, idempotency",
+   "body": "Sau một đợt DynamoDB throttling ngắn, 2.000 order worker đều retry đúng 1 giây sau, gây gai thứ hai lớn hơn, rồi thứ ba. Một số đơn còn bị ghi hai lần. Giải pháp: **exponential backoff with jitter** để rải retry, cộng **idempotent write dùng client token** để retry trùng không gây tác dụng phụ.",
+   "points": [
+    "Bỏ retry hẳn: biến throttle ngắn thành đơn thất bại",
+    "Retry mỗi 100 ms: sóng đến sớm hơn mà vẫn đồng bộ",
+    "Chỉ tăng throughput: giúp capacity nhưng sóng retry và bản ghi trùng vẫn còn"
+   ],
+   "exam": "Retries arriving in waves, plus duplicates: backoff with jitter, and idempotency."
+  },
+  {
+   "heading": "Tình huống 3: bulkhead với Lambda",
+   "body": "Checkout và job import catalogue ban đêm đều là Lambda trong cùng account. Import scale chạm giới hạn concurrency của account làm checkout bị throttle. Yêu cầu: checkout luôn có capacity. Giải pháp: **reserved concurrency cho checkout** (giữ phần riêng) và **maximum concurrency trên SQS event source của import** (chặn trần).",
+   "points": [
+    "Provisioned concurrency cho import: làm nóng sai function và không đặt giới hạn",
+    "Chỉ nâng account limit: import vẫn có thể lớn dần chiếm hết",
+    "Chuyển checkout sang EC2: thay đổi lớn cho một vấn đề cô lập"
+   ],
+   "exam": "One workload starving another: a bulkhead, with reserved and capped concurrency."
+  },
+  {
+   "heading": "Tình huống 4: predictive scaling",
+   "body": "Web tier trong Auto Scaling group thấy traffic tăng gấp ba mỗi ngày làm việc 08:30-09:00; instance cần 8 phút làm ấm cache. Target tracking có phản ứng nhưng khách vẫn thấy trang chậm 10 phút đầu mỗi sáng. Thêm **predictive scaling cùng với target tracking hiện có**: dự báo từ lịch sử và khởi chạy trước đỉnh.",
+   "points": [
+    "Hạ ngưỡng target tracking: phản ứng sớm hơn nhưng vẫn không kịp thời gian làm ấm",
+    "Step scaling bước lớn hơn: vẫn phản ứng sau khi tải đã đến",
+    "Tăng gấp đôi minimum capacity cả ngày: trả tiền cho đỉnh suốt ngày"
+   ],
+   "exam": "Regular daily peak plus slow warm-up: predictive scaling."
+  },
+  {
+   "heading": "Tình huống 5: ELB health check cho Auto Scaling",
+   "body": "App trên EC2 thỉnh thoảng deadlock: instance vẫn chạy và pass EC2 status check nhưng không trả lời request. ALB đánh dấu unhealthy nhưng Auto Scaling group không thay. Giải pháp: đặt **health check type của ASG là ELB**, với grace period phù hợp; khi đó group thay các instance mà ALB thấy unhealthy.",
+   "points": [
+    "EC2 automatic recovery: chỉ xử lý lỗi phần cứng và hệ thống",
+    "Alarm reboot khi CPU cao: deadlock có thể không làm tăng CPU",
+    "Instance lớn hơn: deadlock không liên quan kích thước"
+   ],
+   "exam": "Load balancer sees it unhealthy, group does not replace it: ELB health check type."
+  },
+  {
+   "heading": "Tình huống 6: Service Quotas",
+   "body": "200 account, việc launch hay thất bại khi team chạm quota (Elastic IP, Lambda concurrency) và phải xin tăng bằng tay. Platform team muốn cảnh báo khi dùng gần quota và tự điều chỉnh quota theo mức sử dụng: **Service Quotas automatic quota management với notification** (không tính phí).",
+   "points": [
+    "Review Trusted Advisor hàng tuần: thủ công và thưa",
+    "Lambda xin quota tối đa cho mọi thứ: yêu cầu vô căn cứ, bỏ đi guard rail hữu ích",
+    "Nhắc các team xin sớm hơn: vẫn thủ công"
+   ],
+   "exam": "Warn near quotas and adjust them by usage: Service Quotas automatic management."
+  },
+  {
+   "heading": "Ghi nhớ của module",
+   "points": [
+    "Timeout, circuit breaker, bulkhead khoanh vùng lỗi.",
+    "Backoff with jitter cộng idempotency làm retry an toàn.",
+    "Predictive scaling cho đỉnh đều đặn và khởi động chậm.",
+    "ELB health checks thay thế instance bị treo.",
+    "EventBridge tới SSM Automation; quota được quản lý tự động."
+   ],
+   "exam": "Contain, repair, scale ahead, automate the fix."
+  }
+ ],
+ "flow": {
+  "title": "Chuỗi vận hành hướng sự kiện",
+  "steps": [
+   {
+    "title": "Event",
+    "text": "Một alarm, health event hoặc thay đổi cấu hình phát sinh.",
+    "icon": "Amazon-CloudWatch",
+    "zone": "Nguồn sự kiện"
+   },
+   {
+    "title": "EventBridge",
+    "text": "Rule khớp sự kiện, hoặc scheduler kích hoạt theo lịch.",
+    "icon": "Amazon-EventBridge",
+    "zone": "Định tuyến"
+   },
+   {
+    "title": "Runbook",
+    "text": "SSM Automation chạy các bước sửa, có thể kèm approval.",
+    "icon": "AWS-Systems-Manager",
+    "zone": "Khắc phục"
+   },
+   {
+    "title": "Record",
+    "text": "Ghi OpsItem, gửi thông báo, lưu audit để review sau.",
+    "icon": "AWS-Systems-Manager",
+    "zone": "Ghi nhận"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một chuỗi siêu thị có web tier trong Auto Scaling group, traffic tăng gấp ba mỗi ngày làm việc lúc 08:30-09:00 và mỗi instance cần 8 phút làm ấm cache. Target tracking vẫn để khách thấy trang chậm 10 phút đầu mỗi sáng. Ngoài ra, app đôi khi deadlock: instance vẫn pass EC2 status check nhưng ALB đánh dấu unhealthy mà group không thay.",
+  "answer": "Thêm predictive scaling cạnh target tracking, và đặt health check type của Auto Scaling group là ELB với grace period phù hợp.",
+  "why": "Đỉnh đều đặn kèm warm-up chậm là tín hiệu của predictive scaling: capacity được khởi chạy trước tải. Với instance treo, status check EC2 chỉ nhìn tầng instance nên không bắt được; chuyển sang ELB health check để group thay thế những instance ALB thấy unhealthy. Hạ ngưỡng, step scaling lớn hơn hoặc nâng minimum capacity cả ngày đều hoặc quá muộn hoặc tốn kém; EC2 auto recovery chỉ cho lỗi phần cứng."
+ },
+ "traps": [
+  "Retry ngay lập tức, cố định khoảng cách, làm sự cố tệ hơn: cần exponential backoff có jitter và idempotency.",
+  "Tăng timeout hoặc kích thước instance không chặn được lỗi lan truyền từ dependency chậm: cần timeout ngắn + circuit breaker.",
+  "Provisioned concurrency chỉ làm ấm, không tạo cô lập: bulkhead là reserved concurrency (cùng maximum concurrency cho SQS event source).",
+  "EC2 status check pass không có nghĩa app còn sống: ASG cần health check type ELB.",
+  "Target tracking phản ứng sau khi tải đến: đỉnh theo chu kỳ cộng warm-up chậm thì thêm predictive scaling."
+ ],
+ "flashcards": [
+  {
+   "q": "Circuit breaker ngăn điều gì?",
+   "a": "Việc liên tục gọi một dependency đang hỏng; fail fast và trả fallback để lỗi không lan."
+  },
+  {
+   "q": "Retry storm đồng loạt được giải bằng gì?",
+   "a": "Exponential backoff with jitter (AWS SDK retry modes), kèm idempotency để retry trùng không gây tác dụng phụ."
+  },
+  {
+   "q": "Bulkhead cho Lambda trên AWS là gì?",
+   "a": "Reserved concurrency cho function quan trọng, và maximum concurrency trên SQS event source của function ồn ào."
+  },
+  {
+   "q": "Rate limit trên AWS dùng gì?",
+   "a": "API Gateway usage plans, WAF rate-based rules."
+  },
+  {
+   "q": "Bốn chính sách scaling và khi nào dùng?",
+   "a": "Target tracking (mặc định), step scaling (bậc tùy biến), scheduled (sự kiện đã biết), predictive (chu kỳ ngày/tuần, khởi động chậm)."
+  },
+  {
+   "q": "Đỉnh traffic lặp lại hằng ngày cộng warm-up chậm: giải pháp?",
+   "a": "Predictive scaling, dùng cùng target tracking."
+  },
+  {
+   "q": "App treo, EC2 status check vẫn pass, ASG không thay instance. Sửa thế nào?",
+   "a": "Đặt health check type của Auto Scaling group là ELB (kèm grace period)."
+  },
+  {
+   "q": "EC2 automatic recovery xử lý gì?",
+   "a": "Lỗi phần cứng/hệ thống của instance đơn lẻ, không xử lý app treo."
+  },
+  {
+   "q": "Lambda bất đồng bộ lỗi thì self-heal thế nào? Còn nguồn SQS?",
+   "a": "Bất đồng bộ: retry rồi on-failure destination hoặc DLQ. Nguồn SQS: message lỗi chuyển tới dead-letter queue."
+  },
+  {
+   "q": "Chuỗi vận hành hướng sự kiện chuẩn?",
+   "a": "Event (alarm, health event, config change) -> EventBridge rule/scheduler -> SSM Automation runbook (có approval) -> OpsItem/thông báo/audit."
+  },
+  {
+   "q": "Cảnh báo gần quota và tự điều chỉnh quota theo mức dùng ở nhiều account?",
+   "a": "Service Quotas automatic quota management với notifications."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Dịch vụ checkout của một chuỗi siêu thị gọi nhà cung cấp thanh toán bên thứ ba. Khi nhà cung cấp chậm tới 30 giây, các thread của checkout đầy vì chờ và cả site ngừng phản hồi. Đội muốn sự cố của nhà cung cấp chỉ làm suy giảm checkout chứ không kéo sập site. Nên đề xuất gì?",
+   "options": [
+    "Tăng client timeout lên 60 giây",
+    "Retry mỗi lời gọi lỗi 5 lần ngay lập tức",
+    "Timeout ngắn và circuit breaker ngừng gọi nhà cung cấp khi lỗi, trả fallback như đưa thanh toán vào queue",
+    "Chuyển checkout sang instance lớn hơn"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Timeout ngắn giúp fail fast, circuit breaker ngừng gọi dependency hỏng và fallback cho phép suy giảm duyên dáng. Timeout dài làm thread chờ lâu hơn, retry ngay nhân tải lên nhà cung cấp, instance lớn hơn chỉ có thêm thread để lấp đầy."
+  },
+  {
+   "q": "Sau một đợt DynamoDB throttling ngắn, 2.000 order worker đều retry đúng một giây sau, gây gai lớn hơn rồi gai thứ ba; một số đơn còn bị ghi hai lần. Nên thay đổi gì?",
+   "options": [
+    "Bỏ hết retry",
+    "Retry mỗi 100 ms thay vì 1 giây",
+    "Chỉ yêu cầu tăng throughput của bảng",
+    "Exponential backoff with jitter cho retry và làm các ghi đơn idempotent bằng client token"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Backoff có jitter rải các retry khỏi nhịp đồng bộ; idempotency làm bản ghi trùng vô hại. Bỏ retry biến throttle ngắn thành đơn thất bại; retry nhanh hơn làm sóng đến sớm hơn; chỉ tăng throughput không xử lý sóng retry lẫn bản ghi trùng."
+  },
+  {
+   "q": "Checkout và job import catalogue ban đêm đều là Lambda function trong cùng account. Đêm qua import scale tới giới hạn concurrency của account và các request checkout bị throttle. Checkout phải luôn có capacity bất kể import làm gì. Nên cấu hình gì?",
+   "options": [
+    "Provisioned concurrency cho function import",
+    "Reserved concurrency cho checkout và maximum concurrency trên SQS event source của import",
+    "Chỉ nâng account concurrency limit",
+    "Chuyển checkout sang EC2"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Đây là bulkhead: reserved concurrency giữ phần riêng cho checkout, maximum concurrency đặt trần cho import. Provisioned concurrency làm nóng sai function và không giới hạn; nâng limit thì import vẫn có thể lớn dần chiếm hết; chuyển EC2 là thay đổi quá lớn cho vấn đề cô lập."
+  },
+  {
+   "q": "Ứng dụng trên EC2 trong Auto Scaling group đôi khi deadlock: instance vẫn up và pass EC2 status check nhưng không trả lời request. ALB đánh dấu nó unhealthy nhưng Auto Scaling group không bao giờ thay. Đội muốn tự động thay các instance như vậy. Nên thay đổi gì?",
+   "options": [
+    "Bật EC2 automatic recovery",
+    "Alarm reboot instance khi CPU cao",
+    "Đặt health check type của Auto Scaling group là ELB với grace period phù hợp",
+    "Dùng instance type lớn hơn"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Với health check type EC2, group chỉ nhìn status check; chuyển sang ELB để group thay instance mà load balancer thấy unhealthy. Auto recovery chỉ cho lỗi phần cứng/hệ thống, deadlock có thể không làm tăng CPU, và kích thước instance không liên quan."
+  },
+  {
+   "q": "Một công ty có 200 account. Việc launch liên tục lỗi khi một team chạm service quota (ví dụ Elastic IP hay Lambda concurrency) và quota phải xin tăng bằng tay. Platform team muốn cảnh báo khi usage gần quota và quota được điều chỉnh tự động theo mức sử dụng. Nên dùng gì?",
+   "options": [
+    "Review Trusted Advisor service limit checks hàng tuần",
+    "Lambda function xin mức tối đa cho mọi quota",
+    "Yêu cầu các team xin tăng quota sớm hơn",
+    "Service Quotas automatic quota management kèm notifications"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Automatic quota management cảnh báo khi gần quota và tự điều chỉnh theo usage, không tính phí. Review hàng tuần là thủ công và thưa, xin mức tối đa là yêu cầu vô căn cứ và bỏ đi guard rail hữu ích, xin sớm hơn vẫn là thủ công."
+  }
+ ]
+}

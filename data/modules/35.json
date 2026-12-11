@@ -1,0 +1,363 @@
+{
+ "id": "35",
+ "domain": 4,
+ "task": "4.1",
+ "title": "Replatforming and Refactoring",
+ "titleVi": "Replatform và refactor ứng dụng",
+ "core": "Thay các phần tự quản lý bằng managed service với rất ít thay đổi code, và tách monolith từng route một theo strangler fig pattern.",
+ "services": [
+  "Amazon-RDS",
+  "Amazon-Aurora",
+  "Amazon-Elastic-Container-Service",
+  "AWS-Fargate",
+  "Amazon-MQ",
+  "Elastic-Load-Balancing",
+  "Amazon-API-Gateway",
+  "AWS-Transform"
+ ],
+ "sections": [
+  {
+   "heading": "Replatform hay refactor?",
+   "table": {
+    "head": [
+     "",
+     "Replatform",
+     "Refactor"
+    ],
+    "rows": [
+     [
+      "Bản chất",
+      "Lift, tinker and shift",
+      "Thay đổi kiến trúc"
+     ],
+     [
+      "Ví dụ",
+      "Managed database, broker, container platform",
+      "Microservices, events, serverless"
+     ],
+     [
+      "Code",
+      "Ít hoặc không đổi",
+      "Đổi đáng kể"
+     ],
+     [
+      "Lợi ích",
+      "Bỏ vận hành không tạo khác biệt",
+      "Mở khoá scale và tốc độ release"
+     ],
+     [
+      "Thời gian",
+      "Vài tuần mỗi ứng dụng",
+      "Nhiều tháng, làm từng bước"
+     ]
+    ]
+   },
+   "exam": "Giảm vận hành với ít đổi code: replatform. Cần khả năng mới mà thiết kế cũ chặn: refactor."
+  },
+  {
+   "heading": "Các bước replatform thường gặp",
+   "table": {
+    "head": [
+     "Từ",
+     "Sang",
+     "Bỏ được gì"
+    ],
+    "rows": [
+     [
+      "MySQL, PostgreSQL tự quản lý",
+      "RDS hoặc Aurora",
+      "Patching, backup, failover"
+     ],
+     [
+      "Oracle hoặc SQL Server trên server",
+      "RDS cho engine đó",
+      "Công việc hạ tầng, vẫn giữ engine"
+     ],
+     [
+      "App server trên VM",
+      "ECS on Fargate",
+      "Quản lý server"
+     ],
+     [
+      "Script theo lịch trên server",
+      "Lambda với EventBridge Scheduler",
+      "Một server luôn bật"
+     ],
+     [
+      "ActiveMQ hoặc RabbitMQ",
+      "Amazon MQ",
+      "Vận hành broker, giữ nguyên protocol"
+     ],
+     [
+      "Kafka tự quản lý",
+      "Amazon MSK",
+      "Vận hành cluster"
+     ]
+    ]
+   },
+   "exam": "Giữ protocol hoặc engine mà code mong đợi; chỉ đổi người vận hành nó."
+  },
+  {
+   "heading": "Strangler fig pattern",
+   "body": "Rewrite big-bang sẽ thất bại. Thay monolith từng capability một, trong lúc nó vẫn phục vụ khách hàng. Router là mảnh then chốt.",
+   "points": [
+    "Front door: đặt router trước monolith.",
+    "Build: implement một capability thành service mới.",
+    "Route: chuyển path đó sang service mới.",
+    "Retire: xoá code tương ứng khỏi monolith.",
+    "Repeat cho đến khi monolith biến mất."
+   ],
+   "exam": "Router có thể là ALB rule, API Gateway route hoặc CloudFront behaviour."
+  },
+  {
+   "heading": "Các pattern giúp tách dịch vụ thành công",
+   "points": [
+    "Anti-corruption layer dịch giữa mô hình cũ và mới.",
+    "Database per service, được nạp bằng events hoặc CDC, không dùng chung schema.",
+    "Events qua EventBridge hoặc SNS để tách rời service.",
+    "Branch by abstraction: đổi implementation sau một interface.",
+    "Saga thay thế distributed transaction giữa các service."
+   ],
+   "exam": "Service mới đọc trực tiếp bảng của monolith sẽ tái tạo chính sự gắn kết bạn đang cố gỡ."
+  },
+  {
+   "heading": "Công cụ modernisation hiện nay",
+   "table": {
+    "head": [
+     "Nhu cầu",
+     "Lựa chọn hiện tại"
+    ],
+    "rows": [
+     [
+      "Routing tăng dần cho strangler fig",
+      "ALB, API Gateway, CloudFront routing"
+     ],
+     [
+      "Môi trường strangler fig được quản lý",
+      "Refactor Spaces: đã đóng cho khách hàng mới"
+     ],
+     [
+      ".NET Framework trên Windows sang Linux",
+      "AWS Transform for .NET"
+     ],
+     [
+      "Đánh giá và lập kế hoạch modernisation",
+      "AWS Transform"
+     ],
+     [
+      "Container hoá ứng dụng",
+      "AWS Transform, rồi ECS hoặc EKS"
+     ]
+    ]
+   },
+   "exam": "Migration Hub Refactor Spaces đóng cho khách hàng mới từ 7/11/2025 cùng với Migration Hub; routing rule làm được việc đó."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Giảm công việc DBA, không đổi code",
+      "Replatform lên RDS hoặc Aurora"
+     ],
+     [
+      "Container, không muốn quản lý server",
+      "ECS on Fargate"
+     ],
+     [
+      "Thay monolith dần dần",
+      "Strangler fig sau một router"
+     ],
+     [
+      "Service mới cần dữ liệu cũ, không muốn gắn kết",
+      "Anti-corruption layer, events"
+     ],
+     [
+      ".NET trên Windows, cắt chi phí licence",
+      "AWS Transform for .NET"
+     ],
+     [
+      "Broker tự quản lý, cùng protocol",
+      "Amazon MQ"
+     ]
+    ]
+   },
+   "exam": "Ưu tiên thay đổi ít nhất mà vẫn đáp ứng mọi yêu cầu; thay đổi tăng dần khi cần nhiều hơn."
+  },
+  {
+   "heading": "Các tình huống đã giải",
+   "points": [
+    "MySQL 8.0 cluster tự quản lý trên EC2, hai DBA mắc việc patch/backup/failover, không được viết lại ứng dụng: replatform sang Aurora MySQL. DynamoDB đòi viết lại code; chỉ automate patching còn nguyên phần backup/failover.",
+    "30 EC2 chạy ứng dụng Java đã container hoá để test, muốn bỏ quản lý server, không đổi code: ECS on Fargate. EKS self-managed node vẫn còn server phải patch cộng Kubernetes.",
+    "Thay portal monolith dần, trang tracking chuyển trước, URL không đổi: ALB đặt trước monolith, thêm path rule /tracking sang service mới. Domain mới làm khách thấy thay đổi.",
+    "Service tracking mới cần dữ liệu schema hay đổi của monolith: publish event từ monolith qua CDC, đi qua anti-corruption layer vào data store riêng của service.",
+    "60 ứng dụng ASP.NET .NET Framework trên Windows Server EC2, tốn licence Windows, muốn chạy trên Linux nhất quán: AWS Transform for .NET. Reserved Instance chỉ giảm giá chứ không bỏ licence.",
+    "ActiveMQ tự quản lý dùng JMS và AMQP, hay crash, client không đổi được năm nay: Amazon MQ for ActiveMQ ở cấu hình active/standby. MSK dùng Kafka protocol; SQS và EventBridge buộc đổi code."
+   ]
+  }
+ ],
+ "flow": {
+  "title": "Strangler fig: thay monolith từng route",
+  "steps": [
+   {
+    "title": "Front door",
+    "text": "Đặt router (ALB, API Gateway hoặc CloudFront) trước monolith; ban đầu mọi traffic vẫn đi vào monolith.",
+    "icon": "Elastic-Load-Balancing",
+    "zone": "Router"
+   },
+   {
+    "title": "Build",
+    "text": "Implement một capability (ví dụ tracking) thành service mới với data store riêng.",
+    "icon": "AWS-Fargate",
+    "zone": "Service mới"
+   },
+   {
+    "title": "Route",
+    "text": "Thêm rule chuyển path (ví dụ /tracking) sang service mới; URL phía khách không đổi.",
+    "icon": "Amazon-API-Gateway",
+    "zone": "Router"
+   },
+   {
+    "title": "Retire",
+    "text": "Xoá code đã thay khỏi monolith.",
+    "icon": "Amazon-Elastic-Container-Service",
+    "zone": "Monolith"
+   },
+   {
+    "title": "Repeat",
+    "text": "Lặp lại cho từng capability cho đến khi monolith không còn gì.",
+    "icon": "Elastic-Load-Balancing",
+    "zone": "Router"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một công ty muốn thay dần portal khách hàng dạng monolith: trang tracking phải chuyển trước sang service mới, các trang khác vẫn chạy trên monolith và khách không được thấy URL thay đổi. Service tracking cần dữ liệu từ schema quan hệ của monolith, schema này hay đổi và tài liệu kém; service mới không được hỏng khi schema đổi. Công ty mới bắt đầu dùng AWS cho chương trình này.",
+  "answer": "Đặt ALB trước monolith và thêm path rule /tracking sang service mới (strangler fig). Service lấy dữ liệu bằng event do monolith publish qua change data capture, đi qua anti-corruption layer vào data store riêng của service.",
+  "why": "Router với path rule cho phép chuyển từng route mà URL không đổi. Big-bang rewrite trái hẳn yêu cầu từng tính năng một; domain mới làm khách thấy thay đổi; Refactor Spaces đã đóng cho khách hàng mới. Query trực tiếp bảng, copy hằng đêm hoặc gọi stored procedure đều gắn service vào schema nội bộ của monolith; ACL cộng events hấp thụ thay đổi schema và để service sở hữu dữ liệu của mình."
+ },
+ "traps": [
+  "Replatform vẫn giữ interface/protocol/engine mà code mong đợi; nếu đáp án đòi viết lại code (DynamoDB, Lambda, SQS) mà đề nói không đổi code thì loại.",
+  "Chỉ automate patching (Systems Manager) trên EC2 chưa bỏ việc backup, failover: không phải replatform lên managed database.",
+  "Amazon MQ cho client JMS/AMQP không đổi được; MSK là Kafka protocol; SQS/EventBridge là API khác nên cần sửa client.",
+  "Refactor Spaces là đáp án lỗi thời cho khách hàng mới; router bằng ALB/API Gateway/CloudFront đã đủ.",
+  "Reserved Instance giảm giá licence Windows nhưng không bỏ nó; muốn bỏ licence thì chuyển sang Linux (AWS Transform for .NET)."
+ ],
+ "flashcards": [
+  {
+   "q": "Replatform khác refactor ở điểm nào?",
+   "a": "Replatform: chuyển sang managed service, ít hoặc không đổi code, vài tuần. Refactor: đổi kiến trúc (microservices, events, serverless), đổi code nhiều, kéo dài nhiều tháng."
+  },
+  {
+   "q": "MySQL tự quản lý trên EC2, DBA mệt vì patch/backup/failover, không được rewrite?",
+   "a": "Replatform sang RDS hoặc Aurora MySQL."
+  },
+  {
+   "q": "Container sẵn có, không muốn quản lý server, không đổi code?",
+   "a": "ECS on Fargate."
+  },
+  {
+   "q": "ActiveMQ/RabbitMQ tự quản lý, client không đổi được?",
+   "a": "Amazon MQ (giữ protocol JMS/AMQP, managed, high availability)."
+  },
+  {
+   "q": "Kafka tự quản lý nên chuyển sang gì?",
+   "a": "Amazon MSK."
+  },
+  {
+   "q": "Script cron chạy theo lịch trên một server luôn bật nên thay bằng?",
+   "a": "Lambda với EventBridge Scheduler."
+  },
+  {
+   "q": "Năm bước strangler fig?",
+   "a": "Front door (router), Build, Route, Retire, Repeat."
+  },
+  {
+   "q": "Router của strangler fig có thể là gì?",
+   "a": "ALB listener rule, API Gateway route hoặc CloudFront behaviour."
+  },
+  {
+   "q": "Service mới cần dữ liệu monolith mà không muốn bị gắn kết?",
+   "a": "Events/CDC qua anti-corruption layer vào data store riêng của service (database per service); không đọc trực tiếp bảng của monolith."
+  },
+  {
+   "q": "Port 60 ứng dụng .NET Framework trên Windows sang Linux ở quy mô portfolio?",
+   "a": "AWS Transform for .NET."
+  },
+  {
+   "q": "Saga dùng để làm gì?",
+   "a": "Thay distributed transaction giữa các service."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Một công ty chạy cluster MySQL 8.0 tự quản lý trên EC2 cho hệ thống booking. Hai DBA dành phần lớn thời gian patch, backup và failover replica. Ứng dụng không được viết lại. Khuyến nghị nào?",
+   "options": [
+    "Refactor lớp dữ liệu sang DynamoDB",
+    "Tự động hoá patching trên EC2 bằng Systems Manager",
+    "Rehost cluster bằng AWS Transform MGN",
+    "Replatform sang Amazon Aurora MySQL"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Aurora MySQL tương thích MySQL, tự lo patching, backup, failover nên bỏ gánh vận hành mà không đổi ứng dụng. DynamoDB đòi viết lại; Systems Manager chỉ tự động hoá patching, backup và failover vẫn tự quản lý; rehost không bỏ được việc gì vì đã ở EC2."
+  },
+  {
+   "q": "Công ty muốn thay portal monolith dần dần. Trang tracking chuyển trước sang service mới, mọi trang khác vẫn ở monolith, khách không được thấy URL đổi và team muốn làm từng tính năng một. Nên làm gì?",
+   "options": [
+    "Viết lại toàn bộ portal rồi đổi DNS",
+    "Dùng Migration Hub Refactor Spaces environment",
+    "Đặt ALB trước monolith và thêm path rule chuyển /tracking sang service mới",
+    "Cho service mới một domain riêng"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Đây là strangler fig: router phía trước, chuyển từng path. Big-bang rewrite ngược yêu cầu, Refactor Spaces đã đóng cho khách hàng mới, domain mới làm khách thấy đổi."
+  },
+  {
+   "q": "Depot systems publish message tới ActiveMQ tự quản lý qua JMS và AMQP. Broker crash vài lần mỗi năm và không ai muốn bảo trì. Depot systems không thể thay đổi trong năm nay. Khuyến nghị nào?",
+   "options": [
+    "Amazon MQ for ActiveMQ ở cấu hình active/standby",
+    "Amazon MSK",
+    "Amazon SQS, sửa code ở từng depot system",
+    "Amazon EventBridge"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Amazon MQ giữ nguyên protocol JMS/AMQP, managed và high availability. MSK dùng Kafka protocol; SQS và EventBridge có API khác nên depot system phải sửa."
+  },
+  {
+   "q": "Một service tracking mới cần dữ liệu lưu trong schema quan hệ của monolith. Schema này hay đổi và ít tài liệu; service mới không được hỏng khi schema đổi. Service nên lấy dữ liệu thế nào?",
+   "options": [
+    "Query trực tiếp các bảng của monolith",
+    "Monolith publish event qua change data capture, đi qua anti-corruption layer vào data store riêng của service",
+    "Copy bảng của monolith sang service mỗi đêm",
+    "Gọi stored procedure của monolith"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Service sở hữu dữ liệu của nó và dịch mô hình cũ tại ranh giới, nên đổi schema bị hấp thụ. Query trực tiếp và stored procedure gắn vào nội bộ monolith; copy hằng đêm cho dữ liệu cũ mà vẫn dính schema cũ."
+  },
+  {
+   "q": "Công ty có 60 ứng dụng ASP.NET .NET Framework chạy trên Windows Server EC2; licence Windows chiếm phần lớn chi phí. Họ muốn modernise cả portfolio một cách nhất quán và chạy trên Linux. Nên làm gì?",
+   "options": [
+    "Rehost các instance bằng AWS Transform MGN",
+    "Mua Reserved Instance cho Windows server",
+    "Viết lại từng ứng dụng bằng Java thủ công",
+    "Dùng AWS Transform for .NET để port ứng dụng sang .NET đa nền tảng chạy trên Linux"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "AWS Transform for .NET port tự động, nhất quán trên cả portfolio sang Linux. Rehost vẫn là Windows có licence; viết lại Java thủ công chậm và không nhất quán; Reserved Instance chỉ chiết khấu chứ không loại bỏ licence."
+  }
+ ]
+}

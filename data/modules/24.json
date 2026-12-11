@@ -1,0 +1,395 @@
+{
+ "id": "24",
+ "domain": 2,
+ "task": "2.5",
+ "title": "Responsible AI and AI Security Controls",
+ "titleVi": "Responsible AI và các kiểm soát bảo mật cho AI",
+ "core": "Chỉ dẫn trong prompt của model chỉ là gợi ý. Những kiểm soát bắt buộc phải đúng cần nằm ngoài model, nơi prompt không với tới.",
+ "services": [
+  "Amazon-Bedrock",
+  "Amazon-Bedrock-AgentCore",
+  "AWS-Step-Functions",
+  "AWS-Organizations",
+  "AWS-Identity-and-Access-Management",
+  "Amazon-Cognito",
+  "AWS-Secrets-Manager"
+ ],
+ "sections": [
+  {
+   "heading": "Các policy của Bedrock Guardrails",
+   "table": {
+    "head": [
+     "Policy",
+     "Bắt cái gì"
+    ],
+    "rows": [
+     [
+      "Content filters",
+      "Hate, violence, sexual, misconduct, prompt attacks; cho text và ảnh"
+     ],
+     [
+      "Denied topics",
+      "Chủ đề bạn định nghĩa, ví dụ investment advice"
+     ],
+     [
+      "Word filters",
+      "Profanity và từ/cụm từ tuỳ chỉnh"
+     ],
+     [
+      "Sensitive information",
+      "PII và custom regex: block hoặc mask"
+     ],
+     [
+      "Contextual grounding",
+      "Câu trả lời không được nguồn hỗ trợ, hoặc lạc đề khỏi câu hỏi"
+     ],
+     [
+      "Automated Reasoning",
+      "Câu trả lời mâu thuẫn với các quy tắc bạn đã viết"
+     ]
+    ]
+   },
+   "exam": "Prompt injection và jailbreak được bắt bởi category prompt attack của content filters."
+  },
+  {
+   "heading": "Áp dụng guardrail ở mọi nơi",
+   "points": [
+    "**Input và output được đánh giá riêng**, mỗi bên có action riêng.",
+    "**ApplyGuardrail API** dùng với mọi model, kể cả model ngoài Bedrock.",
+    "IAM condition **bedrock:GuardrailIdentifier** bắt buộc phải kèm guardrail khi gọi.",
+    "**Bedrock policies trong Organizations** ép guardrail lên mọi lời gọi, toàn organisation.",
+    "**Versions** cố định một guardrail đã test; cập nhật có chủ đích."
+   ],
+   "exam": "Guardrail mà developers bỏ qua được chỉ là gợi ý. Ép bằng IAM, hoặc xuyên account bằng Bedrock policy."
+  },
+  {
+   "heading": "Contextual grounding hay Automated Reasoning?",
+   "table": {
+    "head": [
+     "",
+     "Contextual grounding",
+     "Automated Reasoning"
+    ],
+    "rows": [
+     [
+      "Câu hỏi",
+      "Có được nguồn hỗ trợ không?",
+      "Có nhất quán với các quy tắc không?"
+     ],
+     [
+      "Cách làm",
+      "So câu trả lời với đoạn retrieved; chấm cả relevance với câu hỏi",
+      "Rules dựng từ policy documents; formal logic, không phải xác suất"
+     ],
+     [
+      "Kết quả",
+      "Threshold bạn tinh chỉnh",
+      "Valid, invalid hoặc satisfiable"
+     ],
+     [
+      "Phù hợp",
+      "Câu trả lời RAG",
+      "Câu trả lời về eligibility và policy"
+     ]
+    ]
+   },
+   "exam": "Kiểm chứng được theo quy tắc viết sẵn, kèm giải thích rule nào bị vi phạm: Automated Reasoning."
+  },
+  {
+   "heading": "AgentCore Identity",
+   "table": {
+    "head": [
+     "Hướng",
+     "Câu hỏi",
+     "Cơ chế"
+    ],
+    "rows": [
+     [
+      "Inbound",
+      "Ai đang gọi agent?",
+      "Validate token từ Cognito, Okta, Entra ID"
+     ],
+     [
+      "Workload",
+      "Đây là agent nào?",
+      "Agent identity, tách khỏi mọi user"
+     ],
+     [
+      "Outbound, as itself",
+      "Agent gọi một service",
+      "OAuth client credentials hoặc API key, lưu trong vault"
+     ],
+     [
+      "Outbound, for a user",
+      "Agent hành động thay mặt user",
+      "OAuth có user consent; token lưu trong vault"
+     ]
+    ]
+   },
+   "exam": "Hành động bằng quyền của chính user, không dùng super-account dùng chung: outbound OAuth thay mặt user."
+  },
+  {
+   "heading": "Quyết định agent được làm gì",
+   "points": [
+    "**AgentCore Gateway** phơi bày tools cho agent qua một cổng vào có kiểm soát.",
+    "**AgentCore Policy** kiểm tra mọi tool call tại gateway, **deny by default**.",
+    "Luật **Cedar** có thể kiểm tra user, tool và tham số của nó, ví dụ số tiền.",
+    "Least privilege cho IAM role của chính agent, như mọi workload.",
+    "Observability trace từng bước, phục vụ audit và evaluation."
+   ],
+   "exam": "Giới hạn cứng trên tham số của tool, enforce bất kể prompt: policy tại gateway."
+  },
+  {
+   "heading": "Hành động nào cần con người?",
+   "table": {
+    "head": [
+     "Tầng",
+     "Ví dụ",
+     "Phê duyệt"
+    ],
+    "rows": [
+     [
+      "Read-only",
+      "Lookups, status queries",
+      "Autonomous"
+     ],
+     [
+      "Low-risk writes",
+      "Cập nhật thường lệ",
+      "Một reviewer, hoặc không"
+     ],
+     [
+      "High-risk",
+      "Thanh toán, xoá, gửi message ra ngoài",
+      "Bắt buộc; có thể cần nhiều reviewer"
+     ]
+    ]
+   },
+   "exam": "Phân loại rủi ro bằng deterministic rules. Không bao giờ để model tự quyết nó có cần phê duyệt hay không."
+  },
+  {
+   "heading": "Mẫu phê duyệt nào?",
+   "table": {
+    "head": [
+     "",
+     "Step Functions task token",
+     "Bedrock Agents confirmation"
+    ],
+    "rows": [
+     [
+      "Ai duyệt",
+      "Reviewer riêng, có thể sau nhiều giờ",
+      "End user"
+     ],
+     [
+      "Cơ chế",
+      "Task phát token và pause; approval app gọi SendTaskSuccess/Failure",
+      "User confirmation trước khi function chạy, hoặc return of control cho application"
+     ],
+     [
+      "Thời gian",
+      "Chờ tới một năm; timeout và Catch",
+      "Tương tác, ngay trong hội thoại; application tự xử lý timeout"
+     ],
+     [
+      "Audit",
+      "Execution history ghi quyết định",
+      "Không có sẵn ghi nhận reviewer riêng"
+     ]
+    ]
+   },
+   "exam": "Reviewer riêng, chờ nhiều giờ, có escalation: Step Functions với task token."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Chặn topic, mask PII, ngăn jailbreak",
+      "Guardrails policies"
+     ],
+     [
+      "Mọi account phải dùng guardrail",
+      "Bedrock policy trong Organizations"
+     ],
+     [
+      "Nhất quán có thể chứng minh với quy tắc viết sẵn",
+      "Automated Reasoning checks"
+     ],
+     [
+      "Agent hành động bằng quyền của user",
+      "AgentCore Identity, OAuth cho user"
+     ],
+     [
+      "Giới hạn cứng trên một tool, bất kể prompt",
+      "AgentCore Policy tại gateway"
+     ],
+     [
+      "Reviewer riêng, nhiều giờ, escalation",
+      "Step Functions task token"
+     ]
+    ]
+   },
+   "exam": "Mọi đáp án đúng ở đây đều nằm ngoài model. System prompt không bao giờ là đủ."
+  }
+ ],
+ "flow": {
+  "title": "Bốn lớp kiểm soát: filter, identify, authorise, approve",
+  "steps": [
+   {
+    "title": "Filter",
+    "text": "Bedrock Guardrails đánh giá input và output: content filters, denied topics, PII, grounding.",
+    "icon": "Amazon-Bedrock",
+    "zone": "Model boundary"
+   },
+   {
+    "title": "Identify",
+    "text": "AgentCore Identity xác thực người gọi (inbound) và lấy OAuth token thay mặt user (outbound).",
+    "icon": "Amazon-Bedrock-AgentCore",
+    "zone": "Agent"
+   },
+   {
+    "title": "Authorise",
+    "text": "AgentCore Policy (Cedar) tại Gateway kiểm tra từng tool call, deny by default.",
+    "icon": "Amazon-Bedrock-AgentCore",
+    "zone": "Gateway"
+   },
+   {
+    "title": "Approve",
+    "text": "Hành động rủi ro cao dừng ở Step Functions task token chờ reviewer, timeout thì escalate.",
+    "icon": "AWS-Step-Functions",
+    "zone": "Workflow"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Agent chăm sóc khách hàng có thể hoàn tiền qua một refund tool do AgentCore Gateway phơi bày. Khoản hoàn tiền trên 500 đô la tuyệt đối không được agent phát hành, bất kể khách viết gì. Giới hạn phải được enforce một cách deterministic và auditor có thể review.",
+  "answer": "Một AgentCore Policy rule (Cedar) tại gateway, deny các lời gọi refund tool có tham số amount lớn hơn 500.",
+  "why": "Policy kiểm tra deterministic mọi tool call và tham số, nằm ngoài model, auditor đọc được. System prompt mang tính xác suất, một tin nhắn khéo có thể ghi đè. Denied topic của guardrail đánh giá văn bản hội thoại chứ không phải tham số amount. Fine-tuning chỉ làm từ chối có khả năng cao hơn, không bao giờ chắc chắn."
+ },
+ "traps": [
+  "System prompt, fine-tuning hay temperature = 0 không phải kiểm soát bắt buộc; đáp án đúng luôn đặt kiểm soát ngoài model.",
+  "AWS WAF kiểm tra HTTP traffic, không hiểu nội dung hội thoại; Comprehend trong Lambda chỉ lo PII và là glue tự viết.",
+  "Contextual grounding chấm mức hỗ trợ từ nguồn (xác suất, có threshold), không chứng minh tuân thủ rule; Automated Reasoning mới trả valid/invalid và rule bị vi phạm.",
+  "Denied topic chặn cả những câu hỏi mà assistant được phép trả lời, và không kiểm tra tham số tool call.",
+  "Đừng lưu mật khẩu hay dùng shared service account cho agent; dùng outbound OAuth thay mặt user. IAM role không cấp quyền bên trong SaaS.",
+  "Bedrock Agents user confirmation là phê duyệt bởi chính end user trong chat, không phải reviewer riêng sau nhiều giờ; Lambda polling bị giới hạn 15 phút mỗi lần chạy."
+ ],
+ "flashcards": [
+  {
+   "q": "Guardrail bắt prompt injection và jailbreak bằng policy nào?",
+   "a": "Prompt attack category của content filters."
+  },
+  {
+   "q": "Sensitive information policy của Guardrails làm gì?",
+   "a": "Phát hiện PII và custom regex, rồi block hoặc mask."
+  },
+  {
+   "q": "Dùng guardrail với model ngoài Bedrock thế nào?",
+   "a": "ApplyGuardrail API, hoạt động với mọi model."
+  },
+  {
+   "q": "Bắt buộc mọi lời gọi Bedrock trong một account phải kèm guardrail?",
+   "a": "IAM condition bedrock:GuardrailIdentifier."
+  },
+  {
+   "q": "Bắt buộc guardrail cho mọi inference call xuyên toàn organisation?",
+   "a": "Bedrock policy trong AWS Organizations tham chiếu guardrail version đã duyệt, gắn ở root."
+  },
+  {
+   "q": "Contextual grounding hay Automated Reasoning cho câu trả lời RAG?",
+   "a": "Contextual grounding (so với đoạn retrieved, chấm relevance). Automated Reasoning cho eligibility/policy: formal logic, valid/invalid/satisfiable, nêu rule bị vi phạm."
+  },
+  {
+   "q": "Ba hướng của AgentCore Identity?",
+   "a": "Inbound (validate token từ Cognito/Okta/Entra ID), workload identity cho agent, outbound (OAuth client credentials/API key, hoặc OAuth với user consent); token nằm trong vault."
+  },
+  {
+   "q": "Agent phải hành động bằng quyền của chính user đang đăng nhập, không lưu mật khẩu?",
+   "a": "AgentCore Identity: inbound IdP + outbound OAuth thay mặt user, token trong token vault."
+  },
+  {
+   "q": "AgentCore Policy hoạt động ở đâu và theo kiểu gì?",
+   "a": "Tại AgentCore Gateway, kiểm tra mọi tool call, deny by default, luật Cedar kiểm tra user, tool và tham số."
+  },
+  {
+   "q": "Ai quyết định hành động có cần con người duyệt không?",
+   "a": "Deterministic rules phân loại rủi ro (read-only, low-risk write, high-risk), không bao giờ để model quyết."
+  },
+  {
+   "q": "Reviewer riêng, chờ nhiều giờ, escalation khi quá hạn, ghi audit?",
+   "a": "Step Functions với task token (waitForTaskToken), timeout + Catch để escalate, approval app gọi SendTaskSuccess/Failure."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Chatbot khách hàng trên Amazon Bedrock phải từ chối nội dung có hại, không bao giờ đưa lời khuyên đầu tư về freight futures, che số điện thoại và email của khách trong response, và chống jailbreak. Compliance yêu cầu các kiểm soát này đúng bất kể người dùng diễn đạt thế nào. Nên triển khai gì?",
+   "options": [
+    "System prompt liệt kê từng quy tắc",
+    "AWS WAF đặt trước chatbot API",
+    "Bedrock guardrail với content filters gồm prompt attacks, denied topic cho investment advice và sensitive information masking",
+    "Amazon Comprehend PII detection trong Lambda sau mỗi response"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Mỗi yêu cầu ánh xạ tới một policy của guardrail, enforce ngoài model. System prompt có thể bị ghi đè; WAF kiểm tra HTTP, không hiểu hội thoại; Comprehend trong Lambda chỉ lo PII và là glue tự viết."
+  },
+  {
+   "q": "Công ty có 45 account nơi các team xây tính năng generative AI trên Bedrock. Audit thấy vài team gọi model mà không dùng guardrail đã duyệt. Guardrail phải áp dụng cho mọi model inference call ở mọi account, không dựa vào việc team tự cấu hình. Nên làm gì?",
+   "options": [
+    "Một trang wiki mô tả chuẩn guardrail",
+    "SCP deny bedrock:InvokeModel hoàn toàn",
+    "Bedrock policy trong AWS Organizations tham chiếu guardrail version đã duyệt, gắn vào organisation root",
+    "Config rule báo cáo ứng dụng không dùng guardrail"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Bedrock policy áp dụng guardrail lên mọi inference call bên dưới root mà không cần team cấu hình. Wiki chỉ là quy ước đã không được tuân thủ; deny InvokeModel dừng cả tính năng AI; Config chỉ báo cáo sau, nếu thấy được lời gọi."
+  },
+  {
+   "q": "Trợ lý trả lời khách hàng về việc lô hàng có đủ điều kiện giảm thuế hay không, dựa trên chính sách hải quan 60 trang. Compliance muốn mỗi câu trả lời được kiểm chứng theo các quy tắc của chính sách, kèm giải thích quy tắc nào bị vi phạm khi trả lời sai. Thêm kiểm soát nào?",
+   "options": [
+    "Contextual grounding checks với threshold cao",
+    "Đặt model temperature về 0",
+    "Denied topic cho duty relief",
+    "Automated Reasoning checks dựng từ tài liệu chính sách hải quan"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Automated Reasoning dựng rules từ policy, dùng formal logic, trả valid/invalid và rule bị vi phạm. Grounding chấm mức hỗ trợ từ passages, không chứng minh tuân thủ rule; temperature 0 chỉ nhất quán hơn, không đúng hơn; denied topic chặn đúng câu hỏi trợ lý cần trả lời."
+  },
+  {
+   "q": "Một scheduling agent trên AgentCore: dispatcher đăng nhập qua Okta của công ty, agent phải đọc và cập nhật lịch của chính từng dispatcher trong một dịch vụ lịch SaaS. Agent chỉ được có quyền của dispatcher đang đăng nhập và không được lưu mật khẩu. Nên triển khai gì?",
+   "options": [
+    "AgentCore Identity với Okta làm inbound identity provider, cùng outbound OAuth thay mặt user với token giữ trong token vault",
+    "Một service account lịch dùng chung, credentials trong Secrets Manager",
+    "Mật khẩu của từng dispatcher lưu mã hoá trong DynamoDB",
+    "Một IAM role cho agent với full access tới calendar API"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Inbound xác thực dispatcher qua Okta, outbound OAuth có consent chỉ dùng token của họ. Service account chung cho agent chạm tới lịch mọi người; lưu mật khẩu bị cấm và rất rủi ro; IAM không cấp quyền bên trong dịch vụ SaaS."
+  },
+  {
+   "q": "Operations agent có thể đề xuất huỷ shipment. Huỷ trên 50.000 đô la phải được duty manager duyệt, người này có thể mất vài giờ để phản hồi. Nếu 8 giờ không ai trả lời, yêu cầu phải escalate lên manager thứ hai, và mọi quyết định phải được ghi lại cùng danh tính reviewer. Nên triển khai gì?",
+   "options": [
+    "Bedrock Agents user confirmation trong chat session",
+    "Step Functions task dùng waitForTaskToken tới một approval app, timeout 8 giờ và Catch để escalate",
+    "Lambda function poll hộp thư mỗi phút",
+    "SNS email nhờ manager trả lời yes"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Task token tạm dừng nhiều giờ, timeout + Catch để escalate, execution history ghi quyết định. User confirmation là phê duyệt của chính người chat, không phải manager riêng; Lambda polling tuỳ biến, mong manh và giới hạn 15 phút mỗi lần chạy; email không có định danh, timeout hay bản ghi tin cậy."
+  }
+ ]
+}

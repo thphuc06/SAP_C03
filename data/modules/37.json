@@ -1,0 +1,411 @@
+{
+ "id": "37",
+ "domain": 4,
+ "task": "4.2",
+ "title": "Disaster Recovery Design",
+ "titleVi": "Thiết kế disaster recovery",
+ "core": "Chọn chiến lược theo RTO, RPO và ngân sách; replicate liên tục khi cần phục hồi trong vài phút; và failover mà không phụ thuộc vào Region đang hỏng.",
+ "services": [
+  "AWS-Elastic-Disaster-Recovery",
+  "Amazon-Application-Recovery-Controller",
+  "AWS-Global-Accelerator",
+  "Amazon-Route-53",
+  "Amazon-Aurora",
+  "AWS-Backup"
+ ],
+ "sections": [
+  {
+   "heading": "RTO, RPO và bốn chiến lược DR",
+   "table": {
+    "head": [
+     "Chiến lược",
+     "RTO và RPO điển hình",
+     "Chi phí"
+    ],
+    "rows": [
+     [
+      "Backup and restore",
+      "RTO hàng giờ; RPO hàng giờ",
+      "Thấp nhất"
+     ],
+     [
+      "Pilot light",
+      "RTO vài chục phút; RPO giây đến phút",
+      "Thấp"
+     ],
+     [
+      "Warm standby",
+      "RTO vài phút; RPO vài giây",
+      "Trung bình"
+     ],
+     [
+      "Multi-site active/active",
+      "RTO gần 0; RPO gần 0",
+      "Cao nhất"
+     ]
+    ]
+   },
+   "exam": "Chọn chiến lược rẻ nhất đáp ứng cả hai con số. Không bao giờ mặc định chọn cái mạnh nhất."
+  },
+  {
+   "heading": "Pilot light hay warm standby?",
+   "points": [
+    "Pilot light: dữ liệu chạy sống, compute tắt hoặc tối thiểu; phải provision khi failover.",
+    "Warm standby: toàn bộ stack chạy ở quy mô nhỏ; scale up khi failover.",
+    "Warm standby nhận traffic ngay, với công suất giảm.",
+    "Pilot light phụ thuộc vào việc launch capacity ngay trong sự cố.",
+    "Cả hai replicate dữ liệu liên tục để giữ RPO thấp."
+   ],
+   "exam": "Nếu ứng dụng phải trả lời ngay lập tức, kể cả chậm, thì cần warm standby."
+  },
+  {
+   "heading": "AWS Elastic Disaster Recovery (DRS)",
+   "table": {
+    "head": [
+     "Tính năng",
+     "Chi tiết"
+    ],
+    "rows": [
+     [
+      "Continuous replication",
+      "Block-level, RPO vài giây"
+     ],
+     [
+      "Low-cost staging area",
+      "Replication server nhỏ và EBS"
+     ],
+     [
+      "Recovery instances",
+      "Chỉ launch khi drill hoặc thảm hoạ"
+     ],
+     [
+      "Recovery plans",
+      "Các bước có thứ tự, wait, approval, chế độ drill"
+     ],
+     [
+      "Failback",
+      "Quay lại nguồn khi nó phục hồi"
+     ],
+     [
+      "Nguồn",
+      "On-premises, cloud khác, AWS Region và AZ"
+     ]
+    ]
+   },
+   "exam": "RPO vài giây, RTO vài phút, server đủ loại, chi phí thường trực thấp: Elastic Disaster Recovery."
+  },
+  {
+   "heading": "Replicate dữ liệu giữa các Region",
+   "table": {
+    "head": [
+     "Dữ liệu",
+     "Cơ chế",
+     "Failover"
+    ],
+    "rows": [
+     [
+      "Aurora",
+      "Global Database, lag dưới một giây",
+      "Switchover hoặc failover"
+     ],
+     [
+      "DynamoDB",
+      "Global tables, multi-active",
+      "Đã ghi được ở mọi Region"
+     ],
+     [
+      "EBS và server",
+      "Elastic Disaster Recovery",
+      "Launch recovery instance"
+     ],
+     [
+      "S3",
+      "Cross-Region Replication, tuỳ chọn RTC",
+      "Trỏ client sang replica"
+     ],
+     [
+      "Backup",
+      "AWS Backup cross-Region copy",
+      "Restore"
+     ]
+    ]
+   },
+   "exam": "Aurora switchover không mất dữ liệu nhưng cần cả hai Region lành mạnh. Failover chấp nhận mất một ít dữ liệu."
+  },
+  {
+   "heading": "Chuyển traffic: DNS hay anycast?",
+   "table": {
+    "head": [
+     "",
+     "Route 53 failover",
+     "Global Accelerator"
+    ],
+    "rows": [
+     [
+      "Cơ chế",
+      "Câu trả lời DNS thay đổi",
+      "Cùng IP, đích mới"
+     ],
+     [
+      "Điều khiển",
+      "Health check điều khiển failover record",
+      "Hai static anycast IP, endpoint group theo Region"
+     ],
+     [
+      "Tốc độ",
+      "Client theo sau khi TTL hết hạn; một số client cache quá lâu",
+      "Chuyển trong vài giây, không có DNS caching"
+     ],
+     [
+      "Phù hợp",
+      "Chi phí thấp, rất phổ biến",
+      "Client allow-list IP hoặc hard-code IP"
+     ]
+    ]
+   },
+   "exam": "Client allow-list IP hoặc bỏ qua DNS TTL: Global Accelerator."
+  },
+  {
+   "heading": "Application Recovery Controller (ARC)",
+   "table": {
+    "head": [
+     "Khả năng",
+     "Làm gì"
+    ],
+    "rows": [
+     [
+      "Routing controls",
+      "Công tắc bật/tắt traffic có độ tin cậy cao"
+     ],
+     [
+      "Readiness checks",
+      "Xác nhận standby có capacity khớp"
+     ],
+     [
+      "Zonal shift và autoshift",
+      "Dời traffic khỏi AZ bị suy giảm"
+     ],
+     [
+      "Region switch plans",
+      "Điều phối failover multi-Region toàn bộ"
+     ]
+    ]
+   },
+   "exam": "Failover không được phụ thuộc vào Region đang hỏng hay control plane: ARC, thực hiện từ phía lành mạnh."
+  },
+  {
+   "heading": "ARC Region switch plans",
+   "points": [
+    "Workflow gồm các bước, tuần tự hoặc song song, cho mỗi Region được kích hoạt.",
+    "Execution block: scale EC2, ECS, EKS; Aurora hoặc DocumentDB failover; DNS; Lambda.",
+    "Manual approval step cho các điểm kiểm soát bằng người.",
+    "Chạy từ Region được kích hoạt, không phải Region đã hỏng.",
+    "Execution report có timeline và RTO đo được, dành cho auditor."
+   ],
+   "exam": "Runbook, script và phê duyệt của nhiều đội gom vào một plan được validate và có audit: Region switch."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "RTO hàng giờ, chi phí thấp nhất",
+      "Backup and restore"
+     ],
+     [
+      "Phải trả lời ngay với công suất giảm",
+      "Warm standby"
+     ],
+     [
+      "Server, RPO vài giây, chi phí thường trực thấp",
+      "Elastic Disaster Recovery"
+     ],
+     [
+      "Failover không được dựa vào control plane",
+      "ARC routing controls"
+     ],
+     [
+      "Điều phối nhiều bước có phê duyệt",
+      "ARC Region switch plan"
+     ],
+     [
+      "Đối tác allow-list IP cố định",
+      "Global Accelerator"
+     ]
+    ]
+   },
+   "exam": "Định cỡ chiến lược theo các con số, rồi làm failover độc lập với thứ đã hỏng."
+  },
+  {
+   "heading": "Các tình huống đã giải",
+   "points": [
+    "150 server on-premises, RPO giây, RTO dưới 1 giờ, chi phí chờ thấp, phải quay lại data centre: Elastic Disaster Recovery (continuous replication, recovery plan, failback). Backup hằng đêm có RPO một ngày; MGN là công cụ migration không failback; active/active quá tốn.",
+    "Reporting nội bộ chịu down 8 giờ và mất 24 giờ dữ liệu, chi phí thấp nhất: backup and restore với backup hằng ngày sao chép sang Region thứ hai và IaC để dựng lại.",
+    "Booking service phải trả lời trong 5 phút sau lỗi Region, chấp nhận công suất giảm, mất tối đa 1 giây dữ liệu, dùng ECS và Aurora PostgreSQL: warm standby với Aurora Global Database và một ECS service nhỏ ở Region thứ hai, scale up khi failover. Pilot light phải launch compute trước.",
+    "Kỹ sư gặp khó sửa DNS vì API chậm và lỗi trong sự cố; cần cách thủ công đáng tin cậy chuyển traffic: ARC routing controls gắn với Route 53 health check trên failover record.",
+    "Failover sang Region thứ hai gồm 40 bước thủ công qua sáu đội (scale EKS/ECS, Aurora switchover, routing, duyệt của director), auditor cần bằng chứng và RTO đạt được: ARC Region switch plan. Step Functions trong Region chính phụ thuộc vào Region đã hỏng.",
+    "API đối tác được hải quan allow-list IP, một số hệ thống cache DNS hàng giờ, phải failover dưới một phút giữa hai Region: Global Accelerator với endpoint group. Route 53 TTL ngắn bị client cache bỏ qua; IP edge của CloudFront đổi nên không phù hợp để allow-list."
+   ]
+  }
+ ],
+ "flow": {
+  "title": "AWS Elastic Disaster Recovery từ replicate đến failback",
+  "steps": [
+   {
+    "title": "Replicate",
+    "text": "Agent replicate block-level liên tục từ nguồn (on-premises, cloud khác, Region) vào staging area, RPO vài giây.",
+    "icon": "AWS-Elastic-Disaster-Recovery",
+    "zone": "Nguồn"
+   },
+   {
+    "title": "Staging",
+    "text": "Replication server nhỏ và EBS giữ chi phí thường trực thấp; chưa chạy recovery instance.",
+    "icon": "AWS-Elastic-Disaster-Recovery",
+    "zone": "AWS Region đích"
+   },
+   {
+    "title": "Drill",
+    "text": "Launch recovery instance trong chế độ drill để kiểm thử mà không ảnh hưởng replication.",
+    "icon": "AWS-Elastic-Disaster-Recovery",
+    "zone": "AWS Region đích"
+   },
+   {
+    "title": "Recover",
+    "text": "Khi có thảm hoạ, chạy recovery plan (các bước có thứ tự, wait, approval) để launch instance; RTO vài phút.",
+    "icon": "Amazon-Application-Recovery-Controller",
+    "zone": "AWS Region đích"
+   },
+   {
+    "title": "Failback",
+    "text": "Khi nguồn phục hồi, replicate ngược và quay lại nguồn.",
+    "icon": "AWS-Elastic-Disaster-Recovery",
+    "zone": "Nguồn"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một công ty có booking service chạy trên ECS và Aurora PostgreSQL; sau lỗi Region phải tiếp tục trả lời trong 5 phút, kể cả công suất giảm, và mất tối đa 1 giây dữ liệu. Cùng công ty có 150 server on-premises cần RPO vài giây, RTO dưới 1 giờ, chi phí chờ thấp và có thể quay lại data centre. Failover Region của nền tảng hiện là 40 bước thủ công của sáu đội; auditor cần bằng chứng mỗi lần chạy kèm RTO.",
+  "answer": "Booking: warm standby (Aurora Global Database cộng ECS service nhỏ ở Region thứ hai, scale up khi failover). Server on-premises: AWS Elastic Disaster Recovery. Orchestration: ARC Region switch plan, kèm ARC routing controls cho việc chuyển traffic.",
+  "why": "Warm standby trả lời ngay ở quy mô nhỏ và Aurora Global Database cho RPO tính bằng giây; pilot light phải launch compute trước nên chậm hơn, backup/restore mất hàng giờ. Elastic Disaster Recovery cho RPO giây, chi phí thường trực thấp và có failback, còn MGN là công cụ migration và backup hằng đêm có RPO một ngày. Region switch plan gom các bước, phê duyệt, chạy từ Region được kích hoạt và xuất báo cáo RTO; Step Functions đặt ở Region chính sẽ phụ thuộc vào Region đã hỏng."
+ },
+ "traps": [
+  "Không chọn chiến lược mạnh nhất theo mặc định: nếu RTO 8 giờ và RPO 24 giờ thì backup and restore là đúng, warm standby hay active/active chỉ tốn thêm.",
+  "Pilot light có dữ liệu sẵn nhưng compute phải launch; yêu cầu 'trả lời ngay, kể cả công suất giảm' là warm standby.",
+  "Hạ DNS TTL không giải quyết việc cần sửa record trong lúc API control plane đang lỗi; và client cache lâu hay allow-list IP thì cần Global Accelerator.",
+  "Lambda, Step Functions hay runbook console phụ thuộc vào Region hoặc control plane đã hỏng; failover phải chạy từ phía lành mạnh (ARC).",
+  "Aurora switchover không mất dữ liệu nhưng cần cả hai Region lành mạnh; khi Region hỏng thì phải failover và chấp nhận mất một ít dữ liệu."
+ ],
+ "flashcards": [
+  {
+   "q": "Bốn chiến lược DR theo thứ tự tăng dần chi phí?",
+   "a": "Backup and restore, pilot light, warm standby, multi-site active/active."
+  },
+  {
+   "q": "RTO/RPO điển hình của warm standby?",
+   "a": "RTO vài phút, RPO vài giây; chi phí trung bình."
+  },
+  {
+   "q": "Pilot light khác warm standby ở đâu?",
+   "a": "Pilot light: dữ liệu sống, compute tắt/tối thiểu, phải launch khi failover. Warm standby: full stack chạy nhỏ, nhận traffic ngay, scale up khi failover."
+  },
+  {
+   "q": "Server (on-premises, cloud khác, Region) cần RPO giây, RTO phút, chi phí chờ thấp, có failback?",
+   "a": "AWS Elastic Disaster Recovery."
+  },
+  {
+   "q": "Cơ chế replicate Region cho Aurora, DynamoDB, S3, EBS/server, backup?",
+   "a": "Aurora Global Database; DynamoDB global tables; S3 Cross-Region Replication (RTC tuỳ chọn); Elastic Disaster Recovery; AWS Backup cross-Region copy."
+  },
+  {
+   "q": "Aurora switchover và failover khác nhau thế nào?",
+   "a": "Switchover không mất dữ liệu nhưng cần cả hai Region lành mạnh; failover dùng khi Region chính hỏng và chấp nhận mất một ít dữ liệu."
+  },
+  {
+   "q": "Client allow-list IP hoặc cache DNS quá lâu, cần failover trong dưới một phút?",
+   "a": "AWS Global Accelerator: hai static anycast IP, endpoint group theo Region, chuyển trong vài giây, không phụ thuộc DNS."
+  },
+  {
+   "q": "Cần công tắc chuyển traffic thủ công đáng tin cậy, không phụ thuộc control plane trong sự cố?",
+   "a": "ARC routing controls gắn với Route 53 health check trên failover record."
+  },
+  {
+   "q": "ARC Region switch plan dùng khi nào?",
+   "a": "Failover nhiều bước, nhiều đội, có phê duyệt và cần audit evidence; chạy từ Region được kích hoạt và báo cáo RTO."
+  },
+  {
+   "q": "ARC readiness check và zonal shift làm gì?",
+   "a": "Readiness check xác nhận standby có capacity khớp; zonal shift/autoshift dời traffic khỏi AZ bị suy giảm."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Một công ty cần bảo vệ 150 server Windows và Linux on-premises. Yêu cầu RPO vài giây, RTO dưới 1 giờ trên AWS, chi phí site phục hồi thấp nhất cho đến khi cần, và phải quay lại data centre sau đó. Khuyến nghị nào?",
+   "options": [
+    "AWS Backup hằng đêm của các server lên S3",
+    "Replication bằng AWS Transform MGN, launch test khi cần",
+    "Bản sao active/active đầy đủ của mọi server trên AWS",
+    "AWS Elastic Disaster Recovery với continuous replication, recovery plan và failback"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Elastic Disaster Recovery cho RPO giây, chi phí chờ thấp (staging nhỏ) và có failback. Backup hằng đêm RPO một ngày; MGN là công cụ migration không failback về data centre; active/active đáp ứng nhưng đắt nhất."
+  },
+  {
+   "q": "Dịch vụ booking dùng ECS và Aurora PostgreSQL phải trả lời trong vòng 5 phút sau lỗi Region, kể cả công suất giảm, mất tối đa 1 giây dữ liệu. Chi phí quan trọng nhưng tính sẵn sàng quan trọng hơn. Thiết kế nào?",
+   "options": [
+    "Backup and restore với cross-Region snapshot copy",
+    "Warm standby: Aurora Global Database cộng ECS service nhỏ đang chạy ở Region thứ hai, scale up khi failover",
+    "Pilot light: Aurora Global Database, không có ECS task ở Region thứ hai",
+    "Một Region duy nhất trên ba Availability Zone"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Warm standby trả lời ngay ở quy mô nhỏ, Global Database cho RPO giây. Backup and restore mất hàng giờ; pilot light phải launch compute trước; một Region không chịu được lỗi Region."
+  },
+  {
+   "q": "Trong sự cố Region trước đây, kỹ sư gặp khó khi sửa DNS vì các API họ dựa vào chậm và lỗi. Công ty muốn cách thủ công, rất đáng tin cậy để chuyển traffic giữa hai Region. Nên triển khai gì?",
+   "options": [
+    "Lambda function ghi lại các record Route 53",
+    "Runbook chỉnh DNS record trong console",
+    "ARC routing controls gắn với Route 53 health check trên failover record",
+    "Hạ DNS TTL xuống 5 giây"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "ARC routing controls bật/tắt health check qua data plane có độ sẵn sàng cao, không phụ thuộc API chỉnh record. Lambda và console vẫn gọi API đã lỗi; hạ TTL làm lan truyền nhanh hơn nhưng vẫn phải đổi record."
+  },
+  {
+   "q": "API đối tác được hệ thống hải quan allow-list theo địa chỉ IP đích và không thể đổi nhanh; một số hệ thống còn cache DNS hàng giờ. API chạy ở hai Region và phải failover trong dưới một phút. Nên dùng gì?",
+   "options": [
+    "Route 53 latency-based routing",
+    "AWS Global Accelerator với endpoint group ở từng Region",
+    "Route 53 failover routing với TTL 60 giây",
+    "CloudFront distribution với hai origin"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Global Accelerator cấp static anycast IP để allow-list và chuyển endpoint trong vài giây không qua DNS. Các phương án Route 53 dựa vào DNS nên client cache lâu bỏ qua; IP edge của CloudFront không phù hợp để allow-list."
+  },
+  {
+   "q": "Failover nền tảng sang Region thứ hai hiện là 40 bước thủ công qua sáu đội: scale EKS và ECS, Aurora switchover, đổi routing, chờ director duyệt. Auditor muốn bằng chứng mỗi lần chạy, gồm RTO đạt được. Nên triển khai gì?",
+   "options": [
+    "ARC Region switch plan với execution block cho scaling, Aurora switchover, routing và bước manual approval",
+    "Workflow Step Functions chạy ở Region chính",
+    "Runbook trên wiki chung, cập nhật sau mỗi lần test",
+    "Bảng tính theo dõi các bước của từng đội"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Region switch plan điều phối các block, có approval, chạy từ Region đích và báo cáo RTO. Step Functions ở Region chính phụ thuộc Region đã hỏng; wiki và bảng tính vẫn là 40 bước thủ công, không có bằng chứng."
+  }
+ ]
+}

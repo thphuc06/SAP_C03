@@ -1,0 +1,384 @@
+{
+ "id": "17",
+ "domain": 2,
+ "task": "2.1",
+ "title": "Data Perimeters and Workload Identity",
+ "titleVi": "Data perimeter và workload identity",
+ "core": "Data perimeter chỉ cho phép truy cập khi identity đáng tin truy cập resource đáng tin từ network được kỳ vọng. Sau đó cho workload ngoài AWS một con đường vào mà không cần access key.",
+ "services": [
+  "AWS-Organizations",
+  "AWS-Identity-and-Access-Management",
+  "AWS-Verified-Access",
+  "AWS-Client-VPN",
+  "AWS-Private-Certificate-Authority",
+  "Amazon-Simple-Storage-Service",
+  "AWS-Security-Hub",
+  "Amazon-Virtual-Private-Cloud"
+ ],
+ "sections": [
+  {
+   "heading": "Control nào thực thi perimeter nào?",
+   "table": {
+    "head": [
+     "Control",
+     "Gắn vào",
+     "Thực thi"
+    ],
+    "rows": [
+     [
+      "SCP",
+      "Principal của bạn",
+      "Chỉ trusted resources, expected networks"
+     ],
+     [
+      "RCP",
+      "Resource của bạn",
+      "Chỉ trusted identities, expected networks"
+     ],
+     [
+      "VPC endpoint policy",
+      "Đường đi mạng (network path)",
+      "Chỉ trusted identities và resources"
+     ]
+    ]
+   },
+   "exam": "SCP không thể hạn chế người ngoài vì nó chỉ điều chỉnh principal của chính bạn. Đó là việc của RCP."
+  },
+  {
+   "heading": "Các condition key đằng sau perimeter",
+   "table": {
+    "head": [
+     "Key",
+     "Trả lời câu hỏi"
+    ],
+    "rows": [
+     [
+      "aws:PrincipalOrgID",
+      "Caller có phải của mình không?"
+     ],
+     [
+      "aws:ResourceOrgID",
+      "Resource đích có phải của mình không?"
+     ],
+     [
+      "aws:SourceIp, aws:SourceVpc",
+      "Có đến từ network của mình không?"
+     ],
+     [
+      "aws:PrincipalIsAWSService",
+      "AWS đang tự gọi cho chính nó? Miễn trừ (exempt) nó"
+     ],
+     [
+      "aws:ViaAWSService",
+      "Một service đang gọi thay mặt tôi? Miễn trừ nó"
+     ]
+    ]
+   },
+   "exam": "Network condition mà không có service exemption sẽ làm hỏng các service gọi service khác thay bạn."
+  },
+  {
+   "heading": "Resource control policies (RCP)",
+   "points": [
+    "Thiết lập trong Organizations như SCP, nhưng được đánh giá khi truy cập **resource** của bạn.",
+    "Áp dụng cho **mọi caller**, kể cả principal ngoài organisation của bạn.",
+    "Service hỗ trợ gồm S3, STS, KMS, SQS, Secrets Manager.",
+    "Bao phủ resource tương lai mà không phải sửa từng bucket policy hay key policy.",
+    "Không cấp quyền, và không áp dụng cho management account."
+   ],
+   "exam": "Ngăn người ngoài chạm vào bất kỳ bucket nào, kể cả bucket team tạo ngày mai: RCP."
+  },
+  {
+   "heading": "Kiểm chứng perimeter còn vững",
+   "points": [
+    "**External access analyser** báo mọi thứ được chia sẻ vượt ra zone of trust.",
+    "**Archive rules** đánh dấu việc chia sẻ được kỳ vọng, ví dụ với một partner đã biết.",
+    "**Custom policy checks** chặn external access mới trước khi deploy.",
+    "Findings chảy vào **Security Hub** để triage tập trung."
+   ],
+   "exam": "Perimeter policies ngăn chặn. External access findings chứng minh việc ngăn chặn đang hoạt động."
+  },
+  {
+   "heading": "Truy cập app riêng: Client VPN hay Verified Access?",
+   "table": {
+    "head": [
+     "",
+     "Client VPN",
+     "AWS Verified Access"
+    ],
+    "rows": [
+     [
+      "Mô hình",
+      "Join vào network",
+      "Truy cập từng application"
+     ],
+     [
+      "Quyền mạng",
+      "User đáp xuống trong VPC; reach theo routes và groups",
+      "Không cấp network access"
+     ],
+     [
+      "Policy",
+      "Rộng sau khi kết nối",
+      "Policy theo từng app, viết bằng Cedar"
+     ],
+     [
+      "Kiểm tra",
+      "Một lần, lúc kết nối",
+      "Identity và device posture, đánh giá mỗi request"
+     ]
+    ]
+   },
+   "exam": "Truy cập theo từng app, có device posture, không dùng VPN = Verified Access."
+  },
+  {
+   "heading": "Các thành phần của Verified Access",
+   "table": {
+    "head": [
+     "Thành phần",
+     "Làm gì"
+    ],
+    "rows": [
+     [
+      "Trust providers",
+      "Identity: IAM Identity Center hoặc OIDC. Device: ví dụ CrowdStrike, Jamf"
+     ],
+     [
+      "Groups và policies",
+      "Cedar rules trên identity và device claims"
+     ],
+     [
+      "HTTP endpoints",
+      "Web app sau load balancer hoặc network interface"
+     ],
+     [
+      "TCP endpoints",
+      "RDS, NLB, network interface hoặc CIDR, cho SSH, RDP, database"
+     ],
+     [
+      "Connectivity Client",
+      "Bắt buộc trên thiết bị với TCP endpoints"
+     ]
+    ]
+   },
+   "exam": "Từ tháng 2/2025 Verified Access hỗ trợ TCP ngoài web, nên SSH và truy cập database nằm trong phạm vi."
+  },
+  {
+   "heading": "IAM Roles Anywhere",
+   "body": "Server ngoài AWS nên chứng minh mình là ai bằng thứ nó đã có, không phải access key ai đó dán vào.",
+   "points": [
+    "**Trust anchor**: certificate authority của bạn, AWS Private CA hoặc CA riêng.",
+    "**Profile**: những role nào được assume, kèm session policy tuỳ chọn.",
+    "**Credential helper** ký bằng private key và trả về credential tạm.",
+    "Role trust có thể khớp thuộc tính certificate như subject hoặc issuer.",
+    "Thu hồi bằng certificate revocation lists được import."
+   ],
+   "exam": "Workload đã có X.509 certificate từ PKI của bạn: Roles Anywhere."
+  },
+  {
+   "heading": "Certificate hay token?",
+   "table": {
+    "head": [
+     "",
+     "IAM Roles Anywhere",
+     "OIDC web identity federation"
+    ],
+    "rows": [
+     [
+      "Workload giữ",
+      "Certificate",
+      "Token"
+     ],
+     [
+      "Ví dụ",
+      "On-premises server với corporate PKI; thiết bị có X.509",
+      "Job ở cloud khác có OIDC token; CI như GitHub Actions"
+     ],
+     [
+      "Trust",
+      "Trust anchor là CA của bạn",
+      "IAM OIDC identity provider"
+     ],
+     [
+      "Cơ chế",
+      "Credential helper trên host",
+      "AssumeRoleWithWebIdentity"
+     ]
+    ]
+   },
+   "exam": "Khớp cơ chế với thứ workload đã có: certificate, hoặc OIDC token."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Khi đề nói",
+     "Nó đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Credentials used from outside our network",
+      "SCP with SourceIp or SourceVpc, service exemptions"
+     ],
+     [
+      "No outsider may reach any of our buckets",
+      "RCP with aws:PrincipalOrgID"
+     ],
+     [
+      "Traffic through the endpoint, our things only",
+      "VPC endpoint policy"
+     ],
+     [
+      "Contractors, one app, device posture, no VPN",
+      "Verified Access"
+     ],
+     [
+      "On-premises servers with certificates",
+      "IAM Roles Anywhere"
+     ],
+     [
+      "Workload in another cloud with OIDC tokens",
+      "Web identity federation"
+     ]
+    ]
+   },
+   "exam": "Gọi tên perimeter trước: identity, resource hay network. Control sẽ theo sau."
+  },
+  {
+   "heading": "Cần mang theo từ module này",
+   "points": [
+    "Trusted identities, trusted resources, expected networks: cả ba.",
+    "SCP cho principal của bạn, RCP cho resource của bạn, endpoint policy cho đường đi.",
+    "Miễn trừ các lời gọi service trong network condition, nếu không perimeter làm hỏng mọi thứ.",
+    "Verified Access cho truy cập từng app có device posture, web hoặc TCP.",
+    "Certificate = Roles Anywhere; OIDC token = web identity."
+   ],
+   "exam": "Gọi tên perimeter đã thất bại, rồi chọn loại policy gắn vào phía đó."
+  }
+ ],
+ "example": {
+  "scenario": "Access key của một developer bị lộ và được dùng từ internet. Workload của công ty chỉ gọi AWS từ VPC và dải IP công ty. Ngoài ra có 900 S3 bucket ở 60 account, và review thấy hai bucket policy từng cấp quyền đọc cho một account ngoài lạ. Security muốn bảo đảm không identity nào ngoài organisation truy cập được bất kỳ bucket nào, dù bucket policy tương lai ghi gì. Cuối cùng, VPC xử lý dữ liệu (không có internet) đi tới S3 qua gateway endpoint và chỉ được chạm bucket của organisation.",
+  "answer": "SCP deny khi request không đến từ VPC/IP của công ty (miễn trừ aws:PrincipalIsAWSService và aws:ViaAWSService); RCP cho S3 deny trừ khi aws:PrincipalOrgID khớp (miễn trừ service principal); VPC endpoint policy lọc theo aws:PrincipalOrgID và aws:ResourceOrgID.",
+  "why": "Credential của chính bạn dùng sai chỗ là identity perimeter + network condition, gắn vào principal của bạn = SCP; RCP theo organisation sẽ cho qua vì key thuộc principal của organisation. Người ngoài vào resource của bạn bất kể resource policy = RCP (deny PutBucketPolicy chặn cả policy hợp lệ; analyser chỉ phát hiện, Config remediation có độ trễ). Trên đường đi mạng, chỉ endpoint policy hiểu được identity và bucket; NACL, security group, Block Public Access không lọc theo bucket của kẻ tấn công."
+ },
+ "traps": [
+  "SCP chỉ điều chỉnh principal của chính bạn; muốn chặn người ngoài vào resource của bạn phải dùng RCP.",
+  "aws:PrincipalOrgID RCP không chặn được key bị lộ của chính principal trong organisation; đó là việc của network condition (SourceIp/SourceVpc) trong SCP.",
+  "Network condition mà quên miễn trừ aws:PrincipalIsAWSService và aws:ViaAWSService sẽ làm hỏng các service gọi service thay bạn.",
+  "RCP và SCP không áp dụng cho management account, và không tự cấp quyền.",
+  "Verified Access dành cho người truy cập ứng dụng riêng, không phải workload gọi AWS API; Cognito identity pool dành cho user app, không phải server.",
+  "Rotate access key bằng Secrets Manager vẫn là key dài hạn, và đọc secret cũng cần credential."
+ ],
+ "flashcards": [
+  {
+   "q": "Ba thành phần của data perimeter?",
+   "a": "Trusted identities, trusted resources, expected networks."
+  },
+  {
+   "q": "SCP, RCP, VPC endpoint policy: mỗi cái gắn vào đâu?",
+   "a": "SCP: principal của bạn. RCP: resource của bạn. Endpoint policy: network path (đường đi)."
+  },
+  {
+   "q": "Chặn mọi identity ngoài organisation vào mọi S3 bucket, kể cả bucket tương lai?",
+   "a": "RCP với aws:PrincipalOrgID (miễn trừ AWS service principal)."
+  },
+  {
+   "q": "Access key bị lộ dùng từ internet; muốn vô hiệu ngoài VPC/IP công ty ở mọi account?",
+   "a": "SCP với aws:SourceIp / aws:SourceVpc, có miễn trừ aws:PrincipalIsAWSService và aws:ViaAWSService."
+  },
+  {
+   "q": "Hai condition key miễn trừ lời gọi của service trong network perimeter?",
+   "a": "aws:PrincipalIsAWSService và aws:ViaAWSService."
+  },
+  {
+   "q": "Những service nào RCP hỗ trợ?",
+   "a": "S3, STS, KMS, SQS, Secrets Manager (cùng một số service khác)."
+  },
+  {
+   "q": "Client VPN khác Verified Access thế nào?",
+   "a": "Client VPN đưa user vào network (kiểm tra một lần, quyền rộng); Verified Access cấp truy cập từng app, policy Cedar, kiểm tra identity + device mỗi request, không cấp network access."
+  },
+  {
+   "q": "Verified Access có hỗ trợ SSH/RDP/database không?",
+   "a": "Có, từ 2/2025 qua TCP endpoints (RDS, NLB, ENI, CIDR); cần Connectivity Client trên thiết bị."
+  },
+  {
+   "q": "Server on-premises có X.509 certificate từ corporate CA, muốn bỏ access key mà không đổi code?",
+   "a": "IAM Roles Anywhere (trust anchor = CA của bạn, credential helper trên host)."
+  },
+  {
+   "q": "Job ở cloud khác có OIDC token tự động, không có CA, không muốn key dài hạn?",
+   "a": "IAM OIDC identity provider + AssumeRoleWithWebIdentity."
+  },
+  {
+   "q": "Lọc traffic qua S3 gateway endpoint theo cả identity lẫn bucket?",
+   "a": "VPC endpoint policy với aws:PrincipalOrgID và aws:ResourceOrgID."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Access key của một developer bị lộ và dùng từ internet. Workload công ty chỉ gọi AWS từ các VPC và dải IP công ty. Security muốn credential như vậy vô dụng ngoài các network đó, ở mọi account, mà không làm hỏng các AWS service gọi service khác thay công ty. Nên làm gì?",
+   "options": [
+    "Amazon GuardDuty với tự động thu hồi key bị ảnh hưởng",
+    "Bucket policy trên từng bucket chỉ cho phép dải IP công ty",
+    "RCP deny khi aws:PrincipalOrgID không phải organisation của công ty",
+    "SCP deny request không từ VPC hoặc dải IP công ty, miễn trừ aws:PrincipalIsAWSService và aws:ViaAWSService"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Credential của chính bạn dùng sai chỗ: network condition trong SCP, mọi API, mọi account, có miễn trừ cho service-to-service. GuardDuty phản ứng sau khi phát hiện. Bucket policy chỉ S3, từng bucket và làm hỏng lời gọi service. RCP theo organisation cho qua vì key thuộc principal của organisation."
+  },
+  {
+   "q": "Có 900 S3 bucket ở 60 account, team tạo bucket mới mỗi tuần. Hai bucket policy từng cấp quyền đọc cho account ngoài lạ. Security muốn bảo đảm không identity nào ngoài organisation truy cập được bất kỳ bucket nào, bất kể bucket policy tương lai ghi gì. Nên triển khai gì?",
+   "options": [
+    "SCP deny s3:PutBucketPolicy cho mọi principal",
+    "RCP cho S3 deny trừ khi aws:PrincipalOrgID khớp organisation, miễn trừ AWS service principal",
+    "External access analyser với cảnh báo cho finding mới",
+    "AWS Config rule tự gỡ bucket policy không tuân thủ"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "RCP ghi đè mọi bucket policy hiện tại và tương lai đối với danh tính ngoài. Deny PutBucketPolicy chặn cả policy hợp lệ và không sửa cái đã có. Analyser chỉ phát hiện, không bảo đảm. Config remediation để lại khoảng trễ giữa thay đổi và sửa."
+  },
+  {
+   "q": "Server billing on-premises gọi S3 và SQS bằng access key IAM user trong file cấu hình. Mỗi server đã có X.509 certificate do corporate CA của công ty cấp. Công ty muốn bỏ key dài hạn mà không đổi code ứng dụng. Khuyến nghị nào?",
+   "options": [
+    "Cognito identity pool cấp credential cho server",
+    "Xoay access key mỗi 30 ngày bằng Secrets Manager",
+    "AWS Verified Access đặt trước S3 và SQS",
+    "IAM Roles Anywhere với corporate CA làm trust anchor và credential helper trên mỗi server"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Certificate đã có từ CA của bạn: Roles Anywhere, credential helper cấp credential tạm cho SDK. Cognito identity pool dành cho user ứng dụng, không phải server. Xoay key vẫn là key dài hạn. Verified Access dành cho người truy cập app riêng, không phải workload gọi AWS API."
+  },
+  {
+   "q": "Kiểm toán viên bên ngoài cần truy cập web app nội bộ về compliance và một database reporting trên Amazon RDS, đều trong private subnet. Truy cập phải theo từng ứng dụng, yêu cầu laptop được quản lý và khoẻ mạnh, và không cho kiểm toán viên bất kỳ network access nào vào VPC. Nên làm gì?",
+   "options": [
+    "AWS Client VPN với authorization rules cho hai subnet",
+    "Public ALB với Cognito authentication",
+    "AWS Verified Access với identity và device trust provider, HTTP endpoint cho app và RDS endpoint cho database",
+    "Bastion host ở public subnet với SSH tunnelling"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Theo từng app, device posture, không network access, có database = Verified Access với TCP (RDS) endpoint. Client VPN cấp network access vào cả subnet. ALB công khai chỉ cho web, bị phơi ra và không kiểm tra thiết bị. Bastion cho network access và không có device check."
+  },
+  {
+   "q": "VPC xử lý dữ liệu không có internet, đi tới S3 qua gateway endpoint. Security muốn traffic qua endpoint chỉ chạm bucket thuộc organisation và chỉ bởi identity của organisation, để credential ngoài bị đánh cắp không dùng được để copy dữ liệu ra. Cấu hình gì?",
+   "options": [
+    "VPC endpoint policy cho S3 actions chỉ khi aws:PrincipalOrgID và aws:ResourceOrgID khớp organisation",
+    "Network ACL chỉ cho phép S3 prefix list",
+    "S3 Block Public Access ở mọi account",
+    "Security group chỉ cho phép outbound HTTPS"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Endpoint policy là control ở tầng mạng duy nhất hiểu identity và bucket. NACL với prefix list vẫn cho tới mọi bucket S3. Block Public Access bảo vệ bucket của bạn, không chặn traffic tới bucket của kẻ tấn công. Security group chỉ ở mức port."
+  }
+ ]
+}

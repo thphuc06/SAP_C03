@@ -1,0 +1,380 @@
+{
+ "id": "20",
+ "domain": 2,
+ "task": "2.3",
+ "title": "Organisations, Guardrails, SCPs and RCPs",
+ "titleVi": "AWS Organizations, guardrail, SCP và RCP",
+ "core": "Account là ranh giới mạnh nhất của AWS. OU gom account theo policy cần áp dụng, và guardrail đi theo OU.",
+ "services": [
+  "AWS-Organizations",
+  "AWS-Control-Tower",
+  "AWS-Identity-and-Access-Management",
+  "AWS-Config",
+  "AWS-CloudFormation",
+  "AWS-Backup",
+  "Amazon-Simple-Storage-Service",
+  "AWS-Key-Management-Service"
+ ],
+ "sections": [
+  {
+   "heading": "Cấu trúc OU điển hình",
+   "body": "Gom account theo **policy mà account cần**, không theo sơ đồ tổ chức công ty. Guardrail gắn vào OU nên account mới vào OU nào sẽ tự nhận guardrail của OU đó.",
+   "table": {
+    "head": [
+     "OU",
+     "Chứa gì",
+     "Guardrail emphasis"
+    ],
+    "rows": [
+     [
+      "Security",
+      "Log archive, security tooling",
+      "Locked down; few humans"
+     ],
+     [
+      "Infrastructure",
+      "Networking, shared services",
+      "Network changes controlled"
+     ],
+     [
+      "Workloads",
+      "Prod và non-prod sub-OUs",
+      "Prod stricter than non-prod"
+     ],
+     [
+      "Sandbox",
+      "Experiments, không có production data",
+      "Budgets, no connectivity"
+     ],
+     [
+      "Suspended",
+      "Accounts đang đóng",
+      "Deny almost everything"
+     ]
+    ]
+   },
+   "exam": "Group by the policies an account needs, not by the organisation chart."
+  },
+  {
+   "heading": "Các loại policy của Organizations",
+   "table": {
+    "head": [
+     "Policy",
+     "Giới hạn cái gì",
+     "Ví dụ"
+    ],
+    "rows": [
+     [
+      "SCP",
+      "Quyền tối đa của principals của bạn",
+      "Không cho rời organisation"
+     ],
+     [
+      "RCP",
+      "Truy cập tối đa vào resources của bạn",
+      "Bắt buộc TLS cho mọi caller"
+     ],
+     [
+      "Declarative policy",
+      "Cấu hình service, bền vững",
+      "Chặn public AMI sharing"
+     ],
+     [
+      "Backup, tag policy",
+      "Backup plans, chuẩn tag",
+      "Daily backup cho resource có tag"
+     ],
+     [
+      "AI opt-out, Bedrock policy",
+      "Cách AI service dùng dữ liệu và cài đặt",
+      "Opt out khỏi việc dùng content"
+     ]
+    ]
+   },
+   "exam": "Permissions là SCP và RCP. Cài đặt (settings) của một service là declarative policy."
+  },
+  {
+   "heading": "SCP hay RCP?",
+   "body": "Câu hỏi quyết định: **ai bị giới hạn**: principals của mình (SCP) hay bất kỳ ai truy cập resources của mình (RCP).",
+   "table": {
+    "head": [
+     "",
+     "SCP",
+     "RCP"
+    ],
+    "rows": [
+     [
+      "Ý nghĩa",
+      "What our principals may do",
+      "What may be done to our resources"
+     ],
+     [
+      "Áp dụng cho",
+      "IAM users và roles trong member accounts",
+      "Resources trong member accounts"
+     ],
+     [
+      "Phạm vi",
+      "Đi theo principals của mình đến bất cứ đâu",
+      "Giới hạn mọi caller, kể cả bên ngoài"
+     ],
+     [
+      "Hạn chế",
+      "Không giới hạn được principal bên ngoài",
+      "Chỉ một số service hỗ trợ (S3, KMS, STS...)"
+     ],
+     [
+      "Dùng cho",
+      "Region limits, bảo vệ security tooling",
+      "Enforce TLS, keep outsiders out"
+     ]
+    ]
+   },
+   "points": [
+    "Cả hai chỉ **giới hạn**, không cấp quyền (không grant gì).",
+    "Cả hai ==không ảnh hưởng management account== và service-linked roles."
+   ]
+  },
+  {
+   "heading": "SCP được đánh giá thế nào",
+   "points": [
+    "Cần một **allow ở mọi cấp**: root, từng OU và account.",
+    "**Deny ở bất kỳ cấp nào thắng**, cấp con không gỡ được.",
+    "Từ tháng 9/2025 SCP hỗ trợ đầy đủ IAM language: conditions, NotResource, resource ARNs.",
+    "Ngoại lệ bằng condition, ví dụ aws:PrincipalArn cho break-glass role.",
+    "Management account không bao giờ bị giới hạn, nên không chạy workload ở đó."
+   ],
+   "exam": "Nếu gỡ FullAWSAccess ở một OU làm chặn mọi thứ bên dưới, đó là quy tắc allow-at-every-level."
+  },
+  {
+   "heading": "Control Tower: ba kiểu control",
+   "table": {
+    "head": [
+     "Behaviour",
+     "Triển khai bằng",
+     "Tác động"
+    ],
+    "rows": [
+     [
+      "Preventive",
+      "SCPs, RCPs, declarative policies",
+      "Chặn hành động"
+     ],
+     [
+      "Detective",
+      "AWS Config rules",
+      "Báo cáo sau khi xảy ra"
+     ],
+     [
+      "Proactive",
+      "CloudFormation hooks",
+      "Fail stack trước khi tạo resource"
+     ]
+    ]
+   },
+   "exam": "Trước khi provision, kèm lý do rõ cho người deploy: proactive. Sau khi xảy ra: detective."
+  },
+  {
+   "heading": "Landing zone và Account Factory",
+   "points": [
+    "Landing zone 4.0 (11/2025): tích hợp Config, CloudTrail, roles và Backup là tuỳ chọn.",
+    "Không còn bắt buộc OU cố định; có thể setup chỉ có controls.",
+    "**Account Factory** vend account vào một OU kèm baseline và controls.",
+    "**Account Factory for Terraform (AFT)** khi yêu cầu tạo account nằm trong Terraform pipeline.",
+    "**Customizations for Control Tower** thêm StackSets và SCP riêng cho từng OU."
+   ],
+   "exam": "Account được tạo tự động, đúng OU, có guardrails và baseline: Account Factory."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "New accounts với baseline, từ pipeline",
+      "Account Factory, hoặc AFT với Terraform"
+     ],
+     [
+      "Staff của mình không bao giờ được làm X, trừ break-glass",
+      "SCP deny kèm principal exception"
+     ],
+     [
+      "Mọi caller, kể cả partner, phải Y",
+      "RCP"
+     ],
+     [
+      "Service setting phải giữ nguyên khi API thay đổi",
+      "Declarative policy"
+     ],
+     [
+      "Fail deployment trước khi tạo resource",
+      "Proactive control"
+     ],
+     [
+      "SCP không chặn được management account",
+      "Move workloads out"
+     ]
+    ]
+   },
+   "exam": "Hỏi: hành động của ai bị giới hạn: principals của mình, bất kỳ ai trên resources của mình, hay chính service."
+  }
+ ],
+ "flow": {
+  "title": "Vend account có guardrail từ pipeline",
+  "steps": [
+   {
+    "title": "Pull request tạo account",
+    "text": "Yêu cầu account nằm trong Terraform repo và được review như PR.",
+    "icon": "AWS-Command-Line-Interface",
+    "zone": "Pipeline"
+   },
+   {
+    "title": "Account Factory for Terraform",
+    "text": "AFT gọi Control Tower để vend account.",
+    "icon": "AWS-Control-Tower",
+    "zone": "Management"
+   },
+   {
+    "title": "Vào đúng OU",
+    "text": "Account được đặt vào OU, nhận SCP, RCP và controls của OU đó.",
+    "icon": "AWS-Organizations",
+    "zone": "Organization"
+   },
+   {
+    "title": "Baseline và customisations",
+    "text": "Logging baseline cùng StackSets/SCP riêng được áp dụng tự động.",
+    "icon": "AWS-CloudFormation",
+    "zone": "Member account"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một công ty chia sẻ S3 bucket và SQS queue trong các member account với nhiều AWS account của đối tác. Security muốn mọi request tới các resource này đều phải dùng TLS, dù đến từ principal của công ty hay đối tác, và không muốn sửa policy của từng bucket/queue.",
+  "answer": "Một RCP gắn ở organisation/OU, deny request tới S3 và SQS khi aws:SecureTransport là false.",
+  "why": "RCP áp dụng cho mọi caller tới resources của mình, kể cả đối tác, và quản lý tập trung. SCP chỉ ràng buộc principals của công ty nên request từ đối tác không bị ảnh hưởng. AWS Config rule chỉ detective và vẫn phải sửa từng policy. VPC endpoint policy chỉ bao phủ traffic qua endpoint của chính mình."
+ },
+ "traps": [
+  "SCP và RCP chỉ giới hạn, không cấp quyền; vẫn cần IAM/resource policy allow.",
+  "SCP và RCP không áp dụng cho management account (và service-linked roles): attach trực tiếp vào management account cũng không giúp, phải chuyển workloads ra member accounts.",
+  "SCP không giới hạn principal bên ngoài organisation; muốn chặn mọi caller phải dùng RCP.",
+  "Permissions boundary hay IAM policy từng account không phải guardrail vững: admin tạo role mới không có boundary hoặc gỡ policy.",
+  "SCP deny theo danh sách API hiện tại có thể bị API mới lách; muốn giữ service setting bền vững dùng declarative policy.",
+  "Detective (Config) báo sau khi tạo; muốn fail trước khi tạo kèm lý do trong deployment cần proactive (CloudFormation hooks)."
+ ],
+ "flashcards": [
+  {
+   "q": "SCP hay RCP khi cần buộc mọi request tới S3 bucket (kể cả từ partner) dùng TLS?",
+   "a": "RCP, vì áp dụng cho mọi caller tới resources của mình; SCP chỉ ràng buộc principals của mình."
+  },
+  {
+   "q": "SCP giới hạn gì, RCP giới hạn gì?",
+   "a": "SCP: quyền tối đa của principals của bạn. RCP: truy cập tối đa vào resources của bạn."
+  },
+  {
+   "q": "SCP/RCP có ảnh hưởng management account không?",
+   "a": "Không, cả hai không ảnh hưởng management account và service-linked roles; không chạy workload ở management account."
+  },
+  {
+   "q": "Quy tắc đánh giá SCP qua các cấp?",
+   "a": "Cần allow ở mọi cấp (root, mỗi OU, account); deny ở bất kỳ cấp nào thắng và cấp con không undo được."
+  },
+  {
+   "q": "Cách tạo ngoại lệ break-glass role trong SCP deny?",
+   "a": "Dùng condition aws:PrincipalArn để loại trừ role đó."
+  },
+  {
+   "q": "Declarative policy dùng khi nào?",
+   "a": "Khi cần service setting luôn được enforce bất kể API nào được gọi hay API mới xuất hiện (ví dụ chặn public AMI sharing, bắt IMDSv2)."
+  },
+  {
+   "q": "Ba kiểu Control Tower control và cách triển khai?",
+   "a": "Preventive: SCP/RCP/declarative; Detective: AWS Config rules; Proactive: CloudFormation hooks."
+  },
+  {
+   "q": "Control nào fail CloudFormation stack trước khi tạo resource?",
+   "a": "Proactive control (CloudFormation hooks)."
+  },
+  {
+   "q": "Tạo account tự động vào đúng OU với baseline và guardrails?",
+   "a": "Control Tower Account Factory; dùng Account Factory for Terraform (AFT) nếu request nằm trong Terraform pipeline."
+  },
+  {
+   "q": "Customizations for Control Tower thêm gì?",
+   "a": "StackSets và SCP riêng cho từng OU."
+  },
+  {
+   "q": "Nên gom OU theo tiêu chí nào?",
+   "a": "Theo policy mà account cần, không theo sơ đồ tổ chức."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Một công ty tạo khoảng 20 account AWS mới mỗi tháng. Platform engineers quản lý hạ tầng bằng Terraform và muốn yêu cầu tạo account được review như pull request. Mỗi account mới phải vào đúng OU với logging baseline, guardrails và customisations chuẩn một cách tự động. Nên đề xuất gì?",
+   "options": [
+    "CloudFormation StackSets triển khai sang từng account sau khi tạo thủ công",
+    "AWS Control Tower với Account Factory for Terraform, đặt account vào OU cùng controls",
+    "Một Lambda function gọi Organizations CreateAccount API",
+    "Một account dùng chung cho mỗi team, với IAM roles cho từng project"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Account vending + Terraform pull request = AFT. StackSets sau khi tạo thủ công có bước thủ công và không đặt OU/controls. Lambda CreateAccount chỉ tạo account, baseline và controls phải tự xây. Account dùng chung phá ranh giới account."
+  },
+  {
+   "q": "Công ty muốn đảm bảo không account nào trong Sandbox OU chia sẻ AMI hoặc EBS snapshot công khai và EC2 instance mới phải dùng IMDSv2. Control phải tiếp tục hiệu lực nếu EC2 thêm API mới có thể đổi các setting này, và account administrator không được override. Dùng gì?",
+   "options": [
+    "SCP deny các sharing và metadata API action hiện tại",
+    "IAM permissions boundaries trên mọi role trong Sandbox accounts",
+    "AWS Config rules với automatic remediation",
+    "Declarative policy cho EC2 gắn vào Sandbox OU"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Declarative policy đặt thẳng cấu hình service bất kể API nào được gọi. SCP chỉ phủ API hiện tại; permissions boundary theo từng role và admin tạo role không boundary; Config remediation là detective, có khoảng hở."
+  },
+  {
+   "q": "Security yêu cầu không ai trong member account, kể cả account administrator, được dừng CloudTrail, rời organisation hoặc dùng Region ngoài EU, trừ một break-glass role được miễn hạn chế Region. Triển khai thế nào?",
+   "options": [
+    "IAM policies trong mỗi account deny các action đó",
+    "SCPs gắn vào root deny các action, với Region deny loại trừ break-glass role qua aws:PrincipalArn",
+    "RCP deny các action trên mọi resource",
+    "Permissions boundaries trên mọi administrator role"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Đây là hành động của principals của mình, kể cả admin, kèm ngoại lệ có tên: SCP với aws:PrincipalArn. IAM policy admin gỡ được; RCP giới hạn truy cập resource, còn rời organisation và dùng Region là hành động của principal; boundary bị né bằng role mới."
+  },
+  {
+   "q": "Một SCP deny mọi Region ngoài EU được gắn ở organisation root và hoạt động đúng trong member accounts. Audit thấy EC2 instances chạy ở Region US trong management account. Nên khuyến nghị gì?",
+   "options": [
+    "Gắn SCP trực tiếp vào management account",
+    "Thêm RCP có cùng giới hạn Region",
+    "Tạo lại SCP thành declarative policy",
+    "Chuyển workloads vào member accounts và chỉ dùng management account để quản trị organisation"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Guardrail của Organizations không bao giờ áp dụng cho management account dù gắn thế nào; RCP cũng vậy. Declarative policy không diễn đạt được giới hạn Region và không giải quyết nguyên nhân gốc."
+  },
+  {
+   "q": "Các team deploy bằng CloudFormation. Security muốn resource property không tuân thủ (database không mã hoá, public load balancer ở production) bị từ chối trước khi tạo, và developers phải thấy control nào fail ngay trong deployment. Nên bật control nào của Control Tower?",
+   "options": [
+    "Detective controls dựa trên AWS Config rules",
+    "Preventive controls triển khai bằng SCPs",
+    "Security Hub CSPM standards với findings gửi cho developers",
+    "Proactive controls triển khai bằng CloudFormation hooks"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Proactive kiểm tra property trước khi tạo và fail stack nêu rõ control. Detective và Security Hub chỉ báo sau khi tạo; SCP thấy ít resource property và trả lỗi denial chung chung."
+  }
+ ]
+}

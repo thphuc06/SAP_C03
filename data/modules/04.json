@@ -1,0 +1,444 @@
+{
+ "id": "04",
+ "domain": 1,
+ "task": "1.1",
+ "title": "Service Mesh and Ingress Design",
+ "titleVi": "Thiết kế service mesh và ingress",
+ "core": "Traffic north-south (từ ngoài vào) cần một cửa trước (front door). Traffic east-west giữa các service cần discovery, retry và trust. Quyết định đầu tiên: front door hay giữa các service?",
+ "services": [
+  "Elastic-Load-Balancing",
+  "Amazon-API-Gateway",
+  "Amazon-VPC-Lattice",
+  "AWS-Transit-Gateway",
+  "AWS-PrivateLink",
+  "Amazon-Elastic-Container-Service",
+  "Amazon-Elastic-Kubernetes-Service",
+  "AWS-Resource-Access-Manager"
+ ],
+ "sections": [
+  {
+   "heading": "Ý cốt lõi: north-south và east-west",
+   "body": "**North-south** là traffic từ client vào hệ thống: cần một front door. **East-west** là traffic giữa các service bên trong: cần discovery, retry, encryption, trust và metrics. Một service mesh cho mọi lời gọi giữa service các thứ đó mà không đổi code. Hãy xác định đề đang hỏi front door hay giữa các service trước, một nửa phương án sẽ biến mất."
+  },
+  {
+   "heading": "Các dịch vụ và hướng traffic",
+   "table": {
+    "head": [
+     "Service",
+     "Hướng",
+     "Mạnh nhất ở"
+    ],
+    "rows": [
+     [
+      "Application Load Balancer",
+      "North-south",
+      "HTTP routing, auth, WAF"
+     ],
+     [
+      "Network Load Balancer",
+      "North-south",
+      "TCP và UDP, static IP, PrivateLink"
+     ],
+     [
+      "Amazon API Gateway",
+      "North-south",
+      "API key, quota, transform"
+     ],
+     [
+      "AWS Load Balancer Controller",
+      "North-south",
+      "ALB và NLB cho Kubernetes"
+     ],
+     [
+      "ECS Service Connect",
+      "East-west",
+      "Service discovery và retry cho ECS"
+     ],
+     [
+      "Amazon VPC Lattice",
+      "East-west",
+      "Mọi loại compute, qua VPC và account"
+     ]
+    ]
+   },
+   "exam": "AWS App Mesh không có trong danh sách này. Nó đã bị discontinued vào 30/9/2026: không chọn App Mesh."
+  },
+  {
+   "heading": "ALB hay NLB?",
+   "table": {
+    "head": [
+     "",
+     "Chọn ALB khi",
+     "Chọn NLB khi"
+    ],
+    "rows": [
+     [
+      "Tầng",
+      "Quyết định ở Layer 7",
+      "Hiệu năng ở Layer 4"
+     ],
+     [
+      "Giao thức",
+      "HTTP/HTTPS: route theo path, host, header",
+      "TCP, UDP hoặc TLS passthrough"
+     ],
+     [
+      "Địa chỉ",
+      "IP thay đổi",
+      "Static IP hoặc Elastic IP mỗi AZ"
+     ],
+     [
+      "Auth / bảo vệ",
+      "OIDC hoặc Cognito; AWS WAF trên listener",
+      "Giữ nguyên client source IP"
+     ],
+     [
+      "Target / dùng cho",
+      "Lambda làm target",
+      "Front end cho PrivateLink service"
+     ]
+    ]
+   },
+   "exam": "IP cố định cho partner allow-list, giao thức không phải HTTP, hoặc PrivateLink: tất cả đều có nghĩa là NLB."
+  },
+  {
+   "heading": "API Gateway: REST API hay HTTP API?",
+   "table": {
+    "head": [
+     "",
+     "Chọn REST API khi",
+     "Chọn HTTP API khi"
+    ],
+    "rows": [
+     [
+      "Trọng tâm",
+      "Quản lý API đầy đủ",
+      "Chi phí và latency thấp hơn"
+     ],
+     [
+      "Quota / auth",
+      "API key và usage plan theo client",
+      "JWT authorizer native"
+     ],
+     [
+      "Bảo vệ",
+      "AWS WAF và resource policy",
+      "Không có các tính năng API không cần"
+     ],
+     [
+      "Tính năng",
+      "Caching và request validation",
+      "Private integration qua Cloud Map; automatic deployments"
+     ],
+     [
+      "Endpoint",
+      "Private hoặc edge-optimised",
+      "Regional"
+     ]
+    ]
+   },
+   "exam": "Quota theo client, WAF, caching hoặc private endpoint loại HTTP API. Ngoài các trường hợp đó, HTTP API rẻ hơn."
+  },
+  {
+   "heading": "Kubernetes ingress trên EKS",
+   "points": [
+    "**AWS Load Balancer Controller** theo dõi cluster và tự tạo load balancer.",
+    "Ingress resource thành ALB; Service kiểu LoadBalancer thành NLB.",
+    "IP target mode gửi traffic thẳng tới pod IP. Bắt buộc với Fargate pods.",
+    "IngressGroup cho nhiều Ingress resource dùng chung một ALB.",
+    "EKS Auto Mode chạy sẵn khả năng này cho bạn."
+   ],
+   "exam": "Mặc định mỗi Ingress một ALB và sẽ đắt. IngressGroup chia sẻ một ALB giữa các team."
+  },
+  {
+   "heading": "East-west: ECS Service Connect hay VPC Lattice?",
+   "table": {
+    "head": [
+     "",
+     "Chọn Service Connect khi",
+     "Chọn VPC Lattice khi"
+    ],
+    "rows": [
+     [
+      "Compute",
+      "Chỉ các ECS service gọi nhau",
+      "Mọi compute: EC2, ECS, EKS, Lambda, IP"
+     ],
+     [
+      "Phạm vi",
+      "Trong một Region/account (namespace chia sẻ được qua RAM)",
+      "Qua VPC và account, không cần peering"
+     ],
+     [
+      "Cơ chế",
+      "Tự thêm proxy vào mỗi task",
+      "Không sidecar nào phải chạy hay nâng cấp"
+     ],
+     [
+      "Tính năng",
+      "Retry, outlier detection, metrics miễn phí",
+      "IAM auth policy trên từng request"
+     ]
+    ]
+   },
+   "exam": "Compute hỗn hợp, vượt VPC, hoặc cần IAM authorisation từng request = Lattice. Chỉ ECS = Service Connect."
+  },
+  {
+   "heading": "Các thành phần của VPC Lattice",
+   "table": {
+    "head": [
+     "Thành phần",
+     "Là gì"
+    ],
+    "rows": [
+     [
+      "Service network",
+      "Ranh giới logic mà VPC và service tham gia"
+     ],
+     [
+      "Service",
+      "Endpoint có tên với listener và routing rule"
+     ],
+     [
+      "Target group",
+      "Target EC2, IP, Lambda, ALB, ECS hoặc Kubernetes"
+     ],
+     [
+      "Auth policy",
+      "IAM policy trên network, service hoặc cả hai"
+     ],
+     [
+      "Resource configuration",
+      "Truy cập TCP tới tài nguyên như database RDS"
+     ],
+     [
+      "RAM share",
+      "Cách account khác tham gia network hoặc dùng service"
+     ]
+    ]
+   },
+   "exam": "Service tham gia service network; VPC liên kết (associate) với nó. Hai bên không cần route tới nhau."
+  },
+  {
+   "heading": "VPC Lattice hay Transit Gateway?",
+   "table": {
+    "head": [
+     "",
+     "Transit Gateway",
+     "VPC Lattice"
+    ],
+    "rows": [
+     [
+      "Kết nối",
+      "Kết nối network",
+      "Kết nối service"
+     ],
+     [
+      "Phạm vi lộ ra",
+      "Route cả dải CIDR",
+      "Chỉ lộ các service có tên"
+     ],
+     [
+      "Địa chỉ",
+      "Cần CIDR không chồng lấn",
+      "CIDR chồng lấn vẫn ổn"
+     ],
+     [
+      "Giao thức",
+      "Mọi port, mọi protocol",
+      "HTTP, HTTPS, gRPC; TCP qua resource"
+     ],
+     [
+      "Kiểm soát",
+      "Security group và NACL lọc",
+      "IAM quyết định ai gọi gì"
+     ]
+    ]
+   },
+   "exam": "Network reachability là Transit Gateway. Truy cập service-to-service có danh tính là Lattice."
+  },
+  {
+   "heading": "Lattice ngoài HTTP: resource configuration",
+   "points": [
+    "Resource configuration lộ một tài nguyên **TCP** cho VPC và account khác.",
+    "Định danh tài nguyên bằng RDS ARN, IP, domain name hoặc dải CIDR.",
+    "**Resource gateway**: các network interface trong VPC của bên cung cấp, nhận traffic.",
+    "Chia sẻ qua RAM; truy cập qua service network hoặc resource endpoint.",
+    "Chỉ TCP, và chặn transitive sharing để consumer không chia sẻ lại."
+   ],
+   "exam": "Database ở account khác, không có load balancer phía trước, CIDR chồng lấn: Lattice resource configuration."
+  },
+  {
+   "heading": "Đọc đề: cụm từ nào ám chỉ gì",
+   "table": {
+    "head": [
+     "Đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Partners allow-list our IP addresses",
+      "NLB với Elastic IP"
+     ],
+     [
+      "Different quota for each API client",
+      "REST API usage plans"
+     ],
+     [
+      "App Mesh in the answer",
+      "Một dịch vụ đã discontinued"
+     ],
+     [
+      "ECS only, discovery and retries",
+      "ECS Service Connect"
+     ],
+     [
+      "Across accounts, overlapping CIDRs",
+      "VPC Lattice"
+     ],
+     [
+      "Database in another account, privately",
+      "Lattice resource configuration"
+     ]
+    ]
+   },
+   "exam": "Front door hay giữa các service? Quyết định điều đó trước."
+  },
+  {
+   "heading": "Cần nhớ sau module này",
+   "points": [
+    "NLB cho IP cố định, non-HTTP và PrivateLink. ALB cho routing, auth và WAF.",
+    "REST API cho usage plan, WAF, caching và private endpoint. Còn lại dùng HTTP API.",
+    "App Mesh đã discontinued từ 30/9/2026.",
+    "Service Connect cho ECS với nhau. Lattice cho mọi compute qua VPC và account.",
+    "Lattice resource configuration tới database và các tài nguyên TCP khác."
+   ],
+   "exam": "Đảo phạm vi: tài liệu C02 coi VPC Lattice là ngoài phạm vi. Ở C03 nó được nêu trong skill 1.1.7."
+  }
+ ],
+ "example": {
+  "scenario": "Công ty vừa mua lại một hãng vận tải khu vực. VPC của cả hai bên đều dùng 10.0.0.0/16 và năm nay không thể đánh địa chỉ lại. Billing service của công ty chạy Lambda cần gọi inventory API của hãng kia chạy trên EKS. Chỉ role của billing được gọi API này và không có gì khác ở cả hai network được phép truy cập.",
+  "answer": "VPC Lattice service network với auth policy chỉ cho phép role của billing.",
+  "why": "CIDR chồng lấn loại VPC peering và Transit Gateway (không route được và lại lộ cả network). PrivateLink + NLB xử lý được chồng lấn nhưng không thể authorise từng lời gọi theo một IAM role cụ thể. Lattice không quan tâm CIDR, chỉ lộ đúng một service và IAM quyết định ai gọi."
+ },
+ "traps": [
+  "ALB/CloudFront có IP thay đổi: partner cần allow-list IP thì phải là NLB với Elastic IP (và giao thức TCP riêng cũng loại mọi phương án HTTP).",
+  "HTTP API rẻ hơn nhưng không có usage plan, WAF, caching hay private endpoint. Thêm CloudFront chỉ giải quyết WAF chứ không giải quyết quota.",
+  "Service Connect chỉ dành cho ECS. Nếu workload chạy trên EKS, Lambda hoặc nhiều account thì cần Lattice. Ngược lại một account, một Region, chỉ ECS thì Lattice là phí không cần thiết.",
+  "Transit Gateway nối network chứ không authorise theo IAM; không route được CIDR chồng lấn.",
+  "App Mesh và AWS Batch/App Runner (xem module 03) không còn trong phạm vi: nếu thấy App Mesh trong đáp án thì loại."
+ ],
+ "flashcards": [
+  {
+   "q": "North-south hay east-west: ALB/NLB/API Gateway và Service Connect/Lattice?",
+   "a": "ALB, NLB, API Gateway: north-south (front door). Service Connect, VPC Lattice: east-west (giữa các service)."
+  },
+  {
+   "q": "Khi nào chọn NLB thay vì ALB?",
+   "a": "TCP/UDP/TLS passthrough, static IP/Elastic IP mỗi AZ (partner allow-list), giữ client source IP, hoặc front end cho PrivateLink."
+  },
+  {
+   "q": "ALB có gì mà NLB không có?",
+   "a": "Routing Layer 7 (path/host/header), OIDC/Cognito auth, AWS WAF trên listener, Lambda làm target."
+  },
+  {
+   "q": "API Gateway: khi nào bắt buộc REST API thay vì HTTP API?",
+   "a": "Cần API key + usage plan theo client, AWS WAF, caching, request validation, hoặc private endpoint. Còn lại HTTP API rẻ hơn và có JWT authorizer native."
+  },
+  {
+   "q": "Làm sao nhiều Ingress trên EKS dùng chung một ALB?",
+   "a": "IngressGroup của AWS Load Balancer Controller (mặc định mỗi Ingress một ALB). Pod trên Fargate cần IP target mode."
+  },
+  {
+   "q": "ECS Service Connect hay VPC Lattice?",
+   "a": "Service Connect khi chỉ ECS với nhau (proxy tự thêm, retry, metrics). Lattice khi compute hỗn hợp, nhiều VPC/account, cần IAM auth từng request, không sidecar."
+  },
+  {
+   "q": "VPC Lattice hay Transit Gateway?",
+   "a": "TGW nối network (CIDR không chồng lấn, mọi protocol, SG/NACL). Lattice nối service (CIDR chồng lấn ổn, IAM auth, HTTP/HTTPS/gRPC)."
+  },
+  {
+   "q": "Làm sao chia sẻ một RDS database riêng tư sang account khác với CIDR chồng lấn, ít vận hành nhất?",
+   "a": "VPC Lattice resource configuration (theo RDS ARN) + resource gateway, chia sẻ qua AWS RAM. Không cần NLB hay script cập nhật IP khi failover."
+  },
+  {
+   "q": "Resource configuration của Lattice hỗ trợ giao thức nào và định danh bằng gì?",
+   "a": "Chỉ TCP; định danh bằng RDS ARN, IP, domain name hoặc dải CIDR."
+  },
+  {
+   "q": "Trạng thái của AWS App Mesh?",
+   "a": "Đã discontinued vào 30/9/2026; không chọn trong đề."
+  },
+  {
+   "q": "Thành phần nào của Lattice mang IAM policy?",
+   "a": "Auth policy: gắn ở service network, service hoặc cả hai."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Một công ty cung cấp dịch vụ trạng thái lô hàng cho đối tác qua giao thức TCP độc quyền. Nhiều firewall của đối tác chỉ cho phép outbound tới các IP đã allow-list, và service cần thấy IP nguồn thật của đối tác để kiểm toán. Dùng front end nào?",
+   "options": [
+    "Application Load Balancer với AWS WAF",
+    "API Gateway Regional REST API",
+    "Network Load Balancer với một Elastic IP trong mỗi AZ",
+    "Amazon CloudFront đặt trước Application Load Balancer"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Giao thức TCP riêng loại mọi phương án HTTP (ALB, API Gateway, CloudFront). NLB truyền TCP thô, có IP cố định cho allow-list và giữ client source IP."
+  },
+  {
+   "q": "Công ty publish rate-quote API cho 200 công ty đối tác, mỗi đối tác có quota hàng tháng và throttle mỗi giây riêng; bảo mật yêu cầu AWS WAF phía trước. Backend là các Lambda function. Giải pháp nào đáp ứng?",
+   "options": [
+    "HTTP API với JWT authorizer cho từng đối tác",
+    "REST API với API key và usage plan cho mỗi đối tác, AWS WAF gắn với stage",
+    "Application Load Balancer với Lambda target và AWS WAF",
+    "HTTP API đặt sau CloudFront, WAF trên distribution"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Quota và throttle theo client là usage plan, chỉ có trên REST API; WAF gắn vào stage. HTTP API không có usage plan (JWT chỉ xác thực), ALB không có khái niệm quota theo client, và CloudFront chỉ giải quyết WAF chứ không có quota."
+  },
+  {
+   "q": "Các microservice EKS từng chạy trên AWS App Mesh (đã discontinued), nằm ở 3 AWS account và một số gọi Lambda. Bảo mật muốn mọi lời gọi service-to-service được authorise bằng IAM; platform team không muốn sidecar proxy phải bảo trì. Nên thay App Mesh bằng gì?",
+   "options": [
+    "Cài Istio tự quản trên từng cluster",
+    "ECS Service Connect với namespace Cloud Map chia sẻ",
+    "VPC Lattice service network chia sẻ qua AWS RAM, auth policy trên từng service",
+    "Transit Gateway nối ba VPC, security group giữa các service"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Lattice hỗ trợ target EKS và Lambda, nhiều account, IAM auth policy và không sidecar. Istio tự quản toàn sidecar và bạn phải vận hành. Service Connect chỉ cho ECS. Transit Gateway chỉ là network reachability, security group không authorise theo IAM."
+  },
+  {
+   "q": "25 ECS service trong một account và một Region, mỗi service có một internal ALB riêng để service khác gọi tới. Công ty muốn service discovery, retry tự động và metrics theo service, đồng thời bỏ các internal load balancer, với vận hành và chi phí ÍT nhất. Chọn gì?",
+   "options": [
+    "AWS Cloud Map DNS-based discovery không proxy",
+    "ECS Service Connect trong một namespace",
+    "Giữ load balancer và thêm AWS X-Ray",
+    "VPC Lattice service network, đăng ký từng ECS service"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Tất cả là ECS trong một account/Region, nên Service Connect cho discovery, retry và metrics CloudWatch miễn phí mà không cần load balancer. Cloud Map DNS không có retry/metrics và client thấy DNS cũ khi scale-in. Giữ ALB trái yêu cầu. Lattice hoạt động nhưng thêm phí theo service/request cho phạm vi không cần."
+  },
+  {
+   "q": "Analytics job trên EKS ở account analytics cần query Amazon RDS for PostgreSQL ở account data. CIDR của hai VPC chồng lấn, VPC peering không được phép. Database không có load balancer phía trước và IP đổi khi failover. Giải pháp nào cho truy cập riêng tư với ÍT vận hành nhất?",
+   "options": [
+    "NLB trỏ tới IP của database, expose bằng PrivateLink, cộng Lambda cập nhật target khi failover",
+    "Transit Gateway giữa hai account",
+    "VPC Lattice resource configuration theo ARN của database, resource gateway, chia sẻ qua AWS RAM",
+    "Bật public access cho database và giới hạn bằng security group"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Resource configuration định danh database bằng ARN nên failover được xử lý và chia sẻ riêng tư qua RAM. NLB+PrivateLink chạy được nhưng script failover chính là phần vận hành mà đề muốn tránh. Transit Gateway không route được CIDR chồng lấn. Public database vi phạm yêu cầu riêng tư."
+  }
+ ]
+}

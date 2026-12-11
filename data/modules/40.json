@@ -1,0 +1,375 @@
+{
+ "id": "40",
+ "domain": 5,
+ "task": "5.1",
+ "title": "Infrastructure as Code",
+ "titleVi": "Hạ tầng dưới dạng code (IaC)",
+ "core": "Chọn cách viết declarative hay imperative, giữ secret ra khỏi template, bảo vệ tài nguyên phải tồn tại, và deploy cùng một stack tới nhiều account và Region.",
+ "services": [
+  "AWS-CloudFormation",
+  "AWS-Cloud-Development-Kit",
+  "AWS-Secrets-Manager",
+  "AWS-Systems-Manager",
+  "AWS-Organizations",
+  "Amazon-RDS",
+  "Amazon-Aurora"
+ ],
+ "sections": [
+  {
+   "heading": "Declarative hay imperative?",
+   "body": "Quyết định tiebreaker: **CDK viết theo kiểu imperative nhưng deploy theo kiểu declarative**, vì nó synthesise ra CloudFormation.",
+   "table": {
+    "head": [
+     "",
+     "Declarative (CloudFormation)",
+     "Imperative (AWS CDK)"
+    ],
+    "rows": [
+     [
+      "Cách viết",
+      "Mô tả trạng thái cuối bằng YAML/JSON",
+      "Viết code (TypeScript, Python, Java...) để dựng hạ tầng"
+     ],
+     [
+      "Ai tính thay đổi",
+      "Engine tự tính",
+      "Synthesise ra CloudFormation, rồi CloudFormation tính"
+     ],
+     [
+      "Điểm mạnh",
+      "Change sets xem trước từng update; dễ review",
+      "Loop, type, test, construct tái sử dụng"
+     ],
+     [
+      "Điểm yếu",
+      "Khó trừu tượng hoá",
+      "SDK script đơn thuần thì không giữ state"
+     ]
+    ]
+   },
+   "exam": "Đề nhắc loops, types, unit tests, thư viện component chung nhưng vẫn muốn review CloudFormation đã deploy: AWS CDK."
+  },
+  {
+   "heading": "Các cấp construct của CDK",
+   "table": {
+    "head": [
+     "Level",
+     "Là gì",
+     "Ví dụ"
+    ],
+    "rows": [
+     [
+      "L1",
+      "Tương ứng 1-1 với một CloudFormation resource",
+      "CfnBucket"
+     ],
+     [
+      "L2",
+      "Có default hợp lý và helper method",
+      "Bucket với grantRead()"
+     ],
+     [
+      "L3 (patterns)",
+      "Nhiều resource nối sẵn với nhau",
+      "Fargate service đứng sau ALB"
+     ],
+     [
+      "Construct của bạn",
+      "Đóng gói chuẩn công ty một lần",
+      "Bucket tuân thủ có logging"
+     ]
+    ]
+   },
+   "exam": "Chuẩn công ty được phát hành thành construct library và mọi team tái sử dụng."
+  },
+  {
+   "heading": "Vận hành CloudFormation an toàn",
+   "points": [
+    "**Change sets** xem trước create, modify và replacement.",
+    "**Drift detection** tìm thay đổi làm ngoài IaC.",
+    "**Drift-aware change sets** hoàn nguyên drift và có preview (từ tháng 11/2025).",
+    "**IaC generator** và **resource import** đưa tài nguyên đã có vào quản lý.",
+    "**Rollback** đưa stack về trạng thái tốt gần nhất khi lỗi."
+   ],
+   "exam": "Change set hiện Replacement cho một database là cảnh báo nghiêm trọng, không phải chi tiết nhỏ."
+  },
+  {
+   "heading": "Bảo vệ tài nguyên phải tồn tại",
+   "table": {
+    "head": [
+     "Control",
+     "Ngăn điều gì"
+    ],
+    "rows": [
+     [
+      "DeletionPolicy: Retain hoặc Snapshot",
+      "Mất dữ liệu khi resource bị bỏ khỏi stack"
+     ],
+     [
+      "UpdateReplacePolicy",
+      "Mất dữ liệu khi một update thay thế (replace) resource"
+     ],
+     [
+      "Stack policy",
+      "Update lên resource được bảo vệ, trừ khi được override"
+     ],
+     [
+      "Termination protection",
+      "Xoá cả stack do nhầm"
+     ]
+    ]
+   },
+   "exam": "Database production: Snapshot hoặc Retain trên cả hai policy, cộng stack policy."
+  },
+  {
+   "heading": "Secret trong code hạ tầng",
+   "table": {
+    "head": [
+     "Cách làm",
+     "Đánh giá"
+    ],
+    "rows": [
+     [
+      "Password trong template hoặc parameter file",
+      "Không bao giờ: nằm trong source control"
+     ],
+     [
+      "NoEcho parameter",
+      "Ẩn trên console, nhưng vẫn truyền vào dạng plain text"
+     ],
+     [
+      "Dynamic reference tới Secrets Manager",
+      "Resolve lúc deploy, không lưu lại"
+     ],
+     [
+      "Dynamic reference SSM SecureString",
+      "Cho property được hỗ trợ và giá trị đơn giản"
+     ],
+     [
+      "RDS ManageMasterUserPassword",
+      "Database tự sinh và tự rotate secret của nó"
+     ]
+    ]
+   },
+   "exam": "Không ai được thấy password database: để RDS/Aurora quản lý master password trong Secrets Manager."
+  },
+  {
+   "heading": "StackSets: hai permission model",
+   "body": "Chọn model theo việc có dùng Organizations để tự động hoá theo OU hay không.",
+   "table": {
+    "head": [
+     "",
+     "Self-managed",
+     "Service-managed"
+    ],
+    "rows": [
+     [
+      "Role",
+      "Bạn tự tạo administration và execution role ở mỗi account",
+      "Organizations tạo tự động"
+     ],
+     [
+      "Đích",
+      "Liệt kê account tường minh",
+      "Target theo OU, không cần list account"
+     ],
+     [
+      "Organizations",
+      "Chạy không cần Organizations",
+      "Cần Organizations; hỗ trợ delegated administrator"
+     ],
+     [
+      "Account mới",
+      "Thêm tay",
+      "Auto-deployment tới account mới"
+     ]
+    ]
+   },
+   "exam": "Mọi account trong một OU, kể cả account mới, không thao tác thủ công: service-managed StackSets với auto-deployment."
+  },
+  {
+   "heading": "Đọc đề: từ khoá → công cụ",
+   "table": {
+    "head": [
+     "Khi đề nói",
+     "Đang test"
+    ],
+    "rows": [
+     [
+      "Loops, types, reusable components",
+      "AWS CDK"
+     ],
+     [
+      "Password không ai được thấy hay lưu",
+      "ManageMasterUserPassword, dynamic references"
+     ],
+     [
+      "Mọi account trong OU, gồm account mới",
+      "Service-managed StackSets, auto-deployment"
+     ],
+     [
+      "Thay đổi trên console cần được hoàn nguyên",
+      "Drift-aware change sets"
+     ],
+     [
+      "Đưa resource sẵn có vào IaC, không tạo lại",
+      "IaC generator và resource import"
+     ],
+     [
+      "Database phải sống sót khi template sai",
+      "Deletion/UpdateReplace policy, stack policy"
+     ]
+    ]
+   },
+   "exam": "Code hoá hạ tầng, giữ secret ngoài template, bảo vệ dữ liệu, và mở rộng theo OU."
+  },
+  {
+   "heading": "Scenario: CDK và secret",
+   "points": [
+    "40 template CloudFormation copy-paste cho các depot, muốn loop, type check, unit test, thư viện chung nhưng security vẫn review CloudFormation: **CDK với shared construct library**, review template đã synthesise. Thêm nested stack không có loop/type/test; SDK script không có state/change set/rollback.",
+    "Template tạo Aurora, master password truyền bằng NoEcho từ file; auditor yêu cầu không ai/không file nào giữ password và phải tự rotate: đặt **ManageMasterUserPassword** để Aurora sinh và rotate password trong Secrets Manager. Mã hoá file bằng KMS, hard-code hay Parameter Store String thường đều vẫn có người/file giữ secret."
+   ]
+  },
+  {
+   "heading": "Scenario: StackSets, drift và import",
+   "points": [
+    "Baseline IAM role + CloudWatch alarm + SNS topic cho mọi account trong Workloads OU, 4 Region, mỗi tuần có account mới, account rời OU thì gỡ: **StackSet service-managed target OU, bật automatic deployment, 4 Region**. Self-managed list phải thêm tay; pipeline/CDK chạy riêng từng account phải sửa liên tục.",
+    "Security group sửa tay trên console và listener bị xoá tay, muốn lần deploy sau khôi phục đúng template kèm preview: **drift-aware change set** (so sánh template với trạng thái thật). Change set chuẩn với template không đổi sẽ không thấy khác biệt nên không làm gì.",
+    "200 resource tạo tay (S3, IAM role, Glue job) phải vào CloudFormation, không được xoá hay tạo lại: dùng **IaC generator** sinh template rồi **resource import** vào stack."
+   ]
+  },
+  {
+   "heading": "Scenario: database bị replace khi update",
+   "body": "Một developer đổi tên property trong template khiến CloudFormation replace RDS production và mất dữ liệu. Giải pháp: **Snapshot cho cả DeletionPolicy và UpdateReplacePolicy**, **stack policy** chặn replacement database, và **review change set** trước khi execute.",
+   "points": [
+    "Termination protection chỉ chặn xoá stack, không chặn replace trong update.",
+    "CloudWatch alarm báo sau khi mất dữ liệu.",
+    "Đưa database ra khỏi CloudFormation là bỏ lợi ích IaC."
+   ],
+   "exam": "Replacement khi update bị chặn bởi stack policy và được UpdateReplacePolicy bắt (giữ snapshot)."
+  }
+ ],
+ "example": {
+  "scenario": "Một công ty có tài khoản Workloads OU với nhiều account. Mỗi tuần có thêm account mới và nhóm bảo mật muốn mọi account đều có sẵn baseline gồm IAM roles, CloudWatch alarms và SNS topic ở 4 Region, account rời OU thì baseline bị gỡ. Không muốn ai phải thao tác thủ công.",
+  "answer": "CloudFormation StackSet với service-managed permissions, target OU, bật automatic deployment, chọn 4 Region.",
+  "why": "Service-managed StackSet theo dõi thành viên OU: account mới được deploy tự động, account rời bị gỡ. Self-managed với list account ID cần cập nhật tay; pipeline từng account hay CDK do từng owner chạy thì không đồng nhất và dễ bị bỏ qua."
+ },
+ "traps": [
+  "NoEcho chỉ ẩn giá trị trên console; password vẫn được cung cấp dạng plain text. Không thay cho dynamic reference hay ManageMasterUserPassword.",
+  "Termination protection chặn xoá stack, KHÔNG chặn việc một update replace resource.",
+  "Change set chuẩn so sánh template với template; chỉ drift-aware change set so với trạng thái thực để hoàn nguyên sửa tay.",
+  "SDK script không có state, không change set, không rollback: không phải IaC thực thụ.",
+  "Self-managed StackSets phải thêm account mới bằng tay; chỉ service-managed có auto-deployment theo OU."
+ ],
+ "flashcards": [
+  {
+   "q": "CDK là imperative hay declarative?",
+   "a": "Imperative khi viết, declarative khi deploy vì nó synthesise ra CloudFormation."
+  },
+  {
+   "q": "Construct L1, L2, L3 khác nhau thế nào?",
+   "a": "L1 = CloudFormation resource 1-1 (CfnBucket); L2 = default và helper (grantRead); L3 = pattern nhiều resource nối sẵn."
+  },
+  {
+   "q": "Dấu hiệu nguy hiểm trong change set?",
+   "a": "Replacement của resource có state như database."
+  },
+  {
+   "q": "DeletionPolicy và UpdateReplacePolicy khác nhau?",
+   "a": "DeletionPolicy cho trường hợp resource bị bỏ/xoá khỏi stack; UpdateReplacePolicy cho trường hợp update thay thế resource."
+  },
+  {
+   "q": "Stack policy dùng để làm gì?",
+   "a": "Chặn update lên resource được bảo vệ (ví dụ replace database), trừ khi được override."
+  },
+  {
+   "q": "Cách để không ai thấy password database trong IaC?",
+   "a": "ManageMasterUserPassword: RDS/Aurora tự sinh và rotate secret trong Secrets Manager."
+  },
+  {
+   "q": "NoEcho có an toàn cho secret không?",
+   "a": "Không: chỉ ẩn trên console, giá trị vẫn truyền dạng plain text."
+  },
+  {
+   "q": "Hoàn nguyên thay đổi console cho resource của stack, có preview?",
+   "a": "Drift-aware change set."
+  },
+  {
+   "q": "Đưa resource tạo tay vào CloudFormation mà không tạo lại?",
+   "a": "IaC generator tạo template, rồi resource import vào stack."
+  },
+  {
+   "q": "StackSets: deploy cho mọi account trong OU kể cả account mới?",
+   "a": "Service-managed permission model với automatic deployment (cần Organizations)."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Đội platform duy trì 40 template CloudFormation gần giống nhau cho các depot, sửa bằng copy-paste. Họ muốn loop, type checking, unit test và thư viện component chung. Reviewer bảo mật vẫn muốn review CloudFormation đã deploy. Đề xuất nào đúng?",
+   "options": [
+    "Giữ template YAML và thêm nested stack",
+    "Viết Python script gọi trực tiếp AWS SDK",
+    "Dùng AWS CDK với shared construct library, review các template đã synthesise",
+    "Tạo resource trên console và ghi tài liệu lại"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "CDK cho loop, type, test và construct dùng chung, và vẫn tạo ra CloudFormation để review. Nested stack không có loop/type/test; SDK script không có state, change set, rollback; console không phải IaC."
+  },
+  {
+   "q": "Template CloudFormation tạo Aurora cluster, master password truyền bằng NoEcho parameter từ một file trong pipeline. Auditor yêu cầu không người hay file nào giữ password và nó phải tự động rotate. Cần thay đổi gì?",
+   "options": [
+    "Mã hoá file parameter bằng KMS",
+    "Hard-code password trong template và hạn chế truy cập repository",
+    "Lưu password dạng Parameter Store String thường",
+    "Đặt ManageMasterUserPassword để Aurora tự sinh và rotate password trong Secrets Manager"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Chỉ managed master password khiến không ai/file nào nắm secret và có rotation tự động. Các lựa chọn khác vẫn để một file hoặc con người đặt password, và không rotate."
+  },
+  {
+   "q": "Mọi account trong Workloads OU cần một bộ IAM role, CloudWatch alarm và SNS topic chuẩn ở 4 Region. Account mới được thêm hằng tuần và phải nhận baseline tự động; account rời OU phải bị gỡ. Nên triển khai gì?",
+   "options": [
+    "Self-managed StackSet với danh sách account ID",
+    "Pipeline deploy stack lần lượt vào từng account",
+    "CloudFormation StackSet service-managed target vào OU, bật automatic deployment, 4 Region",
+    "CDK app để từng chủ account tự chạy"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Service-managed StackSet theo OU, auto-deploy cho account mới và gỡ khi account rời OU. Các phương án còn lại cần cập nhật thủ công hoặc không nhất quán."
+  },
+  {
+   "q": "Trong sự cố, kỹ sư sửa tay security group production trên console và xoá tay một load balancer listener; cả hai thuộc một CloudFormation stack. Đội muốn lần deploy tới khôi phục cấu hình theo template, có xem trước thay đổi. Dùng gì?",
+   "options": [
+    "Xoá và tạo lại stack",
+    "Change set chuẩn với template không thay đổi",
+    "Drift-aware change set, xem preview rồi execute",
+    "Sửa lại cả hai resource thủ công trên console"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Drift-aware change set so sánh template với trạng thái thật, khôi phục và tạo lại resource, có preview. Change set chuẩn chỉ so template cũ/mới nên không thấy khác biệt; tạo lại stack gây gián đoạn."
+  },
+  {
+   "q": "Một developer đổi tên property trong template khiến CloudFormation replace RDS database production và mất dữ liệu. Đội muốn đảm bảo thay đổi stack không bao giờ âm thầm phá database hay dữ liệu của nó. Chọn hai hành động đúng.",
+   "options": [
+    "Chỉ bật termination protection",
+    "Đặt DeletionPolicy và UpdateReplacePolicy là Snapshot",
+    "Thêm stack policy từ chối replacement của database, và review change set trước khi execute",
+    "Thêm CloudWatch alarm cho số kết nối database",
+    "Đưa database ra khỏi CloudFormation hoàn toàn"
+   ],
+   "answer": [
+    1,
+    2
+   ],
+   "explain": "Snapshot trên cả hai policy giữ dữ liệu; stack policy chặn replacement; review change set phát hiện Replacement từ sớm. Termination protection chỉ chặn xoá stack, alarm chỉ báo sau khi mất, và bỏ database khỏi IaC là từ bỏ lợi ích IaC."
+  }
+ ]
+}

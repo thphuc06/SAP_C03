@@ -1,0 +1,506 @@
+{
+ "id": "07",
+ "domain": 1,
+ "task": "1.2",
+ "title": "AI Architecture: RAG and Inference",
+ "titleVi": "Kiến trúc AI: RAG và hosting mô hình (inference)",
+ "core": "RAG không thay đổi model, nó thay đổi những gì model nhìn thấy tại thời điểm trả lời. Bài toán về kiến thức (facts đổi liên tục, cần trích nguồn) thì dùng RAG; câu hỏi về hosting model thì so payload và thời gian xử lý với giới hạn của từng lựa chọn SageMaker AI.",
+ "services": [
+  "Amazon-Bedrock",
+  "Amazon-OpenSearch-Service",
+  "Amazon-Simple-Storage-Service",
+  "Amazon-Aurora",
+  "Amazon-Neptune",
+  "Amazon-SageMaker-AI",
+  "Amazon-Redshift"
+ ],
+ "sections": [
+  {
+   "heading": "RAG hay customise model?",
+   "body": "Câu hỏi đầu tiên luôn là: vấn đề là **kiến thức** hay **hành vi**? RAG đưa tài liệu của bạn vào lúc model trả lời, nên không cần train lại. Việc customise/train model nằm ngoài phạm vi thi.",
+   "table": {
+    "head": [
+     "",
+     "Chọn RAG khi (vấn đề là kiến thức)",
+     "Cân nhắc customise khi (vấn đề là hành vi)"
+    ],
+    "rows": [
+     [
+      "Bản chất",
+      "Facts model chưa từng được train",
+      "Giọng văn, định dạng output cụ thể"
+     ],
+     [
+      "Dữ liệu",
+      "Nội dung đổi thường xuyên",
+      "Có sẵn ví dụ đã gán nhãn"
+     ],
+     [
+      "Yêu cầu",
+      "Phải trích nguồn; quyền truy cập phụ thuộc người hỏi",
+      "Một tác vụ hẹp, làm nhất quán"
+     ]
+    ]
+   },
+   "exam": "Facts thay đổi + cần citation = RAG. Customise model là sai công cụ cho kiến thức đổi hàng tuần."
+  },
+  {
+   "heading": "Pipeline RAG: 6 bước",
+   "body": "Kỹ năng 1.2.4 nói về chiến lược ingestion và retrieval. Phần lớn câu hỏi xoay quanh **chunking, nơi lưu trữ vector, và filtering** chứ không phải bản thân model.",
+   "points": [
+    "**Connect**: S3, SharePoint, Confluence... đồng bộ (sync) vào knowledge base.",
+    "**Parse**: parser mặc định, một foundation model, hoặc Bedrock Data Automation.",
+    "**Chunk**: cắt tài liệu thành các đoạn có thể truy xuất.",
+    "**Embed**: embeddings model biến mỗi chunk thành vector.",
+    "**Store**: vector index lưu vector + metadata.",
+    "**Retrieve**: tìm, filter, rerank, rồi generate câu trả lời kèm citation."
+   ],
+   "exam": "Câu hỏi RAG hiếm khi hỏi về model; chúng hỏi dữ liệu được cắt, lưu, lọc và bảo vệ thế nào."
+  },
+  {
+   "heading": "Managed hay Custom knowledge base?",
+   "body": "Theo slide, **Managed Knowledge Base** đã GA từ tháng 6/2026: AWS vận hành toàn bộ pipeline. Custom cho bạn tự chọn từng mảnh.",
+   "table": {
+    "head": [
+     "",
+     "Managed Knowledge Base",
+     "Custom Knowledge Base"
+    ],
+    "rows": [
+     [
+      "Ai vận hành",
+      "AWS: ingestion, vectors, storage, retrieval",
+      "Bạn chọn từng thành phần"
+     ],
+     [
+      "Điểm nổi bật",
+      "6 connectors (gồm SharePoint, S3); agentic retrieval cho câu hỏi nhiều bước",
+      "Chọn vector store, parsing, chunking; GraphRAG với Neptune Analytics; dùng lại vector DB sẵn có"
+     ],
+     [
+      "Khi nào chọn",
+      "Ít vận hành nhất, không yêu cầu vector store cụ thể",
+      "Có yêu cầu vector store/chunking cụ thể"
+     ]
+    ]
+   },
+   "exam": "Least operational overhead và không có yêu cầu vector store: Managed. Có tên vector store hoặc nhu cầu chunking: Custom."
+  },
+  {
+   "heading": "Vector store cho Custom knowledge base",
+   "table": {
+    "head": [
+     "Store",
+     "Chọn khi"
+    ],
+    "rows": [
+     [
+      "OpenSearch Serverless",
+      "Mặc định; hybrid search; bắt buộc với nguồn SharePoint, Confluence, Salesforce"
+     ],
+     [
+      "Aurora PostgreSQL (pgvector)",
+      "Vector nằm cạnh dữ liệu quan hệ bạn đang chạy"
+     ],
+     [
+      "Neptune Analytics",
+      "GraphRAG: câu trả lời phụ thuộc quan hệ giữa các thực thể"
+     ],
+     [
+      "Amazon S3 Vectors",
+      "Rất lớn, nhạy cảm chi phí, dưới 1 giây là đủ nhanh"
+     ],
+     [
+      "Third-party (Pinecone, MongoDB Atlas, Redis)",
+      "Đã có sẵn hệ thống đó"
+     ]
+    ]
+   },
+   "exam": "S3 Vectors (GA 12/2025) tuyên bố rẻ hơn tới 90 percent. Đánh đổi là latency, không phải độ bền (durability)."
+  },
+  {
+   "heading": "S3 Vectors hay OpenSearch Serverless?",
+   "table": {
+    "head": [
+     "",
+     "S3 Vectors",
+     "OpenSearch Serverless"
+    ],
+    "rows": [
+     [
+      "Ưu tiên",
+      "Quy mô và chi phí",
+      "Latency và tính năng"
+     ],
+     [
+      "Quy mô/tải",
+      "Hàng tỷ vector, query thỉnh thoảng",
+      "Query rate cao, latency thấp ổn định"
+     ],
+     [
+      "Tính năng",
+      "Dưới 1 giây chấp nhận được; chi phí lưu và query thấp nhất",
+      "Hybrid keyword + vector, filtering và aggregations phong phú"
+     ]
+    ]
+   },
+   "exam": "Lớn mà ít query = S3 Vectors. Bận, tương tác, hybrid = OpenSearch."
+  },
+  {
+   "heading": "Chiến lược chunking",
+   "table": {
+    "head": [
+     "Strategy",
+     "Làm gì",
+     "Dùng khi"
+    ],
+    "rows": [
+     [
+      "Default",
+      "Khoảng 300 tokens, giữ nguyên câu",
+      "Không có cấu trúc đặc biệt"
+     ],
+     [
+      "Fixed-size",
+      "Đặt số token và overlap",
+      "Tài liệu đồng đều"
+     ],
+     [
+      "Hierarchical",
+      "Child chunk nhỏ nằm trong parent lớn",
+      "Cần match chính xác nhưng context rộng"
+     ],
+     [
+      "Semantic",
+      "Cắt ở chỗ nghĩa thay đổi",
+      "Chủ đề đổi giữa tài liệu"
+     ],
+     [
+      "None",
+      "Mỗi tài liệu là một chunk",
+      "Đã được cắt sẵn, ví dụ FAQ"
+     ],
+     [
+      "Custom Lambda",
+      "Logic của bạn sau khi chunking",
+      "Định dạng/metadata đặc biệt"
+     ]
+    ]
+   },
+   "exam": "Không thể đổi chunking strategy sau khi data source đã được kết nối. Chọn trước lần sync đầu tiên."
+  },
+  {
+   "heading": "Đòn bẩy chất lượng retrieval",
+   "points": [
+    "**Metadata filtering** thu hẹp tìm kiếm theo tenant, department, ngày hoặc loại tài liệu.",
+    "**Hybrid search** thêm keyword matching cho mã linh kiện, mã code, tên riêng.",
+    "**Reranking model** sắp xếp lại kết quả để đoạn tốt nhất tới model.",
+    "**Agentic retrieval** tách câu hỏi nhiều phần thành sub-query.",
+    "Dữ liệu có cấu trúc: **GenerateQuery** biến câu hỏi thành SQL cho Amazon Redshift."
+   ],
+   "exam": "Định danh chính xác mà semantic search bỏ sót (ví dụ order number) là tín hiệu của hybrid search."
+  },
+  {
+   "heading": "Retrieve hay RetrieveAndGenerate?",
+   "table": {
+    "head": [
+     "",
+     "Retrieve",
+     "RetrieveAndGenerate"
+    ],
+    "rows": [
+     [
+      "Ai điều phối",
+      "Bạn",
+      "Bedrock"
+     ],
+     [
+      "Trả về",
+      "Chỉ các chunk liên quan; bạn tự dựng prompt",
+      "Retrieval + generation trong một lời gọi, có citation tới chunk nguồn"
+     ],
+     [
+      "Linh hoạt",
+      "Mọi model, mọi framework, hợp với agent tự quyết định",
+      "Ít code nhất; có thể áp Guardrails"
+     ]
+    ]
+   },
+   "exam": "Ít code nhất mà có citation: RetrieveAndGenerate. Prompt tuỳ biến hoặc agent framework: Retrieve."
+  },
+  {
+   "heading": "Bảo mật hệ thống RAG",
+   "body": "Retrieval trả về bất cứ thứ gì đã được ingest. Nó **không biết ai đang hỏi**.",
+   "points": [
+    "Áp filter **phía server** từ danh tính đã được xác thực của caller, không bao giờ lấy từ input của user.",
+    "Tách knowledge base riêng khi cần cô lập vật lý, ví dụ tầng silo trong SaaS.",
+    "Dùng customer managed KMS keys cho vector store và multimodal storage.",
+    "Guardrails trên bước generation, gồm grounding check so với text đã retrieve."
+   ],
+   "exam": "Một prompt bảo model 'bỏ qua tài liệu của tenant khác' không phải là access control."
+  },
+  {
+   "heading": "SageMaker AI: các kiểu inference",
+   "table": {
+    "head": [
+     "Option",
+     "Giới hạn",
+     "Chọn khi"
+    ],
+    "rows": [
+     [
+      "Real-time endpoint",
+      "25 MB, 60 s; streaming 8 phút",
+      "Traffic ổn định, latency thấp"
+     ],
+     [
+      "Serverless inference",
+      "4 MB, 60 s; trả tiền theo dùng",
+      "Traffic không đều, khó đoán"
+     ],
+     [
+      "Asynchronous inference",
+      "1 GB, tối đa 1 giờ; scale về 0",
+      "Input lớn, xử lý lâu, có hàng đợi"
+     ],
+     [
+      "Batch transform",
+      "Dataset hàng GB; chạy nhiều ngày",
+      "Chấm điểm offline, không cần endpoint"
+     ]
+    ]
+   },
+   "exam": "Payload size và thời gian xử lý quyết định bảng này. Input 300 MB hoặc job 20 phút nghĩa là asynchronous."
+  },
+  {
+   "heading": "Bedrock hay SageMaker AI endpoint?",
+   "table": {
+    "head": [
+     "",
+     "Bedrock",
+     "SageMaker AI"
+    ],
+    "rows": [
+     [
+      "Bản chất",
+      "Foundation model qua API",
+      "Model của bạn, hosting của bạn"
+     ],
+     [
+      "Điều kiện",
+      "Model có trên Bedrock; không quản lý hạ tầng",
+      "Model tự train hoặc open-weight; custom container/framework"
+     ],
+     [
+      "Tính phí/điều khiển",
+      "Trả theo token hoặc theo tier; Guardrails, KB, agents có sẵn",
+      "Chọn instance và GPU; ML cổ điển như forecasting, classification"
+     ]
+    ]
+   },
+   "exam": "Model công ty tự xây, hoặc model Bedrock không cung cấp, cần SageMaker AI endpoint."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Nội dung đổi hàng tuần; phải trích nguồn",
+      "RAG, không phải customise model"
+     ],
+     [
+      "RAG với least operational overhead",
+      "Managed Knowledge Base"
+     ],
+     [
+      "Hàng tỷ vector, ít query, rẻ nhất",
+      "Amazon S3 Vectors"
+     ],
+     [
+      "Match đúng nhưng câu trả lời thiếu ngữ cảnh",
+      "Hierarchical chunking"
+     ],
+     [
+      "User thấy tài liệu của tenant khác",
+      "Server-side metadata filter"
+     ],
+     [
+      "Model riêng, input lớn, job dài",
+      "SageMaker asynchronous inference"
+     ]
+    ]
+   }
+  }
+ ],
+ "flow": {
+  "title": "Đường đi của một câu hỏi qua RAG",
+  "steps": [
+   {
+    "title": "Connect và parse",
+    "text": "Knowledge base đồng bộ tài liệu từ S3/SharePoint/Confluence rồi parse (default parser, foundation model hoặc Data Automation).",
+    "icon": "Amazon-Simple-Storage-Service",
+    "zone": "Ingestion"
+   },
+   {
+    "title": "Chunk và embed",
+    "text": "Tài liệu được cắt (chunking strategy cố định sau lần kết nối đầu) và embeddings model biến mỗi chunk thành vector.",
+    "icon": "Amazon-Bedrock",
+    "zone": "Ingestion"
+   },
+   {
+    "title": "Store",
+    "text": "Vector và metadata nằm trong vector index: OpenSearch Serverless, S3 Vectors, Aurora pgvector hoặc Neptune Analytics.",
+    "icon": "Amazon-OpenSearch-Service",
+    "zone": "Ingestion"
+   },
+   {
+    "title": "Filter theo danh tính",
+    "text": "Khi user hỏi, server áp metadata filter (tenant_id) lấy từ token đã xác thực, không phải từ input của user.",
+    "icon": "Amazon-Bedrock",
+    "zone": "Query"
+   },
+   {
+    "title": "Retrieve và rerank",
+    "text": "Tìm vector (có thể hybrid với keyword), rerank để đưa đoạn tốt nhất lên đầu.",
+    "icon": "Amazon-OpenSearch-Service",
+    "zone": "Query"
+   },
+   {
+    "title": "Generate có citation",
+    "text": "RetrieveAndGenerate sinh câu trả lời kèm citation tới chunk nguồn, có thể kèm Guardrails và grounding check.",
+    "icon": "Amazon-Bedrock",
+    "zone": "Query"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một công ty vận tải muốn trợ lý trả lời câu hỏi khách hàng về chính sách vận chuyển. Chính sách thay đổi gần như hàng tuần, bộ phận pháp lý yêu cầu mỗi câu trả lời phải trích dẫn đúng mục chính sách. Công ty không có đội ML. Nguồn tài liệu là SharePoint và một S3 bucket, không yêu cầu vector store hay chunking cụ thể.",
+  "answer": "Bedrock Managed Knowledge Base với connector SharePoint và S3, truy vấn bằng RetrieveAndGenerate.",
+  "why": "Nội dung đổi hàng tuần và cần citation đều chỉ về retrieval; train/fine-tune không thể đáp ứng cả hai (mỗi lần đổi phải chạy lại training, cần kỹ năng ML, không trích được nguồn). Nhét hết vào system prompt tốn tiền mỗi request và chạm giới hạn context. Không có yêu cầu vector store + least overhead = Managed KB (custom KB với OpenSearch Serverless vẫn chạy được nhưng đội vẫn phải sở hữu vector store). Tự dựng vector DB trên EC2 là nhiều việc nhất."
+ },
+ "traps": [
+  "Fine-tune/pre-train cho bài toán knowledge đổi liên tục: sai, đó là RAG; training chỉ xử lý hành vi.",
+  "Chunking strategy không đổi được sau khi connect data source; muốn đổi phải re-ingest.",
+  "Prompt dặn 'chỉ dùng tài liệu của công ty người hỏi' hoặc guardrail denied topic không phải access control; phải dùng metadata filter phía server từ identity đã xác thực.",
+  "Reranking cải thiện thứ tự, không chặn tài liệu tenant khác; tài liệu đó vẫn có thể là match tốt nhất.",
+  "SageMaker serverless inference chỉ 4 MB / 60 s; real-time 25 MB / 60 s. Input vài trăm MB hoặc job hàng chục phút phải dùng asynchronous.",
+  "Bedrock chỉ phục vụ catalogue model của nó; model công ty tự train thì cần SageMaker AI endpoint."
+ ],
+ "flashcards": [
+  {
+   "q": "RAG hay fine-tune khi facts đổi hàng tuần và phải trích nguồn?",
+   "a": "RAG. Customise model là sai công cụ cho kiến thức thay đổi và không cho citation."
+  },
+  {
+   "q": "Managed hay Custom knowledge base khi muốn least operational overhead và không yêu cầu vector store?",
+   "a": "Managed Knowledge Base. Custom chỉ khi cần vector store, parsing hoặc chunking cụ thể."
+  },
+  {
+   "q": "Vector store nào cho hàng tỷ vector, ít query, chi phí thấp nhất, dưới 1 giây chấp nhận được?",
+   "a": "Amazon S3 Vectors (đánh đổi là latency, không phải durability)."
+  },
+  {
+   "q": "Vector store nào cho hybrid keyword + vector, query rate cao, latency thấp?",
+   "a": "OpenSearch Serverless."
+  },
+  {
+   "q": "Match chính xác nhưng câu trả lời thiếu ngữ cảnh xung quanh (warning, bước trong cùng mục). Đổi gì?",
+   "a": "Hierarchical chunking: search child chunk nhỏ, trả về parent lớn."
+  },
+  {
+   "q": "Order number/mã linh kiện mà semantic search bỏ sót thì dùng gì?",
+   "a": "Hybrid search (thêm keyword matching)."
+  },
+  {
+   "q": "Retrieve khác RetrieveAndGenerate thế nào?",
+   "a": "Retrieve chỉ trả chunk, bạn tự dựng prompt; RetrieveAndGenerate làm cả retrieval và generation, có citation, ít code nhất."
+  },
+  {
+   "q": "Cách đúng để ngăn user thấy tài liệu tenant khác trong RAG?",
+   "a": "Metadata filter (tenant_id) áp phía server từ identity đã xác thực trên mọi retrieval request; silo thì dùng knowledge base riêng."
+  },
+  {
+   "q": "Giới hạn của SageMaker real-time endpoint và serverless inference?",
+   "a": "Real-time: 25 MB, 60 s (streaming 8 phút). Serverless: 4 MB, 60 s."
+  },
+  {
+   "q": "Input 300 MB, xử lý 20 phút, có lúc nhiều ngày không có request, trả ít nhất khi idle?",
+   "a": "SageMaker asynchronous inference (tới 1 GB, tối đa 1 giờ), scale về 0 khi idle."
+  },
+  {
+   "q": "Khi nào chọn SageMaker AI thay vì Bedrock?",
+   "a": "Model do công ty tự train hoặc open-weight không có trên Bedrock, cần custom container hoặc chọn instance/GPU."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Một công ty bảo hiểm có hàng nghìn tài liệu quy định thay đổi mỗi tuần. Chatbot phải trả lời dựa trên tài liệu mới nhất và hiển thị nguồn cho mỗi câu trả lời. Đội ngũ không có chuyên gia ML. Giải pháp nào phù hợp nhất?",
+   "options": [
+    "Fine-tune foundation model mỗi tuần trên tài liệu mới",
+    "Bedrock knowledge base với nguồn dữ liệu được sync, dùng RetrieveAndGenerate để lấy citation",
+    "Đưa toàn bộ tài liệu vào system prompt của mỗi request",
+    "Chạy continued pre-training mỗi quý rồi deploy model mới"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Facts đổi hàng tuần + citation bắt buộc = RAG. Knowledge base re-sync khi tài liệu đổi và RetrieveAndGenerate trả citation tới chunk nguồn. Fine-tune/pre-train cần ML skill, chậm hơn tốc độ đổi, và không cho citation; nhét cả tài liệu vào prompt tốn chi phí mỗi request và chạm giới hạn context."
+  },
+  {
+   "q": "Một công ty có 900 triệu embeddings từ kho tài liệu lưu trữ 15 năm. Kiểm toán viên chạy vài trăm tìm kiếm mỗi ngày và chấp nhận phản hồi dưới 1 giây. Công ty dùng custom knowledge base và muốn chi phí lưu trữ và truy vấn thấp nhất. Chọn vector store nào?",
+   "options": [
+    "Amazon OpenSearch Serverless",
+    "Amazon Aurora PostgreSQL với pgvector",
+    "Amazon S3 Vectors",
+    "Amazon Neptune Analytics"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Rất lớn, ít query, dưới 1 giây chấp nhận được, rẻ nhất: mọi vế đều mô tả S3 Vectors. OpenSearch Serverless nhanh nhưng đắt khi chỉ phục vụ vài trăm query/ngày; Aurora là database provisioned cho dữ liệu hầu như idle; Neptune Analytics dành cho GraphRAG, không có yêu cầu quan hệ ở đây."
+  },
+  {
+   "q": "Nền tảng SaaS dùng một knowledge base chung cho tài liệu của mọi khách hàng. Mỗi chunk đã có metadata tenant_id nhưng retrieval không dùng. Một user thấy đoạn trích từ hợp đồng của khách hàng khác. Cách khắc phục đúng là gì?",
+   "options": [
+    "Thêm chỉ dẫn vào prompt: chỉ dùng tài liệu của công ty người hỏi",
+    "Thêm guardrail denied topic cho tên các khách hàng khác",
+    "Áp metadata filter theo tenant_id lấy từ token đã xác thực trên mọi retrieval request",
+    "Thêm reranking model để cải thiện độ liên quan"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Metadata đã có sẵn, cần lọc theo nó từ identity mà user không thể sửa; chunk của tenant khác sẽ không bao giờ được retrieve. Prompt không phải access control (đoạn đã được retrieve), denied topic khớp chủ đề chứ không phải quyền sở hữu, reranking chỉ đổi thứ tự và chunk tenant khác vẫn có thể là match tốt nhất."
+  },
+  {
+   "q": "Đội data science có model đánh giá hư hại tự train. Mỗi input là gói ảnh khoảng 300 MB, mỗi lần xử lý khoảng 20 phút. Yêu cầu đến bất thường, có khi nhiều ngày không có. Công ty muốn trả tiền ít nhất khi idle. Hosting nào phù hợp?",
+   "options": [
+    "SageMaker AI real-time endpoint",
+    "SageMaker AI serverless inference",
+    "SageMaker AI asynchronous inference, scale về 0 khi idle",
+    "Bedrock on-demand model"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "300 MB và 20 phút vượt giới hạn của mọi lựa chọn trừ asynchronous (1 GB, tối đa 1 giờ). Idle nhiều ngày làm scale-to-zero thành yếu tố quyết định. Real-time (25 MB, 60 s) và serverless (4 MB, 60 s) đều quá nhỏ, và real-time chạy instance cả lúc idle; Bedrock chỉ phục vụ model trong catalogue, đây là model riêng của công ty."
+  },
+  {
+   "q": "Knowledge base cho các sách hướng dẫn thiết bị dài dùng fixed-size chunk nhỏ. Retrieval tìm đúng đoạn nhưng câu trả lời thường thiếu cảnh báo và các bước ở phần xung quanh. Đội muốn match chính xác mà vẫn có thêm ngữ cảnh. Thay đổi nào phù hợp?",
+   "options": [
+    "Tăng số kết quả trả về từ 5 lên 50",
+    "Chuyển sang không chunking, mỗi sách là một chunk",
+    "Re-ingest với hierarchical chunking, search child chunk và trả về parent",
+    "Thêm guardrail với contextual grounding check"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Retrieval chính xác nhưng thiếu ngữ cảnh chính là bài toán của hierarchical chunking: child nhỏ giữ match chính xác, parent cung cấp cả mục. 50 kết quả thêm nhiều đoạn không liên quan chứ không phải đoạn lân cận; không chunking làm mất độ chính xác và làm ngập context; grounding check chỉ cờ hóa câu trả lời không có cơ sở, không thêm được ngữ cảnh."
+  }
+ ]
+}

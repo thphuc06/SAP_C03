@@ -1,0 +1,378 @@
+{
+ "id": "26",
+ "domain": 3,
+ "task": "3.1",
+ "title": "Cost-Optimised Compute Design",
+ "titleVi": "Thiết kế compute tối ưu chi phí",
+ "core": "Đơn giá rẻ nhất cũng vô ích nếu bạn mua gấp đôi số đơn vị cần dùng. Hình dạng (shape) và kích cỡ (size) đi trước discount: chọn mô hình compute rẻ nhất phù hợp, right-size theo metric thật, scale theo demand thật, rồi mới cam kết phần sàn còn lại.",
+ "services": [
+  "AWS-Compute-Optimizer",
+  "AWS-Step-Functions",
+  "AWS-Lambda",
+  "AWS-Fargate",
+  "Amazon-EC2-Auto-Scaling",
+  "Amazon-EC2",
+  "Amazon-Elastic-Container-Service",
+  "Savings-Plans"
+ ],
+ "sections": [
+  {
+   "heading": "Ý cốt lõi: thiết kế trước, discount sau",
+   "body": "Thứ tự tối ưu chi phí compute: **(1) chọn mô hình** (serverless, container, EC2, Graviton), **(2) right-size**, **(3) scale theo demand**, **(4) mới cam kết** phần còn lại bằng Savings Plans/Spot. Mua commitment cho một fleet quá cỡ chỉ khoá lãng phí lại.",
+   "exam": "Name the waste, choose the lever, and commit only to what remains."
+  },
+  {
+   "heading": "Các đòn bẩy chi phí compute",
+   "table": {
+    "head": [
+     "Đòn bẩy",
+     "Hiệu quả điển hình"
+    ],
+    "rows": [
+     [
+      "Graviton (Arm) instances",
+      "Price-performance tốt hơn x86 tương đương"
+     ],
+     [
+      "Right-size theo metric",
+      "Bỏ phần CPU và memory không dùng"
+     ],
+     [
+      "Scale theo demand",
+      "Chỉ trả cho đỉnh khi đỉnh còn tồn tại"
+     ],
+     [
+      "Serverless cho workload đột biến",
+      "Không tính tiền khi idle"
+     ],
+     [
+      "Spot hoặc Fargate Spot",
+      "Giảm sâu cho workload chịu gián đoạn"
+     ]
+    ]
+   },
+   "exam": "Design levers first, purchase options second."
+  },
+  {
+   "heading": "Step Functions: Standard hay Express?",
+   "table": {
+    "head": [
+     "",
+     "Standard",
+     "Express"
+    ],
+    "rows": [
+     [
+      "Phù hợp",
+      "Dài, cần audit, exactly-once",
+      "Khối lượng lớn, ngắn, rẻ"
+     ],
+     [
+      "Tính giá theo",
+      "State transition",
+      "Request và duration"
+     ],
+     [
+      "Thời gian chạy",
+      "Tới 1 năm",
+      "Tới 5 phút"
+     ],
+     [
+      "Ngữ nghĩa thực thi",
+      "Exactly-once",
+      "At-least-once khi chạy asynchronous"
+     ],
+     [
+      "Lịch sử",
+      "Giữ đầy đủ, có task token, chờ con người",
+      "Gửi sang CloudWatch Logs"
+     ]
+    ]
+   },
+   "exam": "Hàng triệu lần chạy ngắn và idempotent: Express. Chạy lâu, có chờ, hoặc không idempotent: Standard."
+  },
+  {
+   "heading": "Chi phí Lambda được quyết định bởi thiết kế",
+   "points": [
+    "Chi phí = **memory × duration** + số request; CPU scale theo memory.",
+    "**arm64** rẻ hơn x86 theo GB-second với cùng lượng memory.",
+    "Tinh chỉnh memory: nhiều memory hơn đôi khi chạy nhanh hơn và rẻ hơn, đôi khi không (workload I/O-bound chờ mạng thì không nhanh hơn).",
+    "**Provisioned concurrency** loại bỏ cold start nhưng bị tính tiền cả khi idle.",
+    "Đừng trả tiền để chờ: gọi service theo kiểu asynchronous, đừng để function 'ngủ'."
+   ],
+   "exam": "Compute Optimizer đề xuất memory size cho Lambda dựa trên invocation metrics thật."
+  },
+  {
+   "heading": "Lambda mặc định hay Lambda Managed Instances?",
+   "table": {
+    "head": [
+     "",
+     "Lambda mặc định",
+     "Lambda Managed Instances"
+    ],
+    "rows": [
+     [
+      "Bản chất",
+      "Trả theo thời gian invocation",
+      "Lambda chạy trên EC2 do bạn chọn"
+     ],
+     [
+      "Giá",
+      "Theo duration, scale về 0",
+      "Giá EC2 cộng 15% phí quản lý; không tính duration theo request"
+     ],
+     [
+      "Concurrency",
+      "Một request mỗi execution environment tại một thời điểm",
+      "Nhiều request mỗi environment"
+     ],
+     [
+      "Commitment",
+      "Compute Savings Plans áp dụng",
+      "Commitment áp dụng cho phần EC2"
+     ],
+     [
+      "Hợp với",
+      "Đột biến hoặc volume thấp",
+      "Function ổn định, volume rất lớn, muốn giá EC2"
+     ]
+    ]
+   },
+   "exam": "Steady, very high-volume functions muốn giá EC2 và commitment: Lambda Managed Instances. Code cần thread-safe vì nhiều request chạy chung environment."
+  },
+  {
+   "heading": "AWS Compute Optimizer",
+   "table": {
+    "head": [
+     "Đề xuất",
+     "Cho"
+    ],
+    "rows": [
+     [
+      "Instance type và size",
+      "EC2 instances và Auto Scaling groups"
+     ],
+     [
+      "Volume type, size, IOPS",
+      "EBS volumes, RDS storage"
+     ],
+     [
+      "Memory size",
+      "Lambda functions"
+     ],
+     [
+      "CPU và memory",
+      "ECS services trên Fargate"
+     ],
+     [
+      "Instance class, I/O-Optimized",
+      "RDS và Aurora"
+     ],
+     [
+      "Resource idle nên bỏ",
+      "NAT gateways, caches, SageMaker endpoints, ASGs"
+     ]
+    ]
+   },
+   "exam": "Rightsizing từ utilisation đo được, xuyên EC2, Lambda, Fargate, EBS và RDS: Compute Optimizer."
+  },
+  {
+   "heading": "Scaling policy và khi nào dùng",
+   "table": {
+    "head": [
+     "Policy",
+     "Phù hợp khi"
+    ],
+    "rows": [
+     [
+      "Target tracking",
+      "Giữ một metric gần mục tiêu, ví dụ 50% CPU"
+     ],
+     [
+      "Step scaling",
+      "Phản ứng khác nhau theo mức độ vượt ngưỡng"
+     ],
+     [
+      "Scheduled scaling",
+      "Pattern đã biết, ví dụ giờ hành chính"
+     ],
+     [
+      "Predictive scaling",
+      "Chu kỳ lặp theo ngày/tuần, scale trước"
+     ],
+     [
+      "Fargate Spot",
+      "ECS task chịu gián đoạn, giảm giá lớn"
+     ]
+    ]
+   },
+   "body": "Các policy kết hợp được: scheduled hạ minimum ngoài giờ, target tracking xử lý biến động trong giờ làm việc.",
+   "exam": "Known hours: scheduled. Recurring cycles: predictive. Everything else: target tracking."
+  },
+  {
+   "heading": "Đọc đề: tín hiệu → đáp án",
+   "table": {
+    "head": [
+     "Khi đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Hàng triệu workflow ngắn, idempotent",
+      "Step Functions Express"
+     ],
+     [
+      "Code portable chạy trên x86",
+      "Chuyển sang Graviton"
+     ],
+     [
+      "Memory function lớn hơn nhiều so với mức dùng",
+      "Compute Optimizer memory sizing"
+     ],
+     [
+      "Lambda ổn định, volume khổng lồ",
+      "Lambda Managed Instances"
+     ],
+     [
+      "Idle đêm và cuối tuần",
+      "Scheduled scaling"
+     ],
+     [
+      "ECS task chịu gián đoạn",
+      "Fargate Spot capacity provider"
+     ]
+    ]
+   },
+   "exam": "Find the waste first: idle time, oversize, wrong model. Then pick the lever."
+  },
+  {
+   "heading": "Fargate Spot với capacity provider strategy",
+   "body": "Với ECS service, **capacity provider strategy** cho phép đặt một **base** nhỏ chạy trên Fargate (On-Demand, không bị ngắt) và phần còn lại theo **weight** nghiêng về **Fargate Spot**. Được cả giảm giá sâu lẫn một lượng tối thiểu chắc chắn không bị ngắt.",
+   "points": [
+    "Fargate được giảm giá bởi **Compute Savings Plans**, không phải Reserved Instances.",
+    "Hợp với báo cáo ban đêm, môi trường dev: task có thể ngắt và retry an toàn."
+   ]
+  }
+ ],
+ "example": {
+  "scenario": "Một ASG chạy cổng điều phối nội bộ được dựng theo đỉnh ngày thường và giữ nguyên cả ngày lẫn đêm. Usage cao từ 7h đến 19h các ngày trong tuần và gần như bằng 0 lúc khác; trong ngày tải dao động theo lượng đơn hàng. Cần cắt chi phí.",
+  "answer": "Scheduled actions hạ group xuống mức tối thiểu ngoài giờ và khôi phục mỗi sáng, kết hợp target tracking trong ngày.",
+  "why": "Scheduled xử lý các giờ biết trước là rảnh; target tracking xử lý biến động trong giờ làm việc. Step scaling đơn thuần vẫn giữ minimum lớn nếu không có lịch. Cố định ở mức đỉnh chính là nguồn lãng phí hiện tại, và Reserved Instances 3 năm cho mức đỉnh là cam kết cho capacity nhàn rỗi phần lớn tuần."
+ },
+ "traps": [
+  "Đừng mua RI/Savings Plan trước khi right-size và đổi sang Graviton: bạn sẽ cam kết cho kiến trúc đắt hơn hoặc fleet quá cỡ.",
+  "Lambda I/O-bound chờ API ngoài: tăng memory không làm nhanh hơn; giảm memory và dùng arm64 mới là giải pháp. Provisioned concurrency cũng chỉ thêm khoản phí always-on.",
+  "Step Functions: Standard tính theo state transition nên workflow ngắn khối lượng lớn đắt; thêm state không giải quyết mà làm bill lớn hơn. Express phù hợp chỉ khi idempotent (at-least-once).",
+  "Compute Savings Plan không phủ Step Functions state transitions.",
+  "Fargate không có RI; giảm giá qua Compute Savings Plans hoặc Fargate Spot."
+ ],
+ "flashcards": [
+  {
+   "q": "Step Functions Standard vs Express: khác nhau chính?",
+   "a": "Standard: tới 1 năm, exactly-once, tính theo state transition, giữ history đầy đủ. Express: tới 5 phút, at-least-once (async), tính theo request + duration, log sang CloudWatch Logs; hợp khối lượng lớn, ngắn, idempotent."
+  },
+  {
+   "q": "Lambda tính tiền theo gì và làm sao giảm?",
+   "a": "Memory × duration + số request. Giảm bằng tune memory (Compute Optimizer), chuyển arm64 (rẻ hơn theo GB-second), tránh chờ đồng bộ."
+  },
+  {
+   "q": "Provisioned concurrency có tính tiền khi idle không?",
+   "a": "Có. Nó bỏ cold start nhưng bị tính tiền cả khi không có request."
+  },
+  {
+   "q": "Khi nào dùng Lambda Managed Instances?",
+   "a": "Function steady, volume rất lớn, code thread-safe, muốn giữ mô hình Lambda nhưng dùng giá EC2 và commitment (EC2 price + 15% phí quản lý, nhiều request mỗi environment)."
+  },
+  {
+   "q": "Công cụ nào đề xuất right-size cho EC2, Lambda, Fargate, EBS, RDS?",
+   "a": "AWS Compute Optimizer (cũng tìm resource idle như NAT gateway, SageMaker endpoint, ASG)."
+  },
+  {
+   "q": "Chọn scaling policy: giờ biết trước / chu kỳ lặp / mặc định?",
+   "a": "Giờ biết trước: scheduled. Chu kỳ ngày/tuần lặp: predictive (scale trước). Còn lại: target tracking."
+  },
+  {
+   "q": "Làm sao chạy ECS task rẻ nhưng vẫn có phần không bao giờ bị ngắt?",
+   "a": "Capacity provider strategy với base nhỏ trên Fargate và phần còn lại weight cho Fargate Spot."
+  },
+  {
+   "q": "Fargate được discount bằng gì: RI hay Savings Plans?",
+   "a": "Compute Savings Plans (không có RI cho Fargate); ngoài ra Fargate Spot."
+  },
+  {
+   "q": "Đòn bẩy compute nào nên xét đầu tiên cho code portable chạy x86 và image đã hỗ trợ Arm?",
+   "a": "Chuyển sang Graviton instances — price-performance tốt hơn, làm trước khi mua commitment."
+  },
+  {
+   "q": "Đòn bẩy nào ưu tiên: design hay purchase options?",
+   "a": "Design levers first (model, size, scale), purchase options second (commit phần floor còn lại)."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Một công ty validate tracking event bằng workflow 5 bước, chạy dưới 2 giây, 40 triệu lần/ngày trên Step Functions Standard, mọi bước idempotent. Chi phí workflow đã lớn hơn compute mà nó điều phối. Nên làm gì?",
+   "options": [
+    "Chuyển workflow sang EC2 chạy orchestrator tự viết",
+    "Đổi workflow sang Step Functions Express",
+    "Mua Compute Savings Plan",
+    "Thêm bước để gom việc vào mỗi state"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Express tính theo request và duration, hợp workflow ngắn, khối lượng cực lớn và idempotent. Orchestrator tự viết thay dịch vụ managed bằng code và server phải vận hành; Compute Savings Plan không phủ state transitions; thêm bước chỉ làm nhiều transition hơn."
+  },
+  {
+   "q": "Một hệ thống microservice Java 21 chạy trên 300 EC2 x86 general-purpose; container image đã build cho cả x86 và Arm. Muốn giảm chi phí mà không giảm hiệu năng, trước khi mua commitment mới. Nên khuyến nghị gì trước tiên?",
+   "options": [
+    "Chuyển sang instance x86 lớn hơn và chạy ít instance hơn",
+    "Chạy toàn bộ service trên Spot",
+    "Mua Standard RI 3 năm cho các type hiện tại",
+    "Migrate sang Graviton instance type tương đương"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Graviton có price-performance tốt hơn và image đã hỗ trợ Arm, nên đây là bước thiết kế làm trước commitment. Instance x86 lớn hơn không đổi price-performance; Spot rủi ro với service không thiết kế cho gián đoạn; RI 3 năm khoá kiến trúc đắt hơn."
+  },
+  {
+   "q": "Một Lambda function gọi API đối tác được cấu hình 3008 MB x86, chỉ dùng dưới 200 MB và chủ yếu chờ phản hồi. Muốn giảm chi phí với nỗ lực tối thiểu. Nên làm gì?",
+   "options": [
+    "Thêm provisioned concurrency",
+    "Tăng memory để function chạy nhanh hơn",
+    "Áp dụng đề xuất memory của Compute Optimizer và chuyển sang arm64",
+    "Viết lại function chạy trên EC2"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Function I/O-bound và thừa memory: giảm memory theo Compute Optimizer và dùng arm64 (giá theo GB-second thấp hơn). Provisioned concurrency thêm phí always-on; thêm memory/CPU không làm việc chờ mạng nhanh hơn; viết lại sang EC2 tốn công và trả tiền cho server idle."
+  },
+  {
+   "q": "Hàm thu thập telemetry xử lý ổn định 20.000 request/giây cả ngày, request ngắn, code thread-safe. Tài chính muốn áp dụng commitment discount hiện có cho workload này và giảm chi phí, nhưng giữ mô hình lập trình Lambda. Nên chọn gì?",
+   "options": [
+    "Provisioned concurrency cho mức đỉnh",
+    "Tăng memory để giảm duration",
+    "Viết lại service cho Amazon ECS trên EC2",
+    "Chạy function trên Lambda Managed Instances, được các Savings Plans hiện có phủ"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Lambda Managed Instances cho giá EC2 với commitment, nhiều request mỗi environment, vẫn là mô hình Lambda. Provisioned concurrency giải quyết latency chứ không giảm chi phí volume ổn định; thêm memory ít lợi cho request ngắn; viết lại sang ECS bỏ mô hình Lambda mà team muốn giữ."
+  },
+  {
+   "q": "Báo cáo ban đêm và mọi môi trường dev chạy là ECS service trên Fargate; task có thể bị ngắt và retry an toàn. Team muốn giảm chi phí nhưng vẫn giữ một lượng nhỏ capacity không bao giờ bị ngắt. Nên cấu hình gì?",
+   "options": [
+    "Chuyển task sang Lambda",
+    "Capacity provider strategy với base nhỏ trên Fargate và phần còn lại weight cho Fargate Spot",
+    "Mua Reserved Instances cho Fargate",
+    "Chạy toàn bộ trên Fargate On-Demand với task size lớn hơn"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Base trên Fargate bảo đảm phần không bị ngắt, phần còn lại trên Fargate Spot được giảm sâu. Lambda giới hạn 15 phút và là redesign không cần thiết; Fargate không có RI (dùng Compute Savings Plans); task lớn On-Demand tốn hơn."
+  }
+ ]
+}

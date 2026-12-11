@@ -1,0 +1,449 @@
+{
+ "id": "05",
+ "domain": 1,
+ "task": "1.1",
+ "title": "Edge Architecture and Multi-Tenant Isolation",
+ "titleVi": "Kiến trúc edge và cô lập multi-tenant",
+ "core": "Code ở edge dành cho những quyết định phải xảy ra trước khi request đi tới origin. Trong hệ thống dùng chung, tenant ID là một ranh giới bảo mật: mọi thứ chạm vào dữ liệu phải mang và thực thi nó.",
+ "services": [
+  "Amazon-CloudFront",
+  "AWS-Lambda",
+  "Amazon-Cognito",
+  "Amazon-DynamoDB",
+  "AWS-Key-Management-Service",
+  "Amazon-Simple-Queue-Service",
+  "Amazon-API-Gateway",
+  "Amazon-Aurora"
+ ],
+ "sections": [
+  {
+   "heading": "Edge compute: ý cốt lõi",
+   "body": "Code ở edge dùng cho những quyết định phải xảy ra **trước khi** request đi tới origin. Request rẻ nhất là request mà origin không bao giờ thấy; vì thế edge logic thường là đáp án về chi phí chứ không chỉ về latency."
+  },
+  {
+   "heading": "CloudFront Functions hay Lambda@Edge?",
+   "table": {
+    "head": [
+     "",
+     "CloudFront Functions",
+     "Lambda@Edge"
+    ],
+    "rows": [
+     [
+      "Events",
+      "Viewer request và viewer response",
+      "Viewer và origin, cả hai chiều"
+     ],
+     [
+      "Thời gian chạy",
+      "Sub-millisecond",
+      "Tính bằng giây"
+     ],
+     [
+      "Kích thước code",
+      "10 KB, JavaScript",
+      "Tới 50 MB, Node.js hoặc Python"
+     ],
+     [
+      "Network và body",
+      "Không network, không body",
+      "Gọi network và đọc request body được"
+     ],
+     [
+      "Quy mô",
+      "Hàng triệu request mỗi giây",
+      "10,000 request mỗi giây mỗi Region"
+     ],
+     [
+      "State",
+      "CloudFront KeyValueStore",
+      "Mọi dịch vụ AWS qua SDK"
+     ]
+    ]
+   },
+   "exam": "Nếu function cần network, thư viện, request body hoặc origin event thì đó là Lambda@Edge."
+  },
+  {
+   "heading": "Runtime nào cho việc nào",
+   "table": {
+    "head": [
+     "",
+     "CloudFront Functions",
+     "Lambda@Edge"
+    ],
+    "rows": [
+     [
+      "Loại việc",
+      "Chỉnh request nhẹ",
+      "Xử lý thật sự"
+     ],
+     [
+      "Ví dụ",
+      "Redirect và URL rewrite; thêm/đổi header; chuẩn hoá cache key; validate chữ ký JWT",
+      "Gọi dịch vụ ngoài hoặc database; resize ảnh khi cache miss; đọc hoặc sửa request body; dùng thư viện bên thứ ba"
+     ]
+    ]
+   },
+   "exam": "Mặc định chọn CloudFront Functions. Chỉ chuyển sang Lambda@Edge khi một khả năng cụ thể buộc phải vậy."
+  },
+  {
+   "heading": "Các pattern edge đáng nhớ",
+   "points": [
+    "Chuẩn hoá cache key tăng cache hit ratio, giảm latency và tải origin.",
+    "KeyValueStore giữ redirect, feature flag hoặc trọng số A/B mà không cần deploy lại.",
+    "Chọn origin theo từng request từ function để route tenant hoặc phiên bản.",
+    "Từ chối request xấu ở edge để token không hợp lệ không bao giờ tới origin.",
+    "Lambda@Edge được deploy từ us-east-1 rồi replicate ra các Region khác.",
+    "Origin event chỉ chạy khi cache miss; viewer event chạy với mọi request/response."
+   ],
+   "exam": "Request rẻ nhất là request mà origin không bao giờ thấy."
+  },
+  {
+   "heading": "Multi-tenancy: tenant ID là ranh giới bảo mật",
+   "body": "Trong hệ thống dùng chung, **tenant ID** phải được mang theo qua mọi lớp có chạm vào dữ liệu và được thực thi ở mỗi lớp đó."
+  },
+  {
+   "heading": "Silo, bridge và pool",
+   "table": {
+    "head": [
+     "Mô hình",
+     "Hình dạng",
+     "Cô lập",
+     "Chi phí mỗi tenant"
+    ],
+    "rows": [
+     [
+      "Silo",
+      "Stack hoặc account riêng cho mỗi tenant",
+      "Mạnh nhất",
+      "Cao nhất"
+     ],
+     [
+      "Bridge",
+      "Compute dùng chung, data store riêng",
+      "Mạnh cho dữ liệu",
+      "Trung bình"
+     ],
+     [
+      "Pool",
+      "Mọi thứ dùng chung, tenant ID trong từng row",
+      "Do policy thực thi",
+      "Thấp nhất"
+     ]
+    ]
+   },
+   "exam": "Hầu hết platform thật là phân tầng (tiered): silo cho số ít khách trả tiền cho nó, pool cho mọi người còn lại. Hai nhóm khách với yêu cầu khác nhau trong cùng một scenario là dấu hiệu của tiered model."
+  },
+  {
+   "heading": "Mang tenant context qua mọi lớp",
+   "table": {
+    "head": [
+     "Lớp",
+     "Cơ chế"
+    ],
+    "rows": [
+     [
+      "Identity",
+      "Cognito: tenant attribute trong token, hoặc một user pool cho mỗi tenant"
+     ],
+     [
+      "API",
+      "API Gateway usage plans theo tier của tenant"
+     ],
+     [
+      "Compute",
+      "Lambda tenant isolation mode (từ 11/2025)"
+     ],
+     [
+      "Data",
+      "DynamoDB LeadingKeys, PostgreSQL row-level security"
+     ],
+     [
+      "Encryption",
+      "KMS key cho mỗi tenant, hoặc encryption context"
+     ],
+     [
+      "Queues",
+      "SQS fair queues (từ 7/2025)"
+     ]
+    ]
+   },
+   "exam": "Tenant context bắt đầu từ một signed token. Mọi lớp sau tin token, không bao giờ tin header do client tự viết."
+  },
+  {
+   "heading": "Cognito: shared pool hay pool riêng mỗi tenant?",
+   "table": {
+    "head": [
+     "",
+     "Shared pool + tenant attribute",
+     "Pool per tenant"
+    ],
+    "rows": [
+     [
+      "Mức cô lập",
+      "Cô lập ở bề mặt (surface-level)",
+      "Cô lập identity mạnh"
+     ],
+     [
+      "Sign-in",
+      "Một sign-in cho mọi tenant; custom:tenantID, client chỉ đọc",
+      "Không chia sẻ user directory"
+     ],
+     [
+      "MFA / branding",
+      "Cùng MFA và branding cho tất cả",
+      "MFA policy, branding và identity provider riêng mỗi tenant"
+     ],
+     [
+      "Thực thi",
+      "App phải enforce claim ở mọi nơi",
+      "Phải tạo và quản lý nhiều pool hơn"
+     ]
+    ]
+   },
+   "exam": "Cài đặt ở cấp pool như MFA không thể thay đổi theo attribute. Quy tắc MFA khác nhau nghĩa là phải có nhiều pool khác nhau."
+  },
+  {
+   "heading": "Thực thi cô lập trên dữ liệu pooled",
+   "points": [
+    "DynamoDB: condition `dynamodb:LeadingKeys` giới hạn item trong partition của tenant gọi.",
+    "Session tags đưa tenant ID vào role session; policy đọc `aws:PrincipalTag`.",
+    "Aurora PostgreSQL: IAM không giới hạn được từng row; dùng row-level security policy.",
+    "S3: một prefix cho mỗi tenant, policy variable giới hạn mỗi tenant vào prefix của mình.",
+    "Application filter đơn thuần là kiểm soát yếu nhất: thiếu một mệnh đề WHERE là rò rỉ."
+   ],
+   "exam": "Cô lập do IAM hoặc database thực thi sống sót qua bug của application. Một filter trong code thì không."
+  },
+  {
+   "heading": "Encryption riêng theo tenant",
+   "table": {
+    "head": [
+     "",
+     "KMS key cho mỗi tenant",
+     "Shared key, encryption context"
+    ],
+    "rows": [
+     [
+      "Kiểm soát",
+      "Mạnh, theo từng tenant; key policy riêng",
+      "Pooled nhưng vẫn audit được"
+     ],
+     [
+      "Cơ chế",
+      "Disable key để cắt một tenant",
+      "Truyền tenant_id làm encryption context; policy condition trên kms:EncryptionContext"
+     ],
+     [
+      "Audit",
+      "Audit từng tenant trong CloudTrail",
+      "Context xuất hiện trong CloudTrail"
+     ],
+     [
+      "Chi phí",
+      "Nhiều key hơn, tốn hơn, chạm quota",
+      "Một key cho nhiều tenant"
+     ]
+    ]
+   },
+   "exam": "Tenant phải có khả năng thu hồi truy cập, hoặc tự mang key của mình, thì cần key riêng."
+  },
+  {
+   "heading": "Noisy neighbour và compute dùng chung",
+   "points": [
+    "**SQS fair queues**: đặt message group ID trên standard queue; không đổi consumer.",
+    "Usage plans throttle từng tier của tenant ở API.",
+    "Reserved concurrency theo tier ngăn một tier chiếm hết tài nguyên của tier khác.",
+    "**Lambda tenant isolation mode**: truyền tenant ID khi invoke; execution environment không bao giờ chéo tenant.",
+    "FIFO queue không phải công cụ fairness: nó đảm bảo thứ tự và giới hạn throughput."
+   ],
+   "exam": "Fair queues giữ throughput của standard queue nhưng ngăn backlog của một tenant làm chậm các tenant khác. Message group ID trên standard queue = fairness; trên FIFO queue = ordering."
+  },
+  {
+   "heading": "CloudFront SaaS Manager",
+   "points": [
+    "Multi-tenant distribution: một template gồm origin, behaviour và security dùng chung.",
+    "Distribution tenant kế thừa template, mỗi tenant có domain và certificate riêng.",
+    "Override theo tenant: WAF web ACL, geographic restriction, tham số như origin path.",
+    "Connection group cung cấp routing endpoint mà CNAME của các tenant trỏ tới.",
+    "Không hỗ trợ: continuous deployment, OAI, dedicated IP SSL."
+   ],
+   "exam": "Hàng nghìn domain của khách hàng trên một platform: một multi-tenant distribution, không phải hàng nghìn distribution."
+  },
+  {
+   "heading": "Đọc đề: cụm từ nào ám chỉ gì",
+   "table": {
+    "head": [
+     "Đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Headers, redirects, millions per second",
+      "CloudFront Functions"
+     ],
+     [
+      "Resize, call a service, read the body",
+      "Lambda@Edge"
+     ],
+     [
+      "A few customers need guaranteed separation",
+      "Tiered silo và pool"
+     ],
+     [
+      "Enforced by IAM, not application code",
+      "LeadingKeys với session tags"
+     ],
+     [
+      "One tenant's jobs delay everyone",
+      "SQS fair queues"
+     ],
+     [
+      "Different MFA rules per tenant",
+      "Cognito user pool cho mỗi tenant"
+     ]
+    ]
+   },
+   "exam": "Câu hỏi multi-tenant thưởng cho đáp án thực thi cô lập bên dưới tầng application."
+  },
+  {
+   "heading": "Cần nhớ sau module này",
+   "points": [
+    "Mặc định CloudFront Functions. Lambda@Edge cho network, thư viện, body hoặc origin event.",
+    "Silo, bridge, pool, và thường là một tầng của mỗi loại. Đọc đề để thấy hai nhóm khách.",
+    "Thực thi bên dưới code: LeadingKeys, row-level security, key theo tenant.",
+    "Mới từ 2025: SQS fair queues, Lambda tenant isolation mode, CloudFront SaaS Manager.",
+    "Cài đặt cấp pool như MFA buộc phải có Cognito pool cho mỗi tenant."
+   ],
+   "exam": "Skill 1.1.13 là mới trong kỳ thi này. Các khóa học cũ không dạy tenant isolation."
+  }
+ ],
+ "example": {
+  "scenario": "Một SaaS theo dõi vận chuyển có ba khách hàng ngân hàng, hợp đồng yêu cầu dữ liệu và compute của họ không bao giờ dùng chung hạ tầng với khách khác. Khoảng 400 khách nhỏ hơn rất nhạy cảm về giá, và công ty phải giữ chi phí phục vụ thấp.",
+  "answer": "Mô hình phân tầng: silo stack trong account riêng cho ba ngân hàng, pooled tier cho tất cả khách còn lại.",
+  "why": "Pool tất cả (kể cả với row-level security) vẫn dùng chung compute và database của ngân hàng nên vi phạm hợp đồng. Silo cho cả 400 khách nhỏ phá vỡ chi phí phục vụ. Pool với KMS key riêng chỉ tách key chứ không tách hạ tầng. Hai nhóm khách với yêu cầu khác nhau là dấu hiệu của tiered model."
+ },
+ "traps": [
+  "Lambda@Edge origin event chỉ chạy khi cache miss nên không thêm header hay redirect cho response đã cache; việc đó thuộc về viewer event của CloudFront Functions.",
+  "CloudFront Functions không có network, thư viện hay request body: resize ảnh hoặc gọi service ngoài phải dùng Lambda@Edge (S3 Object Lambda không phải mẫu edge cache và đã đóng với khách hàng mới).",
+  "KMS key riêng cho mỗi tenant chỉ mã hoá dữ liệu: nó không ngăn một session hợp lệ đọc item của tenant khác. Thực thi cô lập dữ liệu cần IAM LeadingKeys/RLS.",
+  "FIFO queue với tenant ID làm message group ID là ordering chứ không phải fairness; fairness dùng message group ID trên standard queue (fair queues).",
+  "Cognito identity pool phát AWS credentials chứ không xác thực user hay đặt MFA; group chỉ mang role/claim trong khi MFA vẫn áp dụng cho cả user pool."
+ ],
+ "flashcards": [
+  {
+   "q": "CloudFront Functions hay Lambda@Edge cho thêm security header và redirect ở hàng triệu req/s?",
+   "a": "CloudFront Functions (viewer request/response, sub-millisecond, chạy trên mọi request, rẻ)."
+  },
+  {
+   "q": "Khi nào bắt buộc Lambda@Edge?",
+   "a": "Cần network call, thư viện bên thứ ba, đọc/sửa request body, hoặc origin event (ví dụ resize ảnh khi cache miss)."
+  },
+  {
+   "q": "Giới hạn CloudFront Functions: events, code, state?",
+   "a": "Viewer request/response; JavaScript tối đa 10 KB; không network, không body; state qua CloudFront KeyValueStore."
+  },
+  {
+   "q": "Lambda@Edge deploy từ Region nào?",
+   "a": "us-east-1, rồi replicate tới các Region khác."
+  },
+  {
+   "q": "Silo, bridge, pool khác nhau thế nào?",
+   "a": "Silo: stack/account riêng mỗi tenant (cô lập mạnh nhất, đắt nhất). Bridge: compute chung, data store riêng. Pool: mọi thứ chung, tenant ID trong mỗi row (rẻ nhất)."
+  },
+  {
+   "q": "Cognito: khi nào cần user pool riêng cho mỗi tenant?",
+   "a": "Khi cần MFA policy, branding hoặc identity provider khác nhau theo tenant: các cài đặt ở cấp pool không đổi theo attribute."
+  },
+  {
+   "q": "Thực thi tenant isolation ngoài application code trên DynamoDB bảng chung?",
+   "a": "Session tag chứa tenant ID + IAM policy với dynamodb:LeadingKeys khớp aws:PrincipalTag."
+  },
+  {
+   "q": "Row-level isolation trên Aurora PostgreSQL?",
+   "a": "Row-level security policy của PostgreSQL; IAM không giới hạn được từng row."
+  },
+  {
+   "q": "KMS key mỗi tenant hay shared key + encryption context?",
+   "a": "Key mỗi tenant khi tenant cần thu hồi/tự mang key (disable key cắt được tenant). Shared key + encryption context (kms:EncryptionContext) cho pooled mà vẫn audit."
+  },
+  {
+   "q": "Làm sao tránh tenant lớn làm chậm các tenant khác trên một SQS standard queue mà không đổi consumer?",
+   "a": "SQS fair queues: gửi message với tenant ID làm message group ID trên standard queue."
+  },
+  {
+   "q": "Hàng nghìn domain của khách hàng SaaS trên CloudFront?",
+   "a": "CloudFront SaaS Manager: một multi-tenant distribution (template) với distribution tenants, mỗi tenant có domain/cert riêng, override WAF/geo."
+  },
+  {
+   "q": "Lambda tenant isolation mode làm gì?",
+   "a": "Truyền tenant ID khi invoke để execution environment không bao giờ dùng chung giữa các tenant (từ 11/2025)."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Website khách hàng trên CloudFront phục vụ vài triệu request mỗi giây lúc cao điểm. Công ty cần thêm security header cho mọi response và redirect các URL track cũ sang /shipments, với latency và chi phí tối thiểu. Nên làm gì?",
+   "options": [
+    "Lambda@Edge trên origin request và origin response",
+    "CloudFront Functions trên viewer request và viewer response",
+    "Listener rule trên Application Load Balancer của origin",
+    "Lambda function sau API Gateway viết lại từng request"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Header và redirect đơn giản ở volume rất cao là ca điển hình của CloudFront Functions: sub-millisecond, chạy trên mọi request/response. Origin event chỉ chạy khi cache miss nên response đã cache không có header, và đắt hơn. ALB rule chỉ thấy cache miss và redirect phải đi cả về Region. API Gateway + Lambda thêm hop và chi phí mỗi request."
+  },
+  {
+   "q": "Ứng dụng di động cần ảnh proof-of-delivery ở nhiều kích thước. Ảnh gốc lưu một lần ở S3; bản resize phải được tạo ở lần request đầu và cache ở edge. Việc resize dùng thư viện ảnh bên thứ ba và phải lấy ảnh gốc từ S3. Triển khai thế nào?",
+   "options": [
+    "CloudFront Function trên viewer request",
+    "Lambda@Edge trên origin response",
+    "Job hằng đêm tạo sẵn mọi kích thước cho mọi ảnh",
+    "S3 Object Lambda access point"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Cần thư viện và network fetch nên loại CloudFront Functions (không thư viện, không network). Lambda@Edge origin response chỉ chạy khi cache miss, lấy ảnh từ S3 và kết quả được cache. Job hằng đêm tạo kích thước không ai yêu cầu và ảnh mới phải chờ. S3 Object Lambda không phải mẫu edge cache."
+  },
+  {
+   "q": "Tầng pooled lưu shipment của mọi tenant trong một bảng DynamoDB với tenantId là partition key; Lambda hiện lọc theo tenant trong code. Sau một sự cố suýt rò rỉ, bảo mật muốn thực thi cô lập ngoài application code, không cần policy hay bảng riêng cho mỗi tenant. Nên triển khai gì?",
+   "options": [
+    "Bắt buộc code review cho mọi truy vấn vào bảng",
+    "Bảng DynamoDB riêng cho từng tenant",
+    "Assume role với session tag TenantID, dùng policy có dynamodb:LeadingKeys bằng tag đó",
+    "Customer managed KMS key riêng cho từng tenant"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "IAM từ chối mọi request ngoài partition của tenant, với một policy chung, nên sống sót qua bug của app. Code review vẫn dựa vào application code. Bảng mỗi tenant đẩy tầng pool thành bridge, điều đã bị loại. KMS key mã hoá at rest nhưng không ngăn một session hợp lệ đọc item tenant khác."
+  },
+  {
+   "q": "Tầng pooled dùng một SQS standard queue cho job tạo báo cáo của mọi tenant. Khi một tenant lớn gửi bulk import, các tenant khác chờ hàng giờ. Công ty muốn xử lý công bằng mà không đổi code consumer và không tạo queue riêng cho mỗi tenant. Nên làm gì?",
+   "options": [
+    "Chuyển sang FIFO queue với tenant ID làm message group ID",
+    "Gấp đôi consumer fleet khi có bulk import",
+    "Tạo queue riêng cho mỗi tenant và poll luân phiên",
+    "Gửi mỗi message với tenant ID làm message group ID trên standard queue hiện có"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "SQS fair queues bật khi có message group ID trên standard queue: SQS phục vụ các tenant ít backlog trước, cùng queue, consumer giữ nguyên. FIFO thêm ordering và giới hạn throughput không ai cần. Thêm consumer rút ngắn chờ nhưng không công bằng và tốn tiền. Queue mỗi tenant bị đề loại trừ."
+  },
+  {
+   "q": "Khách enterprise của một SaaS mỗi bên yêu cầu đăng nhập qua SAML identity provider riêng, và hai khách cần quy tắc MFA khác phần còn lại. Khách nhỏ đăng nhập bằng username/password và công ty muốn onboarding đơn giản. Thiết kế Amazon Cognito nào phù hợp?",
+   "options": [
+    "Một user pool cho mọi khách với thuộc tính custom:tenantID",
+    "Một identity pool cho mỗi khách",
+    "Một user pool cho mỗi khách enterprise và một shared pool với tenant attribute cho khách nhỏ",
+    "Một user pool với một group cho mỗi khách"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "MFA là cài đặt cấp pool nên quy tắc MFA khác nhau không thể nằm trong một user pool; group cũng không đổi được điều đó. Identity pool phát AWS credentials, không xác thực user hay đặt MFA. Thiết kế lai giữ onboarding đơn giản cho khách nhỏ."
+  }
+ ]
+}

@@ -1,0 +1,322 @@
+{
+ "id": "38",
+ "domain": 4,
+ "task": "4.3",
+ "title": "DR Testing and Chaos Engineering",
+ "titleVi": "Kiểm thử DR và chaos engineering",
+ "core": "Một kế hoạch phục hồi chưa từng được kiểm thử chỉ là giả thuyết. Kiểm thử biến nó thành bằng chứng.",
+ "services": [
+  "AWS-Resilience-Hub",
+  "AWS-Fault-Injection-Service",
+  "AWS-Systems-Manager",
+  "Amazon-CloudWatch",
+  "Amazon-Route-53",
+  "Amazon-Application-Recovery-Controller"
+ ],
+ "sections": [
+  {
+   "heading": "AWS Resilience Hub (thế hệ tiếp theo)",
+   "table": {
+    "head": [
+     "Thành phần",
+     "Mục đích"
+    ],
+    "rows": [
+     [
+      "Resilience policy",
+      "SLO, RTO và RPO, yêu cầu multi-AZ và multi-Region"
+     ],
+     [
+      "System, journey, service",
+      "Mô hình ứng dụng và những gì người dùng phụ thuộc vào"
+     ],
+     [
+      "Dependency discovery",
+      "Tìm các lời gọi ẩn từ VPC DNS query log"
+     ],
+     [
+      "Failure mode assessment",
+      "AI agent tìm lỗ hổng so với policy và best practice"
+     ],
+     [
+      "Recommended resilience tests",
+      "Experiment FIS với kết quả pass hoặc fail"
+     ]
+    ]
+   },
+   "exam": "Đánh giá theo RTO và RPO đã nêu, nhiều account, có đề xuất sửa và test: Resilience Hub."
+  },
+  {
+   "heading": "Thủ tục phục hồi dưới dạng code",
+   "points": [
+    "Systems Manager Automation runbook mã hoá từng bước phục hồi.",
+    "Có predefined runbook cho các hành động phổ biến, ví dụ restore database.",
+    "Approval step tạm dừng cho con người ở chỗ cần phán đoán.",
+    "Chạy từ Region phục hồi, không phải Region đã hỏng.",
+    "Mỗi lần chạy đều được log, đồng thời là bằng chứng."
+   ],
+   "exam": "Thủ tục chạy giống nhau mọi lần, có audit trail: Automation runbook."
+  },
+  {
+   "heading": "Một chaos experiment gồm 5 bước",
+   "points": [
+    "Steady state: định nghĩa trạng thái bình thường bằng business metric.",
+    "Hypothesis: steady state vẫn giữ khi X bị lỗi.",
+    "Inject: chạy fault bằng FIS.",
+    "Observe: dừng nếu alarm bị vi phạm.",
+    "Learn: sửa lỗ hổng, chạy lại, tự động hoá."
+   ],
+   "exam": "Hypothesis viết bằng metric khách hàng nhìn thấy, không phải CPU hay số instance."
+  },
+  {
+   "heading": "AWS Fault Injection Service (FIS)",
+   "table": {
+    "head": [
+     "Thành phần",
+     "Vai trò"
+    ],
+    "rows": [
+     [
+      "Experiment template",
+      "Actions, targets, thời lượng, role"
+     ],
+     [
+      "Actions",
+      "Stop instance, stress CPU, thêm latency, làm gián đoạn network"
+     ],
+     [
+      "Targets",
+      "Resource chọn theo tag, ID hoặc filter, kèm một tỷ lệ phần trăm"
+     ],
+     [
+      "Stop conditions",
+      "CloudWatch alarm làm dừng experiment"
+     ],
+     [
+      "Scenario library",
+      "Scenario dựng sẵn: AZ power, cross-AZ, cross-Region, EKS, EBS"
+     ],
+     [
+      "Multi-account",
+      "Chạy một experiment qua nhiều account"
+     ]
+    ]
+   },
+   "exam": "Stop condition là thứ làm chaos an toàn trong production."
+  },
+  {
+   "heading": "Đo thời gian phục hồi",
+   "points": [
+    "Bắt đầu tính giờ khi fault được inject, không phải khi có người nhận ra.",
+    "Route 53 health check ghi thời điểm endpoint hỏng và thời điểm traffic chuyển.",
+    "CloudWatch alarm và synthetic canary đánh dấu lúc khách hàng được phục vụ lại.",
+    "Region switch report ghi thời gian từng bước và RTO đạt được.",
+    "So sánh với policy; trượt mục tiêu là một finding cần sửa, không phải chú thích."
+   ],
+   "exam": "Thời gian phục hồi đo được là thời gian đến khi khách hàng được phục vụ lại, không phải đến khi server khởi động."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Đánh giá theo RTO/RPO trên nhiều ứng dụng",
+      "Resilience Hub policy và assessment"
+     ],
+     [
+      "Dependency ẩn không ai ghi lại",
+      "Resilience Hub dependency discovery"
+     ],
+     [
+      "Bước phục hồi lặp lại được, có audit trail",
+      "SSM Automation runbook"
+     ],
+     [
+      "Chứng minh sống sót khi mất điện một AZ",
+      "FIS AZ power interruption scenario"
+     ],
+     [
+      "Dừng nếu khách hàng bị ảnh hưởng",
+      "FIS stop condition trên alarm"
+     ],
+     [
+      "Hypothesis nên đo gì",
+      "Steady-state metric hướng tới khách hàng"
+     ]
+    ]
+   },
+   "exam": "Đánh giá, tự động hoá, rồi inject và đo, kèm điểm dừng an toàn."
+  },
+  {
+   "heading": "Các tình huống đã giải",
+   "points": [
+    "40 ứng dụng quan trọng trên 25 account, mỗi cái có RTO/RPO, không biết cái nào thực sự đáp ứng, muốn đánh giá liên tục, có gap và cách sửa, quản lý từ một account: Resilience Hub với resilience policy, failure mode assessment và Organizations delegated administrator. Well-Architected review một lần không liên tục; Config rule chỉ kiểm tra cấu hình.",
+    "Dịch vụ tracking chưa từng test mất AZ, muốn test trong production giờ hành chính và dừng ngay nếu order success rate dưới 99,5%: FIS experiment từ AZ power interruption scenario, stop condition là alarm order success rate. Xoá subnet phá huỷ không hoàn tác; chỉ dừng tay instance là mô phỏng một phần, không tự dừng.",
+    "Hypothesis chaos đầu tiên của booking service phải cho thấy khách hàng có bị ảnh hưởng không: booking success rate trên 99,9% và p99 latency dưới 400 ms. CPU, số instance, hay không có lỗi log đều là chỉ số nội bộ hoặc quá mong manh.",
+    "Auditor cần bằng chứng hàng quý về thời gian phục hồi khi Region chính mất kết nối với Region phụ, tính từ lúc hỏng và đi qua đường failover thật gồm DNS: chạy FIS cross-Region connectivity scenario, đo từ lúc inject đến khi hồi phục bằng lịch sử Route 53 health check và canary alarm. Replica lag chỉ chỉ ra RPO; tabletop chỉ là ước lượng.",
+    "Quy trình DR 14 bước thủ công (restore RDS snapshot, cập nhật Parameter Store, restart ECS), hay bị bỏ sót, cần chạy giống nhau mọi lần có log: Systems Manager Automation runbook chạy từ Region phục hồi. Cron job ở Region chính nằm trong Region đã hỏng.",
+    "Checkout trải qua 12 account, muốn một experiment inject latency vào nhiều account cùng lúc, chủ account vẫn kiểm soát cái gì bị target: FIS multi-account experiment từ orchestrator account, target account configuration và role do từng account giới hạn."
+   ]
+  }
+ ],
+ "flow": {
+  "title": "Chu trình chaos experiment với FIS",
+  "steps": [
+   {
+    "title": "Steady state",
+    "text": "Định nghĩa trạng thái bình thường bằng business metric (ví dụ booking success rate trên 99,9%, p99 latency dưới 400 ms).",
+    "icon": "Amazon-CloudWatch",
+    "zone": "Observability"
+   },
+   {
+    "title": "Hypothesis",
+    "text": "Phát biểu steady state vẫn giữ khi một thành phần lỗi (ví dụ mất AZ).",
+    "icon": "AWS-Resilience-Hub",
+    "zone": "Thiết kế test"
+   },
+   {
+    "title": "Inject",
+    "text": "Chạy experiment template với action và target (tag, ID, filter, tỷ lệ %); có thể dùng scenario dựng sẵn.",
+    "icon": "AWS-Fault-Injection-Service",
+    "zone": "Production hoặc staging"
+   },
+   {
+    "title": "Observe",
+    "text": "CloudWatch alarm làm stop condition; alarm vi phạm thì experiment tự dừng.",
+    "icon": "Amazon-CloudWatch",
+    "zone": "Observability"
+   },
+   {
+    "title": "Learn",
+    "text": "Sửa gap, tự động hoá bước phục hồi bằng SSM Automation, chạy lại để xác nhận.",
+    "icon": "AWS-Systems-Manager",
+    "zone": "Cải tiến"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một công ty có 40 ứng dụng quan trọng trên 25 account, mỗi ứng dụng có RTO và RPO nêu rõ nhưng không ai biết ứng dụng nào đáp ứng được. Họ muốn đánh giá liên tục, có chỉ ra gap và cách sửa, quản lý từ một account. Ngoài ra dịch vụ tracking được thiết kế sống sót khi mất một AZ nhưng chưa bao giờ được test; team muốn test trong production giờ hành chính và phải dừng ngay nếu order success rate dưới 99,5%. Quy trình DR claims hiện có 14 bước thủ công hay bị bỏ sót.",
+  "answer": "AWS Resilience Hub với resilience policy, failure mode assessment và Organizations delegated administrator để đánh giá; FIS experiment từ AZ power interruption scenario với stop condition là CloudWatch alarm order success rate; và một Systems Manager Automation runbook chạy từ Region phục hồi cho 14 bước DR.",
+  "why": "Resilience Hub gắn đánh giá với từng RTO/RPO và cho gap cùng đề xuất; review một lần hay Config rule không đo được việc đáp ứng mục tiêu. FIS scenario tạo triệu chứng mất AZ thực tế và alarm tự dừng nếu khách hàng bị ảnh hưởng; assessment chỉ là phân tích, xoá subnet là phá huỷ không hoàn tác, dừng tay instance không có tự động dừng. Automation runbook chạy giống nhau mọi lần, có log và độc lập với Region đã hỏng, trong khi wiki hay cron ở Region chính thì không."
+ },
+ "traps": [
+  "Resilience Hub là phân tích/đánh giá; để thực sự tiêm lỗi phải dùng FIS (Resilience Hub chỉ đề xuất các test FIS).",
+  "Steady-state hypothesis phải bằng metric khách hàng thấy (success rate, latency), không phải CPU, số instance hay 'không có lỗi log'.",
+  "Stop condition là CloudWatch alarm; chaos trong production mà không có stop condition là không an toàn.",
+  "Replica lag đo RPO, không phải RTO; recovery time đo từ lúc inject đến khi khách hàng được phục vụ lại, không phải khi server khởi động.",
+  "Công cụ phục hồi (cron, Step Functions, Lambda) đặt ở Region chính sẽ hỏng cùng Region đó; runbook phải chạy từ Region phục hồi."
+ ],
+ "flashcards": [
+  {
+   "q": "AWS Resilience Hub dùng để làm gì?",
+   "a": "Đánh giá ứng dụng so với resilience policy (SLO, RTO, RPO): dependency discovery, failure mode assessment bằng AI agent, đề xuất sửa và recommended tests (FIS)."
+  },
+  {
+   "q": "Resilience Hub tìm dependency ẩn từ đâu?",
+   "a": "Từ VPC DNS query log."
+  },
+  {
+   "q": "Thủ tục phục hồi lặp lại được, có approval và audit log?",
+   "a": "Systems Manager Automation runbook, chạy từ Region phục hồi."
+  },
+  {
+   "q": "Năm bước của một chaos experiment?",
+   "a": "Steady state, Hypothesis, Inject, Observe, Learn."
+  },
+  {
+   "q": "Steady state nên đo gì?",
+   "a": "Metric khách hàng thấy, ví dụ success rate và p99 latency; không phải CPU hay số instance."
+  },
+  {
+   "q": "Điều gì làm chaos experiment an toàn trong production?",
+   "a": "FIS stop conditions: CloudWatch alarm halt experiment."
+  },
+  {
+   "q": "FIS experiment template gồm những gì?",
+   "a": "Actions, targets (tag/ID/filter, tỷ lệ %), thời lượng, IAM role, stop conditions."
+  },
+  {
+   "q": "FIS scenario library có sẵn những gì?",
+   "a": "AZ power interruption, cross-AZ, cross-Region, EKS, EBS và các scenario dựng sẵn khác."
+  },
+  {
+   "q": "Đo recovery time thế nào?",
+   "a": "Bắt đầu từ lúc inject fault đến khi khách hàng được phục vụ lại, dùng Route 53 health check history, CloudWatch alarm, canary, Region switch report."
+  },
+  {
+   "q": "Chạy một fault qua nhiều account nhưng owner vẫn kiểm soát target?",
+   "a": "FIS multi-account experiment từ orchestrator account, target account configuration và role do từng account giới hạn."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Công ty có 40 ứng dụng quan trọng trên 25 account, mỗi ứng dụng có RTO và RPO nêu rõ nhưng không ai biết cái nào thực sự đáp ứng. Họ muốn đánh giá liên tục so với các mục tiêu, có gap và cách sửa cụ thể, quản lý từ một account. Khuyến nghị nào?",
+   "options": [
+    "Well-Architected review một lần cho từng ứng dụng",
+    "AWS Config rule kiểm tra thiết lập Multi-AZ",
+    "AWS Resilience Hub với resilience policy, failure mode assessment và Organizations delegated administrator",
+    "Bảng tính để owner tự chứng nhận"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Resilience Hub gắn policy với từng RTO/RPO, đánh giá liên tục, chỉ ra gap và cách sửa, quản lý tập trung. Review một lần không liên tục; Config rule kiểm tra cấu hình chứ không biết có đạt mục tiêu; tự chứng nhận chỉ là ý kiến."
+  },
+  {
+   "q": "Dịch vụ tracking được thiết kế sống sót khi mất một AZ nhưng chưa test. Team muốn test trong production giờ hành chính; nếu order success rate dưới 99,5% thì phải dừng ngay. Nên triển khai gì?",
+   "options": [
+    "Dừng tay các instance ở một AZ và xem dashboard",
+    "Xoá subnet của một AZ",
+    "Chạy Resilience Hub assessment thay cho test",
+    "FIS experiment từ AZ power interruption scenario, stop condition là CloudWatch alarm trên order success rate"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "FIS scenario mô phỏng triệu chứng mất AZ thực tế và stop condition tự dừng khi alarm vi phạm. Dừng tay chỉ mô phỏng một phần, không tự dừng; xoá subnet phá huỷ không hoàn tác; assessment là phân tích chứ không phải test."
+  },
+  {
+   "q": "Team viết steady-state hypothesis cho chaos experiment đầu tiên trên booking service và hypothesis phải cho thấy khách hàng có bị ảnh hưởng không. Nên dùng steady state nào?",
+   "options": [
+    "CPU trung bình dưới 70%",
+    "Số instance đang chạy không đổi",
+    "Booking success rate trên 99,9% và p99 latency dưới 400 ms",
+    "Không có lỗi nào trong application log"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Steady state phải là điều khách hàng trải nghiệm, đo liên tục. CPU là chỉ số nội bộ, số instance dự kiến thay đổi khi inject lỗi, và log luôn có lỗi khi có fault thật nên quá mong manh."
+  },
+  {
+   "q": "Quy trình DR của hệ thống claims có 14 bước thủ công, gồm restore RDS snapshot, cập nhật giá trị Parameter Store và restart ECS service. Các bước hay bị bỏ sót khi bị áp lực. Công ty muốn chúng chạy giống hệt mọi lần và có ghi nhận mỗi lần chạy. Nên triển khai gì?",
+   "options": [
+    "Trang wiki chi tiết hơn kèm ảnh chụp màn hình",
+    "Cron job chạy trên một server ở Region chính",
+    "Systems Manager Automation runbook mã hoá các bước, chạy từ Region phục hồi",
+    "Giao một kỹ sư làm chủ quy trình"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Automation runbook chạy lặp lại giống nhau, có log, có thể gồm approval, và chạy độc lập với Region hỏng. Wiki vẫn thủ công; cron ở Region chính nằm trong Region đã hỏng; một người là điểm lỗi đơn lẻ về con người."
+  },
+  {
+   "q": "Kiểm toán viên cần bằng chứng hằng quý về thời gian nền tảng phục hồi khi Region chính mất kết nối với Region phụ, tính từ thời điểm hỏng, và test phải đi qua đường failover thật gồm DNS. Nên thiết kế gì?",
+   "options": [
+    "Xem metric replica lag của Aurora",
+    "Họp tabletop để các đội ước lượng thời gian phục hồi",
+    "Restore backup tối qua trong một account test và bấm giờ",
+    "Chạy FIS cross-Region connectivity scenario, đo từ lúc inject đến lúc phục hồi bằng lịch sử Route 53 health check và canary alarm"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Inject fault thật, đi qua đường failover thật và có timestamp đến khi khách hàng được phục vụ lại. Replica lag chỉ cho thấy RPO, tabletop là ước lượng chứ không đo, restore backup test một đường khác với failover thực tế."
+  }
+ ]
+}

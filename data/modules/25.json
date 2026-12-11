@@ -1,0 +1,390 @@
+{
+ "id": "25",
+ "domain": 3,
+ "task": "3.1",
+ "title": "Pricing Models and Purchase Options",
+ "titleVi": "Mô hình giá và các lựa chọn mua (On-Demand, Savings Plans, RI, Spot, Capacity Reservation)",
+ "core": "Giảm giá (discount) không phải là đảm bảo dung lượng (capacity), và đảm bảo dung lượng cũng không phải là giảm giá. Phải biết đề đang cần cái nào: cam kết cho phần baseline, Spot cho phần có thể bị ngắt, reservation khi bắt buộc phải có capacity.",
+ "services": [
+  "Savings-Plans",
+  "Amazon-EC2",
+  "AWS-Fargate",
+  "AWS-Lambda",
+  "Amazon-Aurora",
+  "Amazon-DynamoDB",
+  "AWS-Cost-Explorer",
+  "Amazon-SageMaker-AI"
+ ],
+ "sections": [
+  {
+   "heading": "Ý cốt lõi: giảm giá ≠ đảm bảo capacity",
+   "body": "Mọi câu hỏi về purchase option đều xoay quanh một câu: **bạn cần trả ít hơn, hay cần chắc chắn instance khởi chạy được?** Savings Plans/RI = ==giảm giá==, không hứa capacity. Capacity Reservation = ==hứa capacity==, không tự giảm giá. Hai thứ này kết hợp được với nhau.",
+   "points": [
+    "Bước đầu tiên khi đọc đề: gọi tên usage pattern — steady, spiky, interruptible, changing, hay capacity-critical.",
+    "Sau đó mới ghép với purchase option phù hợp; hầu hết hệ thống thực tế dùng nhiều lớp cùng lúc."
+   ],
+   "exam": "Cam kết phần sàn (floor), chạy phần đỉnh bằng On-Demand, và đẩy mọi thứ có thể bị ngắt sang Spot."
+  },
+  {
+   "heading": "Tổng quan các purchase option",
+   "table": {
+    "head": [
+     "Option",
+     "Phù hợp nhất cho",
+     "Đánh đổi (trade-off)"
+    ],
+    "rows": [
+     [
+      "On-Demand",
+      "Usage đột biến, ngắn hạn, không biết trước",
+      "Đơn giá cao nhất"
+     ],
+     [
+      "Savings Plans",
+      "Chi tiêu ổn định có thể cam kết",
+      "Cam kết 1 hoặc 3 năm theo $/giờ"
+     ],
+     [
+      "Reserved Instances (RI)",
+      "Dùng ổn định một loại resource cụ thể",
+      "Kém linh hoạt hơn Savings Plans"
+     ],
+     [
+      "Spot",
+      "Workload linh hoạt, chịu được gián đoạn",
+      "Thông báo gián đoạn trước 2 phút"
+     ],
+     [
+      "Capacity reservations",
+      "Capacity bắt buộc phải sẵn sàng",
+      "Trả tiền dù có dùng hay không"
+     ]
+    ]
+   },
+   "exam": "Commit to the floor, run the peaks On-Demand, push anything interruptible to Spot."
+  },
+  {
+   "heading": "Các loại Savings Plans",
+   "table": {
+    "head": [
+     "Plan",
+     "Bao phủ",
+     "Độ linh hoạt"
+    ],
+    "rows": [
+     [
+      "Compute",
+      "EC2, Fargate, Lambda",
+      "Mọi instance family, size, Region, OS"
+     ],
+     [
+      "EC2 Instance",
+      "EC2 trong một family và một Region",
+      "Đổi size và OS trong family đó"
+     ],
+     [
+      "SageMaker AI",
+      "Usage instance của SageMaker AI",
+      "Mọi instance, Region, component"
+     ],
+     [
+      "Database",
+      "Aurora, RDS, DynamoDB và 6 dịch vụ nữa",
+      "Mọi engine, Region, serverless hay provisioned"
+     ]
+    ]
+   },
+   "body": "**Compute Savings Plan** linh hoạt nhất (giảm ít hơn); **EC2 Instance plan** giảm sâu hơn nhưng khoá vào một family + Region.",
+   "exam": "Usage sẽ đổi hình dạng, family hoặc Region: Compute Savings Plan. Bị khoá vào một family: EC2 Instance plan, discount lớn hơn."
+  },
+  {
+   "heading": "Database Savings Plans",
+   "body": "Loại Savings Plan dành cho database, **1 năm**, cam kết chi tiêu theo giờ. Reserved DB instances vẫn còn nhưng khoá vào một instance class.",
+   "points": [
+    "Bao phủ: Aurora, RDS, DynamoDB, ElastiCache, DocumentDB, Neptune, Keyspaces, Timestream, DMS.",
+    "Giảm tới **35%** cho serverless, tới **20%** cho provisioned instances.",
+    "Linh hoạt qua engine, Region và deployment type."
+   ],
+   "exam": "Chuyển từ provisioned sang Aurora Serverless, hoặc đổi engine: Database Savings Plan giữ nguyên discount."
+  },
+  {
+   "heading": "Commitment discount hay capacity guarantee?",
+   "table": {
+    "head": [
+     "",
+     "Savings Plans / Regional RI",
+     "On-Demand Capacity Reservation"
+    ],
+    "rows": [
+     [
+      "Mục đích",
+      "Trả ít hơn (pay less)",
+      "Chắc chắn launch được (be sure it launches)"
+     ],
+     [
+      "Discount",
+      "Giảm giá cho usage khớp",
+      "Giá On-Demand, trừ khi có discount kèm theo"
+     ],
+     [
+      "Capacity",
+      "Không hứa capacity tồn tại",
+      "Giữ capacity trong một AZ, ngay lập tức hoặc đặt trước theo ngày"
+     ],
+     [
+      "Áp dụng",
+      "Tự động theo từng giờ",
+      "Kết hợp được với Savings Plans"
+     ],
+     [
+      "Phần không dùng",
+      "Cam kết không dùng vẫn phải trả",
+      "Phải trả dù có chạy instance hay không"
+     ]
+    ]
+   },
+   "exam": "Guaranteed launches for an event: a reservation. Sau đó phủ bằng Savings Plan để có discount."
+  },
+  {
+   "heading": "Spot dùng đúng cách",
+   "points": [
+    "Giảm **tới 90%** so với On-Demand, dùng capacity dư mà AWS có thể thu hồi.",
+    "Có thông báo gián đoạn **2 phút**, và có thêm **rebalance recommendation** báo sớm hơn.",
+    "**Đa dạng hoá** nhiều instance type và nhiều AZ; allocation strategy **price-capacity-optimized** chọn các pool sâu nhất.",
+    "Hợp với: batch, CI, tầng web stateless, container, training có checkpoint."
+   ],
+   "exam": "Spot thất bại khi thiết kế chỉ yêu cầu một instance type. Sự linh hoạt mới làm Spot đáng tin."
+  },
+  {
+   "heading": "Các lựa chọn dựa trên capacity",
+   "table": {
+    "head": [
+     "Option",
+     "Dùng cho"
+    ],
+    "rows": [
+     [
+      "On-Demand Capacity Reservation",
+      "Mọi thời hạn, một AZ cụ thể, sự kiện quan trọng hoặc DR"
+     ],
+     [
+      "Future-dated reservation",
+      "Ngày biết trước, ví dụ một đợt launch"
+     ],
+     [
+      "Capacity Blocks for ML",
+      "GPU instance cho một khung thời gian cố định trong tương lai"
+     ],
+     [
+      "Provisioned throughput / capacity",
+      "DynamoDB, Kinesis, Bedrock: trả tiền cho một tốc độ (rate)"
+     ]
+    ]
+   },
+   "exam": "GPU cho một đợt training bắt đầu vào ngày biết trước, trong thời gian cố định: Capacity Blocks for ML."
+  },
+  {
+   "heading": "Định cỡ và quản lý cam kết",
+   "points": [
+    "**Cost Explorer** có recommendation dựa trên usage quá khứ, theo loại plan và term.",
+    "**Coverage** = bao nhiêu usage được cam kết phủ; **utilisation** = bao nhiêu cam kết được dùng hết.",
+    "Cam kết theo **floor**, không theo mức trung bình; mua thêm theo từng bước.",
+    "Có thể **trả lại (return) Savings Plan** trong vòng **7 ngày**, cùng tháng dương lịch, cam kết tới **100 USD/giờ**.",
+    "Savings Plans **không bán lại** được; Standard EC2 RI thì bán được trên Reserved Instance Marketplace."
+   ],
+   "exam": "Utilisation thấp = cam kết quá mức (over-commitment). Coverage thấp = bỏ lỡ tiền tiết kiệm."
+  },
+  {
+   "heading": "Đọc đề: tín hiệu → đáp án",
+   "table": {
+    "head": [
+     "Khi đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Chuyển từ EC2 sang Fargate hoặc Lambda",
+      "Compute Savings Plan"
+     ],
+     [
+      "Batch chịu lỗi, linh hoạt",
+      "Spot, đa dạng hoá"
+     ],
+     [
+      "Phải launch đúng một ngày, trong một AZ",
+      "Capacity reservation"
+     ],
+     [
+      "Database đổi engine hoặc sang serverless",
+      "Database Savings Plan"
+     ],
+     [
+      "GPU cho khung thời gian cố định, ngày tương lai",
+      "Capacity Blocks for ML"
+     ],
+     [
+      "Mua nhầm plan hôm qua",
+      "Return trong 7 ngày"
+     ]
+    ]
+   },
+   "exam": "Read the usage pattern first: steady, spiky, interruptible, changing, or capacity-critical."
+  }
+ ],
+ "flow": {
+  "title": "Xếp lớp purchase option cho một hệ thống",
+  "steps": [
+   {
+    "title": "Phân loại usage",
+    "text": "Chia usage thành: baseline ổn định, đỉnh đột biến, phần chịu gián đoạn, phần bắt buộc có capacity.",
+    "icon": "AWS-Cost-Explorer",
+    "zone": "Phân tích"
+   },
+   {
+    "title": "Cam kết phần sàn",
+    "text": "Dùng recommendation của Cost Explorer; Compute SP cho compute đổi hình, Database SP cho database, EC2 Instance plan nếu cố định family.",
+    "icon": "Savings-Plans",
+    "zone": "Commitment"
+   },
+   {
+    "title": "Đẩy phần chịu gián đoạn sang Spot",
+    "text": "Đa dạng instance type và AZ, price-capacity-optimized, có checkpoint.",
+    "icon": "Amazon-EC2",
+    "zone": "Spot"
+   },
+   {
+    "title": "Giữ capacity khi bắt buộc",
+    "text": "On-Demand Capacity Reservation (có thể future-dated) hoặc Capacity Blocks for ML cho GPU; phủ thêm Savings Plan để có discount.",
+    "icon": "Amazon-EC2",
+    "zone": "Capacity"
+   },
+   {
+    "title": "Phần đỉnh còn lại: On-Demand",
+    "text": "Đỉnh đột biến, không đoán được thì chạy On-Demand; theo dõi coverage và utilisation để chỉnh dần.",
+    "icon": "AWS-Cost-Explorer",
+    "zone": "Vận hành"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "Một công ty logistics chi đều 40 USD/giờ cho EC2 ở ba Region, cộng thêm Fargate và Lambda. Trong năm tới họ dự định chuyển phần lớn workload EC2 sang Fargate. Tài chính muốn mức giảm giá lớn nhất mà vẫn còn hiệu lực sau khi migrate.",
+  "answer": "Compute Savings Plan định cỡ theo chi tiêu theo giờ ổn định.",
+  "why": "Compute Savings Plan áp dụng cho EC2, Fargate và Lambda ở mọi Region nên vẫn còn tác dụng sau khi chuyển sang Fargate. EC2 Instance plan giảm sâu hơn nhưng sẽ bị 'stranded' khi workload rời EC2. Standard RI khoá vào instance type sắp bị loại bỏ. Spot không phải cam kết và không hợp mọi workload."
+ },
+ "traps": [
+  "Savings Plan/RI không giữ capacity. Nếu đề đòi 'đảm bảo launch được', phải có Capacity Reservation (Savings Plan chỉ là lớp discount bên trên).",
+  "Savings Plans không bán lại trên Marketplace và không 'exchange' — chỉ Convertible RI mới exchange, chỉ Standard EC2 RI mới bán được; Savings Plan nhỏ mua nhầm thì return trong 7 ngày.",
+  "Compute Savings Plan KHÔNG bao phủ database; database cần Database Savings Plan.",
+  "Spot chỉ đáng tin khi đa dạng instance type và AZ; thiết kế yêu cầu đúng một instance type là dấu hiệu sai.",
+  "Mua RI/Savings Plan 1 năm cho một nhu cầu 3 ngày là ngược với 'certainty': dùng future-dated Capacity Reservation."
+ ],
+ "flashcards": [
+  {
+   "q": "Savings Plan có đảm bảo capacity không?",
+   "a": "Không. Savings Plan chỉ là discount; muốn chắc chắn launch được phải dùng On-Demand Capacity Reservation (rồi phủ Savings Plan lên để có discount)."
+  },
+  {
+   "q": "Usage sẽ đổi từ EC2 sang Fargate/Lambda, nên mua gì?",
+   "a": "Compute Savings Plan — áp dụng cho EC2, Fargate, Lambda, mọi family/size/Region/OS."
+  },
+  {
+   "q": "EC2 Instance Savings Plan khác Compute SP ở đâu?",
+   "a": "Khoá vào một family trong một Region (đổi được size và OS) nhưng discount sâu hơn Compute SP."
+  },
+  {
+   "q": "Database Savings Plan: term, mức giảm, phạm vi?",
+   "a": "1 năm; tới 35% cho serverless, tới 20% cho provisioned; phủ Aurora, RDS, DynamoDB, ElastiCache, DocumentDB, Neptune, Keyspaces, Timestream, DMS; linh hoạt qua engine và Region."
+  },
+  {
+   "q": "Spot giảm bao nhiêu và báo gián đoạn thế nào?",
+   "a": "Tới 90% so với On-Demand; thông báo gián đoạn 2 phút, kèm rebalance recommendation báo sớm hơn."
+  },
+  {
+   "q": "Làm sao Spot đáng tin cậy?",
+   "a": "Đa dạng nhiều instance type và AZ, dùng price-capacity-optimized allocation, workload có checkpoint/stateless."
+  },
+  {
+   "q": "Cần GPU cho 2 tuần training, ngày bắt đầu biết trước, không được ngắt?",
+   "a": "EC2 Capacity Blocks for ML."
+  },
+  {
+   "q": "Điều kiện để return một Savings Plan?",
+   "a": "Trong 7 ngày kể từ khi mua, trong cùng tháng dương lịch, cam kết tối đa 100 USD/giờ."
+  },
+  {
+   "q": "Coverage khác utilisation thế nào?",
+   "a": "Coverage: bao nhiêu usage được cam kết phủ (thấp = bỏ lỡ tiết kiệm). Utilisation: bao nhiêu cam kết được dùng (thấp = over-commit)."
+  },
+  {
+   "q": "Standard EC2 RI và Savings Plans: cái nào bán lại được?",
+   "a": "Standard EC2 RI bán được trên Reserved Instance Marketplace; Savings Plans không bán lại được."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Một công ty chi đều 40 USD/giờ cho EC2 ở ba Region cùng Fargate và Lambda, và sẽ chuyển phần lớn EC2 sang Fargate trong năm tới. Tài chính muốn mức discount lớn nhất vẫn còn áp dụng sau migrate. Nên khuyến nghị gì?",
+   "options": [
+    "EC2 Instance Savings Plans cho từng family và Region",
+    "Standard Reserved Instances cho các instance type hiện tại",
+    "Spot Instances cho toàn bộ workload EC2",
+    "Compute Savings Plan định cỡ theo chi tiêu theo giờ ổn định"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Compute Savings Plan bao phủ EC2, Fargate và Lambda ở mọi Region nên giữ discount sau migrate. EC2 Instance plan bị stranded khi rời EC2, Standard RI khoá vào instance type bị loại bỏ, Spot không phải cam kết và không hợp mọi workload."
+  },
+  {
+   "q": "Một công ty có Compute Savings Plan. Tháng sau có đợt sale 3 ngày cần thêm 200 instance một loại cụ thể ở hai AZ, và lãnh đạo yêu cầu chắc chắn instance launch được. Nên làm gì?",
+   "options": [
+    "Dựa vào Compute Savings Plan để đảm bảo capacity",
+    "Mua zonal Reserved Instances 1 năm cho 200 instance",
+    "Tạo future-dated On-Demand Capacity Reservations cho 3 ngày ở cả hai AZ",
+    "Yêu cầu Spot capacity cho đợt sale"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Future-dated Capacity Reservation giữ capacity đúng những ngày cần, và Savings Plan vẫn giảm giá cho usage đó. Savings Plan không giữ capacity; zonal RI 1 năm để phủ 3 ngày là lãng phí; Spot có thể bị thu hồi nên trái với yêu cầu certainty."
+  },
+  {
+   "q": "Công ty chạy Aurora PostgreSQL provisioned và DynamoDB ở hai Region. Năm tới sẽ chuyển một số cluster sang Aurora Serverless v2 và có thể thêm Region thứ ba. Cần commitment discount vẫn áp dụng qua các thay đổi này. Chọn gì?",
+   "options": [
+    "Reserved DB instances cho các Aurora instance class hiện tại",
+    "Compute Savings Plan",
+    "Database Savings Plan định cỡ theo chi tiêu database ổn định",
+    "Chỉ DynamoDB reserved capacity"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Database Savings Plan đi theo chi tiêu qua Aurora, DynamoDB, serverless và nhiều Region. Reserved DB instances gắn với instance class (sẽ thành serverless); Compute SP không phủ database; DynamoDB reserved capacity bỏ rơi Aurora."
+  },
+  {
+   "q": "Một kỹ sư hôm qua mua nhầm EC2 Instance Savings Plan 1 năm, cam kết 30 USD/giờ, sai instance family. Tài chính hỏi có làm gì được không?",
+   "options": [
+    "Return Savings Plan vì còn trong 7 ngày, cùng tháng và dưới 100 USD/giờ",
+    "Bán trên Reserved Instance Marketplace",
+    "Exchange sang Compute Savings Plan",
+    "Không làm được gì; Savings Plan không bao giờ huỷ được"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Savings Plan nhỏ, mua gần đây có thể return nếu thoả cả ba điều kiện (≤7 ngày, cùng tháng dương lịch, ≤100 USD/giờ). Marketplace chỉ cho Standard EC2 RI; exchange áp dụng cho Convertible RI; phương án 'không bao giờ huỷ' đã lỗi thời."
+  },
+  {
+   "q": "Đội data science cần fine-tune model trên 16 GPU instance trong 2 tuần, bắt đầu ngày 1 tháng sau, không được bị ngắt và không cần GPU sau đó. Giải pháp tiết kiệm và đáp ứng yêu cầu là gì?",
+   "options": [
+    "Spot GPU instances có checkpoint",
+    "EC2 Capacity Blocks for ML cho khung 2 tuần",
+    "EC2 Instance Savings Plan 1 năm cho GPU family",
+    "On-Demand instances launch vào ngày chạy"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Capacity Blocks for ML đặt trước GPU cho đúng khung thời gian từ một ngày tương lai. Spot có thể bị ngắt; Savings Plan giảm giá cả năm cho 2 tuần dùng và không giữ capacity; On-Demand không đảm bảo GPU khan hiếm sẵn có."
+  }
+ ]
+}

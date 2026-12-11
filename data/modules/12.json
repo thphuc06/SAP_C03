@@ -1,0 +1,504 @@
+{
+ "id": "12",
+ "domain": 1,
+ "task": "1.5",
+ "title": "Storage, Database and Caching Selection",
+ "titleVi": "Chọn storage, database và caching",
+ "core": "Chọn kho dữ liệu từ cách dữ liệu được truy cập, không phải từ hình dạng của dữ liệu. Scale để đảm bảo availability, và cache những gì bị đọc quá nhiều.",
+ "services": [
+  "Amazon-RDS",
+  "Amazon-Aurora",
+  "Amazon-DynamoDB",
+  "Amazon-ElastiCache",
+  "Amazon-Elastic-Block-Store",
+  "Amazon-EFS",
+  "Amazon-FSx-for-NetApp-ONTAP",
+  "Amazon-Timestream"
+ ],
+ "sections": [
+  {
+   "heading": "Database đa dụng và phân tích",
+   "table": {
+    "head": [
+     "Service",
+     "Access pattern phù hợp"
+    ],
+    "rows": [
+     [
+      "Amazon RDS",
+      "Relational, engine bạn đang chạy, quy mô vừa"
+     ],
+     [
+      "Amazon Aurora",
+      "Relational, high availability, nhiều replica, đọc toàn cầu"
+     ],
+     [
+      "Amazon DynamoDB",
+      "Khoá đã biết, mọi quy mô, single-digit millisecond"
+     ],
+     [
+      "Amazon DocumentDB",
+      "Tài liệu JSON, API tương thích MongoDB"
+     ],
+     [
+      "Amazon Neptune",
+      "Quan hệ: fraud ring, mạng lưới, recommendation"
+     ],
+     [
+      "Amazon Redshift",
+      "Phân tích trên tập dữ liệu lịch sử lớn"
+     ]
+    ]
+   },
+   "exam": "Ad hoc join = relational. Access pattern đã biết ở quy mô cực lớn = DynamoDB."
+  },
+  {
+   "heading": "Purpose-built stores trong phạm vi thi",
+   "table": {
+    "head": [
+     "Service",
+     "Chọn khi",
+     "Lưu ý"
+    ],
+    "rows": [
+     [
+      "Amazon Keyspaces",
+      "Workload Apache Cassandra",
+      "Tương thích CQL, serverless"
+     ],
+     [
+      "Amazon Timestream",
+      "Time-series metrics và telemetry",
+      "LiveAnalytics đã đóng cho khách hàng mới"
+     ],
+     [
+      "Amazon MemoryDB",
+      "Tốc độ in-memory là kho chính, bền vững",
+      "Không chỉ là cache"
+     ],
+     [
+      "Amazon ElastiCache",
+      "Cache trước một store khác",
+      "Valkey, Redis OSS hoặc Memcached"
+     ]
+    ]
+   },
+   "exam": "Timestream for LiveAnalytics đóng cho khách hàng mới từ 6/2025. Việc mới dùng Timestream for InfluxDB."
+  },
+  {
+   "heading": "RDS hay Aurora?",
+   "table": {
+    "head": [
+     "",
+     "RDS",
+     "Aurora"
+    ],
+    "rows": [
+     [
+      "Điểm mạnh",
+      "Quen thuộc và tiết kiệm",
+      "Availability và scale"
+     ],
+     [
+      "Engine",
+      "Oracle, SQL Server, Db2 hoặc phiên bản cụ thể",
+      "Tương thích MySQL hoặc PostgreSQL"
+     ],
+     [
+      "Đọc",
+      "Đọc quy mô vừa",
+      "Tới 15 replica trên shared storage"
+     ],
+     [
+      "Khác",
+      "Rẻ nhất cho workload nhỏ ổn định; ít thay đổi so với on premises",
+      "Failover nhanh, storage tự lớn; Global Database và serverless"
+     ]
+    ]
+   },
+   "exam": "Nhiều reader, failover nhanh hoặc đọc cross-Region = Aurora. Engine thương mại = RDS."
+  },
+  {
+   "heading": "Scale database để đạt availability",
+   "table": {
+    "head": [
+     "Cơ chế",
+     "Cho bạn gì"
+    ],
+    "rows": [
+     [
+      "RDS Multi-AZ instance",
+      "Standby đồng bộ để failover; không đọc được"
+     ],
+     [
+      "RDS Multi-AZ DB cluster",
+      "Hai readable standby, failover nhanh hơn"
+     ],
+     [
+      "Read replicas",
+      "Bản sao bất đồng bộ để đọc, cũng cross-Region"
+     ],
+     [
+      "Aurora Replicas",
+      "Tới 15 reader trên shared storage, là failover target"
+     ],
+     [
+      "Aurora Global Database",
+      "Replica cross-Region, failover Region được quản lý"
+     ],
+     [
+      "DynamoDB global tables",
+      "Active-active ở nhiều Region"
+     ]
+    ]
+   },
+   "exam": "Multi-AZ cho availability, replica cho đọc. Standby Multi-AZ kiểu cổ điển không phục vụ traffic."
+  },
+  {
+   "heading": "Global tables: eventual hay strong consistency?",
+   "table": {
+    "head": [
+     "",
+     "MREC (Multi-Region Eventual)",
+     "MRSC (Multi-Region Strong)"
+    ],
+    "rows": [
+     [
+      "Mặc định",
+      "Có",
+      "Không"
+     ],
+     [
+      "Số Region",
+      "Bao nhiêu Region cũng được",
+      "Đúng ba Region, hoặc hai cộng một witness"
+     ],
+     [
+      "Replication",
+      "Thường dưới một giây; last writer wins khi xung đột",
+      "Đọc luôn trả ghi mới nhất"
+     ],
+     [
+      "RPO",
+      "Vài giây",
+      "Bằng 0"
+     ],
+     [
+      "Đánh đổi",
+      "—",
+      "Độ trễ ghi cao hơn; không TTL, LSI hay transactions"
+     ]
+    ]
+   },
+   "exam": "RPO bằng 0 và đọc được ghi mới nhất ở mọi Region = MRSC. Chế độ này không đổi được về sau."
+  },
+  {
+   "heading": "Storage theo access pattern",
+   "table": {
+    "head": [
+     "Service",
+     "Giao thức",
+     "Chọn khi"
+    ],
+    "rows": [
+     [
+      "Amazon S3",
+      "Object, HTTP",
+      "Bền, không giới hạn, phần lớn dữ liệu"
+     ],
+     [
+      "S3 Express One Zone",
+      "Object, một AZ",
+      "Single-digit ms, tốc độ request rất cao"
+     ],
+     [
+      "EBS gp3",
+      "Block, một instance",
+      "Hầu hết volume; tới 80,000 IOPS"
+     ],
+     [
+      "EBS io2 Block Express",
+      "Block, Multi-Attach",
+      "Sub-ms, vượt 80,000 IOPS"
+     ],
+     [
+      "Amazon EFS",
+      "NFS, Linux",
+      "File dùng chung giữa instance và AZ"
+     ],
+     [
+      "Amazon FSx",
+      "SMB, Lustre, ONTAP, OpenZFS",
+      "Windows, HPC hoặc đa giao thức"
+     ]
+    ]
+   },
+   "exam": "Từ tháng 9/2025 gp3 đạt 80,000 IOPS. Quy tắc cũ 'trên 16,000 phải dùng io2' là sai."
+  },
+  {
+   "heading": "EBS gp3 hay io2 Block Express?",
+   "table": {
+    "head": [
+     "",
+     "gp3",
+     "io2 Block Express"
+    ],
+    "rows": [
+     [
+      "Định vị",
+      "Hiệu năng tiết kiệm",
+      "Tầng cao nhất"
+     ],
+     [
+      "IOPS và throughput",
+      "Tới 80,000 IOPS và 2,000 MiB/s; IOPS và throughput đặt độc lập",
+      "Tới 256,000 IOPS"
+     ],
+     [
+      "Latency",
+      "Millisecond chấp nhận được",
+      "Sub-millisecond"
+     ],
+     [
+      "Tính năng khác",
+      "Hầu hết database và ứng dụng",
+      "Multi-Attach tới nhiều instance; độ bền 99.999 percent"
+     ]
+    ]
+   },
+   "exam": "IOPS dưới 80,000 không còn ép dùng io2. Latency, Multi-Attach hoặc IOPS cực lớn thì vẫn cần io2."
+  },
+  {
+   "heading": "Chiến lược caching",
+   "table": {
+    "head": [
+     "Cache",
+     "Đứng trước",
+     "Chọn khi"
+    ],
+    "rows": [
+     [
+      "DynamoDB Accelerator (DAX)",
+      "Chỉ DynamoDB",
+      "Đọc microsecond, không đổi logic ứng dụng"
+     ],
+     [
+      "ElastiCache",
+      "Mọi database hoặc API",
+      "Caching linh hoạt, session, leaderboard"
+     ],
+     [
+      "CloudFront",
+      "Web origin",
+      "Nội dung gần người dùng"
+     ],
+     [
+      "API Gateway cache",
+      "REST API stage",
+      "Response API lặp lại giống nhau"
+     ]
+    ]
+   },
+   "exam": "Lazy loading cache những gì được đọc. Write-through giữ cache tươi. TTL giới hạn độ cũ trong cả hai."
+  },
+  {
+   "heading": "DAX hay ElastiCache?",
+   "table": {
+    "head": [
+     "",
+     "DAX",
+     "ElastiCache"
+    ],
+    "rows": [
+     [
+      "Nguồn",
+      "DynamoDB, trong suốt",
+      "Relational hoặc nguồn khác"
+     ],
+     [
+      "Độ trễ",
+      "Microsecond",
+      "Tuỳ thiết kế"
+     ],
+     [
+      "Thay đổi code",
+      "Đổi client, giữ nguyên lời gọi; cache item và query result",
+      "Ứng dụng quyết định cache gì; cache kết quả tính toán hoặc session"
+     ],
+     [
+      "Ghi chú",
+      "—",
+      "Valkey là engine chi phí thấp hơn"
+     ]
+    ]
+   },
+   "exam": "DynamoDB với thay đổi code tối thiểu = DAX. Nguồn khác hoặc kết quả tính toán = ElastiCache."
+  },
+  {
+   "heading": "Đọc tín hiệu trong đề",
+   "table": {
+    "head": [
+     "Đề nói",
+     "Đang kiểm tra"
+    ],
+    "rows": [
+     [
+      "Nhiều reader, failover trong vài giây, MySQL",
+      "Aurora với Aurora Replicas"
+     ],
+     [
+      "RPO 0, đọc ghi mới nhất từ mọi Region",
+      "DynamoDB global tables, MRSC"
+     ],
+     [
+      "Workload time-series mới",
+      "Timestream for InfluxDB"
+     ],
+     [
+      "40,000 IOPS, nhạy chi phí",
+      "gp3, không phải io2"
+     ],
+     [
+      "Đọc microsecond trên DynamoDB",
+      "DAX"
+     ],
+     [
+      "Windows SMB và Linux NFS, cùng dữ liệu",
+      "FSx for NetApp ONTAP"
+     ]
+    ]
+   },
+   "exam": "Ba trong sáu đáp án này đã đổi từ 2025. Kiểm tra mọi con số theo giới hạn hiện tại."
+  }
+ ],
+ "example": {
+  "scenario": "Một công ty xây sổ cái thanh toán multi-Region. Mất bất kỳ ghi nào đã được xác nhận khi Region sự cố là không chấp nhận được, và một lần đọc ở bất kỳ Region nào phải trả số dư mới nhất. Đội chấp nhận độ trễ ghi cao hơn; bảng không dùng TTL hay transactions.",
+  "answer": "DynamoDB global tables ở chế độ multi-Region strong consistency (MRSC) trên ba Region.",
+  "why": "RPO bằng 0 cộng đọc ghi mới nhất ở mọi Region đúng là MRSC, và đề còn gỡ hai ràng buộc của nó (không TTL/transactions) và chấp nhận latency ghi. Eventual consistency (MREC) có RPO vài giây và đọc có thể cũ. Aurora Global Database replicate bất đồng bộ nên RPO không bằng 0. Một bảng đơn Region với PITR chỉ restore từ backup, không phục vụ Region khác."
+ },
+ "traps": [
+  "RDS Multi-AZ instance cổ điển có standby không đọc được: không dùng để scale đọc. Read replica cũng không phải failover target tự động; Aurora Replicas vừa là reader vừa là failover target.",
+  "Aurora Global Database và DynamoDB MREC đều replicate bất đồng bộ nên RPO không bằng 0; chỉ MRSC (ba Region hoặc hai + witness) cho RPO 0, và chế độ không đổi được về sau.",
+  "Timestream for LiveAnalytics đã đóng cho khách hàng mới (20/6/2025); đề nói 'chưa từng dùng Timestream' là chi tiết cài sẵn: chọn Timestream for InfluxDB.",
+  "40,000 IOPS từng buộc dùng io2; từ tháng 9/2025 gp3 đạt 80,000 IOPS nên gp3 rẻ hơn thắng nếu không cần sub-ms hay Multi-Attach. RAID 0 gp2 là workaround cũ.",
+  "ElastiCache với lazy loading đúng là logic cache mà team muốn tránh; DAX chỉ cần đổi client. Tăng read capacity của DynamoDB không giảm latency xuống microsecond; global tables là cho availability đa Region.",
+  "EFS chỉ NFS (không SMB); FSx for Windows chỉ SMB; S3 File Gateway là gateway hybrid, không phải shared storage managed trong AWS. Cần cả SMB lẫn NFS trên cùng dữ liệu: FSx for NetApp ONTAP."
+ ],
+ "flashcards": [
+  {
+   "q": "RDS hay Aurora khi cần ~10 reader, failover khoảng 30 giây, storage tự lớn, MySQL?",
+   "a": "Aurora MySQL với Aurora Replicas (tới 15 reader trên shared storage, failover nhanh)."
+  },
+  {
+   "q": "RDS Multi-AZ instance khác read replica thế nào?",
+   "a": "Multi-AZ: standby đồng bộ để failover, không đọc được. Read replica: bản sao bất đồng bộ để scale đọc (cũng cross-Region)."
+  },
+  {
+   "q": "RDS Multi-AZ DB cluster có gì?",
+   "a": "Hai readable standby, failover nhanh hơn Multi-AZ instance (nhưng không đủ cho đọc tăng mười lần)."
+  },
+  {
+   "q": "RPO 0 và đọc ghi mới nhất ở mọi Region với DynamoDB?",
+   "a": "Global tables MRSC: đúng ba Region (hoặc hai + witness); không TTL, LSI, transactions; ghi chậm hơn; không đổi chế độ được."
+  },
+  {
+   "q": "MREC có RPO và cơ chế xung đột thế nào?",
+   "a": "Mặc định, replicate thường dưới 1 giây, RPO vài giây, last writer wins."
+  },
+  {
+   "q": "Time-series workload mới, chưa từng dùng Timestream?",
+   "a": "Timestream for InfluxDB; LiveAnalytics đóng cho khách hàng mới từ 6/2025."
+  },
+  {
+   "q": "IOPS tối đa của gp3 và io2 Block Express?",
+   "a": "gp3 tới 80,000 IOPS và 2,000 MiB/s (từ 9/2025); io2 Block Express tới 256,000 IOPS, sub-ms, Multi-Attach, 99.999 percent durability."
+  },
+  {
+   "q": "Volume EBS 4 TiB, 40,000 IOPS, chấp nhận millisecond, một instance, rẻ nhất?",
+   "a": "gp3 với 40,000 IOPS provisioned."
+  },
+  {
+   "q": "DAX hay ElastiCache cho đọc microsecond trên DynamoDB, không viết caching code?",
+   "a": "DAX (API-compatible, đổi sang DAX client). ElastiCache cho nguồn khác hoặc kết quả tính toán."
+  },
+  {
+   "q": "Lazy loading và write-through khác nhau thế nào?",
+   "a": "Lazy loading cache cái được đọc; write-through cập nhật cache khi ghi nên giữ tươi; TTL giới hạn độ cũ ở cả hai."
+  },
+  {
+   "q": "Cùng dữ liệu cho Windows (SMB, AD) và Linux (NFS), managed, HA?",
+   "a": "Amazon FSx for NetApp ONTAP (đa giao thức)."
+  },
+  {
+   "q": "Dịch vụ cho workload Apache Cassandra và cho MongoDB-compatible?",
+   "a": "Amazon Keyspaces (CQL, serverless) và Amazon DocumentDB."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "Cơ sở dữ liệu tracking dùng MySQL trên Amazon RDS. Lượng đọc sẽ tăng mười lần, cần khoảng mười read replica, failover phải hoàn tất trong khoảng 30 giây, và đội muốn storage tự lớn. Giải pháp nào?",
+   "options": [
+    "RDS for MySQL Multi-AZ với mười read replica",
+    "Amazon Aurora MySQL với Aurora Replicas",
+    "Chuyển dữ liệu sang Amazon DynamoDB",
+    "RDS Multi-AZ DB cluster với hai readable standby"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Nhiều reader, failover nhanh, storage tự lớn trên MySQL đều là thuộc tính kiến trúc của Aurora (reader trên shared storage, là failover target). RDS với mười read replica có lag bất đồng bộ, mỗi bản có storage riêng và không phải failover target tự động; DynamoDB là viết lại ứng dụng quan hệ chỉ để scale đọc; Multi-AZ DB cluster chỉ có hai standby, không đủ cho đọc tăng mười lần."
+  },
+  {
+   "q": "Một database server cần volume 4 TiB với 40,000 IOPS bền vững. Độ trễ millisecond chấp nhận được và volume gắn với một instance. Công ty muốn volume rẻ nhất đáp ứng yêu cầu. Chọn loại EBS nào?",
+   "options": [
+    "io2 Block Express với 40,000 provisioned IOPS",
+    "Throughput Optimized HDD (st1)",
+    "Nhiều volume gp2 striped bằng RAID 0",
+    "gp3 với 40,000 provisioned IOPS"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Từ tháng 9/2025 gp3 đạt tới 80,000 IOPS nên 40,000 IOPS nằm gọn trong gp3 với chi phí thấp hơn. io2 Block Express đáp ứng nhưng đắt hơn cho latency và tính năng không ai yêu cầu; st1 là HDD cho throughput tuần tự, xa mức 40,000 IOPS; gp2 striping là workaround cũ, thêm volume phải quản lý và IOPS gắn với dung lượng."
+  },
+  {
+   "q": "Danh mục giá lưu trong DynamoDB. Giờ cao điểm, cùng các item được đọc hàng nghìn lần mỗi giây và ứng dụng cần độ trễ đọc microsecond. Đội phát triển muốn tránh viết logic caching. Thêm gì?",
+   "options": [
+    "ElastiCache for Valkey với lazy loading trong ứng dụng",
+    "DynamoDB Accelerator (DAX) cluster, ứng dụng dùng DAX client",
+    "Tăng provisioned read capacity của bảng",
+    "DynamoDB global tables ở Region thứ hai"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "DynamoDB + microsecond + không viết caching code: DAX là cache API-compatible, chỉ cần đổi client. ElastiCache với lazy loading đúng là logic caching mà đội muốn tránh; thêm read capacity tăng throughput nhưng latency vẫn mức millisecond; global tables phục vụ availability đa Region, không phải latency microsecond."
+  },
+  {
+   "q": "Ứng dụng thanh toán chạy Windows cần SMB share tham gia Active Directory. Một cluster phân tích Linux phải đọc cùng các file qua NFS. Storage phải fully managed và highly available. Chọn gì?",
+   "options": [
+    "Amazon FSx for Windows File Server",
+    "Amazon EFS",
+    "Amazon FSx for NetApp ONTAP",
+    "S3 File Gateway"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Hai giao thức trên cùng dữ liệu (SMB + NFS, có AD) là điểm mạnh của ONTAP. FSx for Windows có SMB và AD nhưng không có NFS cho cluster Linux; EFS chỉ NFS cho Linux, không SMB cho Windows; S3 File Gateway là appliance hybrid, không phải shared storage được quản lý trong AWS."
+  },
+  {
+   "q": "Công ty xây sổ cái thanh toán multi-Region trên DynamoDB. Không được mất bất kỳ ghi nào đã xác nhận khi một Region sự cố, và đọc ở bất kỳ Region nào phải trả số dư mới nhất. Bảng không dùng TTL hay transactions, độ trễ ghi cao hơn chấp nhận được. Thiết kế nào?",
+   "options": [
+    "Global tables với multi-Region eventual consistency",
+    "Global tables với multi-Region strong consistency trên ba Region",
+    "Aurora Global Database với write forwarding",
+    "Một bảng DynamoDB đơn Region với point-in-time recovery"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "RPO 0 cộng đọc ghi mới nhất ở mọi Region là MRSC (ba Region hoặc hai + witness; hy sinh latency ghi, không TTL/LSI/transactions). MREC có RPO vài giây và đọc có thể cũ; Aurora Global Database replicate bất đồng bộ tới secondary nên RPO khác 0; PITR chỉ restore từ backup, không phục vụ Region khác."
+  }
+ ]
+}
