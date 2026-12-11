@@ -1,0 +1,2636 @@
+{
+ "id": "0301",
+ "chapter": 3,
+ "num": "3.1",
+ "c03": false,
+ "from": [
+  "57"
+ ],
+ "title": "EC2, HPC, Auto Scaling and Spot",
+ "domain": 1,
+ "task": "1.1",
+ "titleVi": "",
+ "core": "Pick the instance family and placement for the job, buy the capacity the cheapest way that still fits its tolerance for interruption, and let Auto Scaling keep the fleet the right size and healthy. HPC is the same toolbox pushed to its limits: cluster placement, EFA, fast shared storage and a scheduler.",
+ "services": [
+  "Amazon-EC2",
+  "Amazon-EC2-Auto-Scaling",
+  "Elastic-Fabric-Adapter",
+  "Amazon-FSx-for-Lustre",
+  "AWS-Batch",
+  "AWS-Parallel-Cluster",
+  "Amazon-CloudWatch",
+  "Elastic-Load-Balancing"
+ ],
+ "flow": {
+  "title": "An HPC run from on-premises data to results",
+  "steps": [
+   {
+    "title": "Transfer",
+    "text": "DataSync, or Direct Connect, copies the input data from on-premises storage into S3.",
+    "icon": "AWS-DataSync",
+    "zone": "On-premises"
+   },
+   {
+    "title": "Stage",
+    "text": "An FSx for Lustre file system linked to the bucket loads objects on first read and gives the cluster shared, very fast scratch.",
+    "icon": "Amazon-FSx-for-Lustre",
+    "zone": "VPC"
+   },
+   {
+    "title": "Place",
+    "text": "The compute nodes launch together in a cluster placement group in one AZ, on instances with ENA and EFA.",
+    "icon": "Amazon-EC2",
+    "zone": "VPC"
+   },
+   {
+    "title": "Orchestrate",
+    "text": "AWS Batch or ParallelCluster scales workers with the job queue, using Spot where jobs can be retried.",
+    "icon": "AWS-Batch",
+    "zone": "VPC"
+   },
+   {
+    "title": "Exchange",
+    "text": "Nodes pass messages over EFA with MPI, bypassing the OS network stack for low latency.",
+    "icon": "Elastic-Fabric-Adapter",
+    "zone": "VPC"
+   },
+   {
+    "title": "Export",
+    "text": "Results are written back to S3 and the cluster scales to zero, so cost stops with the job.",
+    "icon": "Amazon-Simple-Storage-Service",
+    "zone": "AWS Region"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A bank runs a database product licensed per CPU core on 12 instances. The vendor audits core counts, and the instances must stay on the same physical servers after a restart. The workload runs all year. The bank also needs the lowest cost it can get without breaking the licence terms.",
+  "answer": "Dedicated Hosts with host affinity, bought with a 3-year commitment (Dedicated Host Reservation or a Savings Plan).",
+  "why": "Per-core licensing needs visibility of sockets and cores and a stable host, which only Dedicated Hosts give; affinity keeps restarted instances on the same host. A commitment lowers the price for a year-round workload. Dedicated Instances isolate hardware but hide the physical server, so the vendor cannot count cores. Spot cannot hold a licensed database. On-Demand costs more for steady use."
+ },
+ "traps": [
+  "A cluster placement group stays inside one AZ, so it is the fastest option and the least available one. Do not choose it for a design that must survive an AZ or a rack failure.",
+  "A spread placement group allows only 7 running instances per AZ per group. Hundreds of Kafka or Cassandra nodes are a partition placement group question.",
+  "RAM is not an EC2 metric. Memory and disk-space alarms need the CloudWatch agent or a custom metric.",
+  "Recovery fixes a failed system status check on one instance and keeps its IPs; Auto Scaling replacement gives a new instance with new addresses. Instances with instance-store volumes are not recovered.",
+  "A health check that queries the database can make every instance fail together and trigger a mass replacement, so keep checks shallow.",
+  "Spot is not bid-and-win any more: you pay the current price, and a lowestPrice strategy concentrates risk. Long workloads should diversify across pools."
+ ],
+ "flashcards": [
+  {
+   "q": "Which instance families suit memory-heavy, CPU-heavy, local-I/O-heavy and GPU workloads?",
+   "a": "R (X for extreme memory), C, I (or D), and G or P."
+  },
+  {
+   "q": "What is the difference between T instances in standard and unlimited mode?",
+   "a": "Standard throttles to baseline when credits run out; unlimited keeps bursting and bills for the surplus."
+  },
+  {
+   "q": "Cluster, spread and partition placement groups: what is each for?",
+   "a": "Cluster: lowest latency in one AZ. Spread: each instance on separate hardware, max 7 per AZ per group. Partition: up to 7 partitions per AZ, hundreds of instances, for HDFS, Cassandra, Kafka."
+  },
+  {
+   "q": "How do you move an existing instance into a placement group?",
+   "a": "Stop it, run modify-instance-placement with the CLI, then start it."
+  },
+  {
+   "q": "How do Reserved Instance discounts rank by payment?",
+   "a": "All Upfront gives the largest discount, then Partial Upfront, then No Upfront."
+  },
+  {
+   "q": "Dedicated Host or Dedicated Instance for per-core software licences?",
+   "a": "Dedicated Host: it exposes sockets and cores and supports host affinity."
+  },
+  {
+   "q": "Which operating systems can run on Graviton, and what do you need to change?",
+   "a": "Linux only (not Windows); software must be built for arm64."
+  },
+  {
+   "q": "Which resource metrics does EC2 not publish by default?",
+   "a": "Memory, disk space and processes; use the CloudWatch agent or custom metrics. Disk I/O metrics cover instance store only."
+  },
+  {
+   "q": "What do the two EC2 status checks test?",
+   "a": "Instance status checks the guest OS and VM; system status checks the underlying host hardware."
+  },
+  {
+   "q": "What does EC2 instance recovery preserve?",
+   "a": "Instance ID, private IP, public and Elastic IP, metadata and placement group; RAM contents are lost."
+  },
+  {
+   "q": "What does EFA add over ENA?",
+   "a": "An OS-bypass transport for MPI and NCCL for low-latency inter-node traffic; Linux only, for tightly coupled HPC."
+  },
+  {
+   "q": "Which shared file system suits an HPC cluster that needs S3-backed scratch?",
+   "a": "Amazon FSx for Lustre, linked to an S3 bucket."
+  },
+  {
+   "q": "AWS Batch or ParallelCluster?",
+   "a": "Batch is a managed job scheduler that launches compute for queued jobs; ParallelCluster builds a conventional HPC cluster from a config file."
+  },
+  {
+   "q": "How does predictive scaling work?",
+   "a": "It forecasts load from up to 14 days of history, 48 hours ahead, and scales ahead of the peak; combine it with target tracking."
+  },
+  {
+   "q": "Which metric keeps requests per instance stable behind an ALB?",
+   "a": "ALBRequestCountPerTarget with target tracking."
+  },
+  {
+   "q": "What do Auto Scaling lifecycle hooks do and what states do they use?",
+   "a": "They pause an instance for custom actions in Pending:Wait (launch) or Terminating:Wait (terminate); default timeout one hour, maximum 48 hours."
+  },
+  {
+   "q": "Which settings control an Instance Refresh?",
+   "a": "Minimum healthy percentage and instance warm-up, started with StartInstanceRefresh after a new launch template version."
+  },
+  {
+   "q": "What warning does a Spot instance get, and which allocation strategy is recommended?",
+   "a": "A 2-minute interruption notice (plus earlier rebalance recommendations); priceCapacityOptimized is the recommended strategy, diversified for long availability-driven work."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A company runs a 200-node Apache Kafka cluster on EC2. The brokers use rack-aware replication, and a hardware rack failure must never take down every replica of a partition. The team wants AWS placement to support this. Which placement strategy should be used?",
+   "options": [
+    "A cluster placement group in one Availability Zone",
+    "A spread placement group with all 200 instances",
+    "A partition placement group, with each partition mapped to a rack-awareness domain",
+    "No placement group, relying on multiple Availability Zones only"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Partition groups place instances in separate sets of racks, scale to hundreds of instances and expose the partition number in metadata for rack-aware software. A cluster group concentrates instances on the same rack area. A spread group allows only 7 instances per AZ per group. Multiple AZs help, but they do not give per-rack isolation inside an AZ."
+  },
+  {
+   "q": "A research lab runs a weather simulation using MPI across 64 Linux nodes. Run time is dominated by node-to-node message latency, and all nodes read a shared input data set stored in Amazon S3. Which design gives the best performance?",
+   "options": [
+    "Instances in an Auto Scaling group across three AZs, with S3 accessed directly and enhanced networking",
+    "Instances in a cluster placement group with EFA, and an FSx for Lustre file system linked to the S3 bucket",
+    "Instances in a spread placement group with EBS io2 volumes on every node",
+    "Lambda functions invoked in parallel, coordinated by Step Functions"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A tightly coupled MPI job needs the lowest inter-node latency (cluster placement group plus EFA) and a shared high-throughput file system (FSx for Lustre linked to S3). Spreading across AZs raises latency. Spread groups are limited to 7 instances per AZ and give no latency benefit. Lambda is not suited to tightly coupled MPI and has a 15-minute limit."
+  },
+  {
+   "q": "A critical legacy application runs on a single EC2 instance with an Elastic IP and no Auto Scaling group is allowed. When the underlying host fails the instance must come back automatically on new hardware with the same private IP, Elastic IP and instance ID. What should the solutions architect configure?",
+   "options": [
+    "A CloudWatch alarm on StatusCheckFailed_Instance with the reboot action",
+    "A CloudWatch alarm on StatusCheckFailed_System with the EC2 recover action",
+    "An Auto Scaling group of minimum and maximum size 1 with an ELB health check",
+    "An EventBridge rule that runs a Lambda function to launch a new instance from an AMI"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "The system status check detects host failure, and the recover action restarts the same instance on new hardware keeping its ID and addresses. A reboot does not leave a failed host. An Auto Scaling group would replace the instance with a different instance, and an Auto Scaling group was ruled out. A custom Lambda launch creates a new instance with new identifiers."
+  },
+  {
+   "q": "A media company runs a transcoding queue on EC2 for many hours a day. Jobs are retried safely if interrupted. The company wants the lowest cost while keeping interruptions rare and keeping a small baseline of capacity that is never reclaimed. Which configuration meets the requirements?",
+   "options": [
+    "An Auto Scaling group with a mixed instances policy, an On-Demand base, and Spot using priceCapacityOptimized across many instance types and AZs",
+    "An Auto Scaling group using a single instance type on Spot with lowestPrice",
+    "Standard Reserved Instances for the whole peak fleet",
+    "Dedicated Hosts with Spot pricing"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "A mixed instances group provides an On-Demand base that is never interrupted and Spot above it, drawn from deep pools across types and AZs to reduce interruptions. A single type with lowestPrice concentrates risk in one pool. Reserved Instances for peak waste money when load varies. Dedicated Hosts do not support a Spot price."
+  },
+  {
+   "q": "A team publishes a new AMI every month for an Auto Scaling group of 40 instances behind an ALB. They want the group to replace every instance with the new AMI using the group's own feature, keeping at least 80 percent of capacity in service. Which TWO actions accomplish this?",
+   "options": [
+    "Create a new launch template version that references the new AMI",
+    "Start an instance refresh with a minimum healthy percentage of 80",
+    "Suspend the ReplaceUnhealthy process and terminate instances by hand",
+    "Edit the existing launch configuration in place",
+    "Add a terminating lifecycle hook that updates the AMI"
+   ],
+   "answer": [
+    0,
+    1
+   ],
+   "explain": "A change to the AMI requires a new launch template version, and Instance Refresh then replaces instances in batches while keeping the stated minimum healthy percentage. Manual termination with a suspended process is not a managed rollout. Launch configurations are immutable and legacy. A lifecycle hook runs code at termination; it cannot change the AMI."
+  },
+  {
+   "q": "An Auto Scaling group behind an ALB uses a health endpoint that runs a query against the shared RDS database. During a 30-second database failover, the group terminated nearly every instance and the site was down for ten minutes while replacements booted. What should be changed?",
+   "options": [
+    "Switch the group to EC2 status checks only and remove the ELB health check",
+    "Make the health endpoint shallow, so it checks only the instance and application process, and keep a sensible grace period",
+    "Lower the health check grace period to zero so replacements are marked healthy sooner",
+    "Add a terminating lifecycle hook to delay termination"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A health check that depends on a shared downstream resource fails on every instance when that resource blips, causing a mass replacement. A shallow check keeps instances in service. EC2 status checks only would stop detecting a hung application. A zero grace period lets unready instances be judged too early. A hook delays termination but does not stop it."
+  }
+ ],
+ "sections": [
+  {
+   "heading": "Instance families: match the letter to the bottleneck",
+   "body": "The first letter of an instance type tells you which resource it was built to provide. Exam questions describe the bottleneck and expect the family.",
+   "table": {
+    "head": [
+     "Family",
+     "Built for",
+     "Typical workloads"
+    ],
+    "rows": [
+     [
+      "M",
+      "Balanced CPU, memory, network (think medium)",
+      "Web and app servers, general purpose"
+     ],
+     [
+      "C",
+      "High CPU per dollar",
+      "Batch, media encoding, game servers, compute-heavy databases"
+     ],
+     [
+      "R / X",
+      "Lots of RAM (X is extreme memory)",
+      "In-memory caches, in-memory databases, big analytics"
+     ],
+     [
+      "I / D",
+      "Fast local NVMe or dense local disks (instance store)",
+      "NoSQL and OLTP databases, data warehouses, distributed file systems"
+     ],
+     [
+      "G / P",
+      "GPUs",
+      "Video rendering, graphics streaming, ML training and inference"
+     ],
+     [
+      "Inf / Trn",
+      "AWS ML accelerators (Inferentia, Trainium)",
+      "Cheaper ML inference and training"
+     ],
+     [
+      "T",
+      "Burstable CPU with credits",
+      "Dev and test, small sites, spiky low-average load"
+     ]
+    ]
+   },
+   "points": [
+    "**Burstable T instances** earn CPU credits while idle and spend them above the baseline. Out of credits means the CPU is throttled to baseline.",
+    "**T unlimited mode** keeps bursting past the credit balance and charges for the surplus, so a busy T instance can cost more than an M or C.",
+    "A trailing **g** (for example m7g) means Graviton, **a** means AMD, **i** means Intel, **d** means local NVMe, **n** means more network bandwidth."
+   ],
+   "exam": "Match the bottleneck to the letter: RAM is R, CPU is C, local I/O is I, GPU is G or P. Steady high CPU on a T instance is the wrong family.",
+   "arch": {
+    "title": "AWS web application layers",
+    "slide": 167,
+    "caption": "An AWS solution architecture separates DNS, web, CDN, compute, caching, database, decoupling, and storage layers.",
+    "w": 17.6,
+    "h": 10.6,
+    "nodes": [
+     {
+      "id": "u",
+      "icon": "Res_User",
+      "label": "User",
+      "x": 1.0,
+      "y": 4.4
+     },
+     {
+      "id": "r",
+      "icon": "Amazon-Route-53",
+      "label": "DNS Layer",
+      "sub": "Route 53",
+      "x": 4.6,
+      "y": 1.0
+     },
+     {
+      "id": "web",
+      "icon": "Elastic-Load-Balancing",
+      "label": "Web Layer",
+      "sub": "CLB, ALB, NLB, API GW",
+      "x": 4.6,
+      "y": 4.4
+     },
+     {
+      "id": "cdn",
+      "icon": "Amazon-CloudFront",
+      "label": "CDN Layer",
+      "sub": "CloudFront",
+      "x": 4.6,
+      "y": 8.2
+     },
+     {
+      "id": "comp",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "Compute Layer",
+      "sub": "EC2, ASG, Lambda, ECS",
+      "x": 8.6,
+      "y": 4.4
+     },
+     {
+      "id": "cache",
+      "icon": "Amazon-ElastiCache",
+      "label": "Caching / Session",
+      "sub": "ElastiCache, DAX",
+      "x": 14.0,
+      "y": 0.8
+     },
+     {
+      "id": "db",
+      "icon": "Amazon-RDS",
+      "label": "Database Layer",
+      "sub": "RDS, Aurora, DynamoDB",
+      "x": 14.0,
+      "y": 2.7
+     },
+     {
+      "id": "decouple",
+      "icon": "Amazon-Simple-Queue-Service",
+      "label": "Decoupling Layer",
+      "sub": "SQS, SNS, Kinesis, MQ",
+      "x": 14.0,
+      "y": 4.6
+     },
+     {
+      "id": "store",
+      "icon": "Amazon-EFS",
+      "label": "Storage Layer",
+      "sub": "EBS, EFS, Instance Store",
+      "x": 14.0,
+      "y": 6.5
+     },
+     {
+      "id": "static",
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "Static Assets",
+      "sub": "S3, Glacier",
+      "x": 14.0,
+      "y": 8.4
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "r",
+      "both": true,
+      "label": "DNS lookup",
+      "n": "1",
+      "route": "vh"
+     },
+     {
+      "from": "u",
+      "to": "web",
+      "label": "Web traffic",
+      "n": "2"
+     },
+     {
+      "from": "u",
+      "to": "cdn",
+      "label": "Edge requests",
+      "n": "3",
+      "route": "vh"
+     },
+     {
+      "from": "cdn",
+      "to": "web",
+      "label": "Dynamic origin"
+     },
+     {
+      "from": "cdn",
+      "to": "static",
+      "label": "Static origin"
+     },
+     {
+      "from": "web",
+      "to": "comp",
+      "label": "Route requests",
+      "n": "4"
+     },
+     {
+      "from": "comp",
+      "to": "cache",
+      "label": "Cache / session",
+      "n": "5"
+     },
+     {
+      "from": "comp",
+      "to": "db",
+      "label": "Database I/O"
+     },
+     {
+      "from": "comp",
+      "to": "decouple",
+      "label": "Async events"
+     },
+     {
+      "from": "comp",
+      "to": "store",
+      "label": "Block / file I/O"
+     },
+     {
+      "from": "comp",
+      "to": "static",
+      "label": "Object storage"
+     }
+    ],
+    "notes": [
+     {
+      "x": 7.4,
+      "y": 0.6,
+      "w": 4.6,
+      "text": "Additional services: Elastic IP (Web); Fargate, Batch, EMR (Compute); DynamoDB, RDS (Session); OpenSearch, S3, Redshift (DB); Step Functions (Orchestration)."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Resolve DNS with Route 53",
+      "text": "Users query Route 53 in the DNS layer to resolve the application endpoint before sending traffic.",
+      "nodes": [
+       "u",
+       "r"
+      ],
+      "edges": [
+       "u-r"
+      ]
+     },
+     {
+      "title": "Enter through Web and CDN layers",
+      "text": "Requests reach the Web layer (CLB, ALB, NLB, API Gateway, Elastic IP) directly or through CloudFront, which can forward dynamic requests to the Web layer.",
+      "nodes": [
+       "u",
+       "web",
+       "cdn"
+      ],
+      "edges": [
+       "u-web",
+       "u-cdn",
+       "cdn-web"
+      ]
+     },
+     {
+      "title": "Process in the Compute layer",
+      "text": "The Web layer forwards work to compute resources such as EC2, Auto Scaling, Lambda, ECS, Fargate, Batch, or EMR.",
+      "nodes": [
+       "web",
+       "comp"
+      ],
+      "edges": [
+       "web-comp"
+      ]
+     },
+     {
+      "title": "Read caches and databases",
+      "text": "Compute reduces latency with the Caching / Session layer (ElastiCache, DAX, DynamoDB, RDS) and persists records in the Database layer (RDS, Aurora, DynamoDB, OpenSearch, S3, Redshift).",
+      "nodes": [
+       "comp",
+       "cache",
+       "db"
+      ],
+      "edges": [
+       "comp-cache",
+       "comp-db"
+      ]
+     },
+     {
+      "title": "Decouple and orchestrate workloads",
+      "text": "Compute publishes asynchronous messages and coordinates workflows through SQS, SNS, Kinesis, Amazon MQ, and Step Functions.",
+      "nodes": [
+       "comp",
+       "decouple"
+      ],
+      "edges": [
+       "comp-decouple"
+      ]
+     },
+     {
+      "title": "Store files and serve static assets",
+      "text": "Compute uses EBS, EFS, or Instance Store for block and file storage, while S3 and Glacier hold static assets served directly or cached by CloudFront.",
+      "nodes": [
+       "comp",
+       "cdn",
+       "store",
+       "static"
+      ],
+      "edges": [
+       "comp-store",
+       "comp-static",
+       "cdn-static"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Placement groups: cluster, spread, partition",
+   "body": "A placement group is a free instruction to EC2 about where on the hardware to put your instances. You choose between speed (close together) and survival (far apart).",
+   "table": {
+    "head": [
+     "",
+     "Cluster",
+     "Spread",
+     "Partition"
+    ],
+    "rows": [
+     [
+      "Layout",
+      "Same rack area, one Availability Zone",
+      "Each instance on distinct hardware",
+      "Groups of racks called partitions, up to 7 per AZ"
+     ],
+     [
+      "AZ scope",
+      "Single AZ",
+      "Can span several AZs",
+      "Can span several AZs"
+     ],
+     [
+      "Size limit",
+      "No fixed count, but capacity errors are common",
+      "7 running instances per AZ per group",
+      "Hundreds of instances per group"
+     ],
+     [
+      "Strength",
+      "Lowest latency, highest throughput (10 Gbps flows, more with ENA)",
+      "Smallest blast radius per instance",
+      "Failure stays inside one partition"
+     ],
+     [
+      "Weakness",
+      "One rack failure can take the whole group",
+      "Small scale only",
+      "A partition failure still hits many instances"
+     ],
+     [
+      "Use for",
+      "Tightly coupled HPC, fast big-data jobs",
+      "A few critical instances that must not fail together",
+      "HDFS, HBase, Cassandra, Kafka"
+     ]
+    ]
+   },
+   "points": [
+    "Partition instances can read their **partition number from instance metadata**, so a topology-aware app can place replicas in different partitions.",
+    "To **move an instance** into or out of a group: stop it, change it with the CLI (`modify-instance-placement`), then start it.",
+    "For a cluster group, launch **all instances at once, in one request, with one instance type**, so EC2 finds contiguous capacity. Adding later may fail with insufficient capacity.",
+    "Spread groups can also be rack-level or host-level (host-level is for Outposts)."
+   ],
+   "exam": "Lowest latency and a big-data job that must finish fast: cluster. Critical few that must not share hardware: spread. Hundreds of nodes with rack-aware software: partition.",
+   "arch": [
+    {
+     "title": "Cluster placement",
+     "slide": 170,
+     "caption": "Cluster placement groups pack EC2 instances on the same rack and Availability Zone for low-latency, high-throughput networking.",
+     "w": 15.0,
+     "h": 6.8,
+     "groups": [
+      {
+       "kind": "az",
+       "label": "Cluster Placement Group (Same Rack, Same AZ)",
+       "x": 0.4,
+       "y": 0.4,
+       "w": 9.0,
+       "h": 5.6
+      }
+     ],
+     "nodes": [
+      {
+       "id": "e1",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 1",
+       "x": 1.2,
+       "y": 1.4
+      },
+      {
+       "id": "e2",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 2",
+       "x": 4.4,
+       "y": 1.4
+      },
+      {
+       "id": "e3",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 3",
+       "x": 7.6,
+       "y": 1.4
+      },
+      {
+       "id": "e4",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 4",
+       "x": 1.2,
+       "y": 4.0
+      },
+      {
+       "id": "e5",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 5",
+       "x": 4.4,
+       "y": 4.0
+      },
+      {
+       "id": "e6",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 6",
+       "x": 7.6,
+       "y": 4.0
+      }
+     ],
+     "edges": [
+      {
+       "from": "e1",
+       "to": "e2",
+       "both": true,
+       "label": "10 Gbps"
+      },
+      {
+       "from": "e2",
+       "to": "e3",
+       "both": true,
+       "label": "10 Gbps"
+      },
+      {
+       "from": "e4",
+       "to": "e5",
+       "both": true,
+       "label": "10 Gbps"
+      },
+      {
+       "from": "e5",
+       "to": "e6",
+       "both": true,
+       "label": "10 Gbps"
+      },
+      {
+       "from": "e1",
+       "to": "e4",
+       "both": true,
+       "label": "Low latency"
+      },
+      {
+       "from": "e2",
+       "to": "e5",
+       "both": true,
+       "label": "Low latency"
+      },
+      {
+       "from": "e3",
+       "to": "e6",
+       "both": true,
+       "label": "Low latency"
+      }
+     ],
+     "notes": [
+      {
+       "x": 9.8,
+       "y": 0.9,
+       "w": 4.4,
+       "text": "Cluster placement: low latency, 10 Gbps network (Enhanced Networking / ENA). Single rack & AZ — rack failure impacts all instances. Ideal for HPC & big data."
+      }
+     ],
+     "steps": [
+      {
+       "title": "Co-locate instances in one rack and AZ",
+       "text": "Cluster placement packs EC2 instances tightly together in a single Availability Zone to minimize physical network distance.",
+       "nodes": [
+        "e1",
+        "e2",
+        "e3",
+        "e4",
+        "e5",
+        "e6"
+       ],
+       "edges": []
+      },
+      {
+       "title": "High-throughput 10 Gbps inter-node traffic",
+       "text": "With Enhanced Networking (ENA) enabled, peer instances achieve 10 Gbps single-flow bandwidth and high aggregate throughput.",
+       "nodes": [
+        "e1",
+        "e2",
+        "e3",
+        "e4",
+        "e5",
+        "e6"
+       ],
+       "edges": [
+        "e1-e2",
+        "e2-e3",
+        "e4-e5",
+        "e5-e6"
+       ]
+      },
+      {
+       "title": "Ultra-low latency for tightly coupled HPC",
+       "text": "Full peer-to-peer low-latency paths suit CPU/GPU HPC clusters, Spot Fleets, and big-data jobs that exchange frequent inter-node messages.",
+       "nodes": [
+        "e1",
+        "e2",
+        "e3",
+        "e4",
+        "e5",
+        "e6"
+       ],
+       "edges": [
+        "e1-e4",
+        "e2-e5",
+        "e3-e6"
+       ]
+      },
+      {
+       "title": "Accept the single-rack blast radius",
+       "text": "Because all instances share the same rack and Availability Zone, a rack failure takes down the entire cluster at once.",
+       "nodes": [
+        "e1",
+        "e2",
+        "e3",
+        "e4",
+        "e5",
+        "e6"
+       ],
+       "edges": [
+        "e1-e2",
+        "e2-e3",
+        "e4-e5",
+        "e5-e6",
+        "e1-e4",
+        "e2-e5",
+        "e3-e6"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Spread placement",
+     "slide": 171,
+     "caption": "Spread placement groups isolate each EC2 instance on distinct physical hardware across multiple Availability Zones.",
+     "w": 14.4,
+     "h": 7.6,
+     "groups": [
+      {
+       "kind": "az",
+       "label": "us-east-1a",
+       "x": 0.4,
+       "y": 0.4,
+       "w": 2.8,
+       "h": 6.8
+      },
+      {
+       "kind": "server",
+       "label": "Hardware 1",
+       "x": 0.7,
+       "y": 1.1,
+       "w": 2.2,
+       "h": 2.7
+      },
+      {
+       "kind": "server",
+       "label": "Hardware 2",
+       "x": 0.7,
+       "y": 4.2,
+       "w": 2.2,
+       "h": 2.7
+      },
+      {
+       "kind": "az",
+       "label": "us-east-1b",
+       "x": 3.6,
+       "y": 0.4,
+       "w": 2.8,
+       "h": 6.8
+      },
+      {
+       "kind": "server",
+       "label": "Hardware 3",
+       "x": 3.9,
+       "y": 1.1,
+       "w": 2.2,
+       "h": 2.7
+      },
+      {
+       "kind": "server",
+       "label": "Hardware 4",
+       "x": 3.9,
+       "y": 4.2,
+       "w": 2.2,
+       "h": 2.7
+      },
+      {
+       "kind": "az",
+       "label": "us-east-1c",
+       "x": 6.8,
+       "y": 0.4,
+       "w": 2.8,
+       "h": 6.8
+      },
+      {
+       "kind": "server",
+       "label": "Hardware 5",
+       "x": 7.1,
+       "y": 1.1,
+       "w": 2.2,
+       "h": 2.7
+      },
+      {
+       "kind": "server",
+       "label": "Hardware 6",
+       "x": 7.1,
+       "y": 4.2,
+       "w": 2.2,
+       "h": 2.7
+      }
+     ],
+     "nodes": [
+      {
+       "id": "e1",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 1",
+       "x": 1.3,
+       "y": 2.0
+      },
+      {
+       "id": "e2",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 2",
+       "x": 1.3,
+       "y": 5.1
+      },
+      {
+       "id": "e3",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 3",
+       "x": 4.5,
+       "y": 2.0
+      },
+      {
+       "id": "e4",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 4",
+       "x": 4.5,
+       "y": 5.1
+      },
+      {
+       "id": "e5",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 5",
+       "x": 7.7,
+       "y": 2.0
+      },
+      {
+       "id": "e6",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 6",
+       "x": 7.7,
+       "y": 5.1
+      }
+     ],
+     "notes": [
+      {
+       "x": 10.1,
+       "y": 1.2,
+       "w": 3.8,
+       "text": "Spans multiple AZs; each EC2 runs on distinct underlying hardware to prevent simultaneous failures. Limit: max 7 running instances per AZ per spread group."
+      }
+     ],
+     "steps": [
+      {
+       "title": "Isolate hardware within us-east-1a",
+       "text": "EC2 instances in the same Availability Zone are placed on separate physical hardware (Hardware 1 and Hardware 2) so one host failure affects only one instance.",
+       "nodes": [
+        "e1",
+        "e2"
+       ],
+       "edges": []
+      },
+      {
+       "title": "Span across multiple Availability Zones",
+       "text": "Unlike cluster groups, a spread placement group can span us-east-1a, us-east-1b, and us-east-1c to maximize high availability.",
+       "nodes": [
+        "e3",
+        "e4"
+       ],
+       "edges": []
+      },
+      {
+       "title": "Observe the 7-instance per AZ limit",
+       "text": "Spread groups support up to 7 running instances per AZ per placement group—best for small sets of critical instances that must remain isolated.",
+       "nodes": [
+        "e5",
+        "e6"
+       ],
+       "edges": []
+      }
+     ]
+    },
+    {
+     "title": "Partition placement",
+     "slide": 172,
+     "caption": "Partition placement groups divide instances across isolated rack sets (up to 7 partitions per AZ) for large distributed workloads.",
+     "w": 14.2,
+     "h": 9.8,
+     "groups": [
+      {
+       "kind": "az",
+       "label": "us-east-1a",
+       "x": 0.4,
+       "y": 0.4,
+       "w": 9.2,
+       "h": 9.0
+      },
+      {
+       "kind": "box",
+       "label": "Partition 1",
+       "x": 0.8,
+       "y": 1.1,
+       "w": 2.4,
+       "h": 7.9
+      },
+      {
+       "kind": "box",
+       "label": "Partition 2",
+       "x": 3.8,
+       "y": 1.1,
+       "w": 2.4,
+       "h": 7.9
+      },
+      {
+       "kind": "box",
+       "label": "Partition 3",
+       "x": 6.8,
+       "y": 1.1,
+       "w": 2.4,
+       "h": 7.9
+      }
+     ],
+     "nodes": [
+      {
+       "id": "p1a",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2",
+       "x": 1.5,
+       "y": 1.9
+      },
+      {
+       "id": "p1b",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2",
+       "x": 1.5,
+       "y": 3.6
+      },
+      {
+       "id": "p1c",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2",
+       "x": 1.5,
+       "y": 5.3
+      },
+      {
+       "id": "p1d",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2",
+       "x": 1.5,
+       "y": 7.0
+      },
+      {
+       "id": "p2a",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2",
+       "x": 4.5,
+       "y": 1.9
+      },
+      {
+       "id": "p2b",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2",
+       "x": 4.5,
+       "y": 3.6
+      },
+      {
+       "id": "p2c",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2",
+       "x": 4.5,
+       "y": 5.3
+      },
+      {
+       "id": "p2d",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2",
+       "x": 4.5,
+       "y": 7.0
+      },
+      {
+       "id": "p3a",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2",
+       "x": 7.5,
+       "y": 1.9
+      },
+      {
+       "id": "p3b",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2",
+       "x": 7.5,
+       "y": 3.6
+      },
+      {
+       "id": "p3c",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2",
+       "x": 7.5,
+       "y": 5.3
+      },
+      {
+       "id": "p3d",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2",
+       "x": 7.5,
+       "y": 7.0
+      }
+     ],
+     "notes": [
+      {
+       "x": 10.1,
+       "y": 1.4,
+       "w": 3.7,
+       "text": "Up to 7 partitions per AZ and hundreds of EC2 instances. Partitions do not share racks; instances read partition ID via metadata (HDFS, HBase, Cassandra, Kafka)."
+      }
+     ],
+     "steps": [
+      {
+       "title": "Separate racks by partition",
+       "text": "Instances in Partition 1 run on their own set of racks and never share hardware with instances in Partition 2 or Partition 3.",
+       "nodes": [
+        "p1a",
+        "p1b",
+        "p1c",
+        "p1d"
+       ],
+       "edges": []
+      },
+      {
+       "title": "Scale to hundreds of topology-aware nodes",
+       "text": "Each partition holds many EC2 instances, and each instance can query its partition number from EC2 instance metadata to place replicas intelligently.",
+       "nodes": [
+        "p2a",
+        "p2b",
+        "p2c",
+        "p2d"
+       ],
+       "edges": []
+      },
+      {
+       "title": "Contain hardware failures to one partition",
+       "text": "A rack failure affects instances inside that single partition without impacting other partitions—ideal for HDFS, HBase, Cassandra, and Kafka.",
+       "nodes": [
+        "p3a",
+        "p3b",
+        "p3c",
+        "p3d"
+       ],
+       "edges": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "Purchase options for EC2",
+   "body": "The price you pay depends on how much commitment you give and how much interruption you accept. See Lesson 11.1 for Savings Plans and commitment discounts in depth.",
+   "table": {
+    "head": [
+     "Option",
+     "Commitment",
+     "Interruptible?",
+     "Pick it for"
+    ],
+    "rows": [
+     [
+      "On-Demand",
+      "None, per second billing",
+      "No",
+      "Short, unpredictable, or first-time workloads"
+     ],
+     [
+      "Spot",
+      "None",
+      "Yes, 2-minute warning",
+      "Batch, analytics, CI, anything fault tolerant; up to 90% off"
+     ],
+     [
+      "Standard Reserved Instance",
+      "1 or 3 years, fixed instance family",
+      "No",
+      "Steady, well-known load; biggest RI discount"
+     ],
+     [
+      "Convertible Reserved Instance",
+      "1 or 3 years, can exchange family, OS or tenancy",
+      "No",
+      "Long load whose shape may change"
+     ],
+     [
+      "Savings Plans",
+      "1 or 3 years, dollars per hour",
+      "No",
+      "Flexible commitment (see Lesson 11.1)"
+     ],
+     [
+      "On-Demand Capacity Reservation",
+      "None, billed while reserved",
+      "No",
+      "Guarantee that capacity exists in an AZ, for example an event or DR"
+     ],
+     [
+      "Dedicated Instance",
+      "Per hour, hardware used by one customer only",
+      "No",
+      "Isolation requirement, no need to see sockets and cores"
+     ],
+     [
+      "Dedicated Host",
+      "Whole physical server, per host",
+      "No",
+      "Per-socket or per-core licences, host affinity"
+     ]
+    ]
+   },
+   "points": [
+    "Reserved Instance discount grows with payment: **All Upfront** beats **Partial Upfront** beats **No Upfront**. A **Regional** RI discounts any AZ; a **zonal** RI also reserves capacity in one AZ.",
+    "A Standard RI can be sold on the **Reserved Instance Marketplace** if you no longer need it; a Convertible RI cannot.",
+    "**Dedicated Host** exposes sockets, cores and host ID. That is what licence-bound software (per-socket, per-core, per-VM) needs, and **host affinity** keeps a restarted instance on the same host.",
+    "**Dedicated Instances** are single-tenant hardware, but you cannot see or pick the physical server."
+   ],
+   "exam": "Licences counted per core or socket means Dedicated Host with affinity. Guaranteed capacity with no term means a Capacity Reservation. A discount alone never guarantees capacity."
+  },
+  {
+   "heading": "Graviton instances",
+   "body": "**AWS Graviton** processors are Arm-based chips designed by AWS. They are the default first move when a question asks for better price performance on Linux with no application redesign beyond a rebuild.",
+   "points": [
+    "**Graviton2** gives around **40% better price performance** than comparable fifth-generation x86 instances; **Graviton3** and later generations improve compute, cryptography and ML performance again.",
+    "Supported on common Linux distributions: Amazon Linux, Red Hat, SUSE, Ubuntu. **Not available for Windows** instances.",
+    "Software must be **built for arm64**: interpreted code (Python, Node.js, Java) usually just runs; compiled code and container images need an arm64 build or a multi-architecture image.",
+    "The same chips are offered in **RDS, Aurora, ElastiCache, OpenSearch, Lambda (arm64) and Fargate**, so the saving applies beyond EC2.",
+    "Typical fits: application servers, microservices, HPC, CPU-based ML, video encoding, gaming, in-memory caches."
+   ],
+   "exam": "Cheaper and faster on Linux with a rebuild only: Graviton. A Windows-only or x86-only binary rules it out."
+  },
+  {
+   "heading": "Included metrics and instance recovery",
+   "body": "EC2 publishes a fixed set of metrics to CloudWatch without an agent. Know what is missing, because the exam likes the gap.",
+   "table": {
+    "head": [
+     "Group",
+     "What you get",
+     "Note"
+    ],
+    "rows": [
+     [
+      "CPU",
+      "CPUUtilization, CPU credit usage and balance (T family)",
+      "Default 5-minute interval; detailed monitoring gives 1 minute"
+     ],
+     [
+      "Network",
+      "Network in and out, packets",
+      "Per instance"
+     ],
+     [
+      "Status checks",
+      "Instance status (the guest OS and VM) and system status (the underlying host hardware)",
+      "Alarm on them to automate repair"
+     ],
+     [
+      "Disk",
+      "Read and write ops and bytes",
+      "Only for instance store volumes; EBS has its own volume metrics"
+     ],
+     [
+      "Memory, disk space, processes",
+      "Not included",
+      "Install the CloudWatch agent and publish custom metrics"
+     ]
+    ]
+   },
+   "points": [
+    "A failed **system status check** means the host is broken: the fix is to **recover** (move) the instance to new hardware.",
+    "A failed **instance status check** means the OS or VM is wrong: the fix is usually a **reboot** or a repair of the guest.",
+    "**Recovery** keeps the instance ID, private IP, public and Elastic IP, metadata and placement group. RAM and instance store data are lost. CloudWatch action based recovery supports instance store only on selected instance types when the volumes were attached at launch.",
+    "Recovery covers one instance. For a fleet use Auto Scaling, which **replaces** instances instead.",
+    "For CloudWatch action based recovery, alarm on `StatusCheckFailed_System`. An SNS notification can report the alarm, and the AWS Health Dashboard records recovery success or failure."
+   ],
+   "exam": "RAM is not an included metric. Host hardware failure with the same IP needed: alarm on StatusCheckFailed_System with the recover action.",
+   "arch": {
+    "title": "Automatic EC2 recovery",
+    "slide": 176,
+    "caption": "A CloudWatch alarm on StatusCheckFailed_System automatically recovers the same EC2 instance on healthy hardware and alerts SNS.",
+    "w": 12.6,
+    "h": 6.4,
+    "nodes": [
+     {
+      "id": "e",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "EC2 Instance",
+      "sub": "M5",
+      "x": 1.2,
+      "y": 1.6
+     },
+     {
+      "id": "a",
+      "icon": "Res_Amazon-CloudWatch_Alarm",
+      "label": "CloudWatch Alarm",
+      "sub": "StatusCheckFailed_System",
+      "x": 6.2,
+      "y": 3.4
+     },
+     {
+      "id": "n",
+      "icon": "Res_Amazon-Simple-Notification-Service_Topic",
+      "label": "SNS Topic",
+      "x": 10.6,
+      "y": 3.4
+     }
+    ],
+    "edges": [
+     {
+      "id": "a-e-mon",
+      "from": "a",
+      "to": "e",
+      "label": "Monitor",
+      "n": "1",
+      "route": "vh"
+     },
+     {
+      "id": "a-e-rec",
+      "from": "a",
+      "to": "e",
+      "label": "EC2 Instance Recovery",
+      "n": "2",
+      "route": "hv"
+     },
+     {
+      "id": "a-n",
+      "from": "a",
+      "to": "n",
+      "label": "Alert",
+      "n": "3"
+     }
+    ],
+    "notes": [
+     {
+      "x": 7.4,
+      "y": 0.6,
+      "w": 4.8,
+      "text": "Status checks: Instance status checks the EC2 VM; System status checks underlying host hardware."
+     },
+     {
+      "x": 1.0,
+      "y": 5.2,
+      "w": 10.6,
+      "text": "Recovery preserves the same Private IP, Public IP, Elastic IP, instance metadata, and placement group."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Monitor StatusCheckFailed_System",
+      "text": "The CloudWatch alarm watches the EC2 system status check (underlying host hardware), which is distinct from the instance (VM/OS) status check.",
+      "nodes": [
+       "a",
+       "e"
+      ],
+      "edges": [
+       "a-e-mon"
+      ]
+     },
+     {
+      "title": "Trigger EC2 Instance Recovery",
+      "text": "When host hardware fails, the alarm invokes EC2 Instance Recovery to migrate the same instance to healthy hardware with identical IPs, metadata, and placement group.",
+      "nodes": [
+       "a",
+       "e"
+      ],
+      "edges": [
+       "a-e-rec"
+      ]
+     },
+     {
+      "title": "Send an SNS alert",
+      "text": "The CloudWatch alarm also publishes a notification to an SNS topic so operators know recovery occurred.",
+      "nodes": [
+       "a",
+       "n"
+      ],
+      "edges": [
+       "a-n"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "HPC: why the cloud, and moving the data in",
+   "body": "High performance computing runs jobs that need huge parallel compute for a short time. The cloud fits because you can create thousands of cores in minutes, finish sooner by adding more, and pay only while they run.",
+   "points": [
+    "Typical jobs: genomics, computational chemistry, financial risk modelling, weather prediction, machine learning, deep learning, autonomous driving simulation, rendering.",
+    "**Direct Connect** moves data at gigabits per second over a private link; provisioning takes weeks, so plan it ahead.",
+    "**DataSync** copies large amounts of data between on-premises storage and S3, EFS or FSx, with scheduling and verification.",
+    "For bulk offline transfer, **Snowball** and **Snowmobile** were the classic answers. The Snow devices are closed to new customers and Snowball Edge support ends on 31 Dec 2026, so modern answers are **DataSync or AWS Data Transfer Terminal** (see Lessons 0.1 and 17.2).",
+    "**AWS Deadline Cloud** is the managed render farm for visual effects and animation workloads."
+   ],
+   "diagram": {
+    "caption": "Data lands in S3, is staged on Lustre, and feeds a tightly coupled cluster.",
+    "nodes": [
+     {
+      "icon": "AWS-DataSync",
+      "label": "DataSync",
+      "sub": "or Direct Connect",
+      "edge": "copy"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "S3 data lake",
+      "sub": "durable input and results",
+      "edge": "lazy load"
+     },
+     {
+      "icon": "Amazon-FSx-for-Lustre",
+      "label": "FSx for Lustre",
+      "sub": "linked to the bucket",
+      "edge": "mount"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "Compute cluster",
+      "sub": "cluster placement group, EFA"
+     }
+    ]
+   },
+   "exam": "Gb/s to the cloud over a private network: Direct Connect. Large, scheduled file copies to S3, EFS or FSx: DataSync."
+  },
+  {
+   "heading": "HPC compute and networking",
+   "body": "Tightly coupled jobs exchange messages between nodes all the time, so network latency decides run time. The ladder goes from ordinary networking to a bypass of the operating system.",
+   "table": {
+    "head": [
+     "Technology",
+     "What it gives",
+     "Limits"
+    ],
+    "rows": [
+     [
+      "Cluster placement group",
+      "Low latency and high throughput between nodes in one AZ",
+      "Single AZ, rack-level risk"
+     ],
+     [
+      "Enhanced networking, ENA",
+      "Higher bandwidth, more packets per second, lower latency using SR-IOV; up to 100 Gbps and more on the newest types",
+      "Needs a supported instance and driver"
+     ],
+     [
+      "Enhanced networking, Intel 82599 VF",
+      "Up to 10 Gbps",
+      "Legacy, avoid for new designs"
+     ],
+     [
+      "Elastic Fabric Adapter (EFA)",
+      "An ENA with an OS-bypass path, using the Message Passing Interface (MPI) or NCCL for low-latency, reliable inter-node traffic",
+      "Linux only, supported instance types, best inside a cluster placement group"
+     ]
+    ]
+   },
+   "points": [
+    "**CPU-optimised or GPU instances** for the compute itself; **Spot** with **Spot Fleets or Auto Scaling** for cost when jobs tolerate interruption.",
+    "EFA is for **tightly coupled** work (MPI, distributed training). Loosely coupled, embarrassingly parallel jobs do not need it.",
+    "EFA traffic is not routable across subnets or AZs, so keep the cluster in one subnet."
+   ],
+   "exam": "MPI, tightly coupled, inter-node latency: EFA plus a cluster placement group. Plain high bandwidth with no MPI: ENA."
+  },
+  {
+   "heading": "HPC storage options",
+   "table": {
+    "head": [
+     "Storage",
+     "Scale and shape",
+     "Choose it for"
+    ],
+    "rows": [
+     [
+      "EBS",
+      "Up to 256,000 IOPS on io2 Block Express; gp3 reaches 80,000 IOPS (Lesson 17.2)",
+      "Boot and scratch volumes for one instance"
+     ],
+     [
+      "Instance store",
+      "Millions of IOPS, lowest latency, lost when the instance stops or fails",
+      "Scratch space and temporary intermediate data"
+     ],
+     [
+      "Amazon S3",
+      "Huge objects and capacity, not a file system",
+      "Input data, results, long-term store"
+     ],
+     [
+      "Amazon EFS",
+      "Shared POSIX files across instances; throughput scales with size, or provisioned",
+      "Shared home directories and tools"
+     ],
+     [
+      "FSx for Lustre",
+      "HPC-optimised distributed file system; very high throughput and millions of IOPS; can be backed by S3",
+      "Shared scratch for a cluster; load from S3, write results back"
+     ]
+    ]
+   },
+   "points": [
+    "**Scratch** Lustre file systems are cheapest and not replicated; **persistent** Lustre keeps data durable for longer-running work.",
+    "Lustre linked to an S3 bucket loads objects **lazily on first read** and can export changed files back, so S3 stays the durable copy."
+   ],
+   "exam": "Cluster-wide shared fast scratch backed by S3: FSx for Lustre. Fastest per-instance and disposable: instance store."
+  },
+  {
+   "heading": "HPC automation and orchestration",
+   "table": {
+    "head": [
+     "Tool",
+     "What it does",
+     "Pick it when"
+    ],
+    "rows": [
+     [
+      "AWS Batch",
+      "Managed batch scheduler: job definitions, job queues, compute environments on EC2, Spot or Fargate; supports multi-node parallel jobs that span several instances",
+      "Many independent or MPI-style jobs without managing a cluster"
+     ],
+     [
+      "AWS ParallelCluster",
+      "Open source tool that builds an HPC cluster from a text configuration: VPC, subnets, scheduler, instance types, shared storage",
+      "You want a traditional scheduler (Slurm) on AWS"
+     ],
+     [
+      "AWS Parallel Computing Service",
+      "Managed Slurm control plane",
+      "Slurm without running the head node yourself"
+     ],
+     [
+      "Auto Scaling and Spot Fleets",
+      "Scale a worker pool up and down, mix Spot and On-Demand",
+      "Cost-optimised worker nodes"
+     ]
+    ]
+   },
+   "points": [
+    "Batch is off the C03 in-scope list (Lesson 0.1), so treat it as background knowledge rather than a first answer for new designs.",
+    "ParallelCluster scales compute nodes with the job queue and removes them when idle, so the cluster costs almost nothing between runs."
+   ],
+   "exam": "Schedule jobs and launch EC2 for them automatically: Batch. Build a classic HPC cluster from a config file: ParallelCluster."
+  },
+  {
+   "heading": "Auto Scaling policies and predictive scaling",
+   "body": "An Auto Scaling group keeps between a minimum and a maximum number of instances and a desired capacity in between. Policies change the desired number.",
+   "table": {
+    "head": [
+     "Policy",
+     "How it decides",
+     "Example"
+    ],
+    "rows": [
+     [
+      "Target tracking",
+      "Keep a metric at a target; the simplest to run",
+      "Average group CPU stays near 40%"
+     ],
+     [
+      "Simple or step scaling",
+      "A CloudWatch alarm fires and adds or removes a set amount; steps vary the amount by breach size",
+      "CPU above 70% adds 2; below 30% removes 1"
+     ],
+     [
+      "Scheduled actions",
+      "Change min, max or desired at a known time",
+      "Raise the minimum to 10 at 5 pm on Fridays"
+     ],
+     [
+      "Predictive scaling",
+      "Machine learning forecasts load from history and schedules capacity ahead of it",
+      "Daily peak where instances need minutes to warm up"
+     ]
+    ]
+   },
+   "points": [
+    "**Predictive scaling** learns from up to 14 days of history, forecasts 48 hours ahead and can run in forecast-only mode first. Use it with target tracking: predictive adds capacity early, target tracking handles surprises.",
+    "**Cooldown** and **instance warm-up** stop the group from reacting twice to the same event while new instances start.",
+    "**Warm pools** keep pre-initialised stopped instances ready so scale-out is fast for slow-booting applications.",
+    "Scaling policies for ECS tasks and other services come from Application Auto Scaling (Lesson 3.2)."
+   ],
+   "exam": "Simplest to configure: target tracking. Known pattern: scheduled. Recurring cycle with slow warm-up: predictive. Alarm-defined tiers: step."
+  },
+  {
+   "heading": "Good metrics to scale on, and health checks",
+   "body": "A scaling policy is only as good as its metric. The right metric moves in proportion to load and falls when you add capacity.",
+   "table": {
+    "head": [
+     "Metric",
+     "Use it when"
+    ],
+    "rows": [
+     [
+      "CPUUtilization (group average)",
+      "Compute-bound application"
+     ],
+     [
+      "ALBRequestCountPerTarget",
+      "Web tier: keeps requests per instance stable, the usual best choice behind an ALB"
+     ],
+     [
+      "Average network in or out",
+      "Application is network-bound"
+     ],
+     [
+      "Custom metric pushed to CloudWatch",
+      "Queue depth per instance, active sessions, jobs waiting"
+     ]
+    ]
+   },
+   "points": [
+    "For queue workers, scale on a **backlog per instance** custom metric (queue length divided by running instances), not on raw queue length.",
+    "**Health check types**: EC2 status checks (default), **ELB** health checks (HTTP, must be turned on for the group), and **custom** checks set with `set-instance-health` from the SDK or CLI.",
+    "A failed check makes the group **terminate the unhealthy instance and launch a replacement**. The health check **grace period** keeps new instances from being killed while they boot.",
+    "Keep the health endpoint **shallow and reliable**: a check that calls the database makes every instance look unhealthy when the database blips, and the group replaces the whole fleet.",
+    "An application-specific checker can report an instance's status through `SetInstanceHealth` (CLI: `set-instance-health`)."
+   ],
+   "exam": "Web tier behind an ALB: RequestCountPerTarget. Hung app that still passes EC2 checks: turn on ELB health checks (Lesson 9.3).",
+   "arch": [
+    {
+     "title": "Scale by ALB requests per target",
+     "slide": 185,
+     "caption": "Target tracking on RequestCountPerTarget keeps the number of ALB requests per EC2 instance near the configured target value.",
+     "w": 15.2,
+     "h": 7.6,
+     "groups": [
+      {
+       "kind": "asg",
+       "label": "Auto Scaling group",
+       "x": 3.8,
+       "y": 4.5,
+       "w": 10.6,
+       "h": 2.6
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Users",
+       "label": "Users",
+       "x": 8.6,
+       "y": 0.5
+      },
+      {
+       "id": "l",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "Application Load Balancer",
+       "x": 8.6,
+       "y": 2.5
+      },
+      {
+       "id": "e1",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 1",
+       "x": 4.5,
+       "y": 5.4
+      },
+      {
+       "id": "e2",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 2",
+       "x": 8.6,
+       "y": 5.4
+      },
+      {
+       "id": "e3",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 3",
+       "x": 12.7,
+       "y": 5.4
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "l",
+       "label": "9 requests",
+       "n": "1"
+      },
+      {
+       "from": "l",
+       "to": "e1",
+       "label": "3 requests",
+       "n": "2",
+       "route": "hv"
+      },
+      {
+       "from": "l",
+       "to": "e2",
+       "label": "3 requests"
+      },
+      {
+       "from": "l",
+       "to": "e3",
+       "label": "3 requests",
+       "route": "hv"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.4,
+       "y": 1.4,
+       "w": 3.1,
+       "text": "RequestCountPerTarget — Target Value: 3. Other scaling metrics: CPUUtilization, Network In/Out, or custom CloudWatch metrics."
+      }
+     ],
+     "steps": [
+      {
+       "title": "Incoming user requests hit the ALB",
+       "text": "Users send concurrent HTTP requests (for example, 9 requests) to the Application Load Balancer.",
+       "nodes": [
+        "u",
+        "l"
+       ],
+       "edges": [
+        "u-l"
+       ]
+      },
+      {
+       "title": "Distribute evenly across targets",
+       "text": "The ALB balances traffic across the Auto Scaling group instances so each target handles roughly 3 requests.",
+       "nodes": [
+        "l",
+        "e1",
+        "e2",
+        "e3"
+       ],
+       "edges": [
+        "l-e1",
+        "l-e2",
+        "l-e3"
+       ]
+      },
+      {
+       "title": "Track RequestCountPerTarget",
+       "text": "A target tracking policy with Target Value 3 keeps request load per EC2 instance stable as traffic rises or falls.",
+       "nodes": [
+        "l",
+        "e1",
+        "e2",
+        "e3"
+       ],
+       "edges": [
+        "l-e1",
+        "l-e2",
+        "l-e3"
+       ]
+      },
+      {
+       "title": "Choose metrics that scale with load",
+       "text": "Use RequestCountPerTarget for web tiers, CPUUtilization for compute-bound apps, Network In/Out for network-bound apps, or custom CloudWatch metrics.",
+       "nodes": [
+        "u",
+        "l",
+        "e1",
+        "e2",
+        "e3"
+       ],
+       "edges": [
+        "u-l",
+        "l-e1",
+        "l-e2",
+        "l-e3"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Load balancer health checks",
+     "slide": 189,
+     "caption": "Keep Auto Scaling health checks shallow (/health-server) instead of querying downstream databases (/number-customers).",
+     "w": 11.4,
+     "h": 9.6,
+     "nodes": [
+      {
+       "id": "g",
+       "icon": "Res_Amazon-EC2_Auto-Scaling",
+       "label": "ASG (Target Group)",
+       "sub": "Good health check",
+       "x": 2.0,
+       "y": 0.8
+      },
+      {
+       "id": "a",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 Instance",
+       "sub": "M5",
+       "x": 2.0,
+       "y": 3.6
+      },
+      {
+       "id": "h",
+       "icon": "Res_Amazon-EC2_Auto-Scaling",
+       "label": "ASG (Target Group)",
+       "sub": "Bad health check",
+       "x": 7.2,
+       "y": 0.8
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 Instance",
+       "sub": "M5",
+       "x": 7.2,
+       "y": 3.6
+      },
+      {
+       "id": "r",
+       "icon": "Amazon-RDS",
+       "label": "RDS DB Instance",
+       "x": 7.2,
+       "y": 6.4
+      }
+     ],
+     "edges": [
+      {
+       "from": "g",
+       "to": "a",
+       "label": "/health-server",
+       "n": "1"
+      },
+      {
+       "from": "h",
+       "to": "b",
+       "label": "/number-customers",
+       "n": "2"
+      },
+      {
+       "from": "b",
+       "to": "r",
+       "label": "DB call",
+       "n": "3"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.6,
+       "y": 8.0,
+       "w": 9.8,
+       "text": "Health check types: EC2 Status Checks, ELB (HTTP), or Custom checks via CLI/SDK (set-instance-health). ASG terminates and replaces unhealthy instances."
+      }
+     ],
+     "steps": [
+      {
+       "title": "Good health check: /health-server",
+       "text": "A lightweight endpoint verifies only that the local web server process on the EC2 instance is alive and ready for traffic.",
+       "nodes": [
+        "g",
+        "a"
+       ],
+       "edges": [
+        "g-a"
+       ]
+      },
+      {
+       "title": "Bad health check: /number-customers",
+       "text": "Pointing the target group health check at a business endpoint ties instance health to downstream services.",
+       "nodes": [
+        "h",
+        "b"
+       ],
+       "edges": [
+        "h-b"
+       ]
+      },
+      {
+       "title": "Downstream DB blip kills the fleet",
+       "text": "Because /number-customers makes an RDS DB call, a transient database issue fails every instance's check and causes Auto Scaling to terminate healthy servers.",
+       "nodes": [
+        "b",
+        "r"
+       ],
+       "edges": [
+        "b-r"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "Lifecycle hooks and scaling processes",
+   "body": "A **lifecycle hook** pauses an instance as it launches or terminates so your code can act before the group continues.",
+   "table": {
+    "head": [
+     "Hook",
+     "Instance waits in",
+     "Typical use"
+    ],
+    "rows": [
+     [
+      "Launch hook",
+      "Pending:Wait, before InService",
+      "Install software, register with a config system, run a special health check"
+     ],
+     [
+      "Terminate hook",
+      "Terminating:Wait, before it is terminated",
+      "Drain connections, upload logs, take a snapshot, deregister from a service"
+     ]
+    ]
+   },
+   "points": [
+    "Notifications go through **EventBridge, SNS or SQS**; your automation calls `complete-lifecycle-action` to continue.",
+    "The **heartbeat timeout** defaults to one hour and an instance can wait at most 48 hours in total. The default result when it times out is **CONTINUE or ABANDON**, your choice.",
+    "**Scaling processes** can be suspended individually: Launch, Terminate, HealthCheck, ReplaceUnhealthy, AZRebalance, AlarmNotification, ScheduledActions, AddToLoadBalancer, InstanceRefresh. Suspend ReplaceUnhealthy or Terminate while you investigate a failing instance.",
+    "Putting an instance in **Standby** removes it from service for debugging without replacement."
+   ],
+   "diagram": {
+    "caption": "A terminate hook holds the instance until cleanup finishes.",
+    "nodes": [
+     {
+      "icon": "Amazon-EC2-Auto-Scaling",
+      "label": "Scale in",
+      "sub": "instance chosen",
+      "edge": "hook"
+     },
+     {
+      "icon": "Amazon-EventBridge",
+      "label": "EventBridge",
+      "sub": "Terminating:Wait event",
+      "edge": "invoke"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Cleanup code",
+      "sub": "drain, archive logs",
+      "edge": "complete"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "Terminated",
+      "sub": "after hook completes"
+     }
+    ]
+   },
+   "exam": "Do something before an instance enters service or before it disappears: lifecycle hook."
+  },
+  {
+   "heading": "Updating the application behind an Auto Scaling group",
+   "body": "A new AMI or user data means a new launch template version. Existing instances do not change on their own, so you need a rollout method.",
+   "table": {
+    "head": [
+     "Method",
+     "How",
+     "Trade-off"
+    ],
+    "rows": [
+     [
+      "Instance Refresh",
+      "StartInstanceRefresh replaces instances in batches, honouring a minimum healthy percentage and a warm-up time",
+      "Native, rolling, simple; both versions serve during the roll"
+     ],
+     [
+      "Terminate manually",
+      "Update the template, then terminate instances by hand or with CloudFormation",
+      "Works, but error-prone"
+     ],
+     [
+      "Two ASGs, one target group",
+      "New group with the new template joins the same target group",
+      "Mixed traffic in proportion to size"
+     ],
+     [
+      "Two ASGs, two target groups",
+      "ALB splits traffic with weighted target groups",
+      "Blue/green with a controlled shift"
+     ],
+     [
+      "Two ALBs, Route 53",
+      "Weighted records point clients at each stack",
+      "Full isolation and separate load testing, but DNS caching limits control"
+     ]
+    ]
+   },
+   "points": [
+    "**Instance Refresh** settings: **minimum healthy percentage** (for example 60%) decides how many instances may be out of service at once, and **warm-up** tells the group when a new instance counts as ready.",
+    "Old **launch configurations** are legacy; use **launch templates**, which are versioned and support Spot mixes and newer features.",
+    "With weighted Route 53 records, give each version an independent ALB and Auto Scaling group. Test the new ALB directly, including load testing, before increasing its weight for production clients."
+   ],
+   "exam": "Replace every instance with a new AMI, natively: Instance Refresh. Test a full new stack beside the old: blue/green with weighted routing.",
+   "arch": [
+    {
+     "title": "Rolling instance refresh",
+     "slide": 187,
+     "caption": "StartInstanceRefresh replaces EC2 instances in rolling batches using an updated launch template and AMI while honoring minimum healthy capacity.",
+     "w": 14.0,
+     "h": 8.8,
+     "groups": [
+      {
+       "kind": "asg",
+       "label": "Auto Scaling Group",
+       "x": 4.6,
+       "y": 3.3,
+       "w": 8.8,
+       "h": 5.0
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_User",
+       "label": "User",
+       "x": 8.5,
+       "y": 0.5
+      },
+      {
+       "id": "lt",
+       "icon": "Res_Document",
+       "label": "New Launch Template",
+       "sub": "Updated AMI",
+       "x": 4.4,
+       "y": 1.3
+      },
+      {
+       "id": "ami",
+       "icon": "Res_Amazon-EC2_AMI",
+       "label": "Updated AMI",
+       "x": 0.9,
+       "y": 1.3
+      },
+      {
+       "id": "a",
+       "icon": "Amazon-EC2-Auto-Scaling",
+       "label": "Auto Scaling Group",
+       "x": 8.5,
+       "y": 4.0
+      },
+      {
+       "id": "n",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "New EC2 instances",
+       "sub": "New Launch Template",
+       "x": 5.5,
+       "y": 6.7
+      },
+      {
+       "id": "c",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "Old EC2 instances",
+       "sub": "Old LT (terminating)",
+       "x": 11.5,
+       "y": 6.7
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "lt",
+       "label": "Update template",
+       "n": "1",
+       "route": "hv"
+      },
+      {
+       "from": "lt",
+       "to": "ami",
+       "label": "References AMI",
+       "dash": true
+      },
+      {
+       "from": "u",
+       "to": "a",
+       "label": "StartInstanceRefresh",
+       "n": "2"
+      },
+      {
+       "from": "a",
+       "to": "n",
+       "label": "Launch & warm up",
+       "n": "3"
+      },
+      {
+       "from": "a",
+       "to": "c",
+       "label": "Terminate batch",
+       "n": "4"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.5,
+       "y": 4.3,
+       "w": 3.7,
+       "text": "Min. Healthy Percentage: 60% and configurable warm-up time. Recreates all EC2 instances in rolling batches without manual termination."
+      }
+     ],
+     "steps": [
+      {
+       "title": "Create a new Launch Template version",
+       "text": "The operator creates a new Launch Template version referencing the updated AMI.",
+       "nodes": [
+        "u",
+        "lt",
+        "ami"
+       ],
+       "edges": [
+        "u-lt",
+        "lt-ami"
+       ]
+      },
+      {
+       "title": "Trigger StartInstanceRefresh",
+       "text": "The operator calls StartInstanceRefresh on the Auto Scaling group with a minimum healthy percentage (such as 60%) and warm-up period.",
+       "nodes": [
+        "u",
+        "a"
+       ],
+       "edges": [
+        "u-a"
+       ]
+      },
+      {
+       "title": "Launch and warm up new instances",
+       "text": "Auto Scaling launches replacement EC2 instances from the new launch template and waits for the warm-up time before counting them ready.",
+       "nodes": [
+        "a",
+        "n"
+       ],
+       "edges": [
+        "a-n"
+       ]
+      },
+      {
+       "title": "Terminate old instances in batches",
+       "text": "Old launch template instances are terminated incrementally while preserving at least 60% healthy capacity throughout the rollout.",
+       "nodes": [
+        "a",
+        "c"
+       ],
+       "edges": [
+        "a-c"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Update an ALB-backed fleet",
+     "slide": 190,
+     "caption": "Behind an ALB, roll out Launch Template v2 either inside the same target group or by splitting traffic across two target groups and two ASGs.",
+     "w": 17.2,
+     "h": 8.6,
+     "groups": [
+      {
+       "kind": "asg",
+       "label": "Auto Scaling Group",
+       "x": 0.4,
+       "y": 4.5,
+       "w": 7.4,
+       "h": 3.6
+      },
+      {
+       "kind": "asg",
+       "label": "Auto Scaling Group 1",
+       "x": 9.0,
+       "y": 4.5,
+       "w": 3.5,
+       "h": 3.6
+      },
+      {
+       "kind": "asg",
+       "label": "Auto Scaling Group 2",
+       "x": 13.3,
+       "y": 4.5,
+       "w": 3.5,
+       "h": 3.6
+      }
+     ],
+     "nodes": [
+      {
+       "id": "c",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 8.1,
+       "y": 0.5
+      },
+      {
+       "id": "l1",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "ALB",
+       "sub": "Same target group",
+       "x": 3.6,
+       "y": 2.5
+      },
+      {
+       "id": "l2",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "ALB",
+       "sub": "Split traffic between TGs",
+       "x": 12.4,
+       "y": 2.5
+      },
+      {
+       "id": "v1a",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "EC2 Instances",
+       "sub": "Launch Template v1",
+       "x": 1.1,
+       "y": 6.0
+      },
+      {
+       "id": "asg1",
+       "icon": "Amazon-EC2-Auto-Scaling",
+       "label": "ASG",
+       "x": 3.6,
+       "y": 6.0
+      },
+      {
+       "id": "v2a",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "EC2 Instances",
+       "sub": "Launch Template v2",
+       "x": 6.1,
+       "y": 6.0
+      },
+      {
+       "id": "v1b",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "EC2 Instances",
+       "sub": "Launch Template v1",
+       "x": 10.25,
+       "y": 6.0
+      },
+      {
+       "id": "v2b",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "EC2 Instances",
+       "sub": "Launch Template v2",
+       "x": 14.55,
+       "y": 6.0
+      }
+     ],
+     "edges": [
+      {
+       "from": "c",
+       "to": "l1",
+       "both": true,
+       "label": "Option 1: 1 TG",
+       "n": "1",
+       "route": "hv"
+      },
+      {
+       "from": "l1",
+       "to": "v1a",
+       "both": true,
+       "label": "Same TG",
+       "n": "2",
+       "route": "hv"
+      },
+      {
+       "from": "l1",
+       "to": "v2a",
+       "both": true,
+       "label": "Same TG",
+       "route": "hv"
+      },
+      {
+       "from": "asg1",
+       "to": "v1a",
+       "label": "Scale in",
+       "dash": true
+      },
+      {
+       "from": "asg1",
+       "to": "v2a",
+       "label": "Scale out",
+       "dash": true
+      },
+      {
+       "from": "c",
+       "to": "l2",
+       "both": true,
+       "label": "Option 2: 2 TGs",
+       "n": "3",
+       "route": "hv"
+      },
+      {
+       "from": "l2",
+       "to": "v1b",
+       "both": true,
+       "label": "Target group 1",
+       "n": "4",
+       "route": "hv"
+      },
+      {
+       "from": "l2",
+       "to": "v2b",
+       "both": true,
+       "label": "Target group 2",
+       "route": "hv"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Client reaches the ALB endpoint",
+       "text": "Clients always connect to the Application Load Balancer while backend EC2 instances are updated from Launch Template v1 to v2.",
+       "nodes": [
+        "c",
+        "l1"
+       ],
+       "edges": [
+        "c-l1"
+       ]
+      },
+      {
+       "title": "Option 1: Same target group in one ASG",
+       "text": "Both Launch Template v1 and v2 instances register in the same target group, serving mixed traffic proportional to instance count.",
+       "nodes": [
+        "l1",
+        "v1a",
+        "v2a"
+       ],
+       "edges": [
+        "l1-v1a",
+        "l1-v2a"
+       ]
+      },
+      {
+       "title": "Replace v1 with v2 inside the ASG",
+       "text": "Auto Scaling scales out Launch Template v2 instances and scales in Launch Template v1 instances until the rollout completes.",
+       "nodes": [
+        "asg1",
+        "v1a",
+        "v2a"
+       ],
+       "edges": [
+        "asg1-v1a",
+        "asg1-v2a"
+       ]
+      },
+      {
+       "title": "Option 2: Split traffic between two target groups",
+       "text": "For blue/green isolation behind one ALB, attach two separate Auto Scaling groups to Target group 1 and Target group 2.",
+       "nodes": [
+        "c",
+        "l2"
+       ],
+       "edges": [
+        "c-l2"
+       ]
+      },
+      {
+       "title": "Keep v1 on Target group 1",
+       "text": "Auto Scaling Group 1 runs Launch Template v1 and receives its configured listener weight via Target group 1.",
+       "nodes": [
+        "l2",
+        "v1b"
+       ],
+       "edges": [
+        "l2-v1b"
+       ]
+      },
+      {
+       "title": "Shift weight to v2 on Target group 2",
+       "text": "Auto Scaling Group 2 runs Launch Template v2 on Target group 2, allowing controlled weighted cutover and instant rollback.",
+       "nodes": [
+        "l2",
+        "v2b"
+       ],
+       "edges": [
+        "l2-v2b"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "DNS-weighted blue and green",
+     "slide": 192,
+     "caption": "Clients resolve a Route 53 weighted CNAME record to perform client-based load balancing across two independent ALB + ASG stacks while a test client validates ALB 2 directly.",
+     "w": 15.6,
+     "h": 9.0,
+     "groups": [
+      {
+       "kind": "asg",
+       "label": "Auto Scaling Group 1",
+       "x": 2.4,
+       "y": 5.5,
+       "w": 4.0,
+       "h": 3.0
+      },
+      {
+       "kind": "asg",
+       "label": "Auto Scaling Group 2",
+       "x": 8.0,
+       "y": 5.5,
+       "w": 4.0,
+       "h": 3.0
+      }
+     ],
+     "nodes": [
+      {
+       "id": "r",
+       "icon": "Amazon-Route-53",
+       "label": "Route 53",
+       "sub": "CNAME weighted record",
+       "x": 1.0,
+       "y": 0.7
+      },
+      {
+       "id": "c",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 6.7,
+       "y": 0.7
+      },
+      {
+       "id": "t",
+       "icon": "Res_Client",
+       "label": "Test Client",
+       "x": 13.8,
+       "y": 0.7
+      },
+      {
+       "id": "a",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "ALB 1",
+       "x": 3.9,
+       "y": 3.0
+      },
+      {
+       "id": "g",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "ALB 2",
+       "x": 9.5,
+       "y": 3.0
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "EC2 Instances",
+       "sub": "Launch Template v1",
+       "x": 3.9,
+       "y": 6.6
+      },
+      {
+       "id": "n",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "EC2 Instances",
+       "sub": "Launch Template v2",
+       "x": 9.5,
+       "y": 6.6
+      }
+     ],
+     "edges": [
+      {
+       "from": "c",
+       "to": "r",
+       "label": "DNS Query",
+       "n": "1"
+      },
+      {
+       "from": "c",
+       "to": "a",
+       "label": "Client-based LB",
+       "n": "2",
+       "route": "vhv"
+      },
+      {
+       "from": "c",
+       "to": "g",
+       "label": "Client-based LB",
+       "route": "vhv"
+      },
+      {
+       "from": "t",
+       "to": "g",
+       "label": "Manual / load test",
+       "n": "4",
+       "dash": true,
+       "route": "vh"
+      },
+      {
+       "from": "a",
+       "to": "b",
+       "both": true,
+       "label": "Serve v1",
+       "n": "3"
+      },
+      {
+       "from": "g",
+       "to": "n",
+       "both": true,
+       "label": "Serve v2"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Resolve weighted CNAME in Route 53",
+       "text": "Production clients query Route 53, which returns ALB 1 or ALB 2 according to the configured weighted CNAME records.",
+       "nodes": [
+        "c",
+        "r"
+       ],
+       "edges": [
+        "c-r"
+       ]
+      },
+      {
+       "title": "Client-based load balancing to ALB 1",
+       "text": "Clients that resolve ALB 1 connect directly to the existing v1 load balancer.",
+       "nodes": [
+        "c",
+        "a"
+       ],
+       "edges": [
+        "c-a"
+       ]
+      },
+      {
+       "title": "Serve Launch Template v1",
+       "text": "ALB 1 routes traffic to Auto Scaling Group 1 running EC2 instances on Launch Template v1.",
+       "nodes": [
+        "a",
+        "b"
+       ],
+       "edges": [
+        "a-b"
+       ]
+      },
+      {
+       "title": "Separate manual and load testing on ALB 2",
+       "text": "A dedicated Test Client hits ALB 2 directly to run manual verification and load testing before shifting production DNS weight.",
+       "nodes": [
+        "t",
+        "g"
+       ],
+       "edges": [
+        "t-g"
+       ]
+      },
+      {
+       "title": "Shift DNS weight toward ALB 2",
+       "text": "Once validated, increase ALB 2's Route 53 weight so more production clients connect to the new stack.",
+       "nodes": [
+        "c",
+        "g"
+       ],
+       "edges": [
+        "c-g"
+       ]
+      },
+      {
+       "title": "Serve Launch Template v2",
+       "text": "ALB 2 forwards requests to Auto Scaling Group 2 running EC2 instances on Launch Template v2.",
+       "nodes": [
+        "g",
+        "n"
+       ],
+       "edges": [
+        "g-n"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "Spot Instances",
+   "body": "Spot Instances use spare EC2 capacity at up to **90% off** On-Demand. AWS can take the capacity back, so the workload must tolerate losing instances.",
+   "points": [
+    "You pay the **current Spot price** for the pool, which moves slowly with supply and demand. Setting a **maximum price** is optional and defaults to the On-Demand price.",
+    "On reclaim you get a **2-minute warning** through instance metadata and an EventBridge event. The instance is **terminated, stopped or hibernated** according to the request.",
+    "A **rebalance recommendation** arrives earlier when an instance is at elevated risk, so the app can move work ahead of time.",
+    "Request types: **one-time** (gone once interrupted) or **persistent** (the request is refilled when capacity returns).",
+    "Good for batch jobs, data analysis, CI, rendering, stateless web workers behind a load balancer. **Not for critical jobs or databases.**",
+    "**Diversify** across instance types and AZs: each type in each AZ is a separate Spot pool with its own price and interruption history.",
+    "Watch for the **EC2 Spot Instance Interruption Warning** in EventBridge or instance metadata. Stop and terminate normally receive a two-minute warning on a best-effort basis. For hibernation, the notice and hibernation start together."
+   ],
+   "diagram": {
+    "caption": "An interruption notice gives the app two minutes to checkpoint.",
+    "nodes": [
+     {
+      "icon": "Amazon-EC2",
+      "label": "Spot instance",
+      "sub": "capacity reclaimed",
+      "edge": "2-min notice"
+     },
+     {
+      "icon": "Amazon-EventBridge",
+      "label": "EventBridge",
+      "sub": "interruption warning",
+      "edge": "trigger"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Handler",
+      "sub": "checkpoint, drain",
+      "edge": "save"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "S3 state",
+      "sub": "resume elsewhere"
+     }
+    ]
+   },
+   "exam": "Cheapest, can lose instances: Spot. Anything with a database or a hard deadline and no checkpointing: not Spot."
+  },
+  {
+   "heading": "Spot Fleets and mixed instance groups",
+   "body": "A **Spot Fleet** is a set of Spot Instances plus, optionally, On-Demand ones. You give a target capacity and a list of **launch pools** (instance type, OS, AZ) and the fleet fills it within your price limit. Auto Scaling groups use the same ideas through a **mixed instances policy**.",
+   "table": {
+    "head": [
+     "Allocation strategy",
+     "Behaviour",
+     "Best for"
+    ],
+    "rows": [
+     [
+      "lowestPrice",
+      "Launches from the cheapest pool",
+      "Short, cost-driven jobs; more interruption risk"
+     ],
+     [
+      "diversified",
+      "Spreads across all pools",
+      "Availability, long-running workloads"
+     ],
+     [
+      "capacityOptimized",
+      "Picks pools with the most spare capacity for the request size",
+      "Fewer interruptions"
+     ],
+     [
+      "priceCapacityOptimized",
+      "Balances low price with deep capacity",
+      "The recommended default for most workloads"
+     ]
+    ]
+   },
+   "points": [
+    "The fleet stops launching when it reaches the **target capacity or the maximum total price**.",
+    "A **mixed instances ASG** sets an **On-Demand base** capacity, then a percentage of On-Demand above it, with the rest on Spot. The base is the part that is never interrupted.",
+    "**Capacity rebalancing** launches a replacement when a Spot instance gets a rebalance recommendation, before the old one is interrupted.",
+    "**EC2 Fleet** supports one-time `instant` and `request` fleets and `maintain` fleets that replace interrupted Spot capacity. Spot Fleet is the legacy API."
+   ],
+   "exam": "Long workload that needs availability: diversified or capacity-optimised across many pools. Short and cost-driven: lowestPrice."
+  },
+  {
+   "heading": "Reading the scenario",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Hundreds of nodes, Cassandra or Kafka, rack failure isolation",
+      "Partition placement group"
+     ],
+     [
+      "Lowest latency between nodes, MPI",
+      "Cluster placement group with EFA"
+     ],
+     [
+      "Per-socket licence, same host after restart",
+      "Dedicated Host with affinity"
+     ],
+     [
+      "Host failure, keep IP and instance ID",
+      "CloudWatch alarm on system status, recover action"
+     ],
+     [
+      "Keep requests per instance stable",
+      "Target tracking on RequestCountPerTarget"
+     ],
+     [
+      "Peak every morning, slow warm-up",
+      "Predictive scaling"
+     ],
+     [
+      "Run a script before an instance is terminated",
+      "Terminating lifecycle hook"
+     ],
+     [
+      "Roll a new AMI across the group, min healthy 60%",
+      "Instance Refresh"
+     ],
+     [
+      "Fault-tolerant batch at the lowest cost",
+      "Spot, diversified across pools"
+     ]
+    ]
+   },
+   "exam": "Name the bottleneck or the failure, then the feature."
+  }
+ ]
+}

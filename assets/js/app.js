@@ -24,6 +24,7 @@ const esc = s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':
 const md = s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/==(.+?)==/g,'<mark>$1</mark>').replace(/`(.+?)`/g,'<code>$1</code>');
 const ico = (k,cls='')=>k?`<img class="aws ${cls}" src="assets/aws/${encodeURIComponent(k)}.svg" alt="${esc(k.replace(/-/g,' '))}" title="${esc(k.replace(/-/g,' '))}" loading="lazy" width="34" height="34">`:'';
 const svc = k=>k.replace(/^(Amazon|AWS)-/,'').replace(/-/g,' ');
+const serviceChips=keys=>keys.map(k=>`<span class="chip">${ico(k)}${svc(k)}</span>`).join('');
 const today = ()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 const DAY = 864e5, MIN = 6e4;
 const check = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
@@ -39,9 +40,68 @@ const save=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setIt
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),1800)};
 
 /* ============ data ============ */
-let IDX=null; const MODS={}, EXD={};
-const getIdx=async()=>IDX||(IDX=await (await fetch('data/index.json')).json());
-const getMod=async id=>MODS[id]||(MODS[id]=await (await fetch(`data/modules/${id}.json`)).json());
+let idxRequest, migrationRequest;
+const MODS={}, EXD={};
+const readData=async path=>{
+  const response=await fetch(path);
+  if(!response.ok)throw new Error(`HTTP ${response.status} · ${path}`);
+  return response.json();
+};
+const getIdx=()=>idxRequest||(idxRequest=readData('data/index.json').catch(error=>{idxRequest=null;throw error}));
+const getMigration=()=>migrationRequest||(migrationRequest=readData('data/migrate.json').catch(error=>{migrationRequest=null;throw error}));
+const lessonNum=(I,id)=>I.modules.find(m=>m.id===id)?.num;
+const chapterLabel=chapter=>`Chapter ${chapter.id} · ${chapter.title}`;
+const lessonRefs=(I,text)=>(text||'').replace(/\bmodule (\d{1,2})\b/gi,(ref,id)=>{
+  const lesson=I.modules.find(m=>m.from.includes(id.padStart(2,'0')));
+  return lesson?`Lesson ${lesson.num}`:ref;
+});
+
+function moveNotes(I,notes){
+  const moved={};
+  for(const m of I.modules){
+    const values=[...m.from,m.id].map(id=>notes[id]).filter(value=>typeof value==='string'&&value.trim());
+    if(values.length)moved[m.id]=values.join('\n\n');
+  }
+  return moved;
+}
+
+function moveBoard(I,board){
+  if(!board)return;
+  const numbers=new Map(I.modules.flatMap(m=>m.from.map(id=>[id,m.num])));
+  for(const lane of Object.values(board)){
+    for(const note of lane){
+      note.s=note.s?.replace(/\b(?:module|bài) (\d{2})$/iu,(label,id)=>numbers.has(id)?`Lesson ${numbers.get(id)}`:label);
+    }
+  }
+}
+
+function migrateState(I,map){
+  const done={},seen={},srs={},wrong={};
+  for(const m of I.modules){
+    if(S.done[m.id]||m.from.every(id=>S.done[id])){
+      done[m.id]=S.done[m.id]||Math.max(...m.from.map(id=>S.done[id]));
+    }
+    const last=Math.max(S.seen[m.id]||0,...m.from.map(id=>S.seen[id]||0));
+    if(last)seen[m.id]=last;
+  }
+  for(const [id,review] of Object.entries(S.srs)){
+    const target=map.cards[id]||id;
+    if(!srs[target]||review.ivl>srs[target].ivl)srs[target]=review;
+  }
+  for(const [key,at] of Object.entries(S.wrong)){
+    const id=key.startsWith('quiz:')&&map.quiz[key.slice(5)];
+    const target=id?`quiz:${id}`:key;
+    wrong[target]=Math.max(wrong[target]||0,at);
+  }
+  moveBoard(I,S.board);
+  for(const q of S.run?.qs||[]){
+    if(map.modules[q.module])q.module=map.modules[q.module];
+    if(map.quiz[q.id])q.id=map.quiz[q.id];
+  }
+  Object.assign(S,{done,notes:moveNotes(I,S.notes),seen,srs,wrong,mv:1});
+  save();
+}
+const getMod=async id=>MODS[id]||(MODS[id]=await readData(`data/modules/${id}.json`));
 const getExam=async id=>{
   if(EXD[id])return EXD[id];
   if(id==='mix'){const I=await getIdx();const q=[...I.quiz].sort(()=>Math.random()-.5).slice(0,20);return {id,title:EXAMS.mix.t,questions:q}}
@@ -83,20 +143,26 @@ let cleanup=[];
 const onLeave=f=>cleanup.push(f);
 async function route(){
   cleanup.forEach(f=>{try{f()}catch(e){}});cleanup=[];
-  const h=(location.hash||'#home').slice(1);
-  $$('.nav a.l').forEach(a=>a.classList.toggle('on',h.startsWith(a.dataset.r)||(a.dataset.r==='learn'&&/^(m|d)\d/.test(h))||(a.dataset.r==='exam'&&h.startsWith('x-'))));
+  let h=(location.hash||'#home').slice(1);
   $('#links').classList.remove('open');
-  const I=await getIdx();
-  let m;
   try{
-    if(m=h.match(/^m(\d\d)$/)) await lesson(I,m[1]);
+    const legacy=h.match(/^m(\d{2})$/);
+    const [I,map]=await Promise.all([getIdx(),(S.mv!==1||legacy)?getMigration():null]);
+    if(S.mv!==1)migrateState(I,map);
+    if(legacy&&map.modules[legacy[1]]){
+      h=`m${map.modules[legacy[1]]}`;
+      history.replaceState(null,'',`#${h}`);
+    }
+    $$('.nav a.l').forEach(a=>a.classList.toggle('on',h.startsWith(a.dataset.r)||(a.dataset.r==='learn'&&/^(m|d)\d/.test(h))||(a.dataset.r==='exam'&&h.startsWith('x-'))));
+    let m;
+    if((m=h.match(/^m(\d{4})$/))&&lessonNum(I,m[1])) await lesson(I,m[1]);
     else if(m=h.match(/^d(\d)$/)) domain(I,+m[1]);
     else if(m=h.match(/^x-(\w+)$/)) await runExam(I,m[1]);
     else (routes[h]||home)(I);
+    updDue(I);
   }catch(e){console.error(e);app.innerHTML=`<div class="wrap sec"><div class="empty">Không tải được nội dung này. ${esc(e.message)}</div></div>`}
   app.firstElementChild?.classList.add('view');
   window.scrollTo(0,0);
-  updDue(I);
   reveal();
 }
 addEventListener('hashchange',route);
@@ -114,7 +180,7 @@ function home(I){
   const weak=[1,2,3,4,5].sort((a,b)=>R[a-1]-R[b-1])[0];
   const td=today();
   const items=[
-    ['les',`Học bài ${next.id}: ${next.titleVi||next.title}`,`#m${next.id}`,!!S.done[next.id]&&S.plan[td]?.les],
+    ['les',`Học bài ${next.num}: ${next.titleVi||next.title}`,`#m${next.id}`,!!S.done[next.id]&&S.plan[td]?.les],
     ['card',`Ôn ${dues||'các'} thẻ flashcard đến hạn`,'#cards',dues===0&&Object.keys(S.srs).length>0],
     ['ex',`Làm đề luyện Domain ${weak} (domain yếu nhất)`,`#x-d${weak}`,false],
     ['note','Chép câu sai vào bảng ghi chú','#notes',false]];
@@ -124,8 +190,8 @@ function home(I){
   let rs='';[86,74,62,50,38].forEach((r,i)=>{const L=2*Math.PI*r;rs+=`<circle cx="100" cy="100" r="${r}" fill="none" stroke="var(--soft)" stroke-width="9"/><circle cx="100" cy="100" r="${r}" fill="none" stroke="${DOM[i+1].c}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${L}" stroke-dashoffset="${L}" data-to="${L*(1-Math.max(.005,R[i]))}" transform="rotate(-90 100 100)" style="transition:stroke-dashoffset 1.3s cubic-bezier(.2,.7,.2,1) ${i*110}ms"/>`});
   app.innerHTML=`<div>
   <section class="wrap" style="padding-top:clamp(32px,6vw,72px)">
-    <h1>Ôn AWS Solutions Architect Professional, từng domain một</h1>
-    <p class="lead">${total} bài học theo đúng exam guide SAP‑C03, mỗi bài có sơ đồ, ví dụ tình huống, flashcard và câu hỏi kiểu đề thật.</p>
+    <h1>Ôn AWS Solutions Architect Professional</h1>
+    <p class="lead">${total} bài học trong ${I.chapters.length} chương. Theo dõi mức sẵn sàng theo 5 domain của kỳ thi SAP‑C03.</p>
     <div class="stats"><div><b>65 + 10</b><span>câu chấm điểm + câu không chấm</span></div><div><b>180 phút</b><span>thời gian làm bài</span></div><div><b>750 / 1000</b><span>điểm đỗ (thang 100–1000)</span></div><div><b>5 domain</b><span>AI xuất hiện ở mọi domain</span></div></div>
     <div class="map">${[1,2,3,4,5].map(d=>{const D=DOM[d],ms=I.modules.filter(m=>m.domain===d),dn=ms.filter(m=>S.done[m.id]).length;
       return `<a class="dcol reveal" href="#d${d}" style="--c:${D.c};--p:${Math.round(R[d-1]*100)}%;height:${42+D.w*2.3}%;transition-delay:${d*70}ms"><div class="fill" style="height:${Math.max(4,R[d-1]*100)}%"></div><div class="pct">${D.w}%</div><div class="nm">Domain ${d}<br>${D.n}</div><div class="pr">${dn}/${ms.length} bài · sẵn sàng ${Math.round(R[d-1]*100)}%</div><div class="ic">${D.ic.map(k=>ico(k)).join('')}</div></a>`}).join('')}</div>
@@ -139,7 +205,7 @@ function home(I){
       <div class="card reveal"><div class="big">${dues}</div><div class="mute small">thẻ đến hạn ôn hôm nay</div>
         <div class="bar" style="margin:14px 0 6px"><i style="width:${total?done/total*100:0}%"></i></div><div class="small mute">${done}/${total} bài đã học</div>
         ${lastRun?`<div class="small" style="margin-top:10px">Đề gần nhất: <b>${esc(EXAMS[lastRun.id]?.t||lastRun.id)}</b> · ${Math.round(lastRun.c/lastRun.t*100)}%</div>`:''}
-        <div class="row" style="margin-top:14px"><a class="btn pri" href="#m${next.id}">Học tiếp bài ${next.id}</a><a class="btn" href="#cards">Ôn thẻ</a></div></div>
+        <div class="row" style="margin-top:14px"><a class="btn pri" href="#m${next.id}">Học tiếp bài ${next.num}</a><a class="btn" href="#cards">Ôn thẻ</a></div></div>
     </div>
   </section>
   <section class="wrap sec" style="padding-top:0">
@@ -154,13 +220,16 @@ function home(I){
   $('.plan').addEventListener('change',e=>{const k=e.target.dataset.k;if(!k)return;P[k]=e.target.checked;e.target.closest('li').classList.toggle('done',e.target.checked);save()});
 }
 
-/* ============ LEARN (all domains) ============ */
-const modCard=m=>`<a class="mod reveal" href="#m${m.id}" style="--c:${DOM[m.domain].c}"><div class="top"><span>${+m.id>52?'<b class="dd">Deep dive</b> ':''}Module ${m.id}${m.task?` · Task ${m.task}`:''}</span><span class="done-dot ${S.done[m.id]?'on':''}">${S.done[m.id]?check:''}</span></div><div class="t">${esc(m.titleVi||m.title)}</div>${m.titleVi?`<div class="small mute">${esc(m.title)}</div>`:(m.core?`<div class="small mute">${esc(m.core.replace(/[*=`]/g,'').slice(0,110))}${m.core.length>110?'…':''}</div>`:'')}<div class="ic">${m.services.slice(0,6).map(k=>ico(k)).join('')}</div></a>`;
-const modGroups=ms=>{const a=ms.filter(m=>+m.id<=52),b=ms.filter(m=>+m.id>52);return `${a.length?`<div class="mods">${a.map(modCard).join('')}</div>`:''}${b.length?`<div class="mgh"><b>Service deep dives</b><span class="mute small">Core services, limits and patterns the exam still assumes</span></div><div class="mods">${b.map(modCard).join('')}</div>`:''}`};
+/* ============ LEARN ============ */
+const modCard=m=>`<a class="mod reveal" href="#m${m.id}" style="--c:${DOM[m.domain].c}"><div class="top"><span><span class="domain-dot" role="img" aria-label="${m.domain?`Domain ${m.domain}`:DOM[0].n}" title="${m.domain?`Domain ${m.domain}`:DOM[0].n}"></span>Lesson ${m.num}${m.c03?' <b class="dd">C03</b>':''}${m.task?` · Task ${m.task}`:''}</span><span class="done-dot ${S.done[m.id]?'on':''}">${S.done[m.id]?check:''}</span></div><div class="t">${esc(m.titleVi||m.title)}</div>${m.titleVi?`<div class="small mute">${esc(m.title)}</div>`:(m.core?`<div class="small mute">${esc(m.core.replace(/[*=`]/g,'').slice(0,110))}${m.core.length>110?'…':''}</div>`:'')}<div class="ic">${m.services.slice(0,6).map(k=>ico(k)).join('')}</div></a>`;
+const modGrid=ms=>`<div class="mods">${ms.map(modCard).join('')}</div>`;
 function learn(I){
-  app.innerHTML=`<div class="wrap sec"><h1>Bài học</h1><p class="lead">${I.modules.filter(m=>+m.id<=52).length} bài theo 5 domain của exam guide và ${I.modules.filter(m=>+m.id>52).length} bài service deep dive. Bài đã học có dấu tích.</p>
-  ${[1,2,3,4,5,0].map(d=>{const ms=I.modules.filter(m=>m.domain===d);if(!ms.length)return'';const D=DOM[d];
-    return `<div style="margin-top:44px"><div class="row" style="border-bottom:3px solid ${D.c};padding-bottom:10px"><h2 style="font-size:24px">${d?`Domain ${d} · `:''}${D.n}</h2><span class="spacer"></span>${d?`<span class="mute small">${D.w}% đề · ${ms.filter(m=>S.done[m.id]).length}/${ms.length} bài</span><a class="small" href="#d${d}">Xem domain</a>`:''}</div>${modGroups(ms)}</div>`}).join('')}</div>`;
+  app.innerHTML=`<div class="wrap sec"><h1>Bài học</h1><p class="lead">${I.modules.length} bài trong ${I.chapters.length} chương. Bài đã học có dấu tích.</p>
+  ${I.chapters.map(chapter=>{
+    const ms=I.modules.filter(m=>m.chapter===chapter.id);
+    const done=ms.filter(m=>S.done[m.id]).length;
+    return `<section class="chapter" id="c${chapter.id}"><header class="chapter-head">${ico(chapter.icon)}<h2>${esc(chapterLabel(chapter))}</h2><span class="mute small">${done}/${ms.length} bài</span></header>${modGrid(ms)}</section>`;
+  }).join('')}</div>`;
 }
 
 /* ============ DOMAIN ============ */
@@ -170,36 +239,46 @@ function domain(I,d){
   const cs=I.cards.filter(c=>c.d===d);
   app.innerHTML=`<div class="wrap sec" style="--c:${D.c}">
     <div class="crumb"><a href="#learn">Bài học</a><span>/</span><span>Domain ${d}</span></div>
-    <div class="dhead" style="margin-top:14px">${d?`<div class="pct">${D.w}%</div>`:''}<div><h1 style="font-size:clamp(28px,4vw,44px)">${d?`Domain ${d}: `:''}${D.n}</h1><div class="mute">${D.en}</div></div><span class="spacer"></span><div class="chips">${D.ic.map(k=>`<span class="chip">${ico(k)}${svc(k)}</span>`).join('')}</div></div>
+    <div class="dhead" style="margin-top:14px">${d?`<div class="pct">${D.w}%</div>`:''}<div><h1 style="font-size:clamp(28px,4vw,44px)">${d?`Domain ${d}: `:''}${D.n}</h1><div class="mute">${D.en}</div></div><span class="spacer"></span><div class="chips">${serviceChips(D.ic)}</div></div>
     ${D.t.length?`<div class="tasks">${D.t.map(t=>`<div>${esc(t)}</div>`).join('')}</div>`:''}
     <div class="grid3" style="margin-top:24px">
       <div class="card"><div class="big">${Math.round(r*100)}%</div><div class="mute small">mức sẵn sàng</div><div class="bar" style="margin-top:10px"><i style="width:${r*100}%"></i></div></div>
       <div class="card"><div class="big">${cs.filter(c=>mastered(c.id)).length}/${cs.length}</div><div class="mute small">flashcard đã thuộc</div><a class="btn" style="margin-top:10px" href="#cards" data-d="${d}" id="dcards">Ôn thẻ domain này</a></div>
       <div class="card"><div class="big">${d?15:'—'}</div><div class="mute small">câu đề luyện của domain</div>${d?`<a class="btn pri" style="margin-top:10px" href="#x-d${d}">Làm đề Domain ${d}</a>`:''}</div>
     </div>
-    ${modGroups(ms)}</div>`;
+    ${modGrid(ms)}</div>`;
   $('#dcards')?.addEventListener('click',()=>{sessionStorage.setItem('cf',String(d))});
 }
 
 /* ============ LESSON ============ */
 async function lesson(I,id){
-  const m=await getMod(id), meta=I.modules.find(x=>x.id===id), D=DOM[m.domain];
+  const m=await getMod(id), D=DOM[m.domain];
   const ix=I.modules.findIndex(x=>x.id===id), prev=I.modules[ix-1], next=I.modules[ix+1];
+  const chapter=I.chapters.find(chapter=>chapter.id===m.chapter);
   S.seen[id]=Date.now();save();
   const secs=m.sections||[];
   const dgm=d=>`<figure class="dgm"><div class="dgr">${d.nodes.map((n,k)=>`${k?`<div class="dar"${d.nodes[k-1].edge?'':' data-e=""'}><span>${esc(d.nodes[k-1].edge||'')}</span><i></i></div>`:''}<div class="dnode">${n.icon?`<img src="assets/aws/${encodeURIComponent(n.icon)}.svg" alt="" loading="lazy">`:`<span class="dnb">${k+1}</span>`}<div class="dnt"><b>${esc(n.label)}</b>${n.sub?`<small>${esc(n.sub)}</small>`:''}</div></div>`).join('')}</div>${d.caption?`<figcaption>${md(d.caption)}</figcaption>`:''}</figure>`;
   const archList=s=>!s.arch?[]:Array.isArray(s.arch)?s.arch:[s.arch];
-  const archHTML=(a,i,k)=>{const st=a.steps||[];return `<div class="arch${S.archOff?' off':''}" data-ai="${i}-${k}"><div class="ahead"><span class="atag">Diagram</span><b>${esc(a.title||'Architecture')}</b><span class="spacer"></span>${a.slide?`<button class="small aslide" hidden>Original slide</button>`:''}<button class="small atog">${S.archOff?'Show':'Hide'}</button></div>
+  const archHTML=(a,i,k)=>{const st=a.steps||[];return `<div class="arch${S.archOff?' off':''}" data-ai="${i}-${k}"><div class="ahead"><span class="atag">Diagram</span><b>${esc(a.title||'Architecture')}</b><span class="spacer"></span>${a.slide?`<button class="small aslide" hidden>Reference image</button>`:''}<button class="small atog">${S.archOff?'Show':'Hide'}</button></div>
     <div class="abody">${a.caption?`<p class="mute small acap">${md(a.caption)}</p>`:''}${st.length?`<div class="story astory"><div class="steps">${st.map((x,j)=>`<div class="step" data-s="${j}"><small>Step ${j+1}</small><h3>${esc(x.title)}</h3><p>${md(x.text)}</p></div>`).join('')}</div><div class="stage"><svg role="img" aria-label="${esc(a.title||'Architecture diagram')}"></svg></div></div>`:`<div class="stage astatic"><svg role="img" aria-label="${esc(a.title||'Architecture diagram')}"></svg></div>`}<div class="aimg" hidden></div></div></div>`};
-  const sec=(s,i)=>`<div class="s reveal" id="s${i}"><h3>${esc(s.heading)}</h3>${s.body?`<p>${md(s.body)}</p>`:''}${s.points?.length?`<ul>${s.points.map(p=>`<li>${md(p)}</li>`).join('')}</ul>`:''}${s.diagram?dgm(s.diagram):''}${archList(s).map((a,k)=>archHTML(a,i,k)).join('')}${s.table?`<div class="tbl"><table><thead><tr>${s.table.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${s.table.rows.map(r=>`<tr>${r.map(c=>`<td>${md(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:''}${s.exam?`<div class="exam">${flagI}<div><b>On the exam</b>${md(s.exam)}</div></div>`:''}</div>`;
+  const paragraphs=text=>text?text.split('\n\n').map(p=>`<p>${md(p)}</p>`).join(''):'';
+  const table=t=>`<div class="tbl"><table><thead><tr>${t.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r=>`<tr>${r.map(c=>`<td>${md(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const sec=(s,i)=>`<div class="s reveal" id="s${i}"><h3>${esc(s.heading)}</h3>${paragraphs(s.body)}
+    ${s.services?.length?`<div class="chips">${serviceChips(s.services)}</div>`:''}
+    ${s.points?.length?`<ul>${s.points.map(p=>`<li>${md(p)}</li>`).join('')}</ul>`:''}
+    ${s.steps?.length?`<ol class="section-steps">${s.steps.map(step=>`<li>${ico(step.icon,'sm')}<b>${esc(step.title)}</b>${step.zone?` <span class="mute small">· ${esc(step.zone)}</span>`:''}<p>${md(step.text)}</p></li>`).join('')}</ol>`:''}
+    ${[s.diagram,...(s.diagrams||[])].filter(Boolean).map(dgm).join('')}${archList(s).map((a,k)=>archHTML(a,i,k)).join('')}
+    ${[s.table,...(s.tables||[])].filter(Boolean).map(table).join('')}
+    ${s.exam?`<div class="exam">${flagI}<div><b>On the exam</b>${paragraphs(s.exam)}</div></div>`:''}</div>`;
   const flow=m.flow?.steps?.length>=2?m.flow:null;
   app.innerHTML=`<div style="--c:${D.c}">
   <div class="wrap lhead">
-    <div class="crumb"><a href="#learn">Lessons</a><span>/</span><a href="#d${m.domain}">${m.domain?`Domain ${m.domain}`:'Exam strategy'}</a><span>/</span><span>Module ${id}${m.task?` · Task ${m.task}`:''}</span></div>
+    <div class="crumb"><a href="#learn">Bài học</a><span>/</span><a href="#d${m.domain}">${m.domain?`Domain ${m.domain}`:'Chiến lược thi'}</a><span>/</span><span>Lesson ${m.num}${m.c03?' · C03':''}${m.task?` · Task ${m.task}`:''}</span></div>
+    <div class="row chapter-label">${ico(chapter.icon,'sm')}<span>${esc(chapterLabel(chapter))}</span></div>
     <h1 style="margin-top:14px">${esc(m.titleVi||m.title)}</h1>
     ${m.titleVi?`<div class="mute" style="margin-top:6px">${esc(m.title)}</div>`:`<div class="mute" style="margin-top:6px">${m.domain?`Domain ${m.domain} · ${DOM[m.domain].en}`:'Cross-cutting and exam technique'}</div>`}
     ${m.core?`<p class="core">${md(m.core)}</p>`:''}
-    <div class="chips" style="margin-top:18px">${(m.services||[]).map(k=>`<span class="chip">${ico(k)}${svc(k)}</span>`).join('')}</div>
+    <div class="chips" style="margin-top:18px">${serviceChips(m.services)}</div>
     <nav class="toc" id="toc">${flow?'<a href="#" data-t="flow">Diagram</a>':''}${secs.map((s,i)=>`<a href="#" data-t="s${i}">${esc(s.heading)}</a>`).join('')}${m.example?'<a href="#" data-t="ex">Scenario</a>':''}${m.traps?.length?'<a href="#" data-t="tr">Traps</a>':''}${m.flashcards?.length?'<a href="#" data-t="fc">Flashcards</a>':''}${m.quiz?.length?'<a href="#" data-t="qz">Quiz</a>':''}</nav>
   </div>
   ${flow?`<section class="wrap" id="flow" style="padding-top:20px"><h2>${esc(flow.title||'Architecture flow')}</h2><p class="lead">Scroll down: the diagram follows each step. Click a step to jump to it.</p>
@@ -209,18 +288,18 @@ async function lesson(I,id){
       ${secs.map(sec).join('')}
       ${m.example?`<div class="s reveal" id="ex"><h3>Worked scenario</h3><div class="scen"><div class="q">${md(m.example.scenario)}</div><div class="a"><span class="mute small">Answer</span><div class="ans">${md(m.example.answer)}</div><div>${md(m.example.why)}</div></div></div></div>`:''}
       ${m.traps?.length?`<div class="s reveal" id="tr"><h3>Common traps</h3><div class="traps">${m.traps.map((t,i)=>`<div class="sticky" style="background:${STICK[i%4]};--rt:${i%2?1:-1}deg"><span class="hand">Trap ${i+1}</span>${md(t)}</div>`).join('')}</div></div>`:''}
-      ${m.flashcards?.length?`<div class="s" id="fc"><div class="row"><h3>Module flashcards</h3><span class="spacer"></span><span class="mute small" id="fcn"></span></div>
+      ${m.flashcards?.length?`<div class="s" id="fc"><div class="row"><h3>Lesson flashcards</h3><span class="spacer"></span><span class="mute small" id="fcn"></span></div>
         <div class="flip" id="flip" tabindex="0" aria-label="Flashcard, click to flip"><div class="in"><div class="face"><div class="meta"><span>Question</span><span>Click or press Space to flip</span></div><div class="qq" id="fq"></div></div><div class="face back"><div class="meta"><span>Answer</span></div><div class="aa" id="fa"></div></div></div></div>
         <div class="row" style="margin-top:12px"><button id="fp">← Prev</button><button id="ff">Flip</button><button id="fn">Next →</button><span class="spacer"></span><a class="btn" href="#cards" id="fall">Review with spaced repetition</a></div></div>`:''}
       ${m.quiz?.length?`<div class="s" id="qz"><h3>Check your understanding</h3><div id="quiz"></div></div>`:''}
-      <div class="row" style="margin:30px 0">${prev?`<a class="btn" href="#m${prev.id}">← Module ${prev.id}</a>`:''}<span class="spacer"></span>${next?`<a class="btn pri" href="#m${next.id}">Module ${next.id}: ${esc(next.titleVi||next.title)} →</a>`:''}</div>
+      <div class="row lesson-nav">${prev?`<a class="btn" href="#m${prev.id}">← Lesson ${prev.num}</a>`:''}<span class="spacer"></span>${next?`<a class="btn pri" href="#m${next.id}">Lesson ${next.num}: ${esc(next.titleVi||next.title)} →</a>`:''}</div>
     </article>
     <aside class="aside">
       <button class="${S.done[id]?'':'pri'}" id="done">${S.done[id]?'✓ Completed':'Mark as completed'}</button>
-      <div class="card mynote"><div class="row"><b>Your notes</b><span class="spacer"></span><span class="saved" id="sv"></span></div><textarea id="note" placeholder="Write your own notes for this module… Saved automatically.">${esc(S.notes[id]||'')}</textarea>
+      <div class="card mynote"><div class="row"><b>Your notes</b><span class="spacer"></span><span class="saved" id="sv"></span></div><textarea id="note" placeholder="Write your own notes for this lesson… Saved automatically.">${esc(S.notes[id]||'')}</textarea>
         <div class="row" style="margin-top:8px"><button id="tob" class="small">Send to notes board</button></div><p class="mute small" style="margin:8px 0 0">Tip: select any text in the lesson to save it as a sticky note.</p></div>
       ${secs.some(x=>x.arch)?`<button class="small" id="atall">${S.archOff?'Show all diagrams':'Hide all diagrams'}</button>`:''}
-      <div class="card small"><b>In this module</b><div class="mute">${secs.length} sections · ${m.flashcards?.length||0} flashcards · ${m.quiz?.length||0} questions</div></div>
+      <div class="card small"><b>In this lesson</b><div class="mute">${secs.length} sections · ${m.flashcards?.length||0} flashcards · ${m.quiz?.length||0} questions</div></div>
     </aside>
   </div></div>`;
   // toc
@@ -231,12 +310,12 @@ async function lesson(I,id){
   const pb=$('#pbar');const onSc=()=>{const h=document.documentElement;pb.style.width=Math.min(100,h.scrollTop/(h.scrollHeight-h.clientHeight)*100)+'%'};
   addEventListener('scroll',onSc,{passive:true});onLeave(()=>{removeEventListener('scroll',onSc);pb.style.width=0});
   // done
-  $('#done').onclick=e=>{if(S.done[id])delete S.done[id];else{S.done[id]=Date.now();toast('Module '+id+' marked as completed')}save();e.target.className=S.done[id]?'':'pri';e.target.textContent=S.done[id]?'✓ Completed':'Mark as completed'};
+  $('#done').onclick=e=>{if(S.done[id])delete S.done[id];else{S.done[id]=Date.now();toast(`Lesson ${m.num} marked as completed`)}save();e.target.className=S.done[id]?'':'pri';e.target.textContent=S.done[id]?'✓ Completed':'Mark as completed'};
   // note
   let nt;$('#note').addEventListener('input',e=>{S.notes[id]=e.target.value;save();clearTimeout(nt);$('#sv').textContent='Saving…';nt=setTimeout(()=>$('#sv').textContent='Saved',500)});
-  $('#tob').onclick=()=>{const v=$('#note').value.trim();if(!v)return toast('Note is empty');addSticky(v,`Module ${id}`);toast('Added to notes board')};
+  $('#tob').onclick=()=>{const v=$('#note').value.trim();if(!v)return toast('Note is empty');addSticky(v,`Lesson ${m.num}`);toast('Added to notes board')};
   // selection → sticky
-  selectionToNote(id);
+  selectionToNote(m.num);
   // flow
   if(flow) drawFlow(flow,D.c);
   // architecture diagrams
@@ -244,7 +323,7 @@ async function lesson(I,id){
   const atAll=$('#atall');if(atAll){atAll.onclick=()=>{S.archOff=!S.archOff;save();atAll.textContent=S.archOff?'Show all diagrams':'Hide all diagrams';$$('.arch').forEach(el=>{el.classList.toggle('off',!!S.archOff);$('.atog',el).textContent=S.archOff?'Show':'Hide'})}}
   // flashcards
   if(m.flashcards?.length){let fi=0;const fl=$('#flip');
-    const sh=()=>{const c=m.flashcards[fi];$('#fq').innerHTML=md(c.q);$('#fa').innerHTML=md(c.a);$('#fcn').textContent=`${fi+1} / ${m.flashcards.length}`;fl.classList.remove('on')};
+    const sh=()=>{const c=m.flashcards[fi];$('#fq').innerHTML=md(c.q);$('#fa').innerHTML=md(lessonRefs(I,c.a));$('#fcn').textContent=`${fi+1} / ${m.flashcards.length}`;fl.classList.remove('on')};
     fl.onclick=()=>fl.classList.toggle('on');$('#ff').onclick=()=>fl.classList.toggle('on');
     $('#fn').onclick=()=>{fi=(fi+1)%m.flashcards.length;sh()};$('#fp').onclick=()=>{fi=(fi-1+m.flashcards.length)%m.flashcards.length;sh()};
     fl.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();fl.classList.toggle('on')}if(e.key==='ArrowRight')$('#fn').click();if(e.key==='ArrowLeft')$('#fp').click()};
@@ -302,7 +381,7 @@ function drawArch(el,a,color,uid){
   $('.atog',el).onclick=e=>{const off=el.classList.toggle('off');e.target.textContent=off?'Show':'Hide'};
   const bs=$('.aslide',el);if(bs&&a.slide){const src=`local/slides/p${String(a.slide).padStart(3,'0')}.png`;
     fetch(src,{method:'HEAD'}).then(r=>{if(r.ok&&(r.headers.get('content-type')||'').includes('image'))bs.hidden=false}).catch(()=>{});
-    bs.onclick=()=>{const box=$('.aimg',el);if(box.hidden){box.innerHTML=`<img src="${src}" alt="Original slide ${a.slide}">`;box.hidden=false;bs.textContent='Hide slide'}else{box.hidden=true;bs.textContent='Original slide'}}}
+    bs.onclick=()=>{const box=$('.aimg',el);if(box.hidden){box.innerHTML=`<img src="${src}" alt="Reference image ${a.slide}">`;box.hidden=false;bs.textContent='Hide image'}else{box.hidden=true;bs.textContent='Reference image'}}}
   onLeave(()=>{ro.disconnect();so.disconnect()});
 }
 
@@ -357,7 +436,7 @@ function drawFlow(flow,color){
 }
 
 /* selection → sticky note */
-function selectionToNote(id){
+function selectionToNote(num){
   let b=document.createElement('button');b.className='pri';b.textContent='+ Sticky note';
   Object.assign(b.style,{position:'absolute',zIndex:40,display:'none',minHeight:'36px',fontSize:'14px',padding:'0 12px'});
   document.body.append(b);
@@ -365,7 +444,7 @@ function selectionToNote(id){
   const up=()=>setTimeout(()=>{const s=getSelection();const t=s?.toString().trim();if(!t||t.length<4||!$('#art')?.contains(s.anchorNode)){hide();return}
     const r=s.getRangeAt(0).getBoundingClientRect();b.style.left=Math.max(8,r.left+scrollX+r.width/2-60)+'px';b.style.top=(r.top+scrollY-46)+'px';b.style.display='block';b.dataset.t=t.slice(0,400)},10);
   b.onmousedown=e=>e.preventDefault();
-  b.onclick=()=>{addSticky(b.dataset.t,`Module ${id}`);toast('Saved to notes board');hide();getSelection().removeAllRanges()};
+  b.onclick=()=>{addSticky(b.dataset.t,`Lesson ${num}`);toast('Saved to notes board');hide();getSelection().removeAllRanges()};
   document.addEventListener('mouseup',up);document.addEventListener('touchend',up);
   onLeave(()=>{document.removeEventListener('mouseup',up);document.removeEventListener('touchend',up);b.remove()});
 }
@@ -409,7 +488,7 @@ function cards(I){
     <div class="row" style="margin-top:18px;gap:24px"><div><div class="big">${dueCount(I)}</div><div class="mute small">đến hạn</div></div><div><div class="big">${learned}</div><div class="mute small">đã học / ${total}</div></div><div><div class="big">${mast}</div><div class="mute small">đã thuộc (≥ 3 ngày)</div></div></div>
     <div class="filters" style="margin-top:20px" id="flt">
       <button class="pill" data-f="due">Đến hạn + thẻ mới</button>${[1,2,3,4,5,0].map(d=>`<button class="pill" data-f="${d}">${d?`Domain ${d}`:'Chiến lược'}</button>`).join('')}<button class="pill" data-f="hard">Thẻ khó</button>
-      <select id="fm" aria-label="Chọn bài"><option value="">Theo bài…</option>${I.modules.map(m=>`<option value="m${m.id}">${m.id} · ${esc(m.titleVi||m.title)}</option>`).join('')}</select></div>
+      <select id="fm" aria-label="Chọn bài"><option value="">Theo bài…</option>${I.modules.map(m=>`<option value="m${m.id}">Lesson ${m.num} · ${esc(m.titleVi||m.title)}</option>`).join('')}</select></div>
     <div id="cv"></div></div></div>`;
   const paint=()=>{$$('#flt .pill').forEach(p=>p.classList.toggle('on',p.dataset.f===f));$('#fm').value=f.startsWith('m')?f:'';
     const v=$('#cv');
@@ -417,7 +496,7 @@ function cards(I){
     const c=card(cur.id),m=I.modules.find(x=>x.id===cur.m);
     const opts=[['again','Quên',0],['hard','Khó',1],['good','Nhớ',2],['easy','Dễ',3]].map(([cl,l,g])=>`<button class="${cl}" data-g="${g}" ${shown?'':'disabled'}>${l}<span>${fmtIvl(nextIvl(c,g)[1]||MIN)} · phím ${g+1}</span></button>`).join('');
     v.innerHTML=`<div class="row small mute" style="margin-top:22px"><span>Còn ${queue.length+1} thẻ</span><span class="spacer"></span><span>${S.srs[cur.id]?`ôn lần ${c.reps+1}`:'thẻ mới'}</span></div>
-      <div class="flip ${shown?'on':''}" id="flip" tabindex="0"><div class="in"><div class="face" style="border-top:4px solid ${DOM[cur.d].c}"><div class="meta"><span>${cur.d?`Domain ${cur.d}`:'Chiến lược'} · Bài ${cur.m}</span><span>Space để lật</span></div><div class="qq">${md(cur.q)}</div><div class="meta"><span>${esc(m?.titleVi||m?.title||'')}</span><span></span></div></div><div class="face back"><div class="meta"><span>Đáp án</span><a href="#m${cur.m}" class="small">Mở bài ${cur.m}</a></div><div class="mute small">${md(cur.q)}</div><div class="aa">${md(cur.a)}</div></div></div></div>
+      <div class="flip ${shown?'on':''}" id="flip" tabindex="0"><div class="in"><div class="face" style="border-top:4px solid ${DOM[cur.d].c}"><div class="meta"><span>${cur.d?`Domain ${cur.d}`:'Chiến lược'} · Lesson ${m.num}</span><span>Space để lật</span></div><div class="qq">${md(cur.q)}</div><div class="meta"><span>${esc(m.titleVi||m.title)}</span><span></span></div></div><div class="face back"><div class="meta"><span>Đáp án</span><a href="#m${cur.m}" class="small">Mở Lesson ${m.num}</a></div><div class="mute small">${md(cur.q)}</div><div class="aa">${md(lessonRefs(I,cur.a))}</div></div></div></div>
       <div class="srs">${opts}</div>`;
     $('#flip').onclick=e=>{if(e.target.closest('a'))return;shown=!shown;$('#flip').classList.toggle('on',shown);$$('.srs button').forEach(b=>b.disabled=!shown)};
     $('.srs').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;rate(+b.dataset.g)}};
@@ -470,12 +549,12 @@ async function runExam(I,id){
   const iv=setInterval(tick,1000);onLeave(()=>{clearInterval(iv);save()});tick();
   const grid=()=>{$('#qg').innerHTML=Q.map((q,i)=>{let c='';if(review){c=isOk(i)?'ok':'no'}else{if(R.ans[i].length)c='a';if(R.mode==='learn'&&R.checked[i])c=isOk(i)?'ok':'no'}return `<button class="${c} ${R.flag[i]?'f':''} ${i===R.cur?'cur':''}" data-i="${i}" aria-label="Câu ${i+1}">${i+1}</button>`}).join('')};
   const isOk=i=>{const a=Q[i].answer,s=R.ans[i];return s.length===a.length&&s.every(x=>a.includes(x))};
-  const show=()=>{const i=R.cur,q=Q[i],multi=q.answer.length>1,reveal=review||(R.mode==='learn'&&R.checked[i]);
+  const show=()=>{const i=R.cur,q=Q[i],multi=q.answer.length>1,reveal=review||(R.mode==='learn'&&R.checked[i]),num=lessonNum(I,q.module);
     $('#qv').innerHTML=`<div class="card"><div class="qhead"><span>Câu ${i+1} / ${total}${q.domain?` · Domain ${q.domain}`:''}${multi?` · <b>Chọn ${q.answer.length}</b>`:''}</span><span class="row" style="gap:6px"><button id="vi" class="small" style="min-height:34px">Bản dịch</button><button id="fl" class="small" style="min-height:34px">${R.flag[i]?'Bỏ đánh dấu':'Đánh dấu'}</button></span></div>
       <p style="margin:12px 0 4px;font-size:17px">${md(q.q)}</p><div class="qvi" id="qvi" hidden>${md(q.qVi||'')}</div>
       <div id="ops">${q.options.map((o,j)=>{let c=R.ans[i].includes(j)?'sel':'';if(reveal){c=q.answer.includes(j)?'ok':(R.ans[i].includes(j)?'no':'')}return `<button class="opt ${c}" data-j="${j}"><i>${'ABCDEF'[j]}</i><span>${md(o)}</span></button>`}).join('')}</div>
       ${R.mode==='learn'&&!reveal?`<button class="pri" id="chk" style="margin-top:12px">Kiểm tra</button>`:''}
-      ${reveal?`<div class="why"><b>${isOk(i)?'Đúng.':'Sai.'}</b> ${md(q.explain||'')}${q.signal?`<span class="sig">Tín hiệu: ${md(q.signal)}</span>`:''}${q.module?`<span class="sig"><a href="#m${q.module}">Xem lại bài ${q.module}</a> · <a href="#" id="tonote">Đẩy vào bảng ghi chú</a></span>`:''}</div>`:''}
+      ${reveal?`<div class="why"><b>${isOk(i)?'Đúng.':'Sai.'}</b> ${md(q.explain||'')}${q.signal?`<span class="sig">Tín hiệu: ${md(q.signal)}</span>`:''}${num?`<span class="sig"><a href="#m${q.module}">Xem lại Lesson ${num}</a> · <a href="#" id="tonote">Đẩy vào bảng ghi chú</a></span>`:''}</div>`:''}
       <div class="row" style="margin-top:16px"><button id="pv" ${i?'':'disabled'}>← Câu trước</button><span class="spacer"></span><button id="nx" class="${i<total-1?'pri':''}" ${i<total-1?'':'disabled'}>Câu sau →</button></div></div>`;
     grid();
     $('#ops').onclick=e=>{const o=e.target.closest('.opt');if(!o||reveal)return;const j=+o.dataset.j;
@@ -485,7 +564,7 @@ async function runExam(I,id){
     $('#pv').onclick=()=>{R.cur--;show()};$('#nx').onclick=()=>{R.cur++;show()};
     $('#fl').onclick=()=>{R.flag[i]=!R.flag[i];save();show()};
     $('#vi').onclick=()=>{$('#qvi').hidden=!$('#qvi').hidden};
-    $('#tonote')?.addEventListener('click',e=>{e.preventDefault();addSticky(`${q.qVi||q.q}\n→ ${q.options[q.answer[0]]}`,`Câu sai · bài ${q.module||''}`);toast('Đã thêm vào bảng ghi chú')});
+    $('#tonote')?.addEventListener('click',e=>{e.preventDefault();addSticky(`${q.qVi||q.q}\n→ ${q.options[q.answer[0]]}`,`Câu sai · Lesson ${num}`);toast('Đã thêm vào bảng ghi chú')});
   };
   const wkey=(q,i)=>id==='mix'||id==='wrong'?(q.id?`quiz:${q.id}`:null):`${id}:${i}`;
   const mark=i=>{const k=wkey(Q[i],i);if(!k)return;if(isOk(i))delete S.wrong[k];else S.wrong[k]=Date.now();save()};
@@ -516,15 +595,15 @@ async function runExam(I,id){
 
 /* ============ NOTES board ============ */
 const LANES={todo:'Cần ôn',doing:'Đang học',done:'Đã nắm'};
-const board=()=>S.board||(S.board={todo:[{t:'Route 53 Resolver: inbound vs outbound endpoint',s:'Bài 09',c:0}],doing:[{t:'SCP giới hạn principal trong org; RCP giới hạn ai truy cập resource',s:'Bài 20',c:3}],done:[{t:'SQS FIFO vs Kinesis: nhiều consumer + replay → Kinesis',s:'Bài 01',c:2}]});
+const board=()=>S.board||(S.board={todo:[{t:'Route 53 Resolver: inbound vs outbound endpoint',s:'Lesson 3.5',c:0}],doing:[{t:'SCP giới hạn principal trong org; RCP giới hạn ai truy cập resource',s:'Lesson 1.2',c:3}],done:[{t:'SQS FIFO vs Kinesis: nhiều consumer + replay → Kinesis',s:'Lesson 7.1',c:2}]});
 function addSticky(t,s){board().todo.unshift({t,s,c:Math.floor(Math.random()*4)});save()}
 function notes(I){
   const B=board();let color=0;
-  const per=Object.entries(S.notes).filter(([,v])=>v?.trim());
+  const per=I.modules.filter(m=>S.notes[m.id]?.trim());
   app.innerHTML=`<div class="wrap sec"><h1>Ghi chú</h1><p class="lead">Kéo giấy note giữa các cột (hoặc dùng nút mũi tên trên điện thoại). Bôi đen chữ trong bài học để dán nhanh vào đây.</p>
     <div class="board" id="bd"></div>
     <div class="row" style="margin-top:18px"><button id="exp">Sao chép tất cả (JSON)</button><button id="imp">Nhập từ JSON</button><span class="mute small">Dùng để chuyển ghi chú sang máy khác.</span></div>
-    ${per.length?`<h2 style="margin-top:44px">Ghi chú theo bài</h2><div class="grid2" style="margin-top:16px">${per.map(([m,v])=>{const mm=I.modules.find(x=>x.id===m);return `<a class="card" href="#m${m}" style="text-decoration:none;background:var(--y)"><div class="small mute">Bài ${m} · ${esc(mm?.titleVi||'')}</div><div style="white-space:pre-wrap;margin-top:6px">${esc(v)}</div></a>`}).join('')}</div>`:''}</div>`;
+    ${per.length?`<h2 style="margin-top:44px">Ghi chú theo bài</h2><div class="grid2" style="margin-top:16px">${per.map(m=>`<a class="card" href="#m${m.id}" style="text-decoration:none;background:var(--y)"><div class="small mute">Lesson ${m.num} · ${esc(m.titleVi||m.title)}</div><div style="white-space:pre-wrap;margin-top:6px">${esc(S.notes[m.id])}</div></a>`).join('')}</div>`:''}</div>`;
   const keys=Object.keys(LANES);
   const paint=()=>{$('#bd').innerHTML=keys.map((k,ki)=>`<div class="lane" data-k="${k}"><h3>${LANES[k]}<span class="mute small">${B[k].length}</span></h3>
     ${B[k].map((n,i)=>`<div class="sticky" draggable="true" data-k="${k}" data-i="${i}" style="background:${STICK[n.c%4]};--rt:${(i%2?1:-1)*(.4+(i%3)*.4)}deg"><button class="x" data-del aria-label="Xoá">×</button><div style="white-space:pre-wrap">${esc(n.t)}</div>${n.s?`<small>${esc(n.s)}</small>`:''}<div class="row" style="gap:4px;margin-top:6px">${ki>0?`<button class="small" data-mv="-1" style="min-height:30px;padding:0 8px;background:transparent">←</button>`:''}${ki<2?`<button class="small" data-mv="1" style="min-height:30px;padding:0 8px;background:transparent">→</button>`:''}</div></div>`).join('')}
@@ -541,7 +620,7 @@ function notes(I){
   bd.addEventListener('submit',e=>{e.preventDefault();const v=$('#na').value.trim();if(!v)return;B.todo.unshift({t:v,s:'',c:color});save();paint();$('#na').focus()});
   $('#exp').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify({board:S.board,notes:S.notes},null,1));toast('Đã sao chép')}catch(e){toast('Trình duyệt chặn sao chép')}};
   $('#imp').onclick=()=>{const box=document.createElement('div');box.className='card';box.style.marginTop='14px';box.innerHTML='<textarea id="ij" placeholder="Dán JSON đã sao chép vào đây"></textarea><div class="row" style="margin-top:8px"><button class="pri" id="ido">Nhập</button></div>';$('#imp').closest('.row').after(box);
-    $('#ido').onclick=()=>{try{const j=JSON.parse($('#ij').value);if(j.board)S.board=j.board;if(j.notes)Object.assign(S.notes,j.notes);save();notes(I);toast('Đã nhập')}catch(e){toast('JSON không hợp lệ')}}};
+    $('#ido').onclick=()=>{try{const j=JSON.parse($('#ij').value);if(j.board){moveBoard(I,j.board);S.board=j.board}if(j.notes)Object.assign(S.notes,moveNotes(I,j.notes));save();notes(I);toast('Đã nhập')}catch(e){toast('JSON không hợp lệ')}}};
 }
 
 /* ============ search ============ */
@@ -550,11 +629,11 @@ const norm=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').toLow
 const openS=()=>{dlg.classList.add('on');sq.value='';doS();sq.focus()};
 const closeS=()=>dlg.classList.remove('on');
 const doS=async()=>{const I=await getIdx();const q=norm(sq.value.trim());let r=[];
-  if(!q){r=I.modules.slice(0,8).map(m=>({h:`#m${m.id}`,t:`${m.id} · ${m.titleVi||m.title}`,s:m.title,ic:m.services[0]}))}
+  if(!q){r=I.modules.slice(0,8).map(m=>({h:`#m${m.id}`,t:`Lesson ${m.num} · ${m.titleVi||m.title}`,s:chapterLabel(I.chapters.find(c=>c.id===m.chapter)),ic:m.services[0]}))}
   else{const ws=q.split(/\s+/);const hit=t=>ws.every(w=>norm(t).includes(w));
-    I.modules.forEach(m=>{if(hit(`${m.id} ${m.title} ${m.titleVi} ${m.services.join(' ')}`))r.push({h:`#m${m.id}`,t:`${m.id} · ${m.titleVi||m.title}`,s:m.title,ic:m.services[0]})});
-    I.search.forEach(x=>{if(r.length<40&&hit(`${x.h} ${x.t}`)){const m=I.modules.find(y=>y.id===x.m);r.push({h:`#m${x.m}`,t:x.h,s:`Bài ${x.m} · ${m?.titleVi||''}`,ic:m?.services[0],sec:x.s})}});
-    I.cards.forEach(c=>{if(r.length<50&&hit(`${c.q} ${c.a}`))r.push({h:'#cards',t:c.q.replace(/[*=`]/g,''),s:`Flashcard · bài ${c.m}`,ic:null,cf:'m'+c.m})})}
+    I.modules.forEach(m=>{if(hit(`Lesson ${m.num} ${m.title} ${m.titleVi} ${m.services.join(' ')}`))r.push({h:`#m${m.id}`,t:`Lesson ${m.num} · ${m.titleVi||m.title}`,s:chapterLabel(I.chapters.find(c=>c.id===m.chapter)),ic:m.services[0]})});
+    I.search.forEach(x=>{if(r.length<40&&hit(`${x.h} ${x.t}`)){const m=I.modules.find(y=>y.id===x.m);r.push({h:`#m${x.m}`,t:x.h,s:`Lesson ${m.num} · ${m.titleVi||m.title}`,ic:m.services[0],sec:x.s})}});
+    I.cards.forEach(c=>{if(r.length<50&&hit(`${c.q} ${c.a}`))r.push({h:'#cards',t:c.q.replace(/[*=`]/g,''),s:`Flashcard · Lesson ${lessonNum(I,c.m)}`,ic:null,cf:'m'+c.m})})}
   sel=0;sres.innerHTML=r.length?r.slice(0,50).map((x,i)=>`<a href="${x.h}" data-sec="${x.sec??''}" data-cf="${x.cf||''}" class="${i?'':'on'}">${x.ic?ico(x.ic,'sm'):'<span class="aws sm"></span>'}<span>${esc(x.t)}<small>${esc(x.s)}</small></span></a>`).join(''):'<div class="empty">Không tìm thấy.</div>'};
 let st;sq.addEventListener('input',()=>{clearTimeout(st);st=setTimeout(doS,80)});
 sres.addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;if(a.dataset.cf)sessionStorage.setItem('cf',a.dataset.cf);goSec(a);closeS()});

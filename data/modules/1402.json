@@ -1,0 +1,5946 @@
+{
+ "id": "1402",
+ "chapter": 14,
+ "num": "14.2",
+ "c03": false,
+ "from": [
+  "75",
+  "08",
+  "11"
+ ],
+ "title": "Hybrid networking: VPN, Direct Connect, Flow Logs, Network Firewall",
+ "domain": 1,
+ "task": "1.3, 1.4",
+ "titleVi": "",
+ "core": "A hybrid network is a chain: a tunnel or circuit leaves your site, lands on a gateway in AWS, and is routed to VPCs. Know what each link in that chain can and cannot do (speed, encryption, transitivity, internet access), then watch and filter the traffic with Flow Logs and Network Firewall. Hybrid connectivity is designed for the day a link fails, not the day it works. Inspect at the right layer: packets, flows or requests.",
+ "services": [
+  "AWS-Site-to-Site-VPN",
+  "AWS-Client-VPN",
+  "AWS-Direct-Connect",
+  "AWS-Transit-Gateway",
+  "AWS-Network-Firewall",
+  "Amazon-Virtual-Private-Cloud",
+  "Amazon-CloudWatch",
+  "AWS-Firewall-Manager",
+  "AWS-DataSync",
+  "AWS-Storage-Gateway"
+ ],
+ "flow": {
+  "title": "Hybrid path: data center to a protected, observed VPC",
+  "steps": [
+   {
+    "title": "Customer router",
+    "text": "Two routers in the data center each hold a BGP session; one is the primary path, the other a backup.",
+    "icon": "AWS-Direct-Connect",
+    "zone": "On-premises"
+   },
+   {
+    "title": "Transit VIF",
+    "text": "The Direct Connect circuit carries a transit VIF into a Direct Connect gateway; a Site-to-Site VPN is the standby path.",
+    "icon": "AWS-Direct-Connect",
+    "zone": "Direct Connect"
+   },
+   {
+    "title": "Transit Gateway",
+    "text": "The DX gateway attaches to a Transit Gateway, the single hub that connects every VPC and the VPN backup.",
+    "icon": "AWS-Transit-Gateway",
+    "zone": "Region"
+   },
+   {
+    "title": "Inspection",
+    "text": "Traffic is routed to an inspection VPC where AWS Network Firewall applies stateful, domain and intrusion rules.",
+    "icon": "AWS-Network-Firewall",
+    "zone": "Inspection VPC"
+   },
+   {
+    "title": "Workloads",
+    "text": "Allowed traffic reaches private subnets in the spoke VPCs; return traffic follows the same path.",
+    "icon": "Amazon-Virtual-Private-Cloud",
+    "zone": "Spoke VPC"
+   },
+   {
+    "title": "Flow Logs",
+    "text": "VPC Flow Logs write ACCEPT and REJECT records to S3 or CloudWatch Logs for Athena or Logs Insights analysis.",
+    "icon": "Amazon-CloudWatch",
+    "zone": "Observability"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A retailer has a data center in Frankfurt and VPCs for production and development in two Regions across three accounts. It has a 5 Gbps steady need for database replication, wants every packet to and from the data center inspected for known threats and filtered by destination domain, and its auditors demand encryption of data in transit between the data center and AWS. A new Direct Connect circuit will take about two months, but a go-live is in two weeks.",
+  "answer": "Start with a Site-to-Site VPN to a Transit Gateway now; order a dedicated Direct Connect connection with a transit VIF to a Direct Connect gateway associated with the Transit Gateway; run IPsec VPN over Direct Connect (or MACsec on a 10 Gbps+ dedicated port) for encryption; route all traffic through an inspection VPC with AWS Network Firewall; enable VPC Flow Logs to S3.",
+  "why": "The VPN covers the two-week deadline; the DX circuit gives the steady 5 Gbps once available, and the transit VIF + DX gateway + Transit Gateway reaches many VPCs in several Regions and accounts through one hub. Direct Connect is private but not encrypted, so encryption must be added. Network Firewall provides domain and intrusion filtering for VPC, VPN and DX traffic; security groups and network ACLs cannot filter by domain. A VPN per VPC multiplies tunnels, each capped near 1.25 Gbps, and peering cannot carry on-premises traffic onward."
+ },
+ "traps": [
+  "A VPN or Direct Connect using a VGW cannot route to a NAT gateway. Through a Transit Gateway, it can reach a public NAT gateway in an egress VPC.",
+  "Direct Connect is private, not encrypted, and not redundant. Each of those three needs a separate design decision.",
+  "A Direct Connect gateway connects on-premises to many VPCs; it does not connect those VPCs to each other.",
+  "Gateway endpoints for S3 and DynamoDB are unreachable from on-premises through a private VIF; use a public VIF or an interface endpoint.",
+  "A LAG gives bandwidth and link-level resiliency at one location only; a second location is needed to survive a location failure.",
+  "A flow log ACCEPT does not mean the NAT gateway or the application accepted the traffic; it means the security group and network ACL did not block it.",
+  "Adding more VPN connections to the same virtual private gateway does not lift the roughly 1.25 Gbps cap; move to Transit Gateway (large tunnels at 5 Gbps, ECMP).",
+  "Accelerated VPN improves the internet path, not the gateway ceiling, and it is not supported with large tunnels.",
+  "Direct Connect is not encrypted by default: line rate needs MACsec (dedicated port), end to end or hosted needs private IP VPN, and TLS in each application does not guarantee all traffic is covered.",
+  "One connection at each of two locations is High, not Maximum: lose a location and then a device at the survivor, and the link is gone.",
+  "Volume Gateway is iSCSI block plus EBS snapshots, not an NFS share; a scheduled DataSync task does not meet 'within minutes'.",
+  "If the JMS code cannot change, rule out every service that uses AWS APIs (SQS, EventBridge); a self-managed ActiveMQ on EC2 loses to Amazon MQ on overhead.",
+  "Security groups have no deny rules, so 'add a deny to the security group' cannot be configured. Blocking an address range at subnet scope means a network ACL (low number, evaluated first) or a firewall rule.",
+  "WAF only sees HTTP requests on supported front ends; it does not cover a raw TCP service. Shield Advanced is for DDoS, not for blocking one actor's range.",
+  "DNS Firewall filters DNS queries only; traffic to a hard-coded IP bypasses it. A Network Load Balancer terminates at its own address, so appliances do not see transparent traffic: that needs GWLB.",
+  "VPC Encryption Controls on an existing VPC must start in monitor mode; enforce mode cannot be enabled directly. MACsec only encrypts a Direct Connect circuit, not traffic inside the VPC.",
+  "An SCP blocking internet gateways also blocks the DMZ and cannot carve out one subnet; Block Public Access has exclusions and supersedes routes and security groups.",
+  "Route 53 failover (DNS) does not fit devices that use fixed IPs or UDP: DNS caching slows failover."
+ ],
+ "flashcards": [
+  {
+   "q": "How many tunnels does a Site-to-Site VPN connection have, and why?",
+   "a": "Two IPsec tunnels, each ending in a different AZ, for redundancy."
+  },
+  {
+   "q": "Static or dynamic routing for a Site-to-Site VPN with automatic failover?",
+   "a": "Dynamic: BGP, with the ASN of the customer gateway and the AWS side configured."
+  },
+  {
+   "q": "How fast is one Site-to-Site VPN tunnel, and how can you exceed it?",
+   "a": "About 1.25 Gbps per tunnel; use a Transit Gateway with ECMP or large bandwidth tunnels (5 Gbps)."
+  },
+  {
+   "q": "Can on-premises servers use a VPC NAT gateway to reach the internet over a VPN?",
+   "a": "Through a virtual private gateway, use a NAT instance or your own internet path. With Transit Gateway, route to a public NAT gateway in an egress VPC."
+  },
+  {
+   "q": "What does VPN CloudHub do, and how many sites?",
+   "a": "One VGW hub joined by several customer gateways, with BGP; sites also reach each other. A VGW has up to 10 VPN connections."
+  },
+  {
+   "q": "Which protocol and authentication options does AWS Client VPN use?",
+   "a": "OpenVPN over TLS; Active Directory, mutual certificates or SAML 2.0 federation, with authorization rules."
+  },
+  {
+   "q": "How can Client VPN users reach several VPCs and on-premises?",
+   "a": "Associate the endpoint with a subnet in a VPC attached to a Transit Gateway and add routes plus authorization rules."
+  },
+  {
+   "q": "Dedicated versus hosted Direct Connect: speeds and how to order?",
+   "a": "Dedicated: 1, 10, 100, 400 Gbps, ordered from AWS. Hosted: 50 Mbps to 25 Gbps, ordered through a Partner, one VIF each."
+  },
+  {
+   "q": "Which VIF reaches which target?",
+   "a": "Private: a VPC via VGW or DX gateway. Public: AWS public endpoints. Transit: a Transit Gateway via a DX gateway."
+  },
+  {
+   "q": "What is a Direct Connect gateway for?",
+   "a": "One DX connection reaching VPCs in many Regions and accounts; global; not VPC-to-VPC routing."
+  },
+  {
+   "q": "How do you encrypt traffic over Direct Connect?",
+   "a": "IPsec VPN over a public VIF (or private IP VPN over a transit VIF), or MACsec on dedicated 10/100/400 Gbps ports."
+  },
+  {
+   "q": "What are the rules for a Direct Connect LAG?",
+   "a": "Up to 4 active-active links, dedicated, same bandwidth, same DX endpoint; can set a minimum number of links."
+  },
+  {
+   "q": "What does Direct Connect SiteLink do?",
+   "a": "Moves data between Direct Connect locations over the AWS backbone, bypassing Regions, to link on-premises sites."
+  },
+  {
+   "q": "Cheapest failover for a Direct Connect connection?",
+   "a": "A Site-to-Site VPN to the same gateway; BGP uses DX first and falls back to the VPN."
+  },
+  {
+   "q": "Which flow log field shows security group or network ACL results?",
+   "a": "action: ACCEPT or REJECT."
+  },
+  {
+   "q": "Inbound ACCEPT but outbound REJECT in flow logs: what is wrong?",
+   "a": "The network ACL, which is stateless; a security group would allow the reply automatically."
+  },
+  {
+   "q": "Where can Flow Logs be sent, and how do you query them?",
+   "a": "S3, CloudWatch Logs or Data Firehose; query with Athena or CloudWatch Logs Insights."
+  },
+  {
+   "q": "What can AWS Network Firewall do that security groups and network ACLs cannot?",
+   "a": "Filter by domain list, protocol, and Suricata intrusion rules at layers 3 to 7, including VPN and Direct Connect traffic."
+  },
+  {
+   "q": "Connectivity is needed in one week but Direct Connect takes six. What do you do?",
+   "a": "Site-to-Site VPN first, then Direct Connect, keeping the VPN as backup."
+  },
+  {
+   "q": "Which resiliency model survives losing a location and a device at full bandwidth?",
+   "a": "Maximum: separate connections on separate devices at 2+ locations. High (one connection per location) survives only a location loss."
+  },
+  {
+   "q": "VPN bandwidth per tunnel, and with large bandwidth tunnels?",
+   "a": "1.25 Gbps per tunnel; 5 Gbps with large bandwidth tunnels (since 11/2025, Transit Gateway or Cloud WAN only)."
+  },
+  {
+   "q": "Why can a VPN backup on a virtual private gateway carry only part of 4 Gbps?",
+   "a": "The VGW caps near 1.25 Gbps in aggregate. Move to Transit Gateway with large tunnels (or ECMP)."
+  },
+  {
+   "q": "What does ECMP on VPN need?",
+   "a": "BGP and a Transit Gateway; it spreads traffic across multiple tunnels for more bandwidth."
+  },
+  {
+   "q": "MACsec or private IP VPN to encrypt a 100 Gbps DX with no throughput loss?",
+   "a": "MACsec (line rate, dedicated port). Private IP VPN is limited by tunnel bandwidth."
+  },
+  {
+   "q": "DataSync or S3 File Gateway when an NFS app cannot change, files must reach S3 within minutes, and recent files are re-read?",
+   "a": "S3 File Gateway: keeps NFS/SMB, each file becomes an S3 object, local cache serves rereads."
+  },
+  {
+   "q": "What does Volume Gateway provide?",
+   "a": "iSCSI block volumes, backed up as EBS snapshots (not an NFS share, and not objects)."
+  },
+  {
+   "q": "A JMS/ActiveMQ app whose code cannot change, with the least operations?",
+   "a": "Amazon MQ for ActiveMQ (managed broker; clients keep using JMS as before)."
+  },
+  {
+   "q": "What are EventBridge Pipes used for?",
+   "a": "Filtering, enriching and transforming data between a source and a target."
+  },
+  {
+   "q": "Which service gives managed SFTP/FTPS/FTP/AS2 into S3 or EFS with no servers to run?",
+   "a": "AWS Transfer Family."
+  },
+  {
+   "q": "How do you block a bad actor's /24 range for a whole subnet running a non-HTTP TCP service?",
+   "a": "A network ACL with a low-numbered deny rule for the range (security groups have no deny; WAF only sees HTTP)."
+  },
+  {
+   "q": "How do security groups and network ACLs differ?",
+   "a": "SG: stateful, allow only, attached to an interface, can reference other SGs. NACL: stateless, allow and deny, ordered by number, whole subnet, ephemeral ports must be opened."
+  },
+  {
+   "q": "Network Firewall or GWLB for the least operational overhead with no third-party appliances?",
+   "a": "AWS Network Firewall. GWLB is for existing third-party firewall licences."
+  },
+  {
+   "q": "Which encapsulation protocol does GWLB use?",
+   "a": "GENEVE; GWLB endpoints steer traffic to the appliance fleet, transparent to routing."
+  },
+  {
+   "q": "What does appliance mode on a TGW solve?",
+   "a": "It keeps both directions of a flow in the same AZ so return traffic does not land on a different firewall endpoint."
+  },
+  {
+   "q": "How does VPC Block Public Access differ from an SCP or NACL?",
+   "a": "It supersedes route tables and security groups; blocks internet both ways or ingress only; has exclusions for VPCs/subnets (such as a DMZ); deployable with declarative policy."
+  },
+  {
+   "q": "Which mode do VPC Encryption Controls start in on an existing VPC?",
+   "a": "Monitor mode (with encryption-status in flow logs), then enforce. Enforce mode does not support Network Firewall or GWLB."
+  },
+  {
+   "q": "Which services can WAF attach to?",
+   "a": "CloudFront, ALB, API Gateway REST APIs, AppSync and Cognito."
+  },
+  {
+   "q": "WAF or Shield for each kind of attack?",
+   "a": "Request-level (injection, bots, rate) = WAF. Volumetric DDoS = Shield; cost protection and a response team = Shield Advanced."
+  },
+  {
+   "q": "Do VPC Flow Logs show payloads?",
+   "a": "No. Metadata only (who talked to whom, accept/reject); use Traffic Mirroring for contents."
+  },
+  {
+   "q": "Which Route 53 policy handles data residency, language and licensing, and what does it need?",
+   "a": "Geolocation; it needs a default record for users that match no location."
+  },
+  {
+   "q": "Static IPs, UDP, and Regional failover in seconds?",
+   "a": "AWS Global Accelerator (two static anycast IPs, an endpoint group per Region); CloudFront is HTTP/HTTPS only."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A company's on-premises servers connect to a VPC over a Site-to-Site VPN terminating on a virtual private gateway. Security wants those servers to reach the internet through AWS egress so that outbound traffic can be logged centrally. A NAT gateway has been placed in a public subnet and routes are set, but the connection fails. What should the architect do?",
+   "options": [
+    "Replace the NAT gateway with a self-managed NAT instance in the public subnet and update the routes",
+    "Attach a second internet gateway to the VPC",
+    "Turn on VPC Flow Logs on the NAT gateway's ENI",
+    "Move the VPN to a Direct Connect private VIF"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "A virtual private gateway cannot forward hybrid traffic to the VPC NAT gateway. A transit gateway can provide centralized NAT egress, but the current connection uses a virtual private gateway. A NAT instance you manage can serve that traffic once the source/destination check is disabled. A second internet gateway is not possible (one per VPC) and would not help; Flow Logs only observe; A Direct Connect connection using a virtual private gateway has the same restriction."
+  },
+  {
+   "q": "A company has ten branch offices, each with its own VPN device, and wants low-cost, internet-based connectivity so that branches can reach the headquarters VPC and each other. Which design is the most cost-effective?",
+   "options": [
+    "One virtual private gateway with a Site-to-Site VPN from each branch, using VPN CloudHub with BGP and a unique ASN per customer gateway",
+    "A Direct Connect connection to each branch",
+    "Client VPN endpoints for each branch router",
+    "VPC peering between the branches' VPCs"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "VPN CloudHub makes one VGW the hub and uses BGP so that the sites learn each other's routes; a VGW supports about 10 connections. Direct Connect at ten sites is costly and slow to deploy; Client VPN is for individual users; branches do not have VPCs to peer."
+  },
+  {
+   "q": "A company has a single Direct Connect connection in a Direct Connect location and has VPCs in us-east-1 and eu-west-1 in two accounts. It needs private access to all of them without buying more circuits. What is the best solution?",
+   "options": [
+    "Create a private VIF to a Direct Connect gateway and associate it with the virtual private gateway of each VPC",
+    "Create a private VIF to each Region directly, using VPC peering between the Regions",
+    "Create a public VIF and use gateway endpoints in each Region",
+    "Create a hosted VIF per VPC on the same connection"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "A Direct Connect gateway is global and associates with virtual private gateways across Regions and accounts, so a single private VIF reaches all of them. Peering does not carry on-premises traffic onwards; gateway endpoints are not reachable from on-premises; a VIF is per virtual gateway or DX gateway, not per VPC, and hosted VIFs belong to hosted connections."
+  },
+  {
+   "q": "A bank has a 10 Gbps dedicated Direct Connect connection to AWS. A new policy requires that all data between the data center and the VPC be encrypted with IPsec. Which approach meets the requirement while keeping the existing circuit?",
+   "options": [
+    "Create a Site-to-Site VPN to the virtual private gateway that runs over a public VIF on the Direct Connect connection",
+    "Tick the encryption option on the private VIF",
+    "Replace the connection with a hosted connection and enable MACsec",
+    "Add a second Direct Connect connection in a LAG"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Direct Connect is not encrypted by default; running an IPsec VPN over a public VIF gives IPsec on the same circuit. VIFs have no encryption switch. MACsec is available on dedicated 10/100/400 Gbps connections, not hosted ones, and it is layer 2 rather than IPsec. A LAG adds bandwidth, not encryption."
+  },
+  {
+   "q": "A user in a VPC reports that an EC2 instance's SSH port seems unreachable from a corporate IP. VPC Flow Logs show for the corporate IP an inbound record on port 22 with action ACCEPT and an outbound record to the corporate IP on the ephemeral port with action REJECT. What is the most likely cause?",
+   "options": [
+    "The subnet's network ACL denies outbound traffic on the ephemeral port range",
+    "The security group has no inbound rule for port 22",
+    "The instance's operating system firewall is blocking the connection",
+    "The route table has no route back to the internet gateway"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Inbound ACCEPT shows both the security group and the network ACL allowed the request. A REJECT on the reply means something blocked outbound; security groups are stateful and would let the response go, so the stateless network ACL is the culprit. A missing inbound security group rule would have produced an inbound REJECT. Flow logs would show ACCEPT for traffic the OS firewall later drops, but the REJECT on outbound points to the network ACL."
+  },
+  {
+   "q": "An enterprise has dozens of VPCs attached to a Transit Gateway and connects to its data center through Direct Connect and VPN. The security team must allow outbound traffic only to an approved list of domain names, block the SMB protocol, and apply intrusion prevention, with the least operational overhead and central rule management. What should the architect deploy?",
+   "options": [
+    "AWS Network Firewall in an inspection VPC reached through the Transit Gateway, managed with AWS Firewall Manager",
+    "Security groups on every instance with domain names in the rules",
+    "Network ACLs on every subnet with the domain list",
+    "AWS WAF on each internet gateway"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Network Firewall performs stateful domain-list filtering, protocol rules and Suricata intrusion prevention for VPC, VPN and Direct Connect traffic, and Firewall Manager rolls policies across accounts. Security groups and network ACLs cannot filter by domain name; WAF inspects HTTP requests and cannot attach to an internet gateway."
+  },
+  {
+   "q": "A company has a 4 Gbps Direct Connect and a VPN backup on a virtual private gateway. When the DX circuit failed, the VPN carried only a fraction of the traffic. The backup must carry the full 4 Gbps in the next failure. What should be done?",
+   "options": [
+    "Add three more VPN connections to the same virtual private gateway",
+    "Enable acceleration on the existing VPN connection",
+    "Move the VPN to a Transit Gateway and use large bandwidth tunnels",
+    "Replace the customer gateway with a faster appliance"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "The virtual private gateway is the bottleneck (about 1.25 Gbps in aggregate, however many connections you add). Transit Gateway removes that ceiling, and one 5 Gbps large tunnel covers 4 Gbps. Accelerated VPN improves the internet path, not the gateway ceiling (and is not supported with large tunnels). The bottleneck is on the AWS side, so a faster customer gateway does not help."
+  },
+  {
+   "q": "A business-critical order platform must keep full Direct Connect bandwidth even if an entire Direct Connect location fails and a device fails at the same time elsewhere. A VPN backup is not acceptable. Which design meets these requirements?",
+   "options": [
+    "Two connections on separate devices at one location",
+    "One connection at each of two locations",
+    "Separate connections on separate devices at two or more locations",
+    "One Direct Connect connection with a Site-to-Site VPN backup"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Surviving a location failure plus a device failure with no drop in bandwidth is the definition of Maximum resiliency. Two devices at one location is Development and Test (losing the location loses everything). One connection per location is High, which cannot survive a device failure at the surviving location. The scenario rules out the VPN."
+  },
+  {
+   "q": "A new regulation requires all traffic over a company's dedicated 100 Gbps Direct Connect to be encrypted. The link runs near capacity at month end, and encryption must not reduce throughput. Which solution meets these requirements?",
+   "options": [
+    "A private IP VPN over a transit VIF",
+    "A Site-to-Site VPN over a public VIF",
+    "TLS in every application that uses the link",
+    "MACsec on the dedicated connection"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Only MACsec meets all four conditions: all traffic on the circuit, line rate at 100 Gbps, no throughput loss, on a dedicated port. Both VPN options are limited by tunnel bandwidth, far below 100 Gbps. TLS depends on every application, so it cannot guarantee all traffic is covered."
+  },
+  {
+   "q": "Depot scanners save delivery images to an on-premises NFS share. The images must appear in Amazon S3 for analytics within minutes, and depot applications frequently reopen recent images. The applications cannot be changed. Which solution fits?",
+   "options": [
+    "An AWS DataSync task that runs every hour",
+    "AWS Transfer Family with an SFTP endpoint",
+    "Volume Gateway in cached mode",
+    "S3 File Gateway presenting an NFS share to the applications"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "S3 File Gateway keeps the same NFS protocol, each file lands as an S3 object almost continuously, and the local cache serves rereads quickly. Hourly DataSync can be up to an hour late. Transfer Family forces the applications to change to SFTP. Volume Gateway presents iSCSI block storage and stores snapshots, not an NFS share or S3 objects."
+  },
+  {
+   "q": "A legacy order-processing system is moving to AWS. Its components exchange messages through an Apache ActiveMQ broker using JMS, with queues and topics. The messaging code cannot be modified, and the company wants the LEAST operational overhead. What should be used?",
+   "options": [
+    "Amazon SQS through the SQS Java Messaging Library",
+    "Amazon MQ for ActiveMQ",
+    "A self-managed ActiveMQ cluster on EC2",
+    "Amazon EventBridge with a custom event bus"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Amazon MQ runs the same ActiveMQ broker as a managed service, and clients connect over JMS exactly as before. SQS with the JMS library needs configuration and code changes and offers queues only, not topics. Self-managed ActiveMQ is compatible, but the company must patch, scale and fail over the broker. EventBridge uses AWS APIs, not JMS."
+  },
+  {
+   "q": "The security team sees repeated connection attempts against a TCP service (not HTTP) in a private subnet, all from one /24 range belonging to a known bad actor. The range must be blocked for the whole subnet immediately. What should be done?",
+   "options": [
+    "Add a deny rule for the range to the instances' security group",
+    "Add the range to an AWS WAF IP set block rule",
+    "Add a low-numbered deny rule for the range to the subnet's network ACL",
+    "Subscribe to AWS Shield Advanced"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Network ACLs are evaluated by number, apply to the whole subnet and take effect at once. Security groups have no deny rules, so that option cannot be configured. WAF only sees HTTP requests on supported front ends, and this is a raw TCP service. Shield Advanced is for DDoS, not for blocking one range."
+  },
+  {
+   "q": "Security policy mandates a specific third-party next-generation firewall, for which the company holds enterprise licences and trained staff. Traffic between VPCs must pass through it. The firewall fleet must scale and survive the loss of an appliance without changing application routing. How should the firewalls be inserted?",
+   "options": [
+    "A Network Load Balancer in front of the appliances",
+    "A Gateway Load Balancer in front of the appliance fleet, with Gateway Load Balancer endpoints in the traffic path",
+    "Replace the vendor firewall with AWS Network Firewall",
+    "One large appliance instance with source/destination checks disabled"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A mandated vendor plus transparent, scalable insertion is the definition of GWLB (GENEVE, appliance health checks, routing unchanged). An NLB terminates at its own address, so appliances do not see transparent traffic. Network Firewall breaks the vendor mandate and wastes the licences. One large instance is a single point of failure with no scaling."
+  },
+  {
+   "q": "An audit found internet-reachable instances in workload accounts, created by teams who attached internet gateways and opened security groups. Only one designated DMZ subnet in each account may receive internet traffic. The control must hold regardless of how teams configure routes or security groups, across all workload accounts. What should be implemented?",
+   "options": [
+    "An SCP that denies attaching internet gateways in workload accounts",
+    "Network ACLs on every subnet that deny inbound internet traffic",
+    "An AWS Config rule that removes internet routes when found",
+    "VPC Block Public Access in ingress-only mode, with an exclusion for the DMZ subnet, deployed by declarative policy"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Block Public Access supersedes routes and security groups, and the DMZ is a deliberate exception through an exclusion; declarative policy covers the whole organisation. An SCP also blocks the DMZ and any outbound design, and cannot carve out one subnet. Teams who can edit routes and groups can edit ACLs too. Config remediation acts after exposure and teams can change it back."
+  },
+  {
+   "q": "Truck telematics units send data over UDP to an ingestion service running in two Regions. The units' firmware holds fixed IP addresses that can only be changed by a site visit. If one Region fails, devices must reach the other within seconds. What should be used?",
+   "options": [
+    "Route 53 failover routing with health checks",
+    "AWS Global Accelerator with an endpoint group in each Region",
+    "Amazon CloudFront with an origin group",
+    "A Network Load Balancer with Elastic IPs in each Region, both in the firmware"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Fixed IPs, UDP and fast Regional failover are all Global Accelerator properties: two static anycast IPs, any protocol, shifting to the healthy Region in seconds. Route 53 relies on DNS (the devices use fixed IPs, and caching slows failover). CloudFront is HTTP/HTTPS only. Putting two EIPs in firmware puts failover logic in every device, and any change needs a site visit."
+  },
+  {
+   "q": "A regulator requires proof that all traffic between workloads inside the payments VPC is encrypted in transit, and prevention of unencrypted resources being added later. The VPC is two years old and runs a mix of instance generations. What should be done first?",
+   "options": [
+    "Turn on VPC Encryption Controls in enforce mode on the VPC",
+    "Require every application team to configure TLS",
+    "Turn on VPC Encryption Controls in monitor mode, add encryption-status to new flow logs, and find blocking resources",
+    "Enable MACsec on the Direct Connect connection"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "An existing VPC goes to monitor mode first: it produces evidence, lists old instances to upgrade, and enforce mode follows. Enforce mode cannot be enabled directly on an existing VPC. TLS everywhere gives no proof across the VPC and does not prevent a new unencrypted resource. MACsec encrypts a Direct Connect circuit, not traffic inside the VPC."
+  }
+ ],
+ "sections": [
+  {
+   "heading": "Site-to-Site VPN: the building blocks",
+   "body": "A **Site-to-Site VPN** joins your network to a VPC over the public internet using **IPsec**. You run a VPN device (hardware or software) on your side that has a reachable public IP. AWS terminates the other end, and always builds **two tunnels** per connection, each ending in a different AZ, so one tunnel can fail without an outage.",
+   "table": {
+    "head": [
+     "Piece",
+     "Lives in",
+     "Job"
+    ],
+    "rows": [
+     [
+      "Customer gateway (CGW)",
+      "AWS object, describes your device",
+      "Holds your device's public IP and BGP ASN so AWS knows who to talk to"
+     ],
+     [
+      "Virtual private gateway (VGW)",
+      "AWS, attached to one VPC",
+      "The AWS-side VPN endpoint for that single VPC"
+     ],
+     [
+      "Transit Gateway attachment",
+      "AWS, on a Transit Gateway",
+      "AWS-side endpoint when many VPCs must share one VPN"
+     ],
+     [
+      "VPN connection",
+      "AWS",
+      "The logical link: two IPsec tunnels between the CGW and the VGW or Transit Gateway"
+     ],
+     [
+      "Your VPN appliance",
+      "On premises",
+      "The physical or virtual device that actually runs IPsec"
+     ]
+    ]
+   },
+   "exam": "Quick to set up, encrypted by default, internet-dependent: ==Site-to-Site VPN==. Two tunnels per connection is the redundancy; it is not two separate sites.",
+   "arch": {
+    "title": "The two Site-to-Site VPN tunnels",
+    "slide": 689,
+    "caption": "A customer gateway represents the on-premises VPN device. Redundant IPsec tunnels connect it to the AWS virtual private gateway.",
+    "w": 17.16,
+    "h": 10.51,
+    "groups": [
+     {
+      "kind": "onprem",
+      "label": "Corporate data center",
+      "x": 8.49,
+      "y": 0.39,
+      "w": 5.8,
+      "h": 2.85
+     },
+     {
+      "kind": "vpc",
+      "label": "AWS VPC",
+      "x": 5.8,
+      "y": 6.69,
+      "w": 11.18,
+      "h": 3.8
+     },
+     {
+      "kind": "private",
+      "label": "Private subnet",
+      "x": 9.11,
+      "y": 8.94,
+      "w": 5.11,
+      "h": 1.38
+     }
+    ],
+    "nodes": [
+     {
+      "id": "app",
+      "icon": "Res_Server",
+      "label": "VPN appliance",
+      "x": 10.82,
+      "y": 1.02,
+      "sub": "Public IP"
+     },
+     {
+      "id": "c",
+      "icon": "Res_Amazon-VPC_Customer-Gateway",
+      "label": "Customer gateway",
+      "x": 10.82,
+      "y": 3.94
+     },
+     {
+      "id": "a",
+      "icon": "Res_Amazon-VPC_VPN-Connection",
+      "label": "Tunnel 1",
+      "x": 5.92,
+      "y": 5.07,
+      "sub": "IPsec"
+     },
+     {
+      "id": "b",
+      "icon": "Res_Amazon-VPC_VPN-Connection",
+      "label": "Tunnel 2",
+      "x": 15.79,
+      "y": 5.59,
+      "sub": "IPsec"
+     },
+     {
+      "id": "v",
+      "icon": "Res_Amazon-VPC_VPN-Gateway",
+      "label": "Virtual private GW",
+      "x": 10.82,
+      "y": 7.39
+     }
+    ],
+    "edges": [
+     {
+      "from": "app",
+      "to": "c",
+      "label": "Public address",
+      "n": "1",
+      "both": true
+     },
+     {
+      "from": "c",
+      "to": "a",
+      "label": "IPsec tunnel 1",
+      "n": "2",
+      "both": true
+     },
+     {
+      "from": "c",
+      "to": "b",
+      "label": "IPsec tunnel 2",
+      "n": "2",
+      "both": true
+     },
+     {
+      "from": "a",
+      "to": "v",
+      "label": "VPN route",
+      "n": "3",
+      "both": true
+     },
+     {
+      "from": "b",
+      "to": "v",
+      "label": "VPN route",
+      "n": "3",
+      "both": true
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.49,
+      "y": 4.19,
+      "w": 6.76,
+      "text": "The tunnels traverse the public internet. Configure both tunnels for redundancy."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Identify the VPN device",
+      "text": "The software or hardware VPN appliance has a reachable public IP. The AWS customer gateway represents that device.",
+      "nodes": [
+       "app",
+       "c"
+      ],
+      "edges": [
+       "app-c"
+      ]
+     },
+     {
+      "title": "Configure both IPsec tunnels",
+      "text": "AWS creates two tunnels. Configure both ends so a tunnel outage does not take the entire connection down.",
+      "nodes": [
+       "c",
+       "a",
+       "b"
+      ],
+      "edges": [
+       "c-a",
+       "c-b"
+      ]
+     },
+     {
+      "title": "Attach the virtual gateway",
+      "text": "The AWS endpoint is a virtual private gateway attached to the VPC. Its routes carry approved private subnet traffic over the VPN.",
+      "nodes": [
+       "a",
+       "b",
+       "v"
+      ],
+      "edges": [
+       "a-v",
+       "b-v"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Routing, speed and the options that raise it",
+   "body": "Routes can be **static** (you type them on both sides) or **dynamic** with **BGP** (the two ends advertise prefixes to each other). The VPC route table must also learn the on-premises prefixes, and **route propagation** from the gateway does that automatically.",
+   "table": {
+    "head": [
+     "Topic",
+     "What to remember"
+    ],
+    "rows": [
+     [
+      "Static routing",
+      "Add the VPC CIDR as a static route on your device, and the on-premises CIDR as a static route on the AWS side; no failover logic between tunnels beyond what you build"
+     ],
+     [
+      "Dynamic routing (BGP)",
+      "Only the ASN of the CGW and of the AWS side are configured; routes are exchanged on their own and tunnel failover follows BGP"
+     ],
+     [
+      "Speed per tunnel",
+      "About 1.25 Gbps per tunnel; a virtual private gateway caps total throughput near that figure however many connections you add"
+     ],
+     [
+      "Beat the ceiling with a Transit Gateway",
+      "ECMP across several tunnels (needs BGP) multiplies throughput; large bandwidth tunnels reach 5 Gbps per tunnel"
+     ],
+     [
+      "Accelerated VPN",
+      "Routes the tunnel onto the AWS global network through the nearest edge location using Global Accelerator; available on Transit Gateway attachments, for far-away sites"
+     ],
+     [
+      "Encryption",
+      "IPsec on both tunnels; the connection stays usable while at least one tunnel is up"
+     ]
+    ]
+   },
+   "exam": "More throughput than one VGW gives: ==terminate the VPN on a Transit Gateway== (ECMP or large bandwidth tunnels). Far-flung sites with unstable internet: accelerated VPN.\n\nAny VPN throughput above about 1.25 Gbps needs a Transit Gateway. The virtual private gateway is the bottleneck.",
+   "arch": {
+    "title": "Static routes and BGP across an IPsec VPN",
+    "slide": 690,
+    "caption": "The corporate and VPC route tables send their remote prefixes through the customer gateway and virtual private gateway.",
+    "w": 18.0,
+    "h": 9.7,
+    "groups": [
+     {
+      "kind": "onprem",
+      "label": "Corporate data center",
+      "x": 0.28,
+      "y": 2.15,
+      "w": 4.35,
+      "h": 4.8
+     },
+     {
+      "kind": "vpc",
+      "label": "AWS VPC",
+      "x": 9.82,
+      "y": 2.15,
+      "w": 7.68,
+      "h": 4.8
+     },
+     {
+      "kind": "private",
+      "label": "Private subnet",
+      "x": 14.84,
+      "y": 3.1,
+      "w": 2.45,
+      "h": 3.32
+     }
+    ],
+    "nodes": [
+     {
+      "id": "s",
+      "icon": "Res_Server",
+      "label": "Server",
+      "x": 0.72,
+      "y": 4.1,
+      "sub": "10.3.0.0/20"
+     },
+     {
+      "id": "cr",
+      "icon": "Res_Amazon-Route-53_Route-Table",
+      "label": "Corporate routes",
+      "x": 3.24,
+      "y": 4.1
+     },
+     {
+      "id": "c",
+      "icon": "Res_Amazon-VPC_Customer-Gateway",
+      "label": "Customer gateway",
+      "x": 5.76,
+      "y": 4.1,
+      "sub": "Custom ASN"
+     },
+     {
+      "id": "p",
+      "icon": "Res_Amazon-VPC_VPN-Connection",
+      "label": "Site-to-Site VPN",
+      "x": 8.28,
+      "y": 4.1
+     },
+     {
+      "id": "v",
+      "icon": "Res_Amazon-VPC_VPN-Gateway",
+      "label": "VGW",
+      "x": 10.8,
+      "y": 4.1,
+      "sub": "Custom ASN"
+     },
+     {
+      "id": "ar",
+      "icon": "Res_Amazon-Route-53_Route-Table",
+      "label": "VPC routes",
+      "x": 13.32,
+      "y": 4.1
+     },
+     {
+      "id": "e",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "EC2 instance",
+      "x": 15.84,
+      "y": 4.1,
+      "sub": "10.0.0.1"
+     }
+    ],
+    "edges": [
+     {
+      "from": "s",
+      "to": "cr",
+      "label": "Lookup",
+      "n": "1",
+      "both": true
+     },
+     {
+      "from": "cr",
+      "to": "c",
+      "label": "CGW route",
+      "n": "2",
+      "both": true
+     },
+     {
+      "from": "c",
+      "to": "p",
+      "label": "IPsec",
+      "n": "3",
+      "both": true
+     },
+     {
+      "from": "p",
+      "to": "v",
+      "label": "IPsec",
+      "n": "3",
+      "both": true
+     },
+     {
+      "from": "v",
+      "to": "ar",
+      "label": "VGW route",
+      "n": "4",
+      "both": true
+     },
+     {
+      "from": "ar",
+      "to": "e",
+      "label": "Deliver",
+      "n": "5",
+      "both": true
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.75,
+      "y": 7.5,
+      "w": 7.7,
+      "text": "Static route in the data center: AWS subnet 10.0.0.0/24 via the CGW. The EC2 host is 10.0.0.1."
+     },
+     {
+      "x": 9.95,
+      "y": 7.5,
+      "w": 7.2,
+      "text": "Static route in AWS: corporate prefix 10.3.0.0/20 via the VGW."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Select the corporate route",
+      "text": "Route the AWS subnet through the customer gateway. Static connections require the corporate route to be set explicitly.",
+      "nodes": [
+       "s",
+       "cr",
+       "c"
+      ],
+      "edges": [
+       "s-cr",
+       "cr-c"
+      ]
+     },
+     {
+      "title": "Exchange or configure routes",
+      "text": "The two gateways terminate the IPsec path. With dynamic routing each BGP peer uses its configured ASN and exchanges network prefixes.",
+      "nodes": [
+       "c",
+       "p",
+       "v"
+      ],
+      "edges": [
+       "c-p",
+       "p-v"
+      ]
+     },
+     {
+      "title": "Deliver to the AWS subnet",
+      "text": "The virtual private gateway and subnet route table use the expected corporate return prefix. With dynamic routing, enable propagation where appropriate.",
+      "nodes": [
+       "v",
+       "ar",
+       "e"
+      ],
+      "edges": [
+       "v-ar",
+       "ar-e"
+      ]
+     }
+    ]
+   },
+   "points": [
+    "Each VPN connection has **2 tunnels**, in different AWS endpoints, for redundancy.",
+    "A **virtual private gateway** caps near 1.25 Gbps in aggregate, however many connections you add.",
+    "**Large bandwidth tunnels**: 5 Gbps, since November 2025. Transit Gateway or Cloud WAN only.",
+    "**ECMP** spreads traffic across tunnels for more bandwidth. Needs BGP and a Transit Gateway.",
+    "For the same prefix, **Direct Connect is preferred over VPN**, so failover is automatic."
+   ]
+  },
+  {
+   "heading": "VPN traffic and internet access",
+   "body": "A Site-to-Site VPN or Direct Connect using a **virtual private gateway** cannot route traffic to a VPC NAT gateway. A **Transit Gateway** attachment can route hybrid traffic to a public NAT gateway in an egress VPC. VPC peering cannot share a NAT gateway.",
+   "table": {
+    "head": [
+     "Design",
+     "Works?",
+     "Why"
+    ],
+    "rows": [
+     [
+      "On-prem host, VPN to VGW, NAT gateway in the VPC, internet gateway",
+      "No",
+      "The route from the virtual private gateway to the NAT gateway is unsupported"
+     ],
+     [
+      "On-prem host, VPN, self-managed NAT instance in a public subnet, internet gateway",
+      "Yes",
+      "You control the instance; disable the source/destination check and add routes"
+     ],
+     [
+      "On-prem host goes straight out of your own internet link or NAT",
+      "Yes",
+      "AWS is not involved; the VPN carries only private traffic"
+     ],
+     [
+      "Same patterns over Direct Connect instead of VPN",
+      "Same result",
+      "The virtual private gateway restriction applies to both link types"
+     ],
+     [
+      "On-premises, VPN or Direct Connect to Transit Gateway, egress VPC with public NAT",
+      "Yes",
+      "Route the hybrid attachment to the egress VPC and configure return routing and internet egress"
+     ]
+    ]
+   },
+   "exam": "A VPN terminating on a VGW can use a NAT instance for AWS egress. A VPN on a TGW can use a public NAT gateway in an egress VPC.",
+   "arch": {
+    "title": "On-premises internet egress through a VGW",
+    "slide": 691,
+    "caption": "A VGW attachment can use a self-managed NAT instance for egress. The illustrated VGW-to-managed-NAT path is rejected.",
+    "w": 18.0,
+    "h": 10.8,
+    "groups": [
+     {
+      "kind": "onprem",
+      "label": "Corporate site A",
+      "x": 0.3,
+      "y": 1.35,
+      "w": 2.6,
+      "h": 3.12
+     },
+     {
+      "kind": "onprem",
+      "label": "Corporate site B",
+      "x": 0.3,
+      "y": 5.9,
+      "w": 2.6,
+      "h": 3.12
+     },
+     {
+      "kind": "vpc",
+      "label": "VGW to NAT gateway",
+      "x": 7.17,
+      "y": 1.03,
+      "w": 7.24,
+      "h": 3.52
+     },
+     {
+      "kind": "public",
+      "label": "Public subnet",
+      "x": 9.68,
+      "y": 1.82,
+      "w": 2.56,
+      "h": 2.65
+     },
+     {
+      "kind": "vpc",
+      "label": "VGW to NAT instance",
+      "x": 7.17,
+      "y": 5.58,
+      "w": 7.24,
+      "h": 3.52
+     },
+     {
+      "kind": "public",
+      "label": "Public subnet",
+      "x": 9.68,
+      "y": 6.38,
+      "w": 2.56,
+      "h": 2.64
+     }
+    ],
+    "nodes": [
+     {
+      "id": "s1",
+      "icon": "Res_Server",
+      "label": "Corporate server",
+      "x": 0.8,
+      "y": 2.65
+     },
+     {
+      "id": "c1",
+      "icon": "Res_Amazon-VPC_Customer-Gateway",
+      "label": "Customer GW",
+      "x": 3.12,
+      "y": 2.65
+     },
+     {
+      "id": "p1",
+      "icon": "Res_Amazon-VPC_VPN-Connection",
+      "label": "VPN or DX",
+      "x": 5.45,
+      "y": 2.13
+     },
+     {
+      "id": "v1",
+      "icon": "Res_Amazon-VPC_VPN-Gateway",
+      "label": "VGW",
+      "x": 7.77,
+      "y": 3.17
+     },
+     {
+      "id": "n1",
+      "icon": "Res_Amazon-VPC_NAT-Gateway",
+      "label": "NAT gateway",
+      "x": 10.1,
+      "y": 2.65
+     },
+     {
+      "id": "i1",
+      "icon": "Res_Amazon-VPC_Internet-Gateway",
+      "label": "Internet GW",
+      "x": 12.5,
+      "y": 2.65
+     },
+     {
+      "id": "t1",
+      "icon": "Res_Internet",
+      "label": "Public site",
+      "x": 15.65,
+      "y": 2.65
+     },
+     {
+      "id": "s2",
+      "icon": "Res_Server",
+      "label": "Corporate server",
+      "x": 0.8,
+      "y": 7.72
+     },
+     {
+      "id": "c2",
+      "icon": "Res_Amazon-VPC_Customer-Gateway",
+      "label": "Customer GW",
+      "x": 3.12,
+      "y": 6.68
+     },
+     {
+      "id": "p2",
+      "icon": "Res_Amazon-VPC_VPN-Connection",
+      "label": "VPN or DX",
+      "x": 5.45,
+      "y": 7.72
+     },
+     {
+      "id": "v2",
+      "icon": "Res_Amazon-VPC_VPN-Gateway",
+      "label": "VGW",
+      "x": 7.77,
+      "y": 6.68
+     },
+     {
+      "id": "n2",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "NAT instance",
+      "x": 10.1,
+      "y": 7.72
+     },
+     {
+      "id": "i2",
+      "icon": "Res_Amazon-VPC_Internet-Gateway",
+      "label": "Internet GW",
+      "x": 12.5,
+      "y": 7.2
+     },
+     {
+      "id": "t2",
+      "icon": "Res_Internet",
+      "label": "Public site",
+      "x": 15.65,
+      "y": 7.2
+     }
+    ],
+    "edges": [
+     {
+      "from": "s1",
+      "to": "c1",
+      "label": "Site route"
+     },
+     {
+      "from": "c1",
+      "to": "p1",
+      "label": "Hybrid link",
+      "route": "vh"
+     },
+     {
+      "from": "p1",
+      "to": "v1",
+      "label": "Tunnel traffic",
+      "route": "hv"
+     },
+     {
+      "from": "v1",
+      "to": "n1",
+      "label": "Blocked",
+      "dash": true,
+      "route": "vh"
+     },
+     {
+      "from": "n1",
+      "to": "i1",
+      "label": "IPv4",
+      "dash": true
+     },
+     {
+      "from": "i1",
+      "to": "t1",
+      "label": "Unavailable",
+      "dash": true
+     },
+     {
+      "from": "s2",
+      "to": "c2",
+      "label": "Site route",
+      "n": "1",
+      "route": "hv"
+     },
+     {
+      "from": "c2",
+      "to": "p2",
+      "label": "Hybrid link",
+      "n": "2",
+      "route": "hv"
+     },
+     {
+      "from": "p2",
+      "to": "v2",
+      "label": "IPsec",
+      "n": "3"
+     },
+     {
+      "from": "v2",
+      "to": "n2",
+      "label": "Send to NAT",
+      "n": "4",
+      "route": "hv"
+     },
+     {
+      "from": "n2",
+      "to": "i2",
+      "label": "SNAT",
+      "n": "5",
+      "route": "vh"
+     },
+     {
+      "from": "i2",
+      "to": "t2",
+      "label": "Public HTTP",
+      "n": "6"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.8,
+      "y": 9.62,
+      "w": 15.7,
+      "text": "The managed NAT restriction here applies to the VGW path. A Transit Gateway can support a managed NAT gateway in a centralized egress VPC."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Trace the rejected path",
+      "text": "The hybrid connection terminates on the virtual private gateway. AWS rejects the illustrated egress route from that VGW through the managed NAT gateway.",
+      "nodes": [
+       "s1",
+       "c1",
+       "p1",
+       "v1",
+       "n1",
+       "i1",
+       "t1"
+      ],
+      "edges": [
+       "s1-c1",
+       "c1-p1",
+       "p1-v1",
+       "v1-n1",
+       "n1-i1",
+       "i1-t1"
+      ]
+     },
+     {
+      "title": "Reach the NAT instance",
+      "text": "With a NAT instance, forward traffic from the VGW through the self-managed EC2 router. Disable source and destination checks on that NAT instance when it forwards other hosts' traffic.",
+      "nodes": [
+       "s2",
+       "c2",
+       "p2",
+       "v2",
+       "n2"
+      ],
+      "edges": [
+       "s2-c2",
+       "c2-p2",
+       "p2-v2",
+       "v2-n2"
+      ]
+     },
+     {
+      "title": "Use public internet egress",
+      "text": "The instance translates outbound addresses. Its public subnet uses the internet gateway to reach the external endpoint.",
+      "nodes": [
+       "n2",
+       "i2",
+       "t2"
+      ],
+      "edges": [
+       "n2-i2",
+       "i2-t2"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "VPN CloudHub: a low-cost hub between sites",
+   "body": "**VPN CloudHub** uses one virtual private gateway as a hub that several customer gateways connect to. Each branch builds its own VPN to the VGW, and because the VGW re-advertises routes with BGP, branches can reach one another through AWS as well as reaching the VPC. A VGW supports **up to 10 VPN connections**, so a hub serves up to about 10 sites.",
+   "points": [
+    "Hub-and-spoke model, cheap, good as primary or secondary connectivity between locations.",
+    "It is still a VPN, so all traffic rides the **public internet**.",
+    "Each customer gateway needs its **own BGP ASN** so routes do not collide.",
+    "Dynamic (BGP) routing is required; the sites learn each other's prefixes from the VGW.",
+    "Can serve as failover between sites when a private WAN link is down."
+   ],
+   "exam": "Several offices must reach each other and one VPC cheaply over the internet: ==VPN CloudHub== (one VGW, many customer gateways).",
+   "arch": {
+    "title": "VPN CloudHub",
+    "slide": 693,
+    "caption": "One virtual private gateway exchanges routes with several branches.",
+    "w": 13.6,
+    "h": 6.67,
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_Amazon-VPC_Customer-Gateway",
+      "label": "Branch A",
+      "x": 1.0,
+      "y": 2.39
+     },
+     {
+      "id": "b",
+      "icon": "Res_Amazon-VPC_Customer-Gateway",
+      "label": "Branch B",
+      "x": 3.67,
+      "y": 4.05
+     },
+     {
+      "id": "c",
+      "icon": "Res_Amazon-VPC_Customer-Gateway",
+      "label": "Branch C",
+      "x": 6.35,
+      "y": 2.96
+     },
+     {
+      "id": "g",
+      "icon": "Res_Amazon-VPC_VPN-Gateway",
+      "label": "Virtual private gateway",
+      "x": 9.02,
+      "y": 2.96
+     },
+     {
+      "id": "v",
+      "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
+      "label": "VPC",
+      "x": 11.7,
+      "y": 2.96
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "g",
+      "both": true,
+      "route": "hv",
+      "label": "VPN and BGP",
+      "n": "1"
+     },
+     {
+      "from": "b",
+      "to": "g",
+      "both": true,
+      "route": "hv",
+      "label": "VPN and BGP"
+     },
+     {
+      "from": "c",
+      "to": "g",
+      "both": true,
+      "label": "VPN and BGP"
+     },
+     {
+      "from": "g",
+      "to": "v",
+      "both": true,
+      "label": "Reach VPC",
+      "n": "2"
+     }
+    ],
+    "steps": [
+     {
+      "title": "VPN and BGP",
+      "text": "Each branch establishes its own connection to the VGW.",
+      "nodes": [
+       "a",
+       "g"
+      ],
+      "edges": [
+       "a-g"
+      ]
+     },
+     {
+      "title": "VPN and BGP",
+      "text": "BGP lets the VGW re-advertise eligible prefixes to other sites.",
+      "nodes": [
+       "b",
+       "g"
+      ],
+      "edges": [
+       "b-g"
+      ]
+     },
+     {
+      "title": "VPN and BGP",
+      "text": "Branches can reach each other using the shared VPN hub.",
+      "nodes": [
+       "c",
+       "g"
+      ],
+      "edges": [
+       "c-g"
+      ]
+     },
+     {
+      "title": "Reach VPC",
+      "text": "The same hub can connect the sites to the attached VPC.",
+      "nodes": [
+       "g",
+       "v"
+      ],
+      "edges": [
+       "g-v"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Many VPCs: one VPN each, a shared-services VPC, or Transit Gateway",
+   "body": "A virtual private gateway belongs to exactly one VPC, so reaching many VPCs with VGWs means many VPN connections. That scales poorly, and AWS points customers toward Direct Connect gateway or Transit Gateway instead.",
+   "table": {
+    "head": [
+     "Pattern",
+     "How it works",
+     "Catch"
+    ],
+    "rows": [
+     [
+      "One VPN per VPC",
+      "Each VPC gets its own VGW and VPN connection to the data center",
+      "Many tunnels to run and monitor; every VGW has its own 1.25 Gbps ceiling"
+     ],
+     [
+      "Shared services VPC",
+      "One VPN lands in a shared VPC; other VPCs peer with it and use replicated services or proxies there",
+      "Peering is not transitive: on-premises cannot route through the shared VPC to the peered VPCs; they only use the services placed in it"
+     ],
+     [
+      "Transit Gateway",
+      "One VPN attachment on a Transit Gateway; all VPC attachments route through it",
+      "Per-GB processing cost, but one VPN, one routing point, and full reach (see Lesson 14.1)"
+     ],
+     [
+      "Direct Connect gateway",
+      "One DX circuit and DX gateway reach VPCs in several Regions",
+      "Needs a DX circuit; see below"
+     ]
+    ]
+   },
+   "points": [
+    "In the shared-services pattern the VPN is terminated once, and services such as AD replicas, DNS forwarders, databases or proxies are replicated into the shared VPC.",
+    "Spoke VPCs reach those services by VPC peering, so they do not each need a VPN to the data center."
+   ],
+   "exam": "Dozens of VPCs and an on-premises network: ==Transit Gateway==, not a VPN per VPC. VPC peering never forwards traffic from a VPN to another VPC.",
+   "arch": [
+    {
+     "title": "Multiple VGWs require multiple VPNs",
+     "slide": 694,
+     "caption": "A virtual private gateway belongs to one VPC, which multiplies tunnel management.",
+     "w": 11.15,
+     "h": 7.94,
+     "nodes": [
+      {
+       "id": "o",
+       "icon": "Res_Office-building",
+       "label": "Data center",
+       "x": 1.0,
+       "y": 2.12
+      },
+      {
+       "id": "g",
+       "icon": "Res_Amazon-VPC_Customer-Gateway",
+       "label": "Customer gateway",
+       "x": 4.6,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Res_Amazon-VPC_VPN-Gateway",
+       "label": "VGW A",
+       "x": 6.5,
+       "y": 1.08
+      },
+      {
+       "id": "x",
+       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
+       "label": "VPC A",
+       "x": 9.25,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-VPC_VPN-Gateway",
+       "label": "VGW B",
+       "x": 6.5,
+       "y": 3.92
+      },
+      {
+       "id": "y",
+       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
+       "label": "VPC B",
+       "x": 9.25,
+       "y": 3.92
+      },
+      {
+       "id": "c",
+       "icon": "Res_Amazon-VPC_VPN-Gateway",
+       "label": "VGW C",
+       "x": 6.5,
+       "y": 6.24
+      },
+      {
+       "id": "z",
+       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
+       "label": "VPC C",
+       "x": 9.25,
+       "y": 6.24
+      }
+     ],
+     "edges": [
+      {
+       "from": "o",
+       "to": "g",
+       "label": "Route local traffic",
+       "n": "1",
+       "route": "vh"
+      },
+      {
+       "from": "g",
+       "to": "a",
+       "label": "VPN A",
+       "both": true,
+       "n": "2",
+       "route": "vh"
+      },
+      {
+       "from": "g",
+       "to": "b",
+       "label": "VPN B",
+       "both": true
+      },
+      {
+       "from": "g",
+       "to": "c",
+       "label": "VPN C",
+       "both": true
+      },
+      {
+       "from": "a",
+       "to": "x",
+       "label": "VPC attachment",
+       "both": true,
+       "n": "3",
+       "route": "hv"
+      },
+      {
+       "from": "b",
+       "to": "y",
+       "label": "VPC attachment",
+       "both": true
+      },
+      {
+       "from": "c",
+       "to": "z",
+       "label": "VPC attachment",
+       "both": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Route local traffic",
+       "text": "The corporate edge sends the remote prefixes to the customer gateway.",
+       "nodes": [
+        "g",
+        "o"
+       ],
+       "edges": [
+        "o-g"
+       ]
+      },
+      {
+       "title": "VPN A",
+       "text": "The first VPC has its own connection.",
+       "nodes": [
+        "a",
+        "g"
+       ],
+       "edges": [
+        "g-a"
+       ]
+      },
+      {
+       "title": "VPN B",
+       "text": "The second VPC needs another VPN.",
+       "nodes": [
+        "b",
+        "g"
+       ],
+       "edges": [
+        "g-b"
+       ]
+      },
+      {
+       "title": "VPN C",
+       "text": "The third VPC requires another tunnel pair.",
+       "nodes": [
+        "c",
+        "g"
+       ],
+       "edges": [
+        "g-c"
+       ]
+      },
+      {
+       "title": "VPC attachment",
+       "text": "The first VGW serves one VPC.",
+       "nodes": [
+        "a",
+        "x"
+       ],
+       "edges": [
+        "a-x"
+       ]
+      },
+      {
+       "title": "VPC attachment",
+       "text": "The second association is separate.",
+       "nodes": [
+        "b",
+        "y"
+       ],
+       "edges": [
+        "b-y"
+       ]
+      },
+      {
+       "title": "VPC attachment",
+       "text": "A Transit Gateway can reduce the number of isolated connection points.",
+       "nodes": [
+        "c",
+        "z"
+       ],
+       "edges": [
+        "c-z"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Shared services VPC",
+     "slide": 695,
+     "caption": "A shared VPC hosts services peers can reach while VPN traffic remains non-transitive.",
+     "w": 17.4,
+     "h": 9.21,
+     "groups": [
+      {
+       "kind": "vpc",
+       "label": "Shared services VPC",
+       "x": 5.63,
+       "y": 0.61,
+       "w": 5.41,
+       "h": 3.06
+      }
+     ],
+     "nodes": [
+      {
+       "id": "o",
+       "icon": "Res_Office-building",
+       "label": "Data center",
+       "x": 1.03,
+       "y": 3.4
+      },
+      {
+       "id": "c",
+       "icon": "Res_Amazon-VPC_Customer-Gateway",
+       "label": "Customer gateway",
+       "x": 2.91,
+       "y": 0.64
+      },
+      {
+       "id": "v",
+       "icon": "Res_Amazon-VPC_VPN-Gateway",
+       "label": "Virtual private gateway",
+       "x": 7.04,
+       "y": 3.06
+      },
+      {
+       "id": "s",
+       "icon": "Res_Generic-Application",
+       "label": "Shared services",
+       "x": 9.19,
+       "y": 1.13
+      },
+      {
+       "id": "p",
+       "icon": "Res_Amazon-VPC_Peering-Connection",
+       "label": "VPC peering",
+       "x": 12.75,
+       "y": 2.63
+      },
+      {
+       "id": "a",
+       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
+       "label": "VPC A",
+       "x": 16.03,
+       "y": 1.97
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
+       "label": "VPC B",
+       "x": 16.03,
+       "y": 7.78
+      },
+      {
+       "id": "ref1",
+       "icon": "Res_Amazon-VPC_Peering-Connection",
+       "label": "Peering Connection",
+       "x": 12.52,
+       "y": 5.68
+      }
+     ],
+     "edges": [
+      {
+       "from": "o",
+       "to": "c",
+       "label": "On-premises traffic",
+       "n": "1"
+      },
+      {
+       "from": "c",
+       "to": "v",
+       "both": true,
+       "label": "IPsec tunnels",
+       "n": "2"
+      },
+      {
+       "from": "v",
+       "to": "s",
+       "label": "Access",
+       "n": "3",
+       "route": "hv"
+      },
+      {
+       "from": "a",
+       "to": "p",
+       "label": "Peered access"
+      },
+      {
+       "from": "b",
+       "to": "p",
+       "label": "Peered access"
+      },
+      {
+       "from": "p",
+       "to": "s",
+       "label": "Reach shared service",
+       "route": "hv"
+      },
+      {
+       "from": "p",
+       "to": "ref1",
+       "label": "Forward request",
+       "route": "vhv"
+      },
+      {
+       "from": "ref1",
+       "to": "p",
+       "label": "Forward request"
+      }
+     ],
+     "steps": [
+      {
+       "title": "On-premises traffic",
+       "text": "The corporate network routes to its VPN edge.",
+       "nodes": [
+        "c",
+        "o",
+        "ref1"
+       ],
+       "edges": [
+        "o-c"
+       ]
+      },
+      {
+       "title": "IPsec tunnels",
+       "text": "The centralized connection reaches the shared VPC.",
+       "nodes": [
+        "c",
+        "v"
+       ],
+       "edges": [
+        "c-v"
+       ]
+      },
+      {
+       "title": "Access shared service",
+       "text": "Place a directory replica, DNS forwarder or proxy where both sides can reach it.",
+       "nodes": [
+        "s",
+        "v"
+       ],
+       "edges": [
+        "v-s"
+       ]
+      },
+      {
+       "title": "Peered access",
+       "text": "Spoke A can reach the shared services.",
+       "nodes": [
+        "a",
+        "p"
+       ],
+       "edges": [
+        "a-p"
+       ]
+      },
+      {
+       "title": "Peered access",
+       "text": "Spoke B can also reach services in the hub.",
+       "nodes": [
+        "b",
+        "p"
+       ],
+       "edges": [
+        "b-p"
+       ]
+      },
+      {
+       "title": "Reach shared service",
+       "text": "Neither spoke inherits transit through the other or the VGW itself.",
+       "nodes": [
+        "p",
+        "s"
+       ],
+       "edges": [
+        "p-s"
+       ]
+      },
+      {
+       "title": "Related resources",
+       "text": "The forward request path connects VPC peering and Peering Connection. The forward request path connects Peering Connection and VPC peering.",
+       "nodes": [
+        "p",
+        "ref1"
+       ],
+       "edges": [
+        "p-ref1",
+        "ref1-p"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "AWS Client VPN: remote users, OpenVPN",
+   "body": "**Client VPN** is a managed, client-based VPN that lets individual users connect from a laptop with an **OpenVPN** client into AWS and on-premises networks. You create a **Client VPN endpoint**, associate it with VPC subnets or attach it directly to a Transit Gateway. Subnet associations create network interfaces. Select the endpoint's IP type and configure the client address range as appropriate.",
+   "table": {
+    "head": [
+     "Setting",
+     "Detail"
+    ],
+    "rows": [
+     [
+      "Authentication options",
+      "Active Directory (Managed Microsoft AD or AD Connector), mutual certificate authentication, SAML 2.0 federation (for example IAM Identity Center)"
+     ],
+     [
+      "Authorization rules",
+      "Per destination CIDR, allow everyone or a specific AD or IdP group; without a rule the destination is unreachable"
+     ],
+     [
+      "Endpoint route table",
+      "Lists the networks reachable through the endpoint, each pointing to an associated subnet"
+     ],
+     [
+      "Client CIDR",
+      "A private range for connected clients; it must not overlap the VPC or routes it reaches"
+     ],
+     [
+      "Split tunnel",
+      "Only traffic for AWS and routed networks goes through the VPN; the rest of the user's traffic uses the local internet"
+     ],
+     [
+      "High availability",
+      "Associate subnets in several AZs"
+     ],
+     [
+      "Logging",
+      "Connection logs can be sent to CloudWatch Logs"
+     ]
+    ]
+   },
+   "exam": "Individual remote workers on a laptop reaching private resources: ==Client VPN==. A whole office: Site-to-Site VPN.",
+   "arch": {
+    "title": "Client VPN for individual users",
+    "slide": 696,
+    "caption": "OpenVPN clients connect to a managed endpoint and use authorized routes to private resources.",
+    "w": 14.49,
+    "h": 6.62,
+    "groups": [
+     {
+      "kind": "private",
+      "label": "Associated subnet",
+      "x": 8.08,
+      "y": 1.08,
+      "w": 6.14,
+      "h": 3.06
+     },
+     {
+      "kind": "vpc",
+      "label": "Target VPC",
+      "x": 7.83,
+      "y": 0.43,
+      "w": 6.64,
+      "h": 3.9
+     }
+    ],
+    "nodes": [
+     {
+      "id": "u",
+      "icon": "Res_Client",
+      "label": "OpenVPN client",
+      "x": 1.16,
+      "y": 1.78
+     },
+     {
+      "id": "c",
+      "icon": "AWS-Client-VPN",
+      "label": "Client VPN",
+      "x": 4.96,
+      "y": 3.11
+     },
+     {
+      "id": "i",
+      "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
+      "label": "Associated subnet ENI",
+      "x": 8.75,
+      "y": 2.44
+     },
+     {
+      "id": "e",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "Private workload",
+      "x": 12.54,
+      "y": 1.78
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "c",
+      "both": true,
+      "label": "Auth client",
+      "n": "1"
+     },
+     {
+      "from": "c",
+      "to": "i",
+      "label": "Route authorized CIDR",
+      "n": "2",
+      "route": "vh"
+     },
+     {
+      "from": "i",
+      "to": "e",
+      "both": true,
+      "label": "Reach private service",
+      "n": "3",
+      "route": "vh"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Authenticate client",
+      "text": "Authenticate with the configured method and establish the tunnel.",
+      "nodes": [
+       "c",
+       "u"
+      ],
+      "edges": [
+       "u-c"
+      ]
+     },
+     {
+      "title": "Route authorized CIDR",
+      "text": "Endpoint routes and authorization rules govern reachable networks.",
+      "nodes": [
+       "c",
+       "i"
+      ],
+      "edges": [
+       "c-i"
+      ]
+     },
+     {
+      "title": "Reach private service",
+      "text": "Use target security and return routes appropriate to the endpoint design.",
+      "nodes": [
+       "e",
+       "i"
+      ],
+      "edges": [
+       "i-e"
+      ]
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.62,
+      "y": 4.62,
+      "w": 13.73,
+      "text": "Addresses 10.0.0.1/24, 10.3.0.0/20."
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Client VPN: where users can go",
+   "table": {
+    "head": [
+     "Destination",
+     "What to configure"
+    ],
+    "rows": [
+     [
+      "The associated VPC",
+      "Authorization rule for the VPC CIDR; the target's security group must allow the endpoint's ENI or the client CIDR"
+     ],
+     [
+      "A peered VPC",
+      "Add a route for the peer CIDR in the endpoint route table and an authorization rule; peering must already exist and the peer's route table must route back"
+     ],
+     [
+      "On-premises network",
+      "For subnet association, add the on-premises route and authorization at the endpoint and route through VPN or Direct Connect. IPv4 uses source NAT to the Client VPN network interface, so the return route must reach the associated subnet. Direct TGW integration and IPv6 preserve client source addresses."
+     ],
+     [
+      "The internet",
+      "Add 0.0.0.0/0 to the endpoint route table through a subnet that has an internet gateway or NAT gateway, plus an authorization rule for 0.0.0.0/0 (full tunnel)"
+     ],
+     [
+      "Many VPCs",
+      "Attach the Client VPN endpoint directly to Transit Gateway, configure endpoint authorization and routes, and return-route the client CIDR through the transit gateway. A subnet-associated Client VPN in a TGW-attached VPC also works, with different source-address behavior."
+     ]
+    ]
+   },
+   "exam": "Users need to reach several VPCs and the data center from one Client VPN: ==Client VPN + Transit Gateway==.",
+   "arch": [
+    {
+     "title": "Client VPN to a peered VPC",
+     "slide": 697,
+     "caption": "Remote users reach a private service through a VPC peering path.",
+     "w": 17.59,
+     "h": 8.03,
+     "groups": [
+      {
+       "kind": "vpc",
+       "label": "Associated VPC",
+       "x": 7.8,
+       "y": 0.98,
+       "w": 2.32,
+       "h": 2.44
+      },
+      {
+       "kind": "vpc",
+       "label": "Peered VPC",
+       "x": 15.11,
+       "y": 0.98,
+       "w": 2.32,
+       "h": 2.44
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 1.15,
+       "y": 1.06
+      },
+      {
+       "id": "c",
+       "icon": "AWS-Client-VPN",
+       "label": "Client VPN",
+       "x": 4.8,
+       "y": 1.72
+      },
+      {
+       "id": "i",
+       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
+       "label": "Client VPN ENI",
+       "x": 8.46,
+       "y": 2.39
+      },
+      {
+       "id": "p",
+       "icon": "Res_Amazon-VPC_Peering-Connection",
+       "label": "VPC peering",
+       "x": 12.11,
+       "y": 0.64
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Peer workload",
+       "x": 15.78,
+       "y": 1.72
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "c",
+       "both": true,
+       "label": "Remote tunnel",
+       "n": "1"
+      },
+      {
+       "from": "c",
+       "to": "i",
+       "label": "Route peer prefix",
+       "n": "2",
+       "route": "hv"
+      },
+      {
+       "from": "i",
+       "to": "p",
+       "both": true,
+       "label": "Route to peer",
+       "n": "3"
+      },
+      {
+       "from": "p",
+       "to": "e",
+       "label": "Reach peer workload",
+       "n": "4",
+       "route": "vh"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Remote tunnel",
+       "text": "The client establishes an authorized session.",
+       "nodes": [
+        "c",
+        "u"
+       ],
+       "edges": [
+        "u-c"
+       ]
+      },
+      {
+       "title": "Route peer prefix",
+       "text": "Add a route and authorization for the peered VPC CIDR.",
+       "nodes": [
+        "c",
+        "i"
+       ],
+       "edges": [
+        "c-i"
+       ]
+      },
+      {
+       "title": "Route to peer",
+       "text": "Both VPCs need correct routing for the selected path.",
+       "nodes": [
+        "i",
+        "p"
+       ],
+       "edges": [
+        "i-p"
+       ]
+      },
+      {
+       "title": "Reach peer workload",
+       "text": "The destination security controls must allow the connection.",
+       "nodes": [
+        "e",
+        "p"
+       ],
+       "edges": [
+        "p-e"
+       ]
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.62,
+       "y": 3.79,
+       "w": 16.95,
+       "text": "Addresses 172.31.0.0/16, 172.31.0.0/20, 10.2.0.0/16, 172.31.4.104."
+      }
+     ]
+    },
+    {
+     "title": "Client VPN to an on-premises network",
+     "slide": 698,
+     "caption": "Client VPN traffic reaches a corporate network through the VPC's hybrid route.",
+     "w": 17.59,
+     "h": 8.03,
+     "groups": [
+      {
+       "kind": "vpc",
+       "label": "Associated VPC",
+       "x": 7.8,
+       "y": 0.43,
+       "w": 2.32,
+       "h": 3.06
+      },
+      {
+       "kind": "onprem",
+       "label": "Corporate site",
+       "x": 14.44,
+       "y": 1.05,
+       "w": 3.0,
+       "h": 2.44
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 1.15,
+       "y": 1.12
+      },
+      {
+       "id": "c",
+       "icon": "AWS-Client-VPN",
+       "label": "Client VPN",
+       "x": 3.95,
+       "y": 2.45
+      },
+      {
+       "id": "i",
+       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
+       "label": "Client VPN ENI",
+       "x": 8.27,
+       "y": 1.37
+      },
+      {
+       "id": "s",
+       "icon": "Res_Amazon-VPC_VPN-Connection",
+       "label": "VPN or DX",
+       "x": 11.4,
+       "y": 2.45
+      },
+      {
+       "id": "o",
+       "icon": "Res_Server",
+       "label": "Corporate service",
+       "x": 15.78,
+       "y": 1.79
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "c",
+       "both": true,
+       "label": "Remote tunnel",
+       "n": "1",
+       "route": "vh"
+      },
+      {
+       "from": "c",
+       "to": "i",
+       "label": "Authorize on-prem CIDR",
+       "n": "2",
+       "route": "vh"
+      },
+      {
+       "from": "i",
+       "to": "s",
+       "both": true,
+       "label": "Hybrid route",
+       "n": "3",
+       "route": "hv"
+      },
+      {
+       "from": "s",
+       "to": "o",
+       "both": true,
+       "label": "Reach internal service",
+       "n": "4",
+       "route": "vh"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Remote tunnel",
+       "text": "The client authenticates to the endpoint.",
+       "nodes": [
+        "c",
+        "u"
+       ],
+       "edges": [
+        "u-c"
+       ]
+      },
+      {
+       "title": "Authorize on-prem CIDR",
+       "text": "Add the destination route and associated endpoint authorization.",
+       "nodes": [
+        "c",
+        "i"
+       ],
+       "edges": [
+        "c-i"
+       ]
+      },
+      {
+       "title": "Hybrid route",
+       "text": "For a subnet-associated IPv4 endpoint, allow return routing to its translated subnet source.",
+       "nodes": [
+        "i",
+        "s"
+       ],
+       "edges": [
+        "i-s"
+       ]
+      },
+      {
+       "title": "Reach internal service",
+       "text": "The VPN or Direct Connect network must reach the corporate destination.",
+       "nodes": [
+        "o",
+        "s"
+       ],
+       "edges": [
+        "s-o"
+       ]
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.62,
+       "y": 3.85,
+       "w": 16.95,
+       "text": "Addresses 172.31.0.0/16, 172.31.0.0/20, 172.31.4.104."
+      }
+     ]
+    },
+    {
+     "title": "Client VPN internet egress",
+     "slide": 699,
+     "caption": "A full-tunnel client can use an approved VPC internet path.",
+     "w": 17.49,
+     "h": 7.99,
+     "groups": [
+      {
+       "kind": "private",
+       "label": "Private subnet",
+       "x": 6.53,
+       "y": 3.76,
+       "w": 1.97,
+       "h": 2.44
+      },
+      {
+       "kind": "public",
+       "label": "Public subnet",
+       "x": 9.56,
+       "y": 3.76,
+       "w": 1.97,
+       "h": 2.44
+      },
+      {
+       "kind": "vpc",
+       "label": "Access VPC",
+       "x": 6.32,
+       "y": 3.11,
+       "w": 8.25,
+       "h": 3.29
+      },
+      {
+       "kind": "vpc",
+       "label": "VPC (10.1.0.0/16)",
+       "x": 8.59,
+       "y": 0.43,
+       "w": 3.07,
+       "h": 5.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 0.94,
+       "y": 5.17
+      },
+      {
+       "id": "c",
+       "icon": "AWS-Client-VPN",
+       "label": "Client VPN",
+       "x": 3.98,
+       "y": 3.41
+      },
+      {
+       "id": "i",
+       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
+       "label": "Associated ENI",
+       "x": 7.01,
+       "y": 5.59
+      },
+      {
+       "id": "n",
+       "icon": "Res_Amazon-VPC_NAT-Gateway",
+       "label": "NAT gateway",
+       "x": 9.45,
+       "y": 4.5
+      },
+      {
+       "id": "g",
+       "icon": "Res_Amazon-VPC_Internet-Gateway",
+       "label": "Internet gateway",
+       "x": 13.69,
+       "y": 5.59
+      },
+      {
+       "id": "w",
+       "icon": "Res_Internet",
+       "label": "Internet",
+       "x": 16.12,
+       "y": 3.41
+      },
+      {
+       "id": "ref1",
+       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
+       "label": "ENI",
+       "x": 11.37,
+       "y": 2.15
+      },
+      {
+       "id": "ref5",
+       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
+       "label": "ENI",
+       "x": 9.11,
+       "y": 1.31
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "c",
+       "both": true,
+       "label": "Full tunnel",
+       "n": "1"
+      },
+      {
+       "from": "c",
+       "to": "i",
+       "label": "Default route",
+       "n": "2"
+      },
+      {
+       "from": "i",
+       "to": "n",
+       "label": "NAT egress",
+       "n": "3",
+       "route": "hv"
+      },
+      {
+       "from": "n",
+       "to": "g",
+       "label": "Translate IPv4",
+       "n": "4"
+      },
+      {
+       "from": "g",
+       "to": "w",
+       "label": "Internet access",
+       "n": "5"
+      },
+      {
+       "from": "ref1",
+       "to": "g",
+       "label": "Internet traffic",
+       "route": "hv"
+      },
+      {
+       "from": "ref5",
+       "to": "n",
+       "label": "Outbound traffic"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Full tunnel",
+       "text": "Configure the endpoint and clients for full-tunnel operation.",
+       "nodes": [
+        "c",
+        "u",
+        "ref1",
+        "ref5"
+       ],
+       "edges": [
+        "u-c"
+       ]
+      },
+      {
+       "title": "Default route",
+       "text": "Authorize and route 0.0.0.0/0 through the target subnet.",
+       "nodes": [
+        "c",
+        "i"
+       ],
+       "edges": [
+        "c-i"
+       ]
+      },
+      {
+       "title": "Private-subnet egress",
+       "text": "A private subnet can send traffic through its NAT gateway.",
+       "nodes": [
+        "i",
+        "n"
+       ],
+       "edges": [
+        "i-n"
+       ]
+      },
+      {
+       "title": "Translate IPv4",
+       "text": "The public NAT gateway uses the internet gateway for egress.",
+       "nodes": [
+        "g",
+        "n"
+       ],
+       "edges": [
+        "n-g"
+       ]
+      },
+      {
+       "title": "Internet access",
+       "text": "For a public subnet variant, configure the supported direct internet path and required addresses.",
+       "nodes": [
+        "g",
+        "w"
+       ],
+       "edges": [
+        "g-w"
+       ]
+      },
+      {
+       "title": "Related resources",
+       "text": "The internet traffic path connects ENI and Internet gateway. The outbound traffic path connects ENI and NAT gateway.",
+       "nodes": [
+        "g",
+        "n",
+        "ref1",
+        "ref5"
+       ],
+       "edges": [
+        "ref1-g",
+        "ref5-n"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Client VPN with Transit Gateway",
+     "slide": 700,
+     "caption": "A centralized endpoint reaches multiple VPCs and hybrid networks through their approved routes.",
+     "w": 17.49,
+     "h": 10.19,
+     "groups": [
+      {
+       "kind": "vpc",
+       "label": "Access VPC",
+       "x": 6.53,
+       "y": 0.56,
+       "w": 1.97,
+       "h": 2.44
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 0.94,
+       "y": 1.97
+      },
+      {
+       "id": "c",
+       "icon": "AWS-Client-VPN",
+       "label": "Client VPN",
+       "x": 3.59,
+       "y": 1.3
+      },
+      {
+       "id": "i",
+       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
+       "label": "VPC association",
+       "x": 7.01,
+       "y": 2.39
+      },
+      {
+       "id": "t",
+       "icon": "AWS-Transit-Gateway",
+       "label": "Transit Gateway",
+       "x": 10.05,
+       "y": 0.64
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
+       "label": "Spoke B",
+       "x": 13.69,
+       "y": 1.3
+      },
+      {
+       "id": "d",
+       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
+       "label": "Spoke C",
+       "x": 13.08,
+       "y": 7.11
+      },
+      {
+       "id": "v",
+       "icon": "Res_Amazon-VPC_VPN-Connection",
+       "label": "Hybrid connection",
+       "x": 16.12,
+       "y": 7.11
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "c",
+       "both": true,
+       "label": "Auth client",
+       "n": "1",
+       "route": "vh"
+      },
+      {
+       "from": "c",
+       "to": "i",
+       "label": "Associate subnet",
+       "n": "2",
+       "route": "hv"
+      },
+      {
+       "from": "i",
+       "to": "t",
+       "label": "Route via hub",
+       "n": "3",
+       "route": "hv"
+      },
+      {
+       "from": "t",
+       "to": "b",
+       "both": true,
+       "label": "Route VPC prefix",
+       "n": "4",
+       "route": "hv"
+      },
+      {
+       "from": "t",
+       "to": "d",
+       "label": "Route VPC prefix",
+       "both": true,
+       "route": "vh"
+      },
+      {
+       "from": "t",
+       "to": "v",
+       "both": true,
+       "label": "Route on premises"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Authenticate client",
+       "text": "The user signs in through the VPN client.",
+       "nodes": [
+        "c",
+        "u"
+       ],
+       "edges": [
+        "u-c"
+       ]
+      },
+      {
+       "title": "Associate subnet",
+       "text": "In the illustrated legacy topology, the VPN endpoint uses an access VPC subnet.",
+       "nodes": [
+        "c",
+        "i"
+       ],
+       "edges": [
+        "c-i"
+       ]
+      },
+      {
+       "title": "Route via hub",
+       "text": "Current designs can also use a native Client VPN attachment to Transit Gateway.",
+       "nodes": [
+        "i",
+        "t"
+       ],
+       "edges": [
+        "i-t"
+       ]
+      },
+      {
+       "title": "Route VPC prefix",
+       "text": "Transit Gateway forwards only to approved VPC networks.",
+       "nodes": [
+        "b",
+        "t"
+       ],
+       "edges": [
+        "t-b"
+       ]
+      },
+      {
+       "title": "Route VPC prefix",
+       "text": "A second spoke requires corresponding endpoint and return routes.",
+       "nodes": [
+        "d",
+        "t"
+       ],
+       "edges": [
+        "t-d"
+       ]
+      },
+      {
+       "title": "Route on premises",
+       "text": "A hybrid attachment can reach the data center.",
+       "nodes": [
+        "t",
+        "v"
+       ],
+       "edges": [
+        "t-v"
+       ]
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.57,
+       "y": 9.17,
+       "w": 16.46,
+       "text": "Addresses 10.1.0.0/16, 10.2.0.0/16, 10.3.0.0/16, 10.4.0.0/16."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "Direct Connect: a dedicated private circuit",
+   "body": "**AWS Direct Connect** is a physical link from your network to AWS that does not travel the internet. You order a port at a **Direct Connect location** (a colocation facility), connect your router to the AWS cage, and then add logical **virtual interfaces (VIFs)** that carry traffic to VPCs or public AWS endpoints. See Lesson 14.2 for the VPN versus DX comparison.\n\nEvery connectivity question has a hidden failure: find it before reading the options. Keeping data in step across the boundary is a different problem from moving it once.",
+   "points": [
+    "Bypasses your ISP: more stable latency, higher sustained bandwidth, and often lower data-transfer-out cost than the internet.",
+    "More expensive than a VPN, and lead time is long (weeks to months for new circuits).",
+    "**Not redundant by default.** Plan a second connection or a VPN for failover.",
+    "Each VIF is a VLAN on the connection with its own BGP session."
+   ],
+   "table": {
+    "head": [
+     "",
+     "Dedicated connection",
+     "Hosted connection"
+    ],
+    "rows": [
+     [
+      "Who owns the port",
+      "You: a physical Ethernet port reserved for you",
+      "A Direct Connect Partner shares its capacity out to you"
+     ],
+     [
+      "Speeds",
+      "1, 10, 100 and 400 Gbps",
+      "50 Mbps up to 25 Gbps (steps such as 50, 100, 200, 300, 400, 500 Mbps, 1, 2, 5, 10 Gbps)"
+     ],
+     [
+      "How to order",
+      "Request to AWS, then the Partner or colocation provider completes the cross-connect",
+      "Request through a Direct Connect Partner only"
+     ],
+     [
+      "VIFs per connection",
+      "Up to 50 private and public VIFs",
+      "One VIF per hosted connection"
+     ],
+     [
+      "Changing capacity",
+      "Replace or add connections (for example in a LAG)",
+      "The Partner can often add or remove capacity on demand"
+     ],
+     [
+      "Typical fit",
+      "Large, steady, high-throughput needs",
+      "Smaller or faster-to-obtain needs"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "The physical path from a data center to a Region.",
+    "nodes": [
+     {
+      "label": "Data center",
+      "sub": "your router",
+      "edge": "last mile"
+     },
+     {
+      "icon": "AWS-Direct-Connect",
+      "label": "DX location",
+      "sub": "your cage, AWS cage",
+      "edge": "2 VLANs"
+     },
+     {
+      "icon": "AWS-Direct-Connect",
+      "label": "Virtual interfaces",
+      "sub": "private and public",
+      "edge": "BGP"
+     },
+     {
+      "icon": "Amazon-Virtual-Private-Cloud",
+      "label": "VPC, public services",
+      "sub": "in the Region"
+     }
+    ]
+   },
+   "exam": "Hosted means the Partner orders it for you and capacity may be below 1 Gbps; dedicated means your own port at 1, 10, 100 or 400 Gbps. ==Direct Connect is never redundant on its own.==\n\nNeeded this week means VPN. Sustained throughput and predictability mean Direct Connect. Most answers use both.",
+   "tables": [
+    {
+     "head": [
+      "",
+      "Direct Connect",
+      "Site-to-Site VPN"
+     ],
+     "rows": [
+      [
+       "In a word",
+       "Private, predictable",
+       "Fast, encrypted"
+      ],
+      [
+       "Bandwidth",
+       "Dedicated ports of 1, 10, 100 or 400 Gbps",
+       "1.25 Gbps per tunnel; 5 Gbps with large bandwidth tunnels"
+      ],
+      [
+       "Latency",
+       "Consistent, no internet path",
+       "Follows the internet"
+      ],
+      [
+       "Time to provision",
+       "Weeks",
+       "Minutes"
+      ],
+      [
+       "Encryption",
+       "Not encrypted by default",
+       "IPsec encrypted by default"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "Virtual interfaces (VIFs)",
+   "table": {
+    "head": [
+     "VIF",
+     "Reaches",
+     "Typical use",
+     "Notes"
+    ],
+    "rows": [
+     [
+      "Private VIF",
+      "A VPC through a virtual private gateway, or many VPCs via a Direct Connect gateway",
+      "EC2, ALB, RDS and other private resources",
+      "Uses private IPs; BGP session over a VLAN"
+     ],
+     [
+      "Public VIF",
+      "AWS public endpoints in all Regions (S3, DynamoDB, SQS, public EC2 IPs...)",
+      "Big S3 transfers without the internet; also the carrier for VPN over DX",
+      "Needs public IPs for the BGP peers; AWS advertises its public prefixes"
+     ],
+     [
+      "Transit VIF",
+      "A Transit Gateway, through a Direct Connect gateway",
+      "Many VPCs and accounts behind one Transit Gateway",
+      "Associates with a Direct Connect gateway only"
+     ]
+    ]
+   },
+   "points": [
+    "**Gateway VPC endpoints cannot be reached from on-premises** over a private VIF; use a public VIF for S3 and DynamoDB, or an **interface endpoint** (PrivateLink), which is reachable over the private VIF.",
+    "A VIF is not encrypted; it is private, not secret."
+   ],
+   "exam": "Private IPs to a VPC: private VIF. S3 or other public AWS services without the internet: public VIF. Transit Gateway: transit VIF.\n\nDirect Connect and Transit Gateway in the same question means a transit VIF through a DX gateway.",
+   "arch": {
+    "title": "Direct Connect virtual interfaces",
+    "slide": 704,
+    "caption": "A physical link can carry a private VIF to VPCs and a public VIF to AWS service endpoints.",
+    "w": 17.6,
+    "h": 8.04,
+    "groups": [
+     {
+      "kind": "onprem",
+      "label": "Corporate site",
+      "x": 0.49,
+      "y": 1.05,
+      "w": 6.02,
+      "h": 2.44
+     },
+     {
+      "kind": "vpc",
+      "label": "Application VPC",
+      "x": 11.54,
+      "y": 0.43,
+      "w": 6.04,
+      "h": 3.06
+     },
+     {
+      "kind": "region",
+      "label": "Region",
+      "x": 11.5,
+      "y": 0.91,
+      "w": 2.54,
+      "h": 2.73
+     }
+    ],
+    "nodes": [
+     {
+      "id": "o",
+      "icon": "Res_Office-building",
+      "label": "Data center",
+      "x": 1.16,
+      "y": 2.45
+     },
+     {
+      "id": "c",
+      "icon": "AWS-Direct-Connect",
+      "label": "Customer router",
+      "x": 4.84,
+      "y": 0.7
+     },
+     {
+      "id": "l",
+      "icon": "AWS-Direct-Connect",
+      "label": "Direct Connect",
+      "x": 8.53,
+      "y": 2.45
+     },
+     {
+      "id": "a",
+      "icon": "Res_Amazon-VPC_VPN-Gateway",
+      "label": "Virtual private gateway",
+      "x": 12.98,
+      "y": 2.5
+     },
+     {
+      "id": "e",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "EC2 instance",
+      "x": 15.9,
+      "y": 0.7
+     },
+     {
+      "id": "p",
+      "icon": "Res_Generic-Application",
+      "label": "Public AWS endpoints",
+      "x": 11.04,
+      "y": 6.1
+     },
+     {
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "S3 bucket",
+      "x": 15.9,
+      "y": 6.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "o",
+      "to": "c",
+      "label": "Local network",
+      "n": "1"
+     },
+     {
+      "from": "c",
+      "to": "l",
+      "both": true,
+      "label": "DX port",
+      "n": "2"
+     },
+     {
+      "from": "l",
+      "to": "a",
+      "both": true,
+      "label": "Private VIF",
+      "n": "3"
+     },
+     {
+      "from": "a",
+      "to": "e",
+      "both": true,
+      "label": "VPC route",
+      "n": "4"
+     },
+     {
+      "from": "l",
+      "to": "p",
+      "label": "Public VIF",
+      "both": true
+     },
+     {
+      "from": "p",
+      "to": "b",
+      "label": "S3 service request"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Local network",
+      "text": "Route the approved enterprise prefixes to the Direct Connect router.",
+      "nodes": [
+       "c",
+       "o"
+      ],
+      "edges": [
+       "o-c"
+      ]
+     },
+     {
+      "title": "Physical link",
+      "text": "The dedicated link reaches the Direct Connect device.",
+      "nodes": [
+       "c",
+       "l"
+      ],
+      "edges": [
+       "c-l"
+      ]
+     },
+     {
+      "title": "Private VIF",
+      "text": "A private VIF carries private VPC traffic over its configured association.",
+      "nodes": [
+       "a",
+       "l"
+      ],
+      "edges": [
+       "l-a"
+      ]
+     },
+     {
+      "title": "Route workload traffic",
+      "text": "The VPC receives its eligible routes.",
+      "nodes": [
+       "a",
+       "e"
+      ],
+      "edges": [
+       "a-e"
+      ]
+     },
+     {
+      "title": "Public VIF",
+      "text": "A public VIF carries traffic to public AWS service endpoints without using the public internet path.",
+      "nodes": [
+       "l",
+       "p"
+      ],
+      "edges": [
+       "l-p"
+      ]
+     },
+     {
+      "title": "S3 service request",
+      "text": "S3 is reachable through the public AWS service endpoint.",
+      "nodes": [
+       "b",
+       "p"
+      ],
+      "edges": [
+       "p-b"
+      ]
+     }
+    ]
+   },
+   "tables": [
+    {
+     "head": [
+      "VIF",
+      "Connects to",
+      "Use it for"
+     ],
+     "rows": [
+      [
+       "Private",
+       "A virtual private gateway or DX gateway",
+       "Reaching VPCs on private addresses"
+      ],
+      [
+       "Public",
+       "AWS public endpoints",
+       "S3, DynamoDB and public services over the circuit"
+      ],
+      [
+       "Transit",
+       "A Direct Connect gateway only",
+       "Reaching a Transit Gateway and everything behind it"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "Direct Connect gateway: many VPCs and Regions",
+   "body": "A **Direct Connect gateway** is a global resource. Create a private VIF to it, then associate it with virtual private gateways in several Regions and accounts. One physical connection now reaches VPCs everywhere (except the China Regions), without needing a VIF per Region.",
+   "points": [
+    "Associations can be same-account or cross-account (the owning account accepts a proposal).",
+    "**It does not route between VPCs.** Two VPCs behind the same DX gateway cannot talk through it; you need peering or a Transit Gateway for that.",
+    "Overlapping VPC CIDRs behind the same DX gateway are not allowed.",
+    "A DX gateway can be associated with up to 20 virtual private gateways."
+   ],
+   "exam": "One Direct Connect to VPCs in many Regions or accounts: ==Direct Connect gateway==. It never provides VPC-to-VPC routing.",
+   "arch": {
+    "title": "Direct Connect Gateway to two Regions",
+    "slide": 708,
+    "caption": "A single private Direct Connect path reaches two VPCs through their virtual private gateways.",
+    "w": 18.0,
+    "h": 10.7,
+    "groups": [
+     {
+      "kind": "region",
+      "label": "us-east-1",
+      "x": 0.65,
+      "y": 0.65,
+      "w": 5.0,
+      "h": 6.05
+     },
+     {
+      "kind": "vpc",
+      "label": "East VPC",
+      "x": 1.1,
+      "y": 2.05,
+      "w": 4.03,
+      "h": 4.2
+     },
+     {
+      "kind": "region",
+      "label": "us-west-1",
+      "x": 6.0,
+      "y": 0.65,
+      "w": 5.4,
+      "h": 6.05
+     },
+     {
+      "kind": "vpc",
+      "label": "West VPC",
+      "x": 6.48,
+      "y": 2.05,
+      "w": 4.3,
+      "h": 4.2
+     },
+     {
+      "kind": "onprem",
+      "label": "Customer site",
+      "x": 14.4,
+      "y": 5.1,
+      "w": 3.2,
+      "h": 3.55
+     }
+    ],
+    "nodes": [
+     {
+      "id": "ga",
+      "icon": "Res_Amazon-VPC_VPN-Gateway",
+      "label": "VGW East",
+      "x": 2.2,
+      "y": 3.85
+     },
+     {
+      "id": "gb",
+      "icon": "Res_Amazon-VPC_VPN-Gateway",
+      "label": "VGW West",
+      "x": 8.0,
+      "y": 3.85
+     },
+     {
+      "id": "dg",
+      "icon": "Res_AWS-Direct-Connect_Gateway",
+      "label": "DX gateway",
+      "x": 6.2,
+      "y": 7.65
+     },
+     {
+      "id": "dx",
+      "icon": "AWS-Direct-Connect",
+      "label": "Direct Connect",
+      "x": 11.6,
+      "y": 7.45
+     },
+     {
+      "id": "c",
+      "icon": "Res_Office-building",
+      "label": "Customer network",
+      "x": 15.55,
+      "y": 6.55
+     }
+    ],
+    "edges": [
+     {
+      "from": "c",
+      "to": "dx",
+      "label": "Private circuit",
+      "n": "1",
+      "both": true
+     },
+     {
+      "from": "dx",
+      "to": "dg",
+      "label": "Private VIF",
+      "n": "2",
+      "both": true
+     },
+     {
+      "from": "dg",
+      "to": "ga",
+      "label": "VGW association",
+      "n": "3",
+      "both": true
+     },
+     {
+      "from": "dg",
+      "to": "gb",
+      "label": "VGW association",
+      "n": "3",
+      "both": true
+     }
+    ],
+    "notes": [
+     {
+      "x": 1.5,
+      "y": 5.16,
+      "w": 3.1,
+      "text": "10.0.0.0/16"
+     },
+     {
+      "x": 6.9,
+      "y": 5.16,
+      "w": 3.1,
+      "text": "172.16.0.0/16"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Connect to AWS",
+      "text": "The customer network reaches AWS over the Direct Connect connection.",
+      "nodes": [
+       "c",
+       "dx"
+      ],
+      "edges": [
+       "c-dx"
+      ]
+     },
+     {
+      "title": "Send over a private VIF",
+      "text": "The private virtual interface connects to the Direct Connect gateway.",
+      "nodes": [
+       "dx",
+       "dg"
+      ],
+      "edges": [
+       "dx-dg"
+      ]
+     },
+     {
+      "title": "Reach the associated VPCs",
+      "text": "Associate each VPC's virtual private gateway with the Direct Connect gateway. The separate Region paths do not make the VPCs peers.",
+      "nodes": [
+       "dg",
+       "ga",
+       "gb"
+      ],
+      "edges": [
+       "dg-ga",
+       "dg-gb"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Direct Connect gateway with Transit Gateway",
+   "body": "To reach a whole Transit Gateway fabric from a data center, create a **transit VIF** to a Direct Connect gateway and associate the DX gateway with the Transit Gateway. All VPCs attached to that Transit Gateway (and, if it is peered, other Regions) are reachable from the one circuit. You manage the **allowed prefixes** advertised toward on-premises; up to 200 prefixes can be advertised for a Transit Gateway association, so summarise if you have more.",
+   "points": [
+    "A DX gateway can associate with up to 6 Transit Gateways.",
+    "Prefer this to one private VIF per VGW when you have many VPCs or many accounts.",
+    "A Site-to-Site VPN can be attached to the same Transit Gateway as a backup, so one hub serves both paths (see Lesson 14.2).",
+    "The Transit Gateway keeps its own route tables, so you can segment production from development."
+   ],
+   "exam": "Many VPCs plus Direct Connect: ==transit VIF -> Direct Connect gateway -> Transit Gateway==.",
+   "arch": {
+    "title": "Transit VIF to Direct Connect gateway",
+    "slide": 709,
+    "caption": "Transit Gateway associations let hybrid networks reach multiple attached VPCs.",
+    "w": 17.6,
+    "h": 8.04,
+    "groups": [
+     {
+      "kind": "region",
+      "label": "Region A",
+      "x": 11.54,
+      "y": 0.98,
+      "w": 6.04,
+      "h": 2.44
+     },
+     {
+      "kind": "region",
+      "label": "Region B",
+      "x": 11.54,
+      "y": 5.3,
+      "w": 6.04,
+      "h": 2.44
+     }
+    ],
+    "nodes": [
+     {
+      "id": "o",
+      "icon": "Res_Office-building",
+      "label": "Data center",
+      "x": 1.16,
+      "y": 1.06
+     },
+     {
+      "id": "d",
+      "icon": "AWS-Direct-Connect",
+      "label": "Transit VIF",
+      "x": 4.84,
+      "y": 2.39
+     },
+     {
+      "id": "g",
+      "icon": "Res_AWS-Direct-Connect_Gateway",
+      "label": "Direct Connect gateway",
+      "x": 8.53,
+      "y": 0.64
+     },
+     {
+      "id": "t",
+      "icon": "AWS-Transit-Gateway",
+      "label": "Transit Gateway A",
+      "x": 12.21,
+      "y": 2.39
+     },
+     {
+      "id": "a",
+      "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
+      "label": "Spoke A",
+      "x": 15.9,
+      "y": 1.72
+     },
+     {
+      "id": "s",
+      "icon": "AWS-Transit-Gateway",
+      "label": "Transit Gateway B",
+      "x": 11.49,
+      "y": 6.04
+     },
+     {
+      "id": "b",
+      "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
+      "label": "Spoke B",
+      "x": 15.9,
+      "y": 6.04
+     }
+    ],
+    "edges": [
+     {
+      "from": "o",
+      "to": "d",
+      "both": true,
+      "label": "Hybrid traffic",
+      "n": "1",
+      "route": "hv"
+     },
+     {
+      "from": "d",
+      "to": "g",
+      "both": true,
+      "label": "Connect DX gateway",
+      "n": "2",
+      "route": "hv"
+     },
+     {
+      "from": "g",
+      "to": "t",
+      "both": true,
+      "label": "Transit association",
+      "n": "3",
+      "route": "vh"
+     },
+     {
+      "from": "g",
+      "to": "s",
+      "label": "Transit association",
+      "both": true
+     },
+     {
+      "from": "t",
+      "to": "a",
+      "both": true,
+      "label": "Route app traffic",
+      "n": "4",
+      "route": "vh"
+     },
+     {
+      "from": "s",
+      "to": "b",
+      "both": true,
+      "label": "Route app traffic"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Hybrid traffic",
+      "text": "A transit VIF carries approved on-premises prefixes.",
+      "nodes": [
+       "d",
+       "o"
+      ],
+      "edges": [
+       "o-d"
+      ]
+     },
+     {
+      "title": "Connect DX gateway",
+      "text": "The Direct Connect gateway is the association point for eligible transit gateways.",
+      "nodes": [
+       "d",
+       "g"
+      ],
+      "edges": [
+       "d-g"
+      ]
+     },
+     {
+      "title": "Transit association",
+      "text": "Advertise selected AWS prefixes to the on-premises network.",
+      "nodes": [
+       "g",
+       "t"
+      ],
+      "edges": [
+       "g-t"
+      ]
+     },
+     {
+      "title": "Transit association",
+      "text": "A second Region can join through another transit gateway.",
+      "nodes": [
+       "g",
+       "s"
+      ],
+      "edges": [
+       "g-s"
+      ]
+     },
+     {
+      "title": "Route app traffic",
+      "text": "The regional hub routes to its app attachments.",
+      "nodes": [
+       "a",
+       "t"
+      ],
+      "edges": [
+       "t-a"
+      ]
+     },
+     {
+      "title": "Route app traffic",
+      "text": "The second hub uses its own route tables and policy.",
+      "nodes": [
+       "b",
+       "s"
+      ],
+      "edges": [
+       "s-b"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Encryption over Direct Connect",
+   "body": "A Direct Connect circuit is **private but not encrypted**. If policy demands encryption in transit, add it yourself.",
+   "table": {
+    "head": [
+     "Option",
+     "Layer",
+     "How",
+     "Trade-off"
+    ],
+    "rows": [
+     [
+      "IPsec Site-to-Site VPN over Direct Connect",
+      "Layer 3",
+      "Build the VPN over a public VIF to the VGW or Transit Gateway public endpoints",
+      "Extra setup; VPN throughput limits apply; still the common answer"
+     ],
+     [
+      "Private IP VPN over Direct Connect",
+      "Layer 3",
+      "Run the VPN over a transit VIF to a Transit Gateway using private IPs, so the tunnel never touches public addresses",
+      "Needs a transit VIF and Transit Gateway"
+     ],
+     [
+      "MACsec",
+      "Layer 2",
+      "Point-to-point encryption between your router and the AWS device on a dedicated connection",
+      "Only on dedicated 10, 100 and 400 Gbps ports with a MACsec-capable device; not for hosted connections"
+     ],
+     [
+      "Application-layer TLS",
+      "Layer 7",
+      "Encrypt in the application",
+      "Does not protect metadata and needs every workload to cooperate"
+     ]
+    ]
+   },
+   "exam": "Direct Connect plus an encryption requirement: ==VPN over Direct Connect== (public VIF), or MACsec on a dedicated 10/100/400 Gbps port.\n\nLine-rate encryption on your own dedicated port means MACsec. End-to-end or hosted means private IP VPN.",
+   "arch": {
+    "title": "IPsec encryption over Direct Connect",
+    "slide": 706,
+    "caption": "A public VIF can carry an IPsec VPN to the virtual private gateway.",
+    "w": 17.76,
+    "h": 10.2,
+    "groups": [
+     {
+      "kind": "onprem",
+      "label": "Corporate site",
+      "x": 0.45,
+      "y": 2.39,
+      "w": 4.88,
+      "h": 2.44
+     },
+     {
+      "kind": "private",
+      "label": "Private subnet A",
+      "x": 14.36,
+      "y": 2.39,
+      "w": 2.8,
+      "h": 2.44
+     },
+     {
+      "kind": "private",
+      "label": "Private subnet B",
+      "x": 14.36,
+      "y": 7.46,
+      "w": 2.8,
+      "h": 2.44
+     },
+     {
+      "kind": "az",
+      "label": "AZ A",
+      "x": 14.16,
+      "y": 1.74,
+      "w": 3.2,
+      "h": 3.29
+     },
+     {
+      "kind": "az",
+      "label": "AZ B",
+      "x": 14.16,
+      "y": 6.81,
+      "w": 3.2,
+      "h": 3.29
+     },
+     {
+      "kind": "vpc",
+      "label": "Workload VPC",
+      "x": 12.28,
+      "y": 1.08,
+      "w": 5.28,
+      "h": 9.1
+     },
+     {
+      "kind": "region",
+      "label": "AWS Region",
+      "x": 12.08,
+      "y": 0.43,
+      "w": 5.66,
+      "h": 9.75
+     },
+     {
+      "kind": "region",
+      "label": "Region",
+      "x": 12.25,
+      "y": 2.25,
+      "w": 2.08,
+      "h": 2.73
+     }
+    ],
+    "nodes": [
+     {
+      "id": "o",
+      "icon": "Res_Server",
+      "label": "Corporate host",
+      "x": 0.91,
+      "y": 3.8
+     },
+     {
+      "id": "c",
+      "icon": "Res_Amazon-VPC_Customer-Gateway",
+      "label": "Customer gateway",
+      "x": 3.23,
+      "y": 2.42
+     },
+     {
+      "id": "d",
+      "icon": "AWS-Direct-Connect",
+      "label": "DX location",
+      "x": 6.83,
+      "y": 3.13
+     },
+     {
+      "id": "p",
+      "icon": "Res_Amazon-VPC_VPN-Connection",
+      "label": "Public VIF and VPN",
+      "x": 9.78,
+      "y": 3.8
+     },
+     {
+      "id": "g",
+      "icon": "Res_Amazon-VPC_VPN-Gateway",
+      "label": "VGW",
+      "x": 12.74,
+      "y": 3.65
+     },
+     {
+      "id": "a",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "Workload A",
+      "x": 15.7,
+      "y": 3.13
+     },
+     {
+      "id": "b",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "Workload B",
+      "x": 15.7,
+      "y": 8.2
+     }
+    ],
+    "edges": [
+     {
+      "from": "o",
+      "to": "c",
+      "label": "VPN route",
+      "n": "1",
+      "route": "hv"
+     },
+     {
+      "from": "c",
+      "to": "d",
+      "both": true,
+      "label": "Private circuit",
+      "n": "2",
+      "route": "hv"
+     },
+     {
+      "from": "d",
+      "to": "p",
+      "both": true,
+      "label": "Public VIF",
+      "n": "3",
+      "route": "hv"
+     },
+     {
+      "from": "p",
+      "to": "g",
+      "both": true,
+      "label": "IPsec tunnel",
+      "n": "4"
+     },
+     {
+      "from": "g",
+      "to": "a",
+      "both": true,
+      "label": "Private routing",
+      "n": "5",
+      "route": "vh"
+     },
+     {
+      "from": "g",
+      "to": "b",
+      "label": "Private routing",
+      "both": true
+     }
+    ],
+    "steps": [
+     {
+      "title": "Select tunnel route",
+      "text": "Route the approved networks to the customer gateway.",
+      "nodes": [
+       "c",
+       "o"
+      ],
+      "edges": [
+       "o-c"
+      ]
+     },
+     {
+      "title": "Private circuit",
+      "text": "The physical Direct Connect link does not by itself supply IPsec encryption.",
+      "nodes": [
+       "c",
+       "d"
+      ],
+      "edges": [
+       "c-d"
+      ]
+     },
+     {
+      "title": "Public VIF",
+      "text": "A public VIF reaches the public AWS VPN endpoints using the private physical connection.",
+      "nodes": [
+       "d",
+       "p"
+      ],
+      "edges": [
+       "d-p"
+      ]
+     },
+     {
+      "title": "IPsec tunnel",
+      "text": "The VPN overlay encrypts packets in transit and terminates at the virtual private gateway.",
+      "nodes": [
+       "g",
+       "p"
+      ],
+      "edges": [
+       "p-g"
+      ]
+     },
+     {
+      "title": "Private routing",
+      "text": "The gateway reaches the approved private subnet in the first AZ.",
+      "nodes": [
+       "a",
+       "g"
+      ],
+      "edges": [
+       "g-a"
+      ]
+     },
+     {
+      "title": "Private routing",
+      "text": "The second subnet is also reachable under the configured routes.",
+      "nodes": [
+       "b",
+       "g"
+      ],
+      "edges": [
+       "g-b"
+      ]
+     }
+    ]
+   },
+   "tables": [
+    {
+     "head": [
+      "",
+      "MACsec (encrypt the circuit)",
+      "Private IP VPN (encrypt the journey)"
+     ],
+     "rows": [
+      [
+       "Scope",
+       "Your router to the AWS router",
+       "End to end, whatever is in between"
+      ],
+      [
+       "Requirements",
+       "Supported dedicated ports only; not on hosted connections",
+       "IPsec over a transit VIF; needs a Transit Gateway"
+      ],
+      [
+       "Performance",
+       "Line rate, no throughput penalty",
+       "Limited by tunnel bandwidth"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "LAG, resilient designs and SiteLink",
+   "table": {
+    "head": [
+     "Design",
+     "Protects against",
+     "Notes"
+    ],
+    "rows": [
+     [
+      "Two connections, two Direct Connect locations",
+      "Loss of a location, device or fibre",
+      "The strongest DX-only design; use two customer routers as well"
+     ],
+     [
+      "Direct Connect primary + Site-to-Site VPN backup",
+      "A DX outage, cheaply",
+      "BGP prefers DX for the same prefix; the VPN takes over automatically; capacity on the backup path is lower"
+     ],
+     [
+      "Active-active VPN (two connections to two data centers)",
+      "A tunnel, device or one data center failing",
+      "Each data center has its own customer gateway and VPN connection to the same VGW or Transit Gateway; traffic flows on both"
+     ],
+     [
+      "LAG at one location",
+      "A single link failure",
+      "Not a substitute for a second location"
+     ],
+     [
+      "Fast failure detection (BFD)",
+      "Slow failover",
+      "Enable BFD on the BGP sessions so failures are noticed in seconds"
+     ]
+    ]
+   },
+   "points": [
+    "**LAG rules:** up to 4 connections for 1 and 10 Gbps (fewer for 100 and 400 Gbps), all dedicated, same bandwidth, same Direct Connect endpoint; connections can be added later; a minimum-links setting takes the LAG down (and traffic to the backup path) if too few links are up.",
+    "**SiteLink** (on a private or transit VIF with a Direct Connect gateway) sends traffic **from one Direct Connect location straight to another over the AWS backbone**, bypassing Regions entirely.",
+    "Use SiteLink to link branch offices or data centers to each other with a private network, using the fastest path between locations. No VPC is needed in the middle.",
+    "SiteLink is billed on top of the usual Direct Connect charges."
+   ],
+   "exam": "More bandwidth at one location: ==LAG==. Survive a location outage: a second connection elsewhere. Cheapest DX backup: ==Site-to-Site VPN==. Branch-to-branch on a private AWS path, no VPC: ==SiteLink==.\n\nSurviving the loss of a whole location needs at least High. Surviving that plus a device failure needs Maximum.",
+   "body": "A **LAG** combines several physical Direct Connect connections into one logical connection that acts as a single, larger pipe, running **active-active**. It gives more bandwidth and tolerates a link failure, but because all links end at the same device it protects against a link or port failure, not against loss of a Direct Connect location.",
+   "arch": [
+    {
+     "title": "Link aggregation at Direct Connect",
+     "slide": 707,
+     "caption": "Dedicated equal-speed connections at one endpoint form one logical LAG.",
+     "w": 10.95,
+     "h": 6.7,
+     "groups": [
+      {
+       "kind": "box",
+       "label": "Link aggregation group",
+       "x": 4.7,
+       "y": 0.43,
+       "w": 2.35,
+       "h": 6.26
+      }
+     ],
+     "nodes": [
+      {
+       "id": "c",
+       "icon": "AWS-Direct-Connect",
+       "label": "Customer router",
+       "x": 1.16,
+       "y": 1.79
+      },
+      {
+       "id": "a",
+       "icon": "AWS-Direct-Connect",
+       "label": "Physical link A",
+       "x": 4.6,
+       "y": 1.07
+      },
+      {
+       "id": "d",
+       "icon": "AWS-Direct-Connect",
+       "label": "AWS endpoint",
+       "x": 9.58,
+       "y": 2.88
+      },
+      {
+       "id": "b",
+       "icon": "AWS-Direct-Connect",
+       "label": "Physical link B",
+       "x": 5.37,
+       "y": 4.99
+      }
+     ],
+     "edges": [
+      {
+       "from": "c",
+       "to": "a",
+       "both": true,
+       "label": "LAG member",
+       "n": "1"
+      },
+      {
+       "from": "c",
+       "to": "b",
+       "label": "LAG member",
+       "both": true
+      },
+      {
+       "from": "a",
+       "to": "d",
+       "both": true,
+       "label": "Single logical link",
+       "n": "2"
+      },
+      {
+       "from": "b",
+       "to": "d",
+       "label": "Single logical link",
+       "both": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "LAG member",
+       "text": "Use dedicated ports of the same speed and the same AWS Direct Connect endpoint.",
+       "nodes": [
+        "a",
+        "c"
+       ],
+       "edges": [
+        "c-a"
+       ]
+      },
+      {
+       "title": "LAG member",
+       "text": "An additional link increases aggregate capacity.",
+       "nodes": [
+        "b",
+        "c"
+       ],
+       "edges": [
+        "c-b"
+       ]
+      },
+      {
+       "title": "Single logical link",
+       "text": "The minimum-links parameter determines when the group stops forwarding.",
+       "nodes": [
+        "a",
+        "d"
+       ],
+       "edges": [
+        "a-d"
+       ]
+      },
+      {
+       "title": "Single logical link",
+       "text": "Use another site for protection from a whole-location outage.",
+       "nodes": [
+        "b",
+        "d"
+       ],
+       "edges": [
+        "b-d"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Active VPNs from two corporate sites",
+     "slide": 710,
+     "caption": "Two independently active Site-to-Site VPN connections reach the same virtual private gateway.",
+     "w": 18.0,
+     "h": 10.5,
+     "groups": [
+      {
+       "kind": "region",
+       "label": "AWS Region",
+       "x": 0.45,
+       "y": 1.05,
+       "w": 5.1,
+       "h": 8.95
+      },
+      {
+       "kind": "vpc",
+       "label": "VPC 172.16.0.0/16",
+       "x": 0.95,
+       "y": 2.45,
+       "w": 4.12,
+       "h": 7.0
+      },
+      {
+       "kind": "onprem",
+       "label": "Corporate Data Center 1",
+       "x": 10.95,
+       "y": 0.6,
+       "w": 6.7,
+       "h": 3.9
+      },
+      {
+       "kind": "onprem",
+       "label": "Corporate Data Center 2",
+       "x": 10.95,
+       "y": 5.78,
+       "w": 6.7,
+       "h": 3.9
+      }
+     ],
+     "nodes": [
+      {
+       "id": "v",
+       "icon": "Res_Amazon-VPC_VPN-Gateway",
+       "label": "VGW",
+       "x": 3.2,
+       "y": 5.0
+      },
+      {
+       "id": "p",
+       "icon": "Res_Amazon-VPC_VPN-Connection",
+       "label": "VPN connection 1",
+       "x": 7.4,
+       "y": 2.65,
+       "sub": "Active"
+      },
+      {
+       "id": "q",
+       "icon": "Res_Amazon-VPC_VPN-Connection",
+       "label": "VPN connection 2",
+       "x": 7.1,
+       "y": 7.25,
+       "sub": "Active"
+      },
+      {
+       "id": "c",
+       "icon": "Res_Amazon-VPC_Customer-Gateway",
+       "label": "Customer GW 1",
+       "x": 11.6,
+       "y": 2.2
+      },
+      {
+       "id": "a",
+       "icon": "Res_Client",
+       "label": "Client 1",
+       "x": 13.9,
+       "y": 2.35
+      },
+      {
+       "id": "b",
+       "icon": "Res_Server",
+       "label": "Server 1",
+       "x": 16.05,
+       "y": 2.35
+      },
+      {
+       "id": "d",
+       "icon": "Res_Amazon-VPC_Customer-Gateway",
+       "label": "Customer GW 2",
+       "x": 11.6,
+       "y": 7.25
+      },
+      {
+       "id": "e",
+       "icon": "Res_Client",
+       "label": "Client 2",
+       "x": 13.9,
+       "y": 7.38
+      },
+      {
+       "id": "f",
+       "icon": "Res_Server",
+       "label": "Server 2",
+       "x": 16.05,
+       "y": 7.38
+      }
+     ],
+     "edges": [
+      {
+       "from": "c",
+       "to": "p",
+       "label": "Active IPsec",
+       "n": "1",
+       "both": true
+      },
+      {
+       "from": "p",
+       "to": "v",
+       "label": "VPN routes",
+       "n": "2",
+       "both": true
+      },
+      {
+       "from": "d",
+       "to": "q",
+       "label": "Active IPsec",
+       "n": "1",
+       "both": true
+      },
+      {
+       "from": "q",
+       "to": "v",
+       "label": "VPN routes",
+       "n": "2",
+       "both": true
+      },
+      {
+       "from": "c",
+       "to": "d",
+       "label": "Inter-site link",
+       "both": true
+      }
+     ],
+     "notes": [
+      {
+       "x": 12.13,
+       "y": 3.75,
+       "w": 4.9,
+       "text": "Data Center 1: 10.0.0.0/16"
+      },
+      {
+       "x": 12.13,
+       "y": 8.88,
+       "w": 4.9,
+       "text": "Data Center 2: 10.1.0.0/16"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Route from the first site",
+       "text": "Data Center 1 uses its own customer gateway and active VPN to reach AWS.",
+       "nodes": [
+        "a",
+        "b",
+        "c",
+        "p"
+       ],
+       "edges": [
+        "c-p"
+       ]
+      },
+      {
+       "title": "Route from the second site",
+       "text": "Data Center 2 uses a separate customer gateway and active VPN.",
+       "nodes": [
+        "d",
+        "e",
+        "f",
+        "q"
+       ],
+       "edges": [
+        "d-q"
+       ]
+      },
+      {
+       "title": "Terminate the two paths",
+       "text": "Both VPN connections terminate at the virtual private gateway in the same AWS VPC. The corporate sites also have the illustrated inter-site link.",
+       "nodes": [
+        "c",
+        "d",
+        "p",
+        "q",
+        "v"
+       ],
+       "edges": [
+        "p-v",
+        "q-v",
+        "c-d"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Direct Connect location redundancy",
+     "slide": 711,
+     "caption": "Two Direct Connect locations protect the circuit from a site or device failure.",
+     "w": 13.91,
+     "h": 6.35,
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_Office-building",
+       "label": "Customer site A",
+       "x": 1.16,
+       "y": 2.02
+      },
+      {
+       "id": "d",
+       "icon": "AWS-Direct-Connect",
+       "label": "DX location A",
+       "x": 4.24,
+       "y": 1.35
+      },
+      {
+       "id": "g",
+       "icon": "Res_AWS-Direct-Connect_Gateway",
+       "label": "Direct Connect gateway",
+       "x": 7.98,
+       "y": 0.64
+      },
+      {
+       "id": "v",
+       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
+       "label": "VPC",
+       "x": 12.54,
+       "y": 1.35
+      },
+      {
+       "id": "b",
+       "icon": "Res_Office-building",
+       "label": "Customer site B",
+       "x": 1.16,
+       "y": 4.55
+      },
+      {
+       "id": "e",
+       "icon": "AWS-Direct-Connect",
+       "label": "DX location B",
+       "x": 6.13,
+       "y": 4.55
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "d",
+       "both": true,
+       "label": "Primary circuit",
+       "n": "1",
+       "route": "vh"
+      },
+      {
+       "from": "b",
+       "to": "e",
+       "both": true,
+       "label": "Independent circuit"
+      },
+      {
+       "from": "d",
+       "to": "g",
+       "both": true,
+       "label": "Routes",
+       "n": "2"
+      },
+      {
+       "from": "e",
+       "to": "g",
+       "label": "Backup routes",
+       "both": true
+      },
+      {
+       "from": "g",
+       "to": "v",
+       "both": true,
+       "label": "Private AWS routes",
+       "n": "3"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Primary circuit",
+       "text": "Terminate the first circuit at one Direct Connect location.",
+       "nodes": [
+        "a",
+        "d"
+       ],
+       "edges": [
+        "a-d"
+       ]
+      },
+      {
+       "title": "Independent circuit",
+       "text": "Use a second location and separate network equipment where available.",
+       "nodes": [
+        "b",
+        "e"
+       ],
+       "edges": [
+        "b-e"
+       ]
+      },
+      {
+       "title": "Primary routes",
+       "text": "Advertise approved prefixes through the first connection.",
+       "nodes": [
+        "d",
+        "g"
+       ],
+       "edges": [
+        "d-g"
+       ]
+      },
+      {
+       "title": "Backup routes",
+       "text": "Configure routing policy for the second connection.",
+       "nodes": [
+        "e",
+        "g"
+       ],
+       "edges": [
+        "e-g"
+       ]
+      },
+      {
+       "title": "Private AWS routes",
+       "text": "Both circuits reach the authorized AWS network.",
+       "nodes": [
+        "g",
+        "v"
+       ],
+       "edges": [
+        "g-v"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Direct Connect with a backup VPN",
+     "slide": 712,
+     "caption": "The VPC uses a primary path from Data Center 2 and an independent IPsec VPN from Data Center 1.",
+     "w": 18.0,
+     "h": 10.8,
+     "groups": [
+      {
+       "kind": "region",
+       "label": "AWS Region",
+       "x": 0.25,
+       "y": 1.4,
+       "w": 5.25,
+       "h": 8.7
+      },
+      {
+       "kind": "vpc",
+       "label": "VPC 172.16.0.0/16",
+       "x": 0.65,
+       "y": 3.3,
+       "w": 4.35,
+       "h": 5.65
+      },
+      {
+       "kind": "box",
+       "label": "Direct Connect site",
+       "x": 6.5,
+       "y": 5.85,
+       "w": 5.1,
+       "h": 3.5
+      },
+      {
+       "kind": "onprem",
+       "label": "Corporate Data Center 1",
+       "x": 11.25,
+       "y": 0.6,
+       "w": 6.55,
+       "h": 3.75
+      },
+      {
+       "kind": "onprem",
+       "label": "Corporate Data Center 2",
+       "x": 11.25,
+       "y": 5.75,
+       "w": 6.55,
+       "h": 3.95
+      }
+     ],
+     "nodes": [
+      {
+       "id": "vg",
+       "icon": "Res_Amazon-VPC_VPN-Gateway",
+       "label": "VGW",
+       "x": 3.2,
+       "y": 4.5
+      },
+      {
+       "id": "vpn",
+       "icon": "Res_Amazon-VPC_VPN-Connection",
+       "label": "Backup VPN",
+       "x": 7.05,
+       "y": 2.5
+      },
+      {
+       "id": "dx",
+       "icon": "AWS-Direct-Connect",
+       "label": "DX location 1",
+       "x": 7.15,
+       "y": 7.05
+      },
+      {
+       "id": "router",
+       "icon": "Res_Amazon-VPC_Router",
+       "label": "DX router",
+       "x": 10.4,
+       "y": 8.5
+      },
+      {
+       "id": "ca",
+       "icon": "Res_Amazon-VPC_Customer-Gateway",
+       "label": "Customer GW 1",
+       "x": 11.7,
+       "y": 2.1
+      },
+      {
+       "id": "a",
+       "icon": "Res_Client",
+       "label": "Client 1",
+       "x": 14.0,
+       "y": 2.05
+      },
+      {
+       "id": "as",
+       "icon": "Res_Server",
+       "label": "Server 1",
+       "x": 16.05,
+       "y": 2.2
+      },
+      {
+       "id": "cb",
+       "icon": "Res_Amazon-VPC_Customer-Gateway",
+       "label": "Customer GW 2",
+       "x": 11.18,
+       "y": 6.45
+      },
+      {
+       "id": "b",
+       "icon": "Res_Client",
+       "label": "Client 2",
+       "x": 14.0,
+       "y": 7.05
+      },
+      {
+       "id": "bs",
+       "icon": "Res_Server",
+       "label": "Server 2",
+       "x": 16.05,
+       "y": 7.25
+      }
+     ],
+     "edges": [
+      {
+       "from": "b",
+       "to": "cb",
+       "label": "LAN route",
+       "n": "1",
+       "both": true,
+       "route": "vh"
+      },
+      {
+       "from": "cb",
+       "to": "router",
+       "label": "Direct Connect",
+       "n": "2",
+       "both": true,
+       "route": "vh"
+      },
+      {
+       "from": "router",
+       "to": "vg",
+       "label": "Private VIF",
+       "n": "3",
+       "both": true
+      },
+      {
+       "from": "ca",
+       "to": "vpn",
+       "label": "IPsec tunnel",
+       "n": "4",
+       "both": true,
+       "dash": true
+      },
+      {
+       "from": "vpn",
+       "to": "vg",
+       "label": "Backup routes",
+       "n": "5",
+       "both": true,
+       "dash": true
+      },
+      {
+       "from": "ca",
+       "to": "cb",
+       "label": "Inter-site route",
+       "both": true
+      }
+     ],
+     "notes": [
+      {
+       "x": 11.55,
+       "y": 3.45,
+       "w": 5.1,
+       "text": "Data Center 1: 10.0.0.0/16"
+      },
+      {
+       "x": 11.55,
+       "y": 8.75,
+       "w": 5.1,
+       "text": "Data Center 2: 10.1.0.0/16"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Use the primary site",
+       "text": "Client and server workloads in Data Center 2 use their corporate network and customer gateway for AWS routes.",
+       "nodes": [
+        "b",
+        "bs",
+        "cb"
+       ],
+       "edges": [
+        "b-cb"
+       ]
+      },
+      {
+       "title": "Reach Direct Connect",
+       "text": "The primary route goes through the router at Direct Connect location 1.",
+       "nodes": [
+        "cb",
+        "dx",
+        "router"
+       ],
+       "edges": [
+        "cb-router"
+       ]
+      },
+      {
+       "title": "Enter the VPC",
+       "text": "The private VIF reaches the VPC through the virtual private gateway. Confirm the advertised and return prefixes.",
+       "nodes": [
+        "router",
+        "vg"
+       ],
+       "edges": [
+        "router-vg"
+       ]
+      },
+      {
+       "title": "Keep a separate backup",
+       "text": "Data Center 1 runs the backup Site-to-Site VPN from its own customer gateway. The dashed path represents the standby connection.",
+       "nodes": [
+        "a",
+        "as",
+        "ca",
+        "vpn"
+       ],
+       "edges": [
+        "ca-vpn"
+       ]
+      },
+      {
+       "title": "Fail over through VPN",
+       "text": "The backup connection preserves VPC reachability if Direct Connect fails. Both corporate sites must have the inter-site routing shown and a return path through the active connection.",
+       "nodes": [
+        "vpn",
+        "vg",
+        "ca",
+        "cb"
+       ],
+       "edges": [
+        "vpn-vg",
+        "ca-cb"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Direct Connect SiteLink",
+     "slide": 713,
+     "caption": "SiteLink carries traffic between selected Direct Connect locations.",
+     "w": 17.27,
+     "h": 7.89,
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_Office-building",
+       "label": "Data center A",
+       "x": 1.16,
+       "y": 1.35
+      },
+      {
+       "id": "x",
+       "icon": "AWS-Direct-Connect",
+       "label": "Location A",
+       "x": 5.61,
+       "y": 3.4
+      },
+      {
+       "id": "g",
+       "icon": "Res_AWS-Direct-Connect_Gateway",
+       "label": "Direct Connect gateway",
+       "x": 7.76,
+       "y": 0.64
+      },
+      {
+       "id": "y",
+       "icon": "AWS-Direct-Connect",
+       "label": "Location B",
+       "x": 12.98,
+       "y": 3.82
+      },
+      {
+       "id": "b",
+       "icon": "Res_Office-building",
+       "label": "Data center B",
+       "x": 15.9,
+       "y": 0.93
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "x",
+       "both": true,
+       "label": "SiteLink VIF",
+       "n": "1"
+      },
+      {
+       "from": "x",
+       "to": "g",
+       "both": true,
+       "label": "Exchange prefixes",
+       "n": "2"
+      },
+      {
+       "from": "g",
+       "to": "y",
+       "both": true,
+       "label": "Route SiteLink traffic",
+       "n": "3"
+      },
+      {
+       "from": "y",
+       "to": "b",
+       "both": true,
+       "label": "Private site link",
+       "n": "4"
+      }
+     ],
+     "steps": [
+      {
+       "title": "SiteLink VIF",
+       "text": "Enable SiteLink for the supported virtual interface at the first location.",
+       "nodes": [
+        "a",
+        "x"
+       ],
+       "edges": [
+        "a-x"
+       ]
+      },
+      {
+       "title": "Exchange prefixes",
+       "text": "Direct Connect distributes the authorized prefixes over its private network.",
+       "nodes": [
+        "g",
+        "x"
+       ],
+       "edges": [
+        "x-g"
+       ]
+      },
+      {
+       "title": "Route SiteLink traffic",
+       "text": "Routes connect the sites without requiring a VPC path in a Region.",
+       "nodes": [
+        "g",
+        "y"
+       ],
+       "edges": [
+        "g-y"
+       ]
+      },
+      {
+       "title": "Private site connection",
+       "text": "The destination router receives traffic from the first site.",
+       "nodes": [
+        "b",
+        "y"
+       ],
+       "edges": [
+        "y-b"
+       ]
+      }
+     ]
+    }
+   ],
+   "tables": [
+    {
+     "head": [
+      "Model",
+      "Shape",
+      "For"
+     ],
+     "rows": [
+      [
+       "Maximum",
+       "Separate connections on separate devices at two or more locations",
+       "Critical production"
+      ],
+      [
+       "High",
+       "One connection at each of two locations",
+       "Most production"
+      ],
+      [
+       "Development and Test",
+       "Two connections, separate devices, one location",
+       "Non-critical work"
+      ],
+      [
+       "Classic",
+       "Created without the toolkit; no resiliency",
+       "Existing single links"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "A resilient hybrid path",
+   "body": "Reference design: two Direct Connect locations for capacity, a VPN for the worst case, and one Transit Gateway so routing stays simple.",
+   "points": [
+    "On premises: two routers, two Direct Connect locations.",
+    "Transit VIFs: one per connection, into a DX gateway.",
+    "Transit Gateway: hub for VPCs in many accounts.",
+    "VPN backup: large tunnels to the same Transit Gateway.",
+    "BGP decides: DX is preferred; the VPN takes over on failure."
+   ]
+  },
+  {
+   "heading": "A resilient hybrid path: DX first, VPN as backup",
+   "steps": [
+    {
+     "title": "Two routers, two locations",
+     "text": "The data centre has two routers, each connected to a different Direct Connect location.",
+     "icon": "AWS-Direct-Connect",
+     "zone": "On premises"
+    },
+    {
+     "title": "Transit VIFs",
+     "text": "One transit VIF per connection, all into one Direct Connect gateway.",
+     "icon": "AWS-Direct-Connect",
+     "zone": "Direct Connect"
+    },
+    {
+     "title": "Transit Gateway hub",
+     "text": "The DX gateway attaches to a Transit Gateway, the hub for VPCs in many accounts.",
+     "icon": "AWS-Transit-Gateway",
+     "zone": "AWS"
+    },
+    {
+     "title": "VPN backup",
+     "text": "Site-to-Site VPN with large bandwidth tunnels (5 Gbps) to the same Transit Gateway.",
+     "icon": "AWS-Site-to-Site-VPN",
+     "zone": "AWS"
+    },
+    {
+     "title": "BGP decides",
+     "text": "DX is preferred for the same prefix; when DX fails, the VPN takes over automatically.",
+     "icon": "AWS-Transit-Gateway",
+     "zone": "AWS"
+    }
+   ]
+  },
+  {
+   "heading": "Worked scenario · Hybrid Connectivity and Data Synchronisation",
+   "body": "A new distribution centre must connect to its VPCs through an existing Transit Gateway within one week. In steady state the site will send about 3 Gbps of predictable traffic. Ordering Direct Connect at the nearest location takes about six weeks.",
+   "points": [
+    "**Answer:** Site-to-Site VPN to the Transit Gateway now, then deploy Direct Connect and keep the VPN as backup.",
+    "**Why:** The deadline is shorter than the DX lead time, so the VPN must come first. Predictable, sustained traffic fits DX in the long run, and the remaining VPN becomes the failover path. Waiting for DX misses the deadline by five weeks. A VPN to a virtual private gateway in each VPC ignores the existing Transit Gateway, and each VGW caps near 1.25 Gbps. Client VPN connects individual users, not a whole site's network."
+   ]
+  },
+  {
+   "heading": "VPC Flow Logs: what they record and where they go",
+   "body": "**VPC Flow Logs** capture metadata about IP traffic going to and from network interfaces. They can be turned on for a **VPC**, a **subnet** or a single **ENI**, and also cover interfaces owned by AWS-managed services such as ELB, RDS, ElastiCache, Redshift, WorkSpaces, NAT gateways and Transit Gateway. They help with troubleshooting connectivity, spotting unusual behaviour and feeding analytics.",
+   "table": {
+    "head": [
+     "Field",
+     "Meaning",
+     "What you use it for"
+    ],
+    "rows": [
+     [
+      "version, account-id, interface-id",
+      "Record format, owner, ENI",
+      "Find which interface saw the flow"
+     ],
+     [
+      "srcaddr, dstaddr",
+      "Source and destination IP",
+      "Identify a problematic or malicious address"
+     ],
+     [
+      "srcport, dstport",
+      "Ports",
+      "Identify the service being reached (22, 3389, 443...)"
+     ],
+     [
+      "protocol",
+      "IANA protocol number",
+      "TCP (6), UDP (17), ICMP (1)"
+     ],
+     [
+      "packets, bytes",
+      "Volume",
+      "Find heavy talkers and exfiltration"
+     ],
+     [
+      "start, end",
+      "Time window of the flow",
+      "Correlate with incidents"
+     ],
+     [
+      "action",
+      "ACCEPT or REJECT",
+      "Was it permitted by the security group and network ACL"
+     ],
+     [
+      "log-status",
+      "OK, NODATA or SKIPDATA",
+      "Check the logging itself"
+     ]
+    ]
+   },
+   "points": [
+    "Destinations: **Amazon S3**, **CloudWatch Logs** and **Amazon Data Firehose**.",
+    "Query S3 data with **Athena** (partition by date for cost), and CloudWatch Logs with **CloudWatch Logs Insights**.",
+    "Flow logs show metadata only, never payloads, and are not real time (aggregation interval of 1 or 10 minutes).",
+    "Some traffic is not logged: instance metadata requests, Amazon DNS server queries, DHCP, Windows license activation and the Time Sync service.",
+    "A flow log's settings cannot be changed after creation; create a new one for different fields.",
+    "Accepted and rejected flows by interface, subnet or VPC.",
+    "Custom fields such as **traffic-path, flow-direction and reject-reason**.",
+    "The **encryption-status** field, with Encryption Controls, shows whether a flow was encrypted.",
+    "**No packet contents**: flow logs never show payloads or URLs.",
+    "**Traffic Mirroring** copies packets when full inspection is needed."
+   ],
+   "exam": "Who talked to whom, on which port, and was it accepted or rejected: ==VPC Flow Logs==. Ad-hoc SQL on them: Athena. See also Lesson 14.2.\n\nFlow logs answer who talked to whom and whether it was allowed. They never answer what was said."
+  },
+  {
+   "heading": "Troubleshooting: security group or network ACL?",
+   "body": "Security groups are **stateful** (return traffic is allowed automatically). Network ACLs are **stateless** (each direction is evaluated on its own). That asymmetry lets the **action** field of a flow log point to the culprit.",
+   "table": {
+    "head": [
+     "What the flow log shows",
+     "Likely cause"
+    ],
+    "rows": [
+     [
+      "Inbound request: REJECT",
+      "Either the security group or the network ACL denied it"
+     ],
+     [
+      "Inbound ACCEPT, then outbound response REJECT",
+      "The network ACL (its outbound rules or ephemeral ports), because a security group would have let the reply out"
+     ],
+     [
+      "Outbound request: REJECT",
+      "Either the security group or the network ACL"
+     ],
+     [
+      "Outbound ACCEPT, then inbound response REJECT",
+      "The network ACL, since a security group would have let the reply in"
+     ]
+    ]
+   },
+   "points": [
+    "An ACCEPT only means the packet passed the security group and the network ACL; it does not prove the application answered.",
+    "**NAT gateway puzzle:** a flow log may show ACCEPT for unsolicited inbound traffic from public IPs toward a NAT gateway. The NAT gateway still drops it. ACCEPT only reflects the security group and network ACL at the interface. To confirm, filter in CloudWatch Logs Insights for the public source IP going to your VPC range and check you see it only at the NAT gateway's private IP and nowhere further in."
+   ],
+   "exam": "Request accepted but reply rejected: ==network ACL==. A rejected inbound request alone cannot tell you which of the two did it.\n\nBlock a specific address range now: network ACL deny. Allow by role or tier: security group reference.",
+   "arch": [
+    {
+     "title": "Diagnose rejected return traffic",
+     "slide": 716,
+     "caption": "Flow Logs reveal whether a stateless subnet ACL blocked a reply.",
+     "w": 13.91,
+     "h": 6.35,
+     "groups": [
+      {
+       "kind": "private",
+       "label": "Target subnet",
+       "x": 4.28,
+       "y": 1.08,
+       "w": 6.14,
+       "h": 3.06
+      },
+      {
+       "kind": "vpc",
+       "label": "VPC",
+       "x": 4.03,
+       "y": 0.43,
+       "w": 6.64,
+       "h": 3.9
+      }
+     ],
+     "nodes": [
+      {
+       "id": "c",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 1.16,
+       "y": 3.77
+      },
+      {
+       "id": "n",
+       "icon": "Res_Amazon-VPC_Network-Access-Control-List",
+       "label": "Network ACL",
+       "x": 4.96,
+       "y": 2.44
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 instance",
+       "x": 8.75,
+       "y": 3.53
+      },
+      {
+       "id": "l",
+       "icon": "Res_Amazon-VPC_Flow-Logs",
+       "label": "VPC Flow Logs",
+       "x": 12.54,
+       "y": 1.71
+      }
+     ],
+     "edges": [
+      {
+       "from": "c",
+       "to": "n",
+       "label": "Inbound request",
+       "n": "1",
+       "route": "hv"
+      },
+      {
+       "from": "n",
+       "to": "e",
+       "label": "Accept inbound",
+       "n": "2",
+       "route": "hv"
+      },
+      {
+       "from": "e",
+       "to": "n",
+       "label": "Return traffic",
+       "n": "3",
+       "route": "hv"
+      },
+      {
+       "from": "n",
+       "to": "l",
+       "dash": true,
+       "label": "Record decision",
+       "route": "vh"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Inbound request",
+       "text": "The inbound rule can allow the destination application port.",
+       "nodes": [
+        "c",
+        "n"
+       ],
+       "edges": [
+        "c-n"
+       ]
+      },
+      {
+       "title": "Accept inbound",
+       "text": "The inbound flow record shows the request passed the network ACL or security group.",
+       "nodes": [
+        "e",
+        "n"
+       ],
+       "edges": [
+        "n-e"
+       ]
+      },
+      {
+       "title": "Return traffic",
+       "text": "A network ACL must allow the outbound ephemeral port explicitly.",
+       "nodes": [
+        "e",
+        "n"
+       ],
+       "edges": [
+        "e-n"
+       ]
+      },
+      {
+       "title": "Record decision",
+       "text": "ACCEPT inbound paired with REJECT outbound points to the stateless return path.",
+       "nodes": [
+        "l",
+        "n"
+       ],
+       "edges": [
+        "n-l"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "NAT flow-log interpretation",
+     "slide": 717,
+     "caption": "An ACCEPT record at the NAT interface does not mean unsolicited traffic reached a workload.",
+     "w": 11.15,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "private",
+       "label": "Private subnet",
+       "x": 8.408,
+       "y": 1.48,
+       "w": 2.192,
+       "h": 1.91
+      },
+      {
+       "kind": "vpc",
+       "label": "VPC",
+       "x": 3.4,
+       "y": 0.97,
+       "w": 7.38,
+       "h": 2.99
+      }
+     ],
+     "nodes": [
+      {
+       "id": "x",
+       "icon": "Res_Internet",
+       "label": "Public source",
+       "x": 1.0,
+       "y": 3.04
+      },
+      {
+       "id": "g",
+       "icon": "Res_Amazon-VPC_NAT-Gateway",
+       "label": "NAT gateway",
+       "x": 3.75,
+       "y": 1.67
+      },
+      {
+       "id": "n",
+       "icon": "Res_Amazon-VPC_Flow-Logs",
+       "label": "VPC Flow Logs",
+       "x": 7.02,
+       "y": 2.52
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Private instance",
+       "x": 9.25,
+       "y": 1.95
+      }
+     ],
+     "edges": [
+      {
+       "from": "x",
+       "to": "g",
+       "label": "Inbound attempt",
+       "route": "hv"
+      },
+      {
+       "from": "g",
+       "to": "n",
+       "dash": true,
+       "label": "Record interface flow",
+       "route": "vh"
+      },
+      {
+       "from": "g",
+       "to": "e",
+       "dash": true,
+       "label": "No forwarded flow"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Inbound attempt",
+       "text": "A public address can send unsolicited traffic to a NAT path.",
+       "nodes": [
+        "g",
+        "x"
+       ],
+       "edges": [
+        "x-g"
+       ]
+      },
+      {
+       "title": "Record interface flow",
+       "text": "The flow log records network controls at the observed interface.",
+       "nodes": [
+        "g",
+        "n"
+       ],
+       "edges": [
+        "g-n"
+       ]
+      },
+      {
+       "title": "No forwarded flow",
+       "text": "NAT still rejects unsolicited inbound connections without translation state.",
+       "nodes": [
+        "e",
+        "g"
+       ],
+       "edges": [
+        "g-e"
+       ]
+      }
+     ]
+    }
+   ],
+   "tables": [
+    {
+     "head": [
+      "",
+      "Security group",
+      "Network ACL"
+     ],
+     "rows": [
+      [
+       "State",
+       "Stateful, allow only",
+       "Stateless, ordered"
+      ],
+      [
+       "Scope",
+       "Attached to an interface",
+       "Applies to a whole subnet"
+      ],
+      [
+       "Return traffic",
+       "Allowed automatically",
+       "Needs its own rule; ephemeral ports must be opened"
+      ],
+      [
+       "Rules",
+       "Can reference other security groups; no deny rules",
+       "Allow and deny, lowest number first"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "Network protection layers and AWS Network Firewall",
+   "body": "AWS offers layered controls: **network ACLs** (subnet, stateless), **security groups** (interface, stateful), **AWS WAF** (malicious web requests), **Shield and Shield Advanced** (DDoS) and **Firewall Manager** (apply them across accounts). When you need rich inspection of the whole VPC rather than of single interfaces, use **AWS Network Firewall**. See Lesson 14.2 for the comparison with Gateway Load Balancer.\n\nEach control sees only its own layer. Then route users across Regions to the endpoint that should answer, choosing between speed, location rules and failover.",
+   "table": {
+    "head": [
+     "Capability",
+     "Detail"
+    ],
+    "rows": [
+     [
+      "Scope",
+      "A managed, stateful firewall and intrusion prevention service for the VPC, layers 3 to 7"
+     ],
+     [
+      "Traffic it can inspect",
+      "VPC to VPC, outbound to the internet, inbound from the internet, and traffic to or from Direct Connect and Site-to-Site VPN"
+     ],
+     [
+      "Stateless rules",
+      "Evaluated first on packet headers; pass, drop or forward to the stateful engine"
+     ],
+     [
+      "Stateful rules",
+      "5-tuple (IP and port), protocol, **domain list** allow or deny (for example only *.mycorp.com or a software repository), Suricata-compatible rules with regular expressions"
+     ],
+     [
+      "Actions",
+      "Pass, drop, reject or alert on matches"
+     ],
+     [
+      "Scale",
+      "Thousands of rules, tens of thousands of IPs in a rule group; managed rule groups with threat intelligence are available"
+     ],
+     [
+      "Logging",
+      "Alert and flow logs to S3, CloudWatch Logs or Data Firehose"
+     ],
+     [
+      "Under the hood",
+      "Built on Gateway Load Balancer; a firewall endpoint is placed in a dedicated subnet in each AZ"
+     ],
+     [
+      "Central management",
+      "AWS Firewall Manager applies policies across accounts and VPCs"
+     ]
+    ]
+   },
+   "points": [
+    "Three traffic directions: **north-south egress** to the internet, **north-south** to a VPN or Direct Connect network, and **east-west** between VPCs.",
+    "Inbound from the internet is steered through the firewall using an ingress route table on the internet gateway.",
+    "Keep the inspection subnets in each AZ; **appliance mode** on the Transit Gateway attachment keeps both directions of a flow on one endpoint."
+   ],
+   "exam": "Filter by domain name, protocol or intrusion signatures for a whole VPC, centrally: ==AWS Network Firewall== with Firewall Manager. Security groups and network ACLs cannot filter by domain.\n\nSecurity groups cannot deny. A specific address range to block is a network ACL or firewall rule.\n\nA named third-party firewall or existing licences means GWLB. Least operational overhead means Network Firewall.",
+   "arch": [
+    {
+     "title": "Managed Network Firewall endpoint",
+     "slide": 719,
+     "caption": "VPC routes steer selected traffic through inspection endpoints before delivery.",
+     "w": 14.48,
+     "h": 6.61,
+     "groups": [
+      {
+       "kind": "private",
+       "label": "Protected subnet",
+       "x": 10.8,
+       "y": 1.78,
+       "w": 3.42,
+       "h": 2.44
+      },
+      {
+       "kind": "vpc",
+       "label": "Inspected VPC",
+       "x": 4.28,
+       "y": 0.43,
+       "w": 10.18,
+       "h": 3.98
+      }
+     ],
+     "nodes": [
+      {
+       "id": "i",
+       "icon": "Res_Internet",
+       "label": "Internet",
+       "x": 1.16,
+       "y": 2.52
+      },
+      {
+       "id": "a",
+       "icon": "Res_Amazon-VPC_Endpoints",
+       "label": "Firewall endpoint",
+       "x": 4.96,
+       "y": 1.37
+      },
+      {
+       "id": "f",
+       "icon": "AWS-Network-Firewall",
+       "label": "Network Firewall",
+       "x": 8.75,
+       "y": 3.18
+      },
+      {
+       "id": "s",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Protected workload",
+       "x": 12.54,
+       "y": 2.52
+      }
+     ],
+     "edges": [
+      {
+       "from": "i",
+       "to": "a",
+       "label": "Routed traffic",
+       "n": "1"
+      },
+      {
+       "from": "a",
+       "to": "f",
+       "both": true,
+       "label": "Apply policy",
+       "n": "2",
+       "route": "hv"
+      },
+      {
+       "from": "a",
+       "to": "s",
+       "label": "Allowed traffic"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Routed traffic",
+       "text": "Symmetric route tables direct the intended traffic through a firewall endpoint.",
+       "nodes": [
+        "a",
+        "i"
+       ],
+       "edges": [
+        "i-a"
+       ]
+      },
+      {
+       "title": "Apply policy",
+       "text": "Stateful and stateless rules inspect or filter the selected traffic.",
+       "nodes": [
+        "a",
+        "f"
+       ],
+       "edges": [
+        "a-f"
+       ]
+      },
+      {
+       "title": "Allowed traffic",
+       "text": "Accepted traffic continues to its destination.",
+       "nodes": [
+        "a",
+        "s"
+       ],
+       "edges": [
+        "a-s"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Centralized firewall inspection",
+     "slide": 721,
+     "caption": "A Transit Gateway steers east-west, hybrid and internet traffic through an inspection VPC.",
+     "w": 17.5,
+     "h": 10.46,
+     "groups": [
+      {
+       "kind": "vpc",
+       "label": "Inspection VPC",
+       "x": 6.62,
+       "y": 0.43,
+       "w": 1.95,
+       "h": 2.99
+      },
+      {
+       "kind": "vpc",
+       "label": "Egress VPC",
+       "x": 9.63,
+       "y": 1.03,
+       "w": 4.96,
+       "h": 3.1
+      },
+      {
+       "kind": "vpc",
+       "label": "VPC 2",
+       "x": 0.45,
+       "y": 3.46,
+       "w": 2.11,
+       "h": 2.67
+      }
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
+       "label": "Spoke VPC A",
+       "x": 1.08,
+       "y": 2.39
+      },
+      {
+       "id": "t",
+       "icon": "AWS-Transit-Gateway",
+       "label": "Transit Gateway",
+       "x": 5.38,
+       "y": 3.79
+      },
+      {
+       "id": "f",
+       "icon": "AWS-Network-Firewall",
+       "label": "Network Firewall",
+       "x": 7.15,
+       "y": 1.38
+      },
+      {
+       "id": "n",
+       "icon": "Res_Amazon-VPC_NAT-Gateway",
+       "label": "NAT gateway",
+       "x": 10.11,
+       "y": 2.46
+      },
+      {
+       "id": "g",
+       "icon": "Res_Amazon-VPC_Internet-Gateway",
+       "label": "Internet gateway",
+       "x": 12.48,
+       "y": 1.04
+      },
+      {
+       "id": "u",
+       "icon": "Res_Internet",
+       "label": "Internet",
+       "x": 16.13,
+       "y": 1.74
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-VPC_Virtual-private-cloud-VPC",
+       "label": "Spoke VPC B",
+       "x": 1.08,
+       "y": 6.36
+      },
+      {
+       "id": "v",
+       "icon": "Res_Amazon-VPC_VPN-Connection",
+       "label": "Site-to-Site VPN",
+       "x": 7.1,
+       "y": 7.42
+      },
+      {
+       "id": "d",
+       "icon": "Res_AWS-Direct-Connect_Gateway",
+       "label": "Direct Connect gateway",
+       "x": 10.11,
+       "y": 7.42
+      },
+      {
+       "id": "ref1",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "EC2 instances",
+       "x": 0.96,
+       "y": 4.31
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "t",
+       "both": true,
+       "label": "Spoke route",
+       "n": "1"
+      },
+      {
+       "from": "b",
+       "to": "t",
+       "label": "Spoke route",
+       "both": true
+      },
+      {
+       "from": "t",
+       "to": "f",
+       "both": true,
+       "label": "Inspect both ways",
+       "n": "2"
+      },
+      {
+       "from": "t",
+       "to": "n",
+       "both": true,
+       "label": "Internet egress"
+      },
+      {
+       "from": "n",
+       "to": "g",
+       "label": "Public route",
+       "route": "hv"
+      },
+      {
+       "from": "g",
+       "to": "u",
+       "label": "External destination",
+       "route": "hv"
+      },
+      {
+       "from": "t",
+       "to": "v",
+       "label": "VPN traffic",
+       "both": true,
+       "route": "vh"
+      },
+      {
+       "from": "t",
+       "to": "d",
+       "both": true,
+       "label": "Forward request"
+      },
+      {
+       "from": "t",
+       "to": "ref1",
+       "label": "Forward request"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Spoke route",
+       "text": "The workload routes external traffic to its Transit Gateway attachment.",
+       "nodes": [
+        "a",
+        "t",
+        "ref1"
+       ],
+       "edges": [
+        "a-t"
+       ]
+      },
+      {
+       "title": "Spoke route",
+       "text": "Other spokes use the same routing hub.",
+       "nodes": [
+        "b",
+        "t"
+       ],
+       "edges": [
+        "b-t"
+       ]
+      },
+      {
+       "title": "Inspect both ways",
+       "text": "The inspection attachment and appliance mode maintain the correct symmetric flow.",
+       "nodes": [
+        "f",
+        "t"
+       ],
+       "edges": [
+        "t-f"
+       ]
+      },
+      {
+       "title": "Internet egress",
+       "text": "After inspection, route internet traffic to the egress VPC.",
+       "nodes": [
+        "n",
+        "t"
+       ],
+       "edges": [
+        "t-n"
+       ]
+      },
+      {
+       "title": "Public route",
+       "text": "The NAT gateway sends translated traffic to the internet gateway.",
+       "nodes": [
+        "g",
+        "n"
+       ],
+       "edges": [
+        "n-g"
+       ]
+      },
+      {
+       "title": "External destination",
+       "text": "Public traffic leaves the VPC.",
+       "nodes": [
+        "g",
+        "u"
+       ],
+       "edges": [
+        "g-u"
+       ]
+      },
+      {
+       "title": "VPN traffic",
+       "text": "Hybrid VPN traffic can use the inspected path in both directions. Direct Connect can use the same routing and inspection policy. This stage also involves EC2 instances and Transit Gateway.",
+       "nodes": [
+        "d",
+        "t",
+        "v",
+        "ref1"
+       ],
+       "edges": [
+        "t-v",
+        "t-d",
+        "t-ref1"
+       ]
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.72,
+       "y": 9.45,
+       "w": 16.32,
+       "text": "Addresses 10.0.1.0/24, 10.0.2.0/24, 192.168.0.0/24, 192.168.1.0/26."
+      }
+     ]
+    }
+   ],
+   "tables": [
+    {
+     "head": [
+      "Control",
+      "Layer",
+      "Best at"
+     ],
+     "rows": [
+      [
+       "Security group",
+       "Instance, stateful",
+       "Allow rules, referencing other groups"
+      ],
+      [
+       "Network ACL",
+       "Subnet, stateless",
+       "Explicit deny of address ranges"
+      ],
+      [
+       "AWS Network Firewall",
+       "VPC traffic, stateful",
+       "IPS rules, domain filtering, managed"
+      ],
+      [
+       "Gateway Load Balancer",
+       "Transparent appliances",
+       "Third-party firewalls at scale"
+      ],
+      [
+       "AWS WAF",
+       "HTTP requests",
+       "Injection, bots, rate limits"
+      ],
+      [
+       "AWS Shield",
+       "Network and application",
+       "DDoS; Advanced adds a response team"
+      ]
+     ]
+    },
+    {
+     "head": [
+      "",
+      "AWS Network Firewall",
+      "Gateway Load Balancer"
+     ],
+     "rows": [
+      [
+       "In a word",
+       "Managed, AWS-native",
+       "Your vendor's appliances"
+      ],
+      [
+       "Features",
+       "Stateful and stateless rule groups; Suricata-compatible IPS rules; domain allow and deny lists; attaches directly to Transit Gateway",
+       "Third-party firewalls you already license; transparent, using GENEVE encapsulation; scales and health-checks appliances; GWLB endpoints steer traffic to it"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "Centralised inspection through a Transit Gateway",
+   "points": [
+    "**Spoke VPCs**: workloads route 0.0.0.0/0 to the Transit Gateway.",
+    "**Inspection**: Network Firewall, attached directly or in an inspection VPC.",
+    "**Appliance mode**: keeps both directions of a flow in one AZ.",
+    "**Egress VPC**: shared NAT gateways to the internet.",
+    "**Return**: same path back, same firewall endpoint."
+   ],
+   "exam": "One inspection point for many VPCs. Appliance mode stops return traffic landing on a different endpoint."
+  },
+  {
+   "heading": "Centralised or distributed inspection?",
+   "table": {
+    "head": [
+     "",
+     "Centralised",
+     "Distributed"
+    ],
+    "rows": [
+     [
+      "Model",
+      "One inspection point; one rule set, one team",
+      "A firewall in each VPC"
+     ],
+     [
+      "Cost",
+      "Shared NAT and firewall cost; but Transit Gateway processes every flow",
+      "More endpoints to pay for"
+     ],
+     [
+      "Risk",
+      "A shared dependency for all VPCs",
+      "Failure stays local; no hairpin through a hub; rules managed centrally with policies"
+     ]
+    ]
+   },
+   "exam": "Central control and shared egress favour centralised. Isolation of failure and no hub hop favour distributed."
+  },
+  {
+   "heading": "Two VPC-wide guardrails, both new",
+   "points": [
+    "**VPC Block Public Access** (Nov 2024): block internet traffic, both ways or ingress only.",
+    "It **supersedes route tables and security groups**; exclusions for chosen VPCs or subnets.",
+    "**VPC Encryption Controls** (Nov 2025): monitor, then enforce, encryption in transit.",
+    "Enforce mode blocks unencrypted resources; only **8 resource types** can be excluded.",
+    "**Network Firewall and GWLB are not supported** in a VPC in enforce mode."
+   ],
+   "exam": "Both can be deployed across an organisation with declarative policies. Both postdate older study material."
+  },
+  {
+   "heading": "AWS WAF and Shield",
+   "points": [
+    "WAF attaches to **CloudFront, ALB, API Gateway REST APIs, AppSync and Cognito**.",
+    "**Managed rule groups** for common exploits, SQL injection and known bad inputs.",
+    "**Rate-based rules** and **Bot Control** limit abusive clients.",
+    "**Shield Standard** is automatic and free for network-layer DDoS.",
+    "**Shield Advanced**: response team, cost protection, health-based detection."
+   ],
+   "exam": "Request-level attacks are WAF. Volumetric attacks are Shield. Cost protection for a DDoS bill is Shield Advanced."
+  },
+  {
+   "heading": "Centralised egress inspection through a Transit Gateway",
+   "steps": [
+    {
+     "title": "Spoke VPCs",
+     "text": "Workloads in the spoke VPCs route 0.0.0.0/0 to the Transit Gateway.",
+     "icon": "Amazon-Virtual-Private-Cloud",
+     "zone": "Spoke VPCs"
+    },
+    {
+     "title": "Inspection",
+     "text": "Network Firewall (attached directly to the TGW or in an inspection VPC) applies one rule set, for example a domain allow list.",
+     "icon": "AWS-Network-Firewall",
+     "zone": "Inspection"
+    },
+    {
+     "title": "Appliance mode",
+     "text": "Turn on appliance mode on the inspection attachment so both directions of a flow stay in one AZ.",
+     "icon": "AWS-Transit-Gateway",
+     "zone": "Inspection"
+    },
+    {
+     "title": "Egress VPC",
+     "text": "Inspected traffic leaves for the internet through shared NAT gateways in the egress VPC.",
+     "icon": "Amazon-Virtual-Private-Cloud",
+     "zone": "Egress"
+    },
+    {
+     "title": "Return path",
+     "text": "Return traffic takes the same path back, through the same firewall endpoint.",
+     "icon": "AWS-Network-Firewall",
+     "zone": "Inspection"
+    }
+   ]
+  },
+  {
+   "heading": "Worked scenario · Network Security and Global Traffic Routing",
+   "body": "A company has 50 VPCs attached to one Transit Gateway. Security requires that all outbound internet traffic is inspected and only allowed to an approved list of domains, under one rule set. The team wants the least operational overhead and no third-party appliances.",
+   "points": [
+    "**Answer:** AWS Network Firewall attached to the Transit Gateway with a domain allow list, plus a central egress VPC.",
+    "**Why:** Domain filtering on the traffic itself, one rule set, managed: that combination is Network Firewall in a central path. A NAT gateway per VPC with security groups cannot filter by domain (security groups match addresses) and means 50 rule sets. Squid proxies work but are a fleet you patch and scale yourself. DNS Firewall filters DNS lookups only, so traffic to a hard-coded IP bypasses it."
+   ]
+  },
+  {
+   "heading": "Hybrid Connectivity and Data Synchronisation · Hybrid data services",
+   "table": {
+    "head": [
+     "Service",
+     "What it does"
+    ],
+    "rows": [
+     [
+      "AWS DataSync",
+      "Scheduled, incremental copy with validation; agentless from other clouds"
+     ],
+     [
+      "S3 File Gateway",
+      "NFS or SMB share on premises, files stored as S3 objects, local cache"
+     ],
+     [
+      "Volume Gateway",
+      "iSCSI block volumes, backed up as EBS snapshots"
+     ],
+     [
+      "Tape Gateway",
+      "Virtual tape library for existing backup software"
+     ],
+     [
+      "AWS Transfer Family",
+      "Managed SFTP, FTPS, FTP and AS2 endpoints on S3 or EFS"
+     ],
+     [
+      "FSx File Gateway",
+      "Closed to new customers since October 2024"
+     ]
+    ]
+   },
+   "exam": "DataSync moves data on a schedule. Gateways give on-premises applications a local protocol that lands in AWS."
+  },
+  {
+   "heading": "DataSync or S3 File Gateway?",
+   "table": {
+    "head": [
+     "",
+     "DataSync",
+     "S3 File Gateway"
+    ],
+    "rows": [
+     [
+      "Model",
+      "Copy on a schedule (batch)",
+      "Applications write to S3 (continuous)"
+     ],
+     [
+      "File system",
+      "Existing file system stays as it is",
+      "Applications keep an NFS or SMB share"
+     ],
+     [
+      "Highlights",
+      "Data needed in AWS hourly or daily; integrity validation and throttling; also AWS to AWS and cloud to AWS",
+      "Each file becomes an S3 object; local cache for fast recent reads"
+     ]
+    ]
+   },
+   "exam": "Applications must keep writing to a share, and files must land in S3 continuously: File Gateway."
+  },
+  {
+   "heading": "Integrating legacy systems",
+   "body": "Skill 1.3.3 says data transformations. The legacy side does not change; the integration layer translates.",
+   "points": [
+    "**Amazon MQ** runs ActiveMQ or RabbitMQ: JMS, AMQP, STOMP and MQTT apps move unchanged.",
+    "**API Gateway REST mapping templates** reshape requests and responses, such as XML to JSON.",
+    "**Lambda** as an adapter between a legacy interface and a modern one.",
+    "**EventBridge Pipes** filter, enrich and transform between a source and a target.",
+    "**Transfer Family AS2** for business-to-business file exchange."
+   ]
+  },
+  {
+   "heading": "Amazon MQ or SQS and SNS?",
+   "table": {
+    "head": [
+     "",
+     "Amazon MQ",
+     "SQS and SNS"
+    ],
+    "rows": [
+     [
+      "In a word",
+      "Existing broker protocols",
+      "Cloud-native messaging"
+     ],
+     [
+      "Protocols/APIs",
+      "JMS, AMQP, STOMP, MQTT or OpenWire",
+      "AWS SDK and HTTPS APIs"
+     ],
+     [
+      "When",
+      "Messaging code cannot change; lift and shift of ActiveMQ or RabbitMQ",
+      "New or rewritten applications"
+     ],
+     [
+      "Operations",
+      "Broker instances you size",
+      "Virtually unlimited scale; nothing to size or patch"
+     ]
+    ]
+   },
+   "exam": "Cannot change the messaging code means Amazon MQ. New code or a rewrite means SQS and SNS."
+  },
+  {
+   "heading": "Reading the scenario: hybrid connectivity and data",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Connectivity needed this week",
+      "Site-to-Site VPN now, Direct Connect later"
+     ],
+     [
+      "Survive losing a location and a device",
+      "Maximum resiliency"
+     ],
+     [
+      "VPN backup must carry several Gbps",
+      "Transit Gateway with large tunnels"
+     ],
+     [
+      "Line-rate encryption over 100 Gbps DX",
+      "MACsec"
+     ],
+     [
+      "Apps keep writing to a share; files in S3",
+      "S3 File Gateway"
+     ],
+     [
+      "JMS application, code cannot change",
+      "Amazon MQ"
+     ]
+    ]
+   },
+   "exam": "Stale facts: VPN tunnels are no longer capped at 1.25 Gbps (large tunnels reach 5 Gbps), and FSx File Gateway is closed to new customers."
+  },
+  {
+   "heading": "Network Security and Global Traffic Routing · Route 53 routing policies",
+   "table": {
+    "head": [
+     "Policy",
+     "Decides by",
+     "Use it for"
+    ],
+    "rows": [
+     [
+      "Latency",
+      "Lowest measured latency",
+      "Fastest Region for each user"
+     ],
+     [
+      "Geolocation",
+      "Where the user is",
+      "Data residency, language, licensing"
+     ],
+     [
+      "Geoproximity",
+      "Distance, with a bias",
+      "Shifting load between Regions"
+     ],
+     [
+      "Failover",
+      "Health of the primary",
+      "Active-passive recovery"
+     ],
+     [
+      "Weighted",
+      "Proportions you set",
+      "Gradual migration, canaries"
+     ],
+     [
+      "IP-based",
+      "The client's network range",
+      "Routing known ISPs or offices"
+     ]
+    ]
+   },
+   "exam": "Compliance means geolocation. Speed means latency. Geolocation needs a default record for unmatched users."
+  },
+  {
+   "heading": "Global Accelerator or CloudFront?",
+   "table": {
+    "head": [
+     "",
+     "Global Accelerator",
+     "CloudFront"
+    ],
+    "rows": [
+     [
+      "Layer",
+      "Network-level",
+      "HTTP-level"
+     ],
+     [
+      "Addresses",
+      "Two static anycast IP addresses",
+      "Addresses change; use DNS names"
+     ],
+     [
+      "Protocols",
+      "TCP and UDP, any protocol",
+      "HTTP and HTTPS only"
+     ],
+     [
+      "Failover / caching",
+      "Regional failover in seconds, no DNS caching; no caching of content",
+      "Caches content at the edge; edge functions and WAF"
+     ]
+    ]
+   },
+   "exam": "Static IPs, UDP or failover that ignores DNS caching means Global Accelerator. Cacheable web content means CloudFront."
+  },
+  {
+   "heading": "Reading the scenario: network security and global routing",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Block this address range now",
+      "Network ACL deny rule"
+     ],
+     [
+      "Existing third-party firewall licences",
+      "Gateway Load Balancer"
+     ],
+     [
+      "No VPC may ever accept internet traffic",
+      "VPC Block Public Access"
+     ],
+     [
+      "Prove traffic in the VPC is encrypted",
+      "VPC Encryption Controls, monitor first"
+     ],
+     [
+      "Static IPs, UDP, fast Regional failover",
+      "Global Accelerator"
+     ],
+     [
+      "Users must be served in their own country",
+      "Route 53 geolocation"
+     ]
+    ]
+   },
+   "exam": "Name the layer, then the control. Name the routing goal, then the policy."
+  },
+  {
+   "heading": "Additional services",
+   "services": [
+    "Amazon-MQ",
+    "AWS-Transfer-Family",
+    "Amazon-EventBridge",
+    "Elastic-Load-Balancing",
+    "AWS-WAF",
+    "AWS-Shield",
+    "Amazon-Route-53",
+    "AWS-Global-Accelerator",
+    "Amazon-CloudFront"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,2803 @@
+{
+ "id": "1301",
+ "chapter": 13,
+ "num": "13.1",
+ "c03": false,
+ "from": [
+  "73",
+  "37",
+  "38"
+ ],
+ "title": "DR strategies, FIS, DRS, AWS Backup",
+ "domain": 4,
+ "task": "4.2, 4.3",
+ "titleVi": "",
+ "core": "Disaster recovery is a trade: the less data you can lose (RPO) and the less time you can be down (RTO), the more standing infrastructure you pay for. Pick the cheapest of four strategies that meets both numbers, replicate data continuously where RPO is tight, and keep immutable, copied backups for the day everything else fails. Match the strategy to the RTO, RPO and budget, replicate continuously where minutes matter, and fail over without depending on the Region that failed. A recovery plan nobody has tested is a hypothesis.",
+ "services": [
+  "AWS-Backup",
+  "AWS-Elastic-Disaster-Recovery",
+  "AWS-Fault-Injection-Service",
+  "Amazon-Route-53",
+  "Amazon-Aurora",
+  "AWS-Application-Migration-Service",
+  "Amazon-Simple-Storage-Service",
+  "AWS-Key-Management-Service",
+  "Amazon-Application-Recovery-Controller",
+  "AWS-Global-Accelerator"
+ ],
+ "flow": {
+  "title": "A warm standby failover, start to finish",
+  "steps": [
+   {
+    "title": "Replicate",
+    "text": "Data replicates continuously from the primary database to a replica in the recovery Region.",
+    "icon": "Amazon-Aurora",
+    "zone": "Region A to B"
+   },
+   {
+    "title": "Detect",
+    "text": "Route 53 health checks and CloudWatch alarms notice that the primary stack is unhealthy.",
+    "icon": "Amazon-Route-53",
+    "zone": "Global"
+   },
+   {
+    "title": "Promote",
+    "text": "The replica is promoted to a writable primary; the minimum-size stack is already running.",
+    "icon": "Amazon-RDS",
+    "zone": "Region B"
+   },
+   {
+    "title": "Scale out",
+    "text": "The Auto Scaling group grows from minimum to production capacity.",
+    "icon": "Amazon-EC2-Auto-Scaling",
+    "zone": "Region B"
+   },
+   {
+    "title": "Shift traffic",
+    "text": "The failover record sends users to Region B; backups continue in the new Region.",
+    "icon": "Amazon-Route-53",
+    "zone": "Global"
+   },
+   {
+    "title": "Fail back",
+    "text": "After repair, replicate in reverse, test, and move traffic home.",
+    "icon": "AWS-Elastic-Disaster-Recovery",
+    "zone": "Region A"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A retailer runs an order system on EC2 and an RDS database in one Region. After a near miss the board sets an RTO of 30 minutes and an RPO of about a minute, and asks for the lowest cost that meets it. Backups are currently nightly snapshots in the same account. The database must not be lost if the Region fails, and ransomware has been discussed as a risk.",
+  "answer": "Pilot light in a second Region: an RDS cross-Region read replica running, AMIs and an Auto Scaling group at zero, Route 53 failover, plus AWS Backup with a cross-Region, cross-account copy into a Vault Lock compliance vault.",
+  "why": "A one-minute RPO needs continuous replication, so nightly snapshots fail; a 30-minute RTO allows launching compute, so warm standby or multi-site would cost more than needed. The copy rule and compliance lock cover ransomware and Region loss, which replication alone does not: a replica faithfully copies deleted or encrypted data."
+ },
+ "traps": [
+  "Pilot light cannot serve any request until servers are launched; warm standby can serve immediately at reduced capacity. If the stem needs immediate (even reduced) service, it is warm standby.",
+  "Replication is not backup: a replica copies corruption, deletions and ransomware instantly. Point-in-time backups and immutable copies are still needed.",
+  "MGN migrates and finishes; DRS keeps replicating and supports failback. Do not pick MGN for DR, or DRS for a one-time move.",
+  "In AWS Backup, a recovery point moved to cold storage must stay there at least 90 days, so retention must be 90 days longer than the transition, and cold storage is only for some resource types.",
+  "Vault Lock governance mode can be removed by a privileged user; only compliance mode after the grace time is truly immutable. Cross-account copies need a customer managed KMS key, not an AWS managed one.",
+  "Do not pick the strongest strategy by default: with an RTO of 8 hours and an RPO of 24 hours, backup and restore is correct and warm standby or active/active only adds cost.",
+  "Pilot light has the data ready but must launch compute; 'answer immediately, even at reduced capacity' means warm standby.",
+  "Lowering the DNS TTL does not help when you must edit records while the API control plane is failing, and clients that cache for hours or allow-list IPs need Global Accelerator.",
+  "Lambda, Step Functions or console runbooks that depend on the failed Region or control plane are wrong; failover must run from the healthy side (ARC).",
+  "Aurora switchover loses no data but needs both Regions healthy; when the Region has failed you must fail over and accept some data loss.",
+  "Resilience Hub assesses and analyses; to actually inject faults you need FIS (Resilience Hub only recommends FIS tests).",
+  "The steady-state hypothesis must use metrics customers see (success rate, latency), not CPU, instance count or 'no log errors'.",
+  "The stop condition is a CloudWatch alarm; chaos in production without a stop condition is unsafe.",
+  "Replica lag measures RPO, not RTO; recovery time runs from fault injection until customers are served again, not until servers start.",
+  "Recovery tooling (cron, Step Functions, Lambda) placed in the primary Region fails together with that Region; runbooks must run from the recovery Region."
+ ],
+ "flashcards": [
+  {
+   "q": "RPO or RTO: how much data can be lost?",
+   "a": "RPO. RTO is how long the service may be down."
+  },
+  {
+   "q": "Name the four DR strategies from slowest to fastest recovery.",
+   "a": "Backup and restore, pilot light, warm standby, multi-site (hot site)."
+  },
+  {
+   "q": "What is running in a pilot light?",
+   "a": "The critical core, usually the replicating database; app servers are defined but off."
+  },
+  {
+   "q": "How does warm standby differ from pilot light?",
+   "a": "A complete stack runs at minimum size and can serve traffic at once; pilot light must launch servers first."
+  },
+  {
+   "q": "Which strategy has the lowest RTO and the highest cost?",
+   "a": "Multi-site (hot site) active-active, with full production scale in more than one place."
+  },
+  {
+   "q": "Which AWS database feature suits an all-AWS multi-Region active design?",
+   "a": "Aurora Global Database: a primary Region plus secondary Regions with low replication lag."
+  },
+  {
+   "q": "What backs up a Direct Connect link for DR?",
+   "a": "A Site-to-Site VPN as the fallback path."
+  },
+  {
+   "q": "What is AWS Fault Injection Service for?",
+   "a": "Chaos engineering: controlled faults on EC2, ECS, EKS, RDS and more, with CloudWatch alarm stop conditions."
+  },
+  {
+   "q": "What does FIS use to stop an experiment automatically?",
+   "a": "Stop conditions based on CloudWatch alarms."
+  },
+  {
+   "q": "What is Elastic Disaster Recovery (DRS)?",
+   "a": "Continuous block-level replication of servers to a cheap AWS staging area; launch recovery instances in minutes and fail back later. Formerly CloudEndure Disaster Recovery."
+  },
+  {
+   "q": "DRS or MGN?",
+   "a": "DRS for ongoing DR with failback; MGN (AWS Transform MGN) for one-time rehost migration."
+  },
+  {
+   "q": "Which discovery method maps dependencies between servers?",
+   "a": "The agent-based Application Discovery Agent (processes and network connections); agentless reads VM inventory and performance."
+  },
+  {
+   "q": "Which fields do you set in a Backup plan rule?",
+   "a": "Frequency, backup window, cold-storage transition, retention, copy rules, and resource assignment by tag or ID."
+  },
+  {
+   "q": "What constraint links cold storage and retention in AWS Backup?",
+   "a": "A recovery point must stay in cold storage at least 90 days, so retention is at least 90 days after the transition."
+  },
+  {
+   "q": "What do you need for an AWS Backup cross-account copy?",
+   "a": "A destination vault access policy that allows the copy, Organizations support, and a customer managed KMS key the destination can use."
+  },
+  {
+   "q": "What is the compliance-mode grace time in Vault Lock?",
+   "a": "At least 72 hours (3 days); afterwards the lock is immutable, even for root."
+  },
+  {
+   "q": "Which Backup feature stops retention being shortened or backups deleted?",
+   "a": "Backup Vault Lock (WORM) with minimum and maximum retention."
+  },
+  {
+   "q": "What are the four DR strategies in order of rising cost?",
+   "a": "Backup and restore, pilot light, warm standby, multi-site active/active."
+  },
+  {
+   "q": "Typical RTO and RPO of warm standby?",
+   "a": "RTO minutes, RPO seconds; medium cost."
+  },
+  {
+   "q": "How does pilot light differ from warm standby?",
+   "a": "Pilot light: data live, compute off or minimal, launched on failover. Warm standby: full stack running small, takes traffic at once, scaled up on failover."
+  },
+  {
+   "q": "Servers (on-premises, other cloud, Region) needing an RPO of seconds, RTO of minutes, low standby cost and failback?",
+   "a": "AWS Elastic Disaster Recovery."
+  },
+  {
+   "q": "Cross-Region replication mechanism for Aurora, DynamoDB, S3, EBS/servers and backups?",
+   "a": "Aurora Global Database; DynamoDB global tables; S3 Cross-Region Replication (optional RTC); Elastic Disaster Recovery; AWS Backup cross-Region copy."
+  },
+  {
+   "q": "How do Aurora switchover and failover differ?",
+   "a": "Switchover loses no data but needs both Regions healthy; failover is for a failed primary Region and accepts some data loss."
+  },
+  {
+   "q": "Clients allow-list IPs or cache DNS too long, and failover must take under a minute?",
+   "a": "AWS Global Accelerator: two static anycast IPs, endpoint groups per Region, shifts in seconds, no DNS dependency."
+  },
+  {
+   "q": "Need a reliable manual traffic switch that does not depend on the control plane during an incident?",
+   "a": "ARC routing controls attached to Route 53 health checks on failover records."
+  },
+  {
+   "q": "When do you use an ARC Region switch plan?",
+   "a": "Multi-step, multi-team failover with approvals and audit evidence; it runs from the Region being activated and reports RTO."
+  },
+  {
+   "q": "What do ARC readiness checks and zonal shift do?",
+   "a": "Readiness checks confirm the standby has matching capacity; zonal shift/autoshift moves traffic away from an impaired AZ."
+  },
+  {
+   "q": "What is AWS Resilience Hub used for?",
+   "a": "Assessing applications against a resilience policy (SLO, RTO, RPO): dependency discovery, AI-agent failure mode assessment, recommended fixes and recommended FIS tests."
+  },
+  {
+   "q": "Where does Resilience Hub find hidden dependencies?",
+   "a": "In VPC DNS query logs."
+  },
+  {
+   "q": "Repeatable recovery procedure with approvals and an audit log?",
+   "a": "A Systems Manager Automation runbook, run from the recovery Region."
+  },
+  {
+   "q": "What are the five steps of a chaos experiment?",
+   "a": "Steady state, Hypothesis, Inject, Observe, Learn."
+  },
+  {
+   "q": "What should the steady state measure?",
+   "a": "Customer-visible metrics such as success rate and p99 latency, not CPU or instance counts."
+  },
+  {
+   "q": "What does an FIS experiment template contain?",
+   "a": "Actions, targets (tag/ID/filter, percentage), duration, IAM role and stop conditions."
+  },
+  {
+   "q": "What is in the FIS scenario library?",
+   "a": "Ready-made AZ power interruption, cross-AZ, cross-Region, EKS and EBS scenarios, among others."
+  },
+  {
+   "q": "How do you measure recovery time?",
+   "a": "From fault injection until customers are served again, using Route 53 health check history, CloudWatch alarms, canaries and Region switch reports."
+  },
+  {
+   "q": "Run one fault across several accounts while owners keep control of targets?",
+   "a": "An FIS multi-account experiment from an orchestrator account, with target account configurations and roles scoped by each account."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "An online ticketing company needs to restore order processing within 30 minutes of a Region failure and can lose at most one minute of data. Cost must be minimised. The application runs on EC2 behind an Application Load Balancer with an RDS database. Which design should a solutions architect recommend?",
+   "options": [
+    "Copy nightly RDS snapshots and AMIs to the second Region and restore after a failure",
+    "Run a cross-Region RDS read replica; keep AMIs and an Auto Scaling group at zero capacity in the second Region; fail over with Route 53",
+    "Run the full production stack in both Regions with active-active Route 53 latency routing",
+    "Use AWS Application Migration Service to replicate the web servers"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A one-minute RPO needs continuous replication, and 30 minutes leaves time to launch compute: pilot light. Nightly snapshots have an RPO of up to a day. Active-active costs far more than needed. Application Migration Service is a migration tool and does not provide failback or standing DR."
+  },
+  {
+   "q": "A company has 80 physical and virtual servers in its data centre, including Windows servers running SQL Server. Management wants an RPO of seconds and an RTO of under an hour, low standby cost, regular tests that do not disturb production, and the ability to move workloads back after repair. What should be used?",
+   "options": [
+    "AWS Backup scheduled hourly",
+    "AWS Application Migration Service with periodic cutovers",
+    "AWS Elastic Disaster Recovery with recovery drills and failback",
+    "A full active-active copy running on EC2"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "DRS gives continuous block-level replication into a low-cost staging area, drill launches that do not interrupt replication, and failback. Hourly backups have an RPO of an hour. MGN is for one-time migration and does not fail back. Active-active costs too much for a low standby budget."
+  },
+  {
+   "q": "A financial firm must keep AWS Backup recovery points for seven years so that no user, including the root user, can delete them or shorten the retention period. What should be configured?",
+   "options": [
+    "An IAM policy denying backup:DeleteRecoveryPoint attached to all admins",
+    "AWS Backup Vault Lock in compliance mode with a minimum retention of seven years",
+    "AWS Backup Vault Lock in governance mode",
+    "S3 versioning on the backup account"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Only compliance mode, after the grace time of at least 72 hours, is immutable even for root. Governance mode can be changed by sufficiently privileged users. An IAM deny can be removed by an administrator. S3 versioning is unrelated to Backup vaults."
+  },
+  {
+   "q": "Which TWO actions are required so that AWS Backup can copy encrypted recovery points from a workload account into a vault in a separate backup account? (Select TWO.)",
+   "options": [
+    "Allow the source account to copy into the destination vault with the vault access policy",
+    "Create a VPC peering connection between the two accounts",
+    "Encrypt the recovery points with a customer managed KMS key that the destination account can use",
+    "Enable AWS Backup Vault Lock in governance mode on the source vault",
+    "Deploy an AWS Application Migration Service replication server in the backup account"
+   ],
+   "answer": [
+    0,
+    2
+   ],
+   "explain": "Cross-account copies need the destination vault policy to permit the copy and a shareable customer managed KMS key. Peering is unrelated to the Backup service. Vault Lock is optional and does not enable copying. MGN has no role."
+  },
+  {
+   "q": "An operations team wants to test whether its Auto Scaling web tier tolerates losing 30 percent of its instances in business hours. The test must stop immediately if the error rate alarm fires, and it must be repeatable. What should be used?",
+   "options": [
+    "A script that terminates instances at random",
+    "AWS Fault Injection Service with an experiment template that targets 30 percent of tagged instances and a CloudWatch alarm as a stop condition",
+    "An AWS Backup restore test",
+    "Route 53 health checks configured to fail"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "FIS provides repeatable experiments with percentage targeting and automatic stop conditions based on CloudWatch alarms. A random script has no controlled stop. A backup restore tests backups, not instance loss. Health checks only report state."
+  },
+  {
+   "q": "A backup plan rule is configured to transition recovery points to cold storage after 30 days and to delete them after 60 days. The rule is rejected. What is the correct fix?",
+   "options": [
+    "Move the transition to 60 days and the retention to 30 days",
+    "Set retention to at least 120 days, because cold storage requires 90 days after the transition",
+    "Remove the backup window",
+    "Switch the vault to compliance mode"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Recovery points must stay in cold storage for at least 90 days, so retention must be at least the transition period plus 90 days. Swapping the values makes retention shorter than the transition. The backup window and Vault Lock mode do not affect lifecycle validation."
+  },
+  {
+   "q": "A company must protect 150 on-premises Windows and Linux servers. It needs an RPO of seconds and an RTO under 1 hour in AWS, the lowest recovery-site cost until it is needed, and the ability to return to its data centre afterwards. What should the solutions architect recommend?",
+   "options": [
+    "Nightly AWS Backup of the servers to S3",
+    "AWS Transform MGN replication, with test launches as needed",
+    "A full active/active copy of every server in AWS",
+    "AWS Elastic Disaster Recovery with continuous replication, recovery plans and failback"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Elastic Disaster Recovery gives an RPO of seconds, low standby cost (small staging area) and failback. Nightly backup has an RPO of a day; MGN is a migration tool with no failback to the data centre; active/active meets the numbers but at the highest cost."
+  },
+  {
+   "q": "A booking service on ECS and Aurora PostgreSQL must keep answering requests within five minutes of a Region failure, even at reduced capacity, and lose at most one second of data. Cost matters, but availability matters more. Which design should be chosen?",
+   "options": [
+    "Backup and restore with cross-Region snapshot copies",
+    "Warm standby: Aurora Global Database plus a small running ECS service in the second Region, scaled up on failover",
+    "Pilot light: Aurora Global Database, with no ECS tasks in the second Region",
+    "A single Region across three Availability Zones"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Warm standby answers immediately at small scale and Global Database gives an RPO of seconds. Backup and restore takes hours; pilot light must launch compute first; a single Region does not survive a Region failure."
+  },
+  {
+   "q": "During a past Region incident, engineers struggled to edit DNS records because the API calls they depended on were slow and failing. The company wants a highly reliable, manually triggered way to move traffic between its two Regions. What should be implemented?",
+   "options": [
+    "A Lambda function that rewrites the Route 53 records",
+    "A runbook to edit DNS records in the console",
+    "ARC routing controls attached to Route 53 health checks on failover records",
+    "Lower the DNS TTL to five seconds"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "ARC routing controls flip health checks through a highly available data plane, with no dependency on record-editing APIs. Lambda and the console still call the failing APIs; a lower TTL speeds propagation but someone still has to change the record."
+  },
+  {
+   "q": "A partner API is called by customs systems that allow-list destination IP addresses and cannot change them quickly; some of them also cache DNS for hours. The API runs in two Regions and must fail over in under a minute. What should be used?",
+   "options": [
+    "Route 53 latency-based routing",
+    "AWS Global Accelerator with an endpoint group in each Region",
+    "Route 53 failover routing with a 60-second TTL",
+    "A CloudFront distribution with two origins"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Global Accelerator provides fixed anycast IPs to allow-list and shifts endpoints in seconds without DNS. The Route 53 options depend on DNS, which caching clients ignore; CloudFront edge IPs change and are not suited to allow-listing."
+  },
+  {
+   "q": "Failing a platform over to its second Region takes 40 manual steps across six teams: scaling EKS and ECS, Aurora switchover, changing routing and waiting for a director's approval. Auditors want evidence of each run, including the recovery time achieved. What should be implemented?",
+   "options": [
+    "An ARC Region switch plan with execution blocks for scaling, Aurora switchover, routing and a manual approval step",
+    "A Step Functions workflow running in the primary Region",
+    "A shared wiki runbook updated after each test",
+    "A spreadsheet tracking each team's steps"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "A Region switch plan orchestrates the blocks, includes an approval step, runs from the Region being activated and reports the RTO. Step Functions in the primary Region depends on the failed Region; a wiki and a spreadsheet are still 40 manual steps with no evidence."
+  },
+  {
+   "q": "A company's 40 critical applications across 25 accounts each have a stated RTO and RPO, but nobody knows which can actually meet them. The team wants continuous assessment against the objectives, with specific gaps and fixes, managed from one account. What should the solutions architect recommend?",
+   "options": [
+    "A one-off Well-Architected review of each application",
+    "AWS Config rules checking Multi-AZ settings",
+    "AWS Resilience Hub with resilience policies, failure mode assessments and an Organizations delegated administrator",
+    "A spreadsheet in which owners self-certify"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Resilience Hub ties a policy to each RTO and RPO, assesses continuously, shows gaps and fixes, and can be managed centrally. A one-off review is not continuous; Config rules check settings, not whether objectives can be met; self-certification is opinion."
+  },
+  {
+   "q": "A tracking service is designed to survive the loss of an Availability Zone but has never been tested. The team wants to test it in production during business hours, and the test must stop immediately if the order success rate falls below 99.5%. What should be implemented?",
+   "options": [
+    "Manually stop the instances in one AZ and watch dashboards",
+    "Delete the subnets in one AZ",
+    "Run a Resilience Hub assessment instead of a test",
+    "An FIS experiment from the AZ power interruption scenario, with a stop condition on a CloudWatch order success rate alarm"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "The FIS scenario simulates realistic AZ-loss symptoms and the stop condition halts it automatically when the alarm breaches. Manual stopping is a partial simulation with no automatic stop; deleting subnets is destructive and irreversible; an assessment is analysis, not a test."
+  },
+  {
+   "q": "A team is writing the steady-state hypothesis for its first chaos experiment on the booking service. The hypothesis must show whether customers are affected. Which steady state should it use?",
+   "options": [
+    "Average CPU utilisation stays below 70%",
+    "The number of running instances stays constant",
+    "Booking success rate stays above 99.9% and p99 latency below 400 ms",
+    "No errors appear in the application logs"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Steady state is what customers experience, measured continuously. CPU is an internal metric, instance count is expected to change when a fault is injected, and any real failure produces some log errors, so that is too brittle."
+  },
+  {
+   "q": "The DR procedure for a claims system has 14 manual steps, including restoring an RDS snapshot, updating a Parameter Store value and restarting ECS services. Steps are often missed under pressure. The company wants the steps to run identically every time, with a record of each run. What should be implemented?",
+   "options": [
+    "A more detailed wiki page with screenshots",
+    "A cron job on a server in the primary Region",
+    "A Systems Manager Automation runbook encoding the steps, run from the recovery Region",
+    "Assign one engineer to own the procedure"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "An Automation runbook runs the same steps every time, is logged, can include approvals and is independent of the failed Region. A wiki is still manual; a cron job in the primary Region lives in the failed Region; one owner is a single point of failure in people."
+  },
+  {
+   "q": "Auditors want quarterly evidence of how long the platform takes to recover when the primary Region loses connectivity to the secondary, measured from the moment of failure. The test should exercise the real failover path, including DNS. What should be designed?",
+   "options": [
+    "Read the Aurora replica lag metric",
+    "Ask teams to estimate recovery time in a tabletop exercise",
+    "Restore last night's backup in a test account and time it",
+    "Run the FIS cross-Region connectivity scenario and measure from injection to recovery using Route 53 health check history and canary alarms"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "This injects a real fault, goes through the real failover path and timestamps the moment customers are served again. Replica lag only indicates RPO, a tabletop is an estimate rather than a measurement, and a backup restore tests a different path from the live failover."
+  }
+ ],
+ "sections": [
+  {
+   "heading": "What a disaster is, and what RPO and RTO measure",
+   "body": "A **disaster** is any event that damages business continuity or finances: a failed data centre, a bad deployment, a Region-wide outage, ransomware. **Disaster recovery (DR)** is the preparation for, and the recovery from, that event. Two numbers drive every design, and they measure different things.",
+   "points": [
+    "**RPO (Recovery Point Objective)**: how much **data** you can afford to lose, measured backwards from the disaster to the last good copy.",
+    "**RTO (Recovery Time Objective)**: how long the service may stay **down**, measured forwards from the disaster to full recovery.",
+    "A nightly backup means an RPO of up to 24 hours. Continuous replication gives an RPO of seconds.",
+    "The two are independent: a design can have a tiny RPO and a long RTO (data safe, but slow to rebuild).",
+    "DR can run **on-premises to on-premises** (traditional, very expensive), **on-premises to AWS** (hybrid recovery) or **Region A to Region B** inside AWS."
+   ],
+   "diagram": {
+    "caption": "RPO looks back at lost data; RTO looks forward at downtime.",
+    "nodes": [
+     {
+      "label": "Last good copy",
+      "sub": "backup or replica",
+      "edge": "RPO"
+     },
+     {
+      "label": "Disaster",
+      "sub": "service stops",
+      "edge": "RTO"
+     },
+     {
+      "label": "Service restored",
+      "sub": "users served again"
+     }
+    ]
+   },
+   "exam": "A number of hours or minutes of data loss is RPO. A number of hours or minutes of downtime is RTO. Read which one the stem gives."
+  },
+  {
+   "heading": "The four strategies, from cheapest to fastest",
+   "body": "As you move down the table, more of the environment is already running in the recovery site, so recovery is faster and the standing cost is higher. Choose the **first row that meets the RTO and RPO**.",
+   "table": {
+    "head": [
+     "Strategy",
+     "What is running in the recovery site",
+     "Typical RTO",
+     "Typical RPO",
+     "Cost"
+    ],
+    "rows": [
+     [
+      "Backup and restore",
+      "Nothing; backups, snapshots and AMIs are stored",
+      "Hours (up to a day)",
+      "Hours (time since last backup)",
+      "Lowest"
+     ],
+     [
+      "Pilot light",
+      "Core data tier replicating and running; app servers off",
+      "Tens of minutes",
+      "Seconds to minutes",
+      "Low"
+     ],
+     [
+      "Warm standby",
+      "Complete stack at minimum size; can serve traffic",
+      "Minutes",
+      "Seconds",
+      "Medium"
+     ],
+     [
+      "Multi-site / hot site",
+      "Full production scale, active in more than one place",
+      "Near zero (seconds to minutes)",
+      "Near zero",
+      "Highest"
+     ]
+    ]
+   },
+   "exam": "Cheapest that still meets the RTO wins. Hours and lowest cost: backup and restore. Must answer immediately at reduced capacity: warm standby. Near-zero downtime: multi-site.\n\nPick the cheapest strategy that meets both numbers. Never the strongest by default.",
+   "tables": [
+    {
+     "head": [
+      "Strategy",
+      "Typical RTO and RPO",
+      "Cost"
+     ],
+     "rows": [
+      [
+       "Backup and restore",
+       "RTO hours; RPO hours",
+       "Lowest"
+      ],
+      [
+       "Pilot light",
+       "RTO tens of minutes; RPO seconds to minutes",
+       "Low"
+      ],
+      [
+       "Warm standby",
+       "RTO minutes; RPO seconds",
+       "Medium"
+      ],
+      [
+       "Multi-site active/active",
+       "RTO near zero; RPO near zero",
+       "Highest"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "Backup and restore (high RPO)",
+   "body": "The simplest and cheapest strategy. You regularly copy data and machine images to durable storage, and rebuild the environment only after a disaster. It is the right answer when the business accepts hours of downtime and data loss.",
+   "points": [
+    "**Back up**: EBS snapshots, RDS automated backups and snapshots, AMIs, Redshift snapshots, copied to another Region.",
+    "**Store cheaply**: push to S3 and S3 Infrequent Access or Glacier with lifecycle policies; use S3 cross-Region replication for a second copy.",
+    "**From on-premises**: AWS Storage Gateway, or Snowball for a large first copy, feeds S3.",
+    "**Rebuild** with CloudFormation or Elastic Beanstalk so the environment comes back from code, not from memory.",
+    "RPO equals the snapshot interval; RTO equals the time to restore data and recreate everything."
+   ],
+   "exam": "RTO of hours and lowest cost is backup and restore. The data tier of this strategy is nothing more than snapshots plus a template.",
+   "arch": {
+    "title": "Restore from backups",
+    "slide": 639,
+    "caption": "Backup and restore minimizes steady-state recovery capacity at the cost of more work during an outage.",
+    "w": 17.59,
+    "h": 8.03,
+    "groups": [
+     {
+      "kind": "onprem",
+      "label": "Primary site",
+      "x": 0.48,
+      "y": 1.78,
+      "w": 5.97,
+      "h": 2.44
+     },
+     {
+      "kind": "region",
+      "label": "Recovery Region",
+      "x": 7.79,
+      "y": 0.43,
+      "w": 9.63,
+      "h": 3.79
+     },
+     {
+      "kind": "cloud",
+      "label": "AWS Cloud",
+      "x": 15.06,
+      "y": 1.64,
+      "w": 2.51,
+      "h": 2.73
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_Server",
+      "label": "On-premises data",
+      "x": 1.15,
+      "y": 3.18
+     },
+     {
+      "id": "g",
+      "icon": "AWS-Storage-Gateway",
+      "label": "Storage Gateway",
+      "x": 5.56,
+      "y": 3.23
+     },
+     {
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "Backup bucket",
+      "x": 7.69,
+      "y": 1.07
+     },
+     {
+      "id": "r",
+      "icon": "Res_Amazon-EC2_Instances",
+      "label": "Recovery fleet",
+      "x": 12.1,
+      "y": 2.52
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-RDS",
+      "label": "Restored database",
+      "x": 15.76,
+      "y": 2.52
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "g",
+      "label": "Back up source"
+     },
+     {
+      "from": "g",
+      "to": "b",
+      "dash": true,
+      "label": "Retain backups",
+      "route": "hv"
+     },
+     {
+      "from": "b",
+      "to": "r",
+      "label": "Restore application",
+      "route": "hv"
+     },
+     {
+      "from": "b",
+      "to": "d",
+      "label": "Restore database"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Back up source",
+      "text": "A gateway or other approved transfer path ships data out of the primary site.",
+      "nodes": [
+       "a",
+       "g"
+      ],
+      "edges": [
+       "a-g"
+      ]
+     },
+     {
+      "title": "Retain backups",
+      "text": "Store backups in the destination Region and tier according to the plan.",
+      "nodes": [
+       "b",
+       "g"
+      ],
+      "edges": [
+       "g-b"
+      ]
+     },
+     {
+      "title": "Restore application",
+      "text": "Provision the recovery fleet using backups and infrastructure definitions.",
+      "nodes": [
+       "b",
+       "r"
+      ],
+      "edges": [
+       "b-r"
+      ]
+     },
+     {
+      "title": "Restore database",
+      "text": "Recover the database to the required point before restoring traffic.",
+      "nodes": [
+       "b",
+       "d"
+      ],
+      "edges": [
+       "b-d"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Pilot light: the critical core is always on",
+   "body": "A small version of the application stays running in the cloud, just the critical core, usually the database. Like a gas pilot light, it can be turned up to full flame quickly. It is faster than backup and restore because the data tier is already live and current.",
+   "points": [
+    "The **database is running and replicating** (for example an RDS cross-Region read replica).",
+    "**App servers are defined but off**: AMIs, launch templates and Auto Scaling groups with desired capacity zero.",
+    "On disaster: promote the replica, scale the groups up, move **Route 53** to the recovery site.",
+    "**Key limit**: it cannot serve any request until compute has been launched, so RTO is tens of minutes.",
+    "Replication keeps RPO in seconds to minutes."
+   ],
+   "exam": "Data live, compute off, scale on failover: pilot light.",
+   "arch": {
+    "title": "Pilot light recovery",
+    "slide": 640,
+    "caption": "Keep a data replica running and launch the rest of the stack when recovering.",
+    "w": 11.15,
+    "h": 5.8,
+    "groups": [
+     {
+      "kind": "onprem",
+      "label": "Primary site",
+      "x": 0.65,
+      "y": 1.13,
+      "w": 4.45,
+      "h": 1.91
+     },
+     {
+      "kind": "region",
+      "label": "Recovery Region",
+      "x": 6.15,
+      "y": 1.13,
+      "w": 4.45,
+      "h": 4.41
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_Server",
+      "label": "Primary app",
+      "x": 1.0,
+      "y": 2.12
+     },
+     {
+      "id": "p",
+      "icon": "Res_Database",
+      "label": "Primary database",
+      "x": 3.75,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-RDS",
+      "label": "Running replica",
+      "x": 6.5,
+      "y": 1.6
+     },
+     {
+      "id": "w",
+      "icon": "Res_Amazon-EC2_Instances",
+      "label": "Launch on recovery",
+      "x": 5.98,
+      "y": 4.1
+     },
+     {
+      "id": "r",
+      "icon": "Amazon-Route-53",
+      "label": "Route 53",
+      "x": 9.25,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "p",
+      "label": "Production access",
+      "route": "vh"
+     },
+     {
+      "from": "p",
+      "to": "d",
+      "dash": true,
+      "label": "Replicate data"
+     },
+     {
+      "from": "d",
+      "to": "w",
+      "label": "Activate application",
+      "dash": true
+     },
+     {
+      "from": "r",
+      "to": "w",
+      "dash": true,
+      "label": "Redirect clients"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Production access",
+      "text": "The workload still runs at the primary location.",
+      "nodes": [
+       "a",
+       "p"
+      ],
+      "edges": [
+       "a-p"
+      ]
+     },
+     {
+      "title": "Replicate data",
+      "text": "The recovery site continuously maintains a small critical data tier.",
+      "nodes": [
+       "d",
+       "p"
+      ],
+      "edges": [
+       "p-d"
+      ]
+     },
+     {
+      "title": "Activate application",
+      "text": "Launch compute when failover is required and connect it to the promoted database.",
+      "nodes": [
+       "d",
+       "w"
+      ],
+      "edges": [
+       "d-w"
+      ]
+     },
+     {
+      "title": "Redirect clients",
+      "text": "Update the routing policy after validating the replacement stack.",
+      "nodes": [
+       "r",
+       "w"
+      ],
+      "edges": [
+       "r-w"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Warm standby: the whole system, but small",
+   "body": "A complete, functional copy of the production stack runs at **minimum size**. When disaster strikes you scale it out to production load, so you recover quickly and can even take traffic straight away at reduced capacity.",
+   "points": [
+    "Load balancer, **Auto Scaling group at its minimum**, app servers and a database replica are all up.",
+    "Failover is a **Route 53 change plus scaling out**, not a build from scratch.",
+    "Because it is always running it can also be used for testing and read traffic, and the team can see that it works.",
+    "RTO of minutes, RPO of seconds; higher standing cost than pilot light.",
+    "Pilot light: data live, compute off or minimal; provision on failover.",
+    "Warm standby: full stack running small; scale up on failover.",
+    "Warm standby can take traffic immediately, at reduced capacity.",
+    "Pilot light depends on launching capacity during the event.",
+    "Both replicate data continuously to keep RPO low."
+   ],
+   "table": {
+    "head": [
+     "",
+     "Pilot light",
+     "Warm standby"
+    ],
+    "rows": [
+     [
+      "App tier",
+      "Not running; launched on demand",
+      "Running at minimum size"
+     ],
+     [
+      "Can serve a request immediately",
+      "No",
+      "Yes, at reduced capacity"
+     ],
+     [
+      "Recovery action",
+      "Launch compute, promote database, re-point DNS",
+      "Scale out, promote database, re-point DNS"
+     ],
+     [
+      "Typical RTO",
+      "Tens of minutes",
+      "Minutes"
+     ],
+     [
+      "Standing cost",
+      "Low",
+      "Medium"
+     ]
+    ]
+   },
+   "exam": "Full stack at minimum size, can scale to production load: warm standby. If it must answer at once at reduced capacity, it is not pilot light.\n\nIf the application must answer at once, even slowly, it needs warm standby.",
+   "arch": {
+    "title": "Warm standby recovery",
+    "slide": 641,
+    "caption": "The recovery site runs a smaller working stack that scales after failover.",
+    "w": 17.6,
+    "h": 8.04,
+    "groups": [
+     {
+      "kind": "onprem",
+      "label": "Primary site",
+      "x": 7.94,
+      "y": 5.36,
+      "w": 5.97,
+      "h": 2.44
+     },
+     {
+      "kind": "region",
+      "label": "Recovery Region",
+      "x": 7.94,
+      "y": 0.43,
+      "w": 9.64,
+      "h": 3.06
+     }
+    ],
+    "nodes": [
+     {
+      "id": "u",
+      "icon": "Res_Users",
+      "label": "Users",
+      "x": 1.28,
+      "y": 1.12
+     },
+     {
+      "id": "r",
+      "icon": "Amazon-Route-53",
+      "label": "Route 53",
+      "x": 4.93,
+      "y": 3.54
+     },
+     {
+      "id": "a",
+      "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+      "label": "Standby ALB",
+      "x": 7.89,
+      "y": 1.37
+     },
+     {
+      "id": "e",
+      "icon": "Res_Amazon-EC2_Instances",
+      "label": "Small running fleet",
+      "x": 11.09,
+      "y": 2.88
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-RDS",
+      "label": "Standby database",
+      "x": 15.91,
+      "y": 2.45
+     },
+     {
+      "id": "p",
+      "icon": "Res_Server",
+      "label": "Primary application",
+      "x": 8.6,
+      "y": 6.1
+     },
+     {
+      "id": "q",
+      "icon": "Res_Database",
+      "label": "Primary database",
+      "x": 12.25,
+      "y": 6.1
+     },
+     {
+      "id": "ref4",
+      "icon": "Res_Server",
+      "label": "Server",
+      "x": 1.15,
+      "y": 4.41
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "r",
+      "label": "Resolve application",
+      "n": "1"
+     },
+     {
+      "from": "r",
+      "to": "p",
+      "label": "Primary route",
+      "n": "2"
+     },
+     {
+      "from": "q",
+      "to": "d",
+      "label": "Replicate database",
+      "dash": true
+     },
+     {
+      "from": "r",
+      "to": "a",
+      "dash": true,
+      "label": "Failover route"
+     },
+     {
+      "from": "a",
+      "to": "e",
+      "label": "Scale running fleet",
+      "route": "hv"
+     },
+     {
+      "from": "e",
+      "to": "d",
+      "label": "Use recovered data"
+     },
+     {
+      "from": "r",
+      "to": "ref4",
+      "label": "Forward request"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Resolve application",
+      "text": "Users normally resolve the primary endpoint.",
+      "nodes": [
+       "r",
+       "u",
+       "ref4"
+      ],
+      "edges": [
+       "u-r"
+      ]
+     },
+     {
+      "title": "Primary route",
+      "text": "Production traffic uses the main site until failover.",
+      "nodes": [
+       "p",
+       "r"
+      ],
+      "edges": [
+       "r-p"
+      ]
+     },
+     {
+      "title": "Replicate database",
+      "text": "The standby datastore already receives ongoing changes.",
+      "nodes": [
+       "d",
+       "q"
+      ],
+      "edges": [
+       "q-d"
+      ]
+     },
+     {
+      "title": "Failover route",
+      "text": "A routing change directs clients to the recovery site.",
+      "nodes": [
+       "a",
+       "r"
+      ],
+      "edges": [
+       "r-a"
+      ]
+     },
+     {
+      "title": "Scale running fleet",
+      "text": "The standby application is already operational and scales up when needed.",
+      "nodes": [
+       "a",
+       "e"
+      ],
+      "edges": [
+       "a-e"
+      ]
+     },
+     {
+      "title": "Use recovered data",
+      "text": "The standby database must be writable for production operations.",
+      "nodes": [
+       "d",
+       "e"
+      ],
+      "edges": [
+       "e-d"
+      ]
+     },
+     {
+      "title": "Related resources",
+      "text": "The forward request path connects Route 53 and Server.",
+      "nodes": [
+       "r",
+       "ref4"
+      ],
+      "edges": [
+       "r-ref4"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Multi-site (hot site) and all-AWS multi-Region",
+   "body": "The fastest and most expensive strategy: full production scale runs in two places at once and both take traffic (**active-active**). Failure of one side only means the other absorbs the load, so RTO is minutes or seconds and RPO is near zero.",
+   "points": [
+    "Hybrid form: production on AWS **and** on-premises, with data replication and Route 53 sending users to either.",
+    "**All-AWS multi-Region** form: two Regions each run an ELB and an Auto Scaling production tier.",
+    "Data tier example: **Aurora Global Database**, a primary Region that accepts writes and a secondary with replication lag typically under a second.",
+    "**Route 53** (health checks and failover or latency records) steers users; see Lesson 14.2 for the policies.",
+    "Cost is roughly double, plus replication and inter-Region data transfer. Use it only when the business case needs near-zero downtime.",
+    "A hybrid hot site can run production-scale application tiers on premises and in AWS while replicating database changes. An all-AWS design can run both Regional application tiers and use Aurora Global Database for cross-Region database replication. In either case, the database topology determines whether its writer needs promotion."
+   ],
+   "exam": "Near-zero RTO and RPO, two Regions, money no object: multi-site or active-active. See Lesson 13.1 for ARC and Global Accelerator.",
+   "arch": [
+    {
+     "title": "Hybrid hot-site failover",
+     "slide": 642,
+     "caption": "Both the on-premises site and AWS run production-capable application tiers.",
+     "w": 17.59,
+     "h": 8.03,
+     "groups": [
+      {
+       "kind": "onprem",
+       "label": "Primary site",
+       "x": 7.86,
+       "y": 0.56,
+       "w": 6.02,
+       "h": 2.44
+      },
+      {
+       "kind": "region",
+       "label": "AWS recovery Region",
+       "x": 7.86,
+       "y": 4.87,
+       "w": 9.71,
+       "h": 2.44
+      },
+      {
+       "kind": "cloud",
+       "label": "AWS Cloud",
+       "x": 14.64,
+       "y": 1.38,
+       "w": 2.54,
+       "h": 2.73
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Users",
+       "label": "Users",
+       "x": 1.16,
+       "y": 0.64
+      },
+      {
+       "id": "r",
+       "icon": "Amazon-Route-53",
+       "label": "Route 53",
+       "x": 3.67,
+       "y": 1.3
+      },
+      {
+       "id": "p",
+       "icon": "Res_Server",
+       "label": "Primary application",
+       "x": 8.53,
+       "y": 2.39
+      },
+      {
+       "id": "d",
+       "icon": "Res_Database",
+       "label": "Primary database",
+       "x": 12.21,
+       "y": 1.3
+      },
+      {
+       "id": "a",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "Recovery ALB",
+       "x": 7.81,
+       "y": 5.62
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "Recovery fleet",
+       "x": 12.21,
+       "y": 5.62
+      },
+      {
+       "id": "ro",
+       "icon": "Amazon-RDS",
+       "label": "Database replica",
+       "x": 15.9,
+       "y": 5.62
+      },
+      {
+       "id": "ref3",
+       "icon": "Elastic-Load-Balancing",
+       "label": "ELB",
+       "x": 15.35,
+       "y": 2.26
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "r",
+       "label": "DNS lookup",
+       "n": "1",
+       "route": "hv"
+      },
+      {
+       "from": "r",
+       "to": "p",
+       "label": "Primary traffic",
+       "n": "2"
+      },
+      {
+       "from": "r",
+       "to": "a",
+       "label": "Alternate traffic"
+      },
+      {
+       "from": "a",
+       "to": "e",
+       "label": "Serve requests"
+      },
+      {
+       "from": "d",
+       "to": "ro",
+       "label": "Replicate data",
+       "dash": true
+      },
+      {
+       "from": "r",
+       "to": "ref3",
+       "label": "Forward request"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Resolve application",
+       "text": "The DNS policy can route to available sites.",
+       "nodes": [
+        "r",
+        "u",
+        "ref3"
+       ],
+       "edges": [
+        "u-r"
+       ]
+      },
+      {
+       "title": "Primary traffic",
+       "text": "The on-premises application tier operates at production capacity.",
+       "nodes": [
+        "p",
+        "r"
+       ],
+       "edges": [
+        "r-p"
+       ]
+      },
+      {
+       "title": "Alternate traffic",
+       "text": "A second site also has production-capable capacity.",
+       "nodes": [
+        "a",
+        "r"
+       ],
+       "edges": [
+        "r-a"
+       ]
+      },
+      {
+       "title": "Serve requests",
+       "text": "The load balancer sends work to the running recovery fleet.",
+       "nodes": [
+        "a",
+        "e"
+       ],
+       "edges": [
+        "a-e"
+       ]
+      },
+      {
+       "title": "Replicate data",
+       "text": "The database writer and recovery replica have their own failover procedure.",
+       "nodes": [
+        "d",
+        "ro"
+       ],
+       "edges": [
+        "d-ro"
+       ]
+      },
+      {
+       "title": "Related resources",
+       "text": "The forward request path connects Route 53 and ELB.",
+       "nodes": [
+        "r",
+        "ref3"
+       ],
+       "edges": [
+        "r-ref3"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "All-AWS multi-Region hot site",
+     "slide": 643,
+     "caption": "The application runs in both Regions while Aurora Global Database replicates storage.",
+     "w": 17.78,
+     "h": 8.12,
+     "groups": [
+      {
+       "kind": "asg",
+       "label": "Auto Scaling A",
+       "x": 3.85,
+       "y": 1.08,
+       "w": 2.09,
+       "h": 2.44
+      },
+      {
+       "kind": "asg",
+       "label": "Auto Scaling B",
+       "x": 3.85,
+       "y": 4.28,
+       "w": 2.09,
+       "h": 2.44
+      },
+      {
+       "kind": "region",
+       "label": "Region A",
+       "x": 0.46,
+       "y": 0.43,
+       "w": 8.86,
+       "h": 3.83
+      },
+      {
+       "kind": "region",
+       "label": "Region B",
+       "x": 0.46,
+       "y": 3.02,
+       "w": 8.86,
+       "h": 3.9
+      },
+      {
+       "kind": "cloud",
+       "label": "AWS Cloud",
+       "x": 9.9,
+       "y": 3.57,
+       "w": 2.26,
+       "h": 2.73
+      },
+      {
+       "kind": "cloud",
+       "label": "AWS Cloud",
+       "x": 15.5,
+       "y": 1.9,
+       "w": 2.26,
+       "h": 2.73
+      }
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "ALB A",
+       "x": 1.01,
+       "y": 1.47
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "Production A",
+       "x": 3.99,
+       "y": 2.91
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-Aurora",
+       "label": "Aurora writer",
+       "x": 8.42,
+       "y": 0.74
+      },
+      {
+       "id": "r",
+       "icon": "Amazon-Route-53",
+       "label": "Route 53",
+       "x": 11.16,
+       "y": 1.83
+      },
+      {
+       "id": "b",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "ALB B",
+       "x": 1.01,
+       "y": 3.94
+      },
+      {
+       "id": "f",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "Production B",
+       "x": 4.39,
+       "y": 5.03
+      },
+      {
+       "id": "s",
+       "icon": "Amazon-Aurora",
+       "label": "Aurora secondary",
+       "x": 7.78,
+       "y": 3.94
+      },
+      {
+       "id": "ref1",
+       "icon": "Elastic-Load-Balancing",
+       "label": "ELB",
+       "x": 16.09,
+       "y": 2.79
+      },
+      {
+       "id": "ref2",
+       "icon": "Elastic-Load-Balancing",
+       "label": "ELB",
+       "x": 10.49,
+       "y": 4.45
+      }
+     ],
+     "edges": [
+      {
+       "from": "r",
+       "to": "a",
+       "label": "Active routing",
+       "n": "1"
+      },
+      {
+       "from": "r",
+       "to": "b",
+       "label": "Active routing"
+      },
+      {
+       "from": "a",
+       "to": "e",
+       "label": "Healthy targets",
+       "n": "2",
+       "route": "hv"
+      },
+      {
+       "from": "b",
+       "to": "f",
+       "label": "Healthy targets",
+       "route": "vh"
+      },
+      {
+       "from": "d",
+       "to": "s",
+       "dash": true,
+       "label": "Replicate storage"
+      },
+      {
+       "from": "r",
+       "to": "ref2",
+       "label": "Forward",
+       "route": "hv"
+      },
+      {
+       "from": "r",
+       "to": "ref1",
+       "label": "Forward request"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Active routing",
+       "text": "Route 53 can send traffic to the first production fleet.",
+       "nodes": [
+        "a",
+        "r",
+        "ref1",
+        "ref2"
+       ],
+       "edges": [
+        "r-a"
+       ]
+      },
+      {
+       "title": "Active routing",
+       "text": "The second fleet also has production capacity.",
+       "nodes": [
+        "b",
+        "r"
+       ],
+       "edges": [
+        "r-b"
+       ]
+      },
+      {
+       "title": "Healthy targets",
+       "text": "The first application tier scales independently.",
+       "nodes": [
+        "a",
+        "e"
+       ],
+       "edges": [
+        "a-e"
+       ]
+      },
+      {
+       "title": "Healthy targets",
+       "text": "The second tier scales independently.",
+       "nodes": [
+        "b",
+        "f"
+       ],
+       "edges": [
+        "b-f"
+       ]
+      },
+      {
+       "title": "Replicate storage",
+       "text": "Aurora Global Database replicates changes with a distinct failover process for the writer.",
+       "nodes": [
+        "d",
+        "s"
+       ],
+       "edges": [
+        "d-s"
+       ]
+      },
+      {
+       "title": "Related resources",
+       "text": "The forward path connects Route 53 and ELB. The forward request path connects Route 53 and ELB.",
+       "nodes": [
+        "r",
+        "ref1",
+        "ref2"
+       ],
+       "edges": [
+        "r-ref2",
+        "r-ref1"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "Replicating data across Regions",
+   "table": {
+    "head": [
+     "Data",
+     "Mechanism",
+     "Failover"
+    ],
+    "rows": [
+     [
+      "Aurora",
+      "Global Database, under a second lag",
+      "Switchover, or failover"
+     ],
+     [
+      "DynamoDB",
+      "Global tables, multi-active",
+      "Already writable everywhere"
+     ],
+     [
+      "EBS and servers",
+      "Elastic Disaster Recovery",
+      "Launch recovery instances"
+     ],
+     [
+      "S3",
+      "Cross-Region Replication, optional RTC",
+      "Point clients at the replica"
+     ],
+     [
+      "Backups",
+      "AWS Backup cross-Region copies",
+      "Restore"
+     ]
+    ]
+   },
+   "exam": "Aurora switchover loses no data, but needs both Regions healthy. Failover accepts some loss."
+  },
+  {
+   "heading": "Shifting traffic: DNS or anycast?",
+   "table": {
+    "head": [
+     "",
+     "Route 53 failover",
+     "Global Accelerator"
+    ],
+    "rows": [
+     [
+      "Mechanism",
+      "DNS answers change",
+      "Same IPs, new destination"
+     ],
+     [
+      "Control",
+      "Health checks drive failover records",
+      "Two static anycast IP addresses, endpoint groups per Region"
+     ],
+     [
+      "Speed",
+      "Clients follow after TTL expiry; some clients cache too long",
+      "Shift in seconds, no DNS caching"
+     ],
+     [
+      "Fits",
+      "Low cost, very common",
+      "Allow-listed or hard-coded IPs"
+     ]
+    ]
+   },
+   "exam": "Clients that allow-list IPs or ignore DNS TTLs: Global Accelerator."
+  },
+  {
+   "heading": "Application Recovery Controller (ARC)",
+   "table": {
+    "head": [
+     "Capability",
+     "Does"
+    ],
+    "rows": [
+     [
+      "Routing controls",
+      "Highly reliable on/off switches for traffic"
+     ],
+     [
+      "Readiness checks",
+      "Confirm the standby has matching capacity"
+     ],
+     [
+      "Zonal shift and autoshift",
+      "Move traffic away from an impaired AZ"
+     ],
+     [
+      "Region switch plans",
+      "Orchestrate a whole multi-Region failover"
+     ]
+    ]
+   },
+   "exam": "Failover must not depend on the failed Region or a control plane: ARC, from the healthy side."
+  },
+  {
+   "heading": "ARC Region switch plans",
+   "points": [
+    "Workflows of steps, in sequence or parallel, per Region activated.",
+    "Execution blocks: scale EC2, ECS, EKS; Aurora or DocumentDB failover; DNS; Lambda.",
+    "Manual approval steps for human checkpoints.",
+    "Runs from the Region being activated, not the failed one.",
+    "Execution reports with timeline and measured RTO, for auditors."
+   ],
+   "exam": "Many teams' runbooks, scripts and approvals in one validated, auditable plan: Region switch."
+  },
+  {
+   "heading": "AWS Elastic Disaster Recovery from replication to failback",
+   "steps": [
+    {
+     "title": "Replicate",
+     "text": "An agent replicates block-level data continuously from the source (on-premises, other cloud, Region) into a staging area, with seconds of RPO.",
+     "icon": "AWS-Elastic-Disaster-Recovery",
+     "zone": "Source"
+    },
+    {
+     "title": "Staging",
+     "text": "Small replication servers and EBS keep the standing cost low; no recovery instances are running yet.",
+     "icon": "AWS-Elastic-Disaster-Recovery",
+     "zone": "Target AWS Region"
+    },
+    {
+     "title": "Drill",
+     "text": "Launch recovery instances in drill mode to test without affecting replication.",
+     "icon": "AWS-Elastic-Disaster-Recovery",
+     "zone": "Target AWS Region"
+    },
+    {
+     "title": "Recover",
+     "text": "In a disaster, run the recovery plan (ordered steps, waits, approvals) to launch instances; RTO is minutes.",
+     "icon": "Amazon-Application-Recovery-Controller",
+     "zone": "Target AWS Region"
+    },
+    {
+     "title": "Failback",
+     "text": "When the source recovers, replicate back and return to it.",
+     "icon": "AWS-Elastic-Disaster-Recovery",
+     "zone": "Source"
+    }
+   ]
+  },
+  {
+   "heading": "Worked scenario · Disaster Recovery Design",
+   "body": "A company runs a booking service on ECS and Aurora PostgreSQL. After a Region failure it must keep answering within 5 minutes, even at reduced capacity, and lose at most 1 second of data. The same company has 150 on-premises servers that need an RPO of seconds, an RTO under 1 hour, low standby cost and the ability to return to the data centre. The platform's Region failover is currently 40 manual steps across six teams, and auditors want evidence of each run, including the RTO achieved.",
+   "points": [
+    "**Answer:** Booking: warm standby (Aurora Global Database plus a small ECS service in the second Region, scaled up on failover). On-premises servers: AWS Elastic Disaster Recovery. Orchestration: an ARC Region switch plan, with ARC routing controls for shifting traffic.",
+    "**Why:** Warm standby answers immediately at small scale and Aurora Global Database gives an RPO of seconds; pilot light must launch compute first, and backup and restore takes hours. Elastic Disaster Recovery gives an RPO of seconds, low standing cost and failback, while MGN is a migration tool and nightly backup has an RPO of a day. A Region switch plan combines the steps and approvals, runs from the Region being activated and reports the RTO; Step Functions in the primary Region would depend on the failed Region."
+   ]
+  },
+  {
+   "heading": "Disaster recovery tips by theme",
+   "body": "Every DR design is built from five habits. Exam answers are usually the option that uses the right habit for the weakest link.",
+   "table": {
+    "head": [
+     "Theme",
+     "Tools and patterns"
+    ],
+    "rows": [
+     [
+      "Backup",
+      "EBS snapshots, RDS automated backups and snapshots; regular pushes to S3, S3 IA and Glacier with lifecycle policies; cross-Region replication; Snowball or Storage Gateway from on-premises"
+     ],
+     [
+      "High availability",
+      "Route 53 moves DNS between Regions; RDS Multi-AZ, ElastiCache Multi-AZ, EFS and S3 are built on multiple AZs; a Site-to-Site VPN can serve as the backup path if Direct Connect fails"
+     ],
+     [
+      "Replication",
+      "RDS cross-Region replicas; Aurora Global Database; database replication from on-premises to RDS; Storage Gateway"
+     ],
+     [
+      "Automation",
+      "CloudFormation or Elastic Beanstalk to recreate a whole environment; CloudWatch alarms that recover or reboot instances; Lambda for custom steps"
+     ],
+     [
+      "Chaos",
+      "Deliberately break things to find weaknesses before an outage does (the well-known Simian Army idea); on AWS use Fault Injection Service"
+     ]
+    ]
+   },
+   "exam": "A single site-to-site VPN as the fallback for Direct Connect, and Route 53 for regional DNS failover, are standard parts of a correct answer."
+  },
+  {
+   "heading": "AWS Resilience Hub, next generation",
+   "table": {
+    "head": [
+     "Element",
+     "Purpose"
+    ],
+    "rows": [
+     [
+      "Resilience policy",
+      "SLOs, RTO and RPO, multi-AZ and multi-Region requirements"
+     ],
+     [
+      "System, journeys, services",
+      "Model of the application and what users depend on"
+     ],
+     [
+      "Dependency discovery",
+      "Finds hidden calls from VPC DNS query logs"
+     ],
+     [
+      "Failure mode assessment",
+      "AI agents find gaps against policy and best practice"
+     ],
+     [
+      "Recommended resilience tests",
+      "FIS experiments with pass or fail results"
+     ]
+    ]
+   },
+   "exam": "Assess against stated RTO and RPO, across accounts, with fixes and tests: Resilience Hub.",
+   "body": "Testing turns it into evidence."
+  },
+  {
+   "heading": "Recovery procedures as code",
+   "points": [
+    "Systems Manager Automation runbooks encode each recovery step.",
+    "Predefined runbooks exist for common actions, such as restoring a database.",
+    "Approval steps pause for a person where judgement is needed.",
+    "Run from the recovery Region, not the one that failed.",
+    "Every run is logged, which doubles as evidence."
+   ],
+   "exam": "Procedures that run the same way every time, with an audit trail: Automation runbooks."
+  },
+  {
+   "heading": "AWS Fault Injection Service (FIS)",
+   "body": "FIS is a fully managed service for **chaos engineering**: stress an application with real, controlled disruptions such as a CPU spike, an instance stop or a network fault, watch how it behaves, and fix what you learn. (It was formerly called Fault Injection Simulator; the service name today is AWS Fault Injection Service.) See Lesson 13.1 for test design.",
+   "points": [
+    "You build an **experiment template**: actions, targets and a role. Pre-built templates and scenarios exist for common disruptions.",
+    "**Targets** include EC2, ECS, EKS and RDS, selected by tag, ID or percentage.",
+    "**Actions** include stopping or terminating instances, stressing CPU or memory, adding network latency or disruption, and throttling APIs.",
+    "**Stop conditions** are CloudWatch alarms: the experiment halts automatically if customers are hurt.",
+    "Results flow to CloudWatch and EventBridge so you can see performance, observability and resilience gaps."
+   ],
+   "exam": "Prove a workload survives instance, AZ or dependency failure, with automatic abort: FIS with CloudWatch alarm stop conditions.\n\nStop conditions are what make chaos safe in production.",
+   "arch": {
+    "title": "Fault Injection Service experiment",
+    "slide": 645,
+    "caption": "Controlled experiments apply bounded faults and stop if an alarm crosses the limit.",
+    "w": 13.91,
+    "h": 6.35,
+    "nodes": [
+     {
+      "id": "u",
+      "icon": "Res_User",
+      "label": "Operator",
+      "x": 1.16,
+      "y": 2.03
+     },
+     {
+      "id": "f",
+      "icon": "Res_Generic-Application",
+      "label": "AWS FIS experiment",
+      "x": 4.96,
+      "y": 0.64
+     },
+     {
+      "id": "t",
+      "icon": "Res_Amazon-EC2_Instances",
+      "label": "Selected targets",
+      "x": 8.75,
+      "y": 2.03
+     },
+     {
+      "id": "m",
+      "icon": "Res_Amazon-CloudWatch_Alarm",
+      "label": "CloudWatch alarm",
+      "x": 12.54,
+      "y": 2.03
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "f",
+      "label": "Start approved test",
+      "n": "1",
+      "route": "hv"
+     },
+     {
+      "from": "f",
+      "to": "t",
+      "label": "Run experiment",
+      "n": "2",
+      "route": "hv"
+     },
+     {
+      "from": "m",
+      "to": "f",
+      "dash": true,
+      "label": "Stop condition"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Start approved test",
+      "text": "Use a configured experiment template, permitted targets and guardrails.",
+      "nodes": [
+       "f",
+       "u"
+      ],
+      "edges": [
+       "u-f"
+      ]
+     },
+     {
+      "title": "Run experiment",
+      "text": "The experiment targets the specified resources and has bounded scope and duration.",
+      "nodes": [
+       "f",
+       "t"
+      ],
+      "edges": [
+       "f-t"
+      ]
+     },
+     {
+      "title": "Stop condition",
+      "text": "A CloudWatch alarm stops the experiment when a reliability threshold is reached.",
+      "nodes": [
+       "f",
+       "m"
+      ],
+      "edges": [
+       "m-f"
+      ]
+     }
+    ]
+   },
+   "table": {
+    "head": [
+     "Element",
+     "Role"
+    ],
+    "rows": [
+     [
+      "Experiment template",
+      "Actions, targets, duration, role"
+     ],
+     [
+      "Actions",
+      "Stop instances, stress CPU, add latency, disrupt network"
+     ],
+     [
+      "Targets",
+      "Resources selected by tag, ID or filter, with a percentage"
+     ],
+     [
+      "Stop conditions",
+      "CloudWatch alarms that halt the experiment"
+     ],
+     [
+      "Scenario library",
+      "Ready-made AZ power, cross-AZ, cross-Region, EKS, EBS scenarios"
+     ],
+     [
+      "Multi-account",
+      "Run one experiment across several accounts"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "A chaos experiment in five steps",
+   "points": [
+    "Steady state: define normal in business metrics.",
+    "Hypothesis: the steady state holds when X fails.",
+    "Inject: run the fault with FIS.",
+    "Observe: stop if alarms breach.",
+    "Learn: fix gaps, rerun, automate."
+   ],
+   "exam": "The hypothesis is written in customer-visible metrics, not CPU or instance counts."
+  },
+  {
+   "heading": "Measuring recovery time",
+   "points": [
+    "Start the clock when the fault is injected, not when someone notices.",
+    "Route 53 health checks record when an endpoint failed and when traffic moved.",
+    "CloudWatch alarms and synthetic canaries mark when customers were served again.",
+    "Region switch reports record each step's timing and the RTO achieved.",
+    "Compare to the policy; a miss is a finding to fix, not a footnote."
+   ],
+   "exam": "Measured recovery time is the time until customers are served again, not until servers start."
+  },
+  {
+   "heading": "The chaos experiment cycle with FIS",
+   "steps": [
+    {
+     "title": "Steady state",
+     "text": "Define normal in business metrics (for example booking success rate above 99.9%, p99 latency below 400 ms).",
+     "icon": "Amazon-CloudWatch",
+     "zone": "Observability"
+    },
+    {
+     "title": "Hypothesis",
+     "text": "State that the steady state holds when a component fails (for example loss of an AZ).",
+     "icon": "AWS-Resilience-Hub",
+     "zone": "Test design"
+    },
+    {
+     "title": "Inject",
+     "text": "Run the experiment template with actions and targets (tag, ID, filter, percentage); a ready-made scenario can be used.",
+     "icon": "AWS-Fault-Injection-Service",
+     "zone": "Production or staging"
+    },
+    {
+     "title": "Observe",
+     "text": "CloudWatch alarms act as stop conditions; if an alarm breaches, the experiment halts automatically.",
+     "icon": "Amazon-CloudWatch",
+     "zone": "Observability"
+    },
+    {
+     "title": "Learn",
+     "text": "Fix the gaps, automate recovery steps with SSM Automation, and rerun to confirm.",
+     "icon": "AWS-Systems-Manager",
+     "zone": "Improvement"
+    }
+   ]
+  },
+  {
+   "heading": "Worked scenario · DR Testing and Chaos Engineering",
+   "body": "A company has 40 critical applications across 25 accounts. Each has a stated RTO and RPO, but nobody knows which ones can meet them. The team wants continuous assessment with specific gaps and fixes, managed from one account. The tracking service is designed to survive the loss of an AZ but has never been tested; the team wants to test it in production during business hours and stop immediately if the order success rate falls below 99.5%. The claims DR procedure has 14 manual steps that are often missed.",
+   "points": [
+    "**Answer:** AWS Resilience Hub with resilience policies, failure mode assessments and an Organizations delegated administrator for the assessment; an FIS experiment from the AZ power interruption scenario with a stop condition on a CloudWatch order success rate alarm; and a Systems Manager Automation runbook, run from the recovery Region, for the 14 DR steps.",
+    "**Why:** Resilience Hub ties the assessment to each RTO and RPO and returns gaps with recommended fixes; a one-off review or Config rules cannot measure whether objectives are met. The FIS scenario produces realistic AZ-loss symptoms and the alarm halts it automatically if customers are affected; an assessment is analysis only, deleting a subnet is destructive and irreversible, and manually stopping instances has no automatic stop. An Automation runbook runs the same way every time, is logged and is independent of the failed Region, whereas a wiki or a cron job in the primary Region is not."
+   ]
+  },
+  {
+   "heading": "On-premises strategy: which tool does which job",
+   "body": "Several services help move or protect servers that live outside AWS. They look alike, so the exam checks that you pick by purpose. Some names changed or closed to new customers; always check Lesson 17.2.",
+   "table": {
+    "head": [
+     "Service",
+     "Purpose",
+     "Today"
+    ],
+    "rows": [
+     [
+      "Application Discovery Service",
+      "Collect server inventory, utilisation and dependencies to plan a migration",
+      "Closed to new customers November 7, 2025. Retires March 31, 2027 along with Migration Hub. Use AWS Transform discovery (Lesson 12.1)."
+     ],
+     [
+      "Application Migration Service (MGN)",
+      "Lift-and-shift rehost: continuous replication, then cutover. Replaced Server Migration Service and CloudEndure Migration",
+      "Renamed AWS Transform MGN; see Lesson 12.1"
+     ],
+     [
+      "Elastic Disaster Recovery (DRS)",
+      "Keep servers continuously replicated for failover and failback. Replaced CloudEndure Disaster Recovery",
+      "Current"
+     ],
+     [
+      "Database Migration Service (DMS)",
+      "Replicate databases on-premises to AWS, AWS to AWS or AWS to on-premises, across engines",
+      "Current; see Lesson 12.1"
+     ],
+     [
+      "Migration Evaluator",
+      "Build a data-driven business case from what is running today",
+      "Not on the C03 in-scope list; assessment moved into AWS Transform"
+     ],
+     [
+      "Amazon Linux VM images",
+      "Run the OS as a VM on VMware, KVM, VirtualBox or Hyper-V on-premises",
+      "Amazon Linux 2 support ended in 2026; use Amazon Linux 2023"
+     ]
+    ]
+   },
+   "exam": "Migrate once: MGN. Protect continuously and be able to come back: DRS. Plan with data: discovery and assessment. Do not choose a closed service for a new customer."
+  },
+  {
+   "heading": "Discovery and business-case tooling",
+   "body": "Migration and DR plans start with facts about the estate: what runs, how busy it is and what talks to what. The two older services below are still tested as concepts, but a new customer in 2026 starts from AWS Transform.",
+   "table": {
+    "head": [
+     "",
+     "Agentless collection",
+     "Agent-based collection"
+    ],
+    "rows": [
+     [
+      "How",
+      "A virtual appliance (originally an OVA deployed to a VMware host) inventories virtual machines",
+      "The Application Discovery Agent installed on each server"
+     ],
+     [
+      "Gathers",
+      "VM inventory, configuration and performance history: CPU, memory and disk",
+      "System configuration and performance, running processes and network connections between systems"
+     ],
+     [
+      "OS support",
+      "OS agnostic, because it reads from the hypervisor",
+      "Windows Server, Amazon Linux, Ubuntu, Red Hat, CentOS, SUSE and others"
+     ],
+     [
+      "Best for",
+      "Fast, broad inventory of VMware estates",
+      "Dependency mapping between servers"
+     ]
+    ]
+   },
+   "points": [
+    "Results can be exported as **CSV** or viewed in **Migration Hub**.",
+    "**Data exploration in Athena**: collected data lands in S3 automatically; run predefined or custom queries (for example, which processes run on each server), add other sources such as a **CMDB export**, and visualise with QuickSight.",
+    "**Migration Evaluator** installs an agentless collector to gather inventory and utilisation (or imports data from third-party tools or Discovery Service), then produces a Quick Insights cost report and an expert-assisted business case.",
+    "Both services are listed as gone or closed in newer material, so a 2026 answer uses AWS Transform discovery and assessment.",
+    "Migration Hub Data Exploration exports agent data to S3 for Athena queries. Existing customers can join discovery data with CMDB exports to associate servers and running processes with business applications."
+   ],
+   "exam": "Dependency mapping needs the agent. Fast hypervisor-level inventory is agentless. Athena over the S3 export is how you analyse either."
+  },
+  {
+   "heading": "AWS Elastic Disaster Recovery (DRS)",
+   "body": "DRS (formerly CloudEndure Disaster Recovery) recovers physical, virtual and cloud-based servers into AWS. It suits critical databases such as Oracle, MySQL and SQL Server, enterprise applications such as SAP, and ransomware protection, because you can recover to a point in time before the damage.",
+   "points": [
+    "An **AWS Replication Agent** on each source server streams **continuous block-level replication** (seconds of RPO).",
+    "Data lands in a **low-cost staging area**: small replication servers and EBS volumes.",
+    "On a drill or real event, DRS **launches full recovery instances** from the latest or an earlier point in time (RTO of minutes).",
+    "**Drills** run without interrupting replication or production.",
+    "**Failback** returns workloads to the original site once it is repaired.",
+    "Sources can be on-premises, other clouds, or AWS (Region to Region, AZ to AZ)."
+   ],
+   "table": {
+    "head": [
+     "",
+     "Elastic Disaster Recovery",
+     "Application Migration Service (MGN)"
+    ],
+    "rows": [
+     [
+      "Goal",
+      "Standing DR protection",
+      "One-off migration"
+     ],
+     [
+      "After launch",
+      "Keeps replicating; supports failback",
+      "Cutover ends replication; no failback"
+     ],
+     [
+      "Test",
+      "Drills, repeated at will",
+      "Test launches before cutover"
+     ],
+     [
+      "Cost profile",
+      "Low staging cost until a recovery",
+      "Staging cost only during the migration wave"
+     ]
+    ]
+   },
+   "exam": "On-premises servers, RPO of seconds, RTO of minutes, low standing cost, and a way back: Elastic Disaster Recovery.\n\nSeconds of RPO, minutes of RTO, servers of any kind, low standing cost: Elastic Disaster Recovery.",
+   "arch": {
+    "title": "DRS failover and failback",
+    "slide": 649,
+    "caption": "DRS keeps copies in staging and launches recovery instances when needed.",
+    "w": 14.48,
+    "h": 6.61,
+    "groups": [
+     {
+      "kind": "onprem",
+      "label": "Protected site",
+      "x": 0.49,
+      "y": 1.7,
+      "w": 2.35,
+      "h": 2.44
+     },
+     {
+      "kind": "private",
+      "label": "Staging subnet",
+      "x": 4.28,
+      "y": 1.08,
+      "w": 6.14,
+      "h": 3.06
+     },
+     {
+      "kind": "private",
+      "label": "Recovery subnet",
+      "x": 11.0,
+      "y": 1.7,
+      "w": 3.22,
+      "h": 2.44
+     },
+     {
+      "kind": "vpc",
+      "label": "Recovery VPC",
+      "x": 4.03,
+      "y": 0.43,
+      "w": 10.43,
+      "h": 3.9
+     },
+     {
+      "kind": "cloud",
+      "label": "AWS Cloud",
+      "x": 6.59,
+      "y": 1.56,
+      "w": 7.78,
+      "h": 5.0
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_Server",
+      "label": "Protected servers",
+      "x": 1.16,
+      "y": 3.11
+     },
+     {
+      "id": "r",
+      "icon": "AWS-Elastic-Disaster-Recovery",
+      "label": "Replication servers",
+      "x": 4.11,
+      "y": 1.78
+     },
+     {
+      "id": "b",
+      "icon": "Amazon-Elastic-Block-Store",
+      "label": "Staging disks",
+      "x": 7.58,
+      "y": 2.44
+     },
+     {
+      "id": "d",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "Recovery instances",
+      "x": 12.54,
+      "y": 2.44
+     },
+     {
+      "id": "ref3",
+      "icon": "Res_Amazon-Elastic-Block-Store_Volume",
+      "label": "Volume",
+      "x": 7.3,
+      "y": 4.72
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "r",
+      "dash": true,
+      "label": "Replicate changes",
+      "route": "hv"
+     },
+     {
+      "from": "r",
+      "to": "b",
+      "label": "Write staging disks",
+      "n": "1",
+      "route": "hv"
+     },
+     {
+      "from": "b",
+      "to": "d",
+      "label": "Launch recovery",
+      "n": "2"
+     },
+     {
+      "from": "ref3",
+      "to": "d",
+      "label": "Forward request"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Replicate changes",
+      "text": "The source agent continuously copies blocks to the low-cost recovery environment.",
+      "nodes": [
+       "a",
+       "r",
+       "ref3"
+      ],
+      "edges": [
+       "a-r"
+      ]
+     },
+     {
+      "title": "Write staging disks",
+      "text": "Replication stores recoverable data before you need full-size application instances.",
+      "nodes": [
+       "b",
+       "r"
+      ],
+      "edges": [
+       "r-b"
+      ]
+     },
+     {
+      "title": "Launch recovery",
+      "text": "Use a recovery point to start the EC2 workload during a drill or failover.",
+      "nodes": [
+       "b",
+       "d"
+      ],
+      "edges": [
+       "b-d"
+      ]
+     },
+     {
+      "title": "Related resources",
+      "text": "The forward request path connects Volume and Recovery instances.",
+      "nodes": [
+       "d",
+       "ref3"
+      ],
+      "edges": [
+       "ref3-d"
+      ]
+     }
+    ]
+   },
+   "tables": [
+    {
+     "head": [
+      "Feature",
+      "Detail"
+     ],
+     "rows": [
+      [
+       "Continuous replication",
+       "Block-level, seconds of RPO"
+      ],
+      [
+       "Low-cost staging area",
+       "Small replication servers and EBS"
+      ],
+      [
+       "Recovery instances",
+       "Launched only during drills or disasters"
+      ],
+      [
+       "Recovery plans",
+       "Ordered steps, waits, approvals, drill mode"
+      ],
+      [
+       "Failback",
+       "Back to the source when it recovers"
+      ],
+      [
+       "Sources",
+       "On-premises, other clouds, AWS Regions and AZs"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "AWS Backup: one place to manage backups",
+   "body": "AWS Backup is a fully managed service that centrally manages and automates backups across AWS services, without custom scripts or manual processes. It supports **cross-Region** and **cross-account** backups, **on-demand and scheduled** jobs, **tag-based** selection and **point-in-time recovery (PITR)** for the services that support it.",
+   "table": {
+    "head": [
+     "Supported area",
+     "Examples"
+    ],
+    "rows": [
+     [
+      "Compute and block storage",
+      "Amazon EC2 and EBS"
+     ],
+     [
+      "Object storage",
+      "Amazon S3"
+     ],
+     [
+      "Databases",
+      "RDS (all engines), Aurora, DynamoDB, DocumentDB, Neptune"
+     ],
+     [
+      "File systems",
+      "Amazon EFS, FSx (Lustre, Windows File Server and others)"
+     ],
+     [
+      "Hybrid",
+      "AWS Storage Gateway (Volume Gateway)"
+     ],
+     [
+      "Other",
+      "Also Redshift, Timestream, VMware VMs and more; check the current feature table"
+     ]
+    ]
+   },
+   "points": [
+    "**PITR** lets you restore to a chosen second inside the retention window; continuous backups keep up to 35 days.",
+    "**Backup vault**: the encrypted container that holds recovery points; each vault has its own access policy.",
+    "Governance at scale (Organizations backup policies, delegated administrator, Audit Manager, restore testing) is in Lesson 13.2."
+   ],
+   "exam": "Centralised, policy-based, cross-service backup with no scripts: AWS Backup. Backup policies are called backup plans."
+  },
+  {
+   "heading": "Backup plans: what you configure",
+   "body": "A **backup plan** is the policy that says when to back up, how long to keep, and what to copy. You attach resources to it **by tag or by ID**, so a new resource with the right tag is protected automatically.",
+   "table": {
+    "head": [
+     "Setting",
+     "What it controls"
+    ],
+    "rows": [
+     [
+      "Frequency",
+      "Hourly, every 12 hours, daily, weekly, monthly, or a custom cron expression"
+     ],
+     [
+      "Backup window",
+      "When a job may start and how long it may take to complete"
+     ],
+     [
+      "Transition to cold storage",
+      "After N days, months or years (never, or after a period); only for some resource types; a recovery point must stay cold for at least 90 days"
+     ],
+     [
+      "Retention period",
+      "How long to keep: days, months, years, or always"
+     ],
+     [
+      "Copy rule",
+      "Copy each recovery point to another vault, Region or account"
+     ],
+     [
+      "Resource assignment",
+      "By tag (for example backup=daily) or by resource ID"
+     ]
+    ]
+   },
+   "exam": "Retention must be at least 90 days longer than the cold-storage transition. A transition after 30 days needs retention of 120 days or more."
+  },
+  {
+   "heading": "Cross-Region and cross-account copies",
+   "body": "A backup in the same account and Region as the workload dies with it. A **copy rule** in the plan sends each recovery point to a vault in another Region (survives a Region outage) or another account (survives a compromised account or a deleted account).",
+   "points": [
+    "**Cross-Region**: choose the destination Region and vault; the copy has its own retention.",
+    "**Cross-account**: needs the Organizations feature enabled in the management account, and a **destination vault access policy** that allows the source account to copy in.",
+    "**Encryption**: use a **customer managed KMS key** that the destination can use; copies encrypted with an AWS managed key cannot be shared across accounts.",
+    "Copies can be scheduled for **centralised backup accounts** under a delegated administrator.",
+    "Restore a copy into the DR Region for backup-and-restore, or into a clean account after ransomware."
+   ],
+   "exam": "Backup must survive a Region outage: cross-Region copy. Must survive a compromised or deleted account: cross-account copy to a dedicated backup account.",
+   "arch": {
+    "title": "Central backup and cross-Region copy",
+    "slide": 654,
+    "caption": "A central backup plan writes recovery points to an approved vault and copies them for recovery.",
+    "w": 17.63,
+    "h": 8.05,
+    "groups": [
+     {
+      "kind": "region",
+      "label": "Primary Region",
+      "x": 0.45,
+      "y": 0.61,
+      "w": 14.12,
+      "h": 3.79
+     },
+     {
+      "kind": "region",
+      "label": "Recovery Region",
+      "x": 14.9,
+      "y": 1.96,
+      "w": 2.71,
+      "h": 2.44
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_Amazon-EC2_Instances",
+      "label": "Compute resources",
+      "x": 0.94,
+      "y": 1.3
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-RDS",
+      "label": "Database resources",
+      "x": 3.98,
+      "y": 2.7
+     },
+     {
+      "id": "e",
+      "icon": "Amazon-EFS",
+      "label": "File resources",
+      "x": 6.41,
+      "y": 2.7
+     },
+     {
+      "id": "b",
+      "icon": "AWS-Backup",
+      "label": "AWS Backup",
+      "x": 10.05,
+      "y": 0.64
+     },
+     {
+      "id": "v",
+      "icon": "Res_AWS-Backup_Backup-Vault",
+      "label": "Primary vault",
+      "x": 12.75,
+      "y": 3.41
+     },
+     {
+      "id": "r",
+      "icon": "Res_AWS-Backup_Backup-Vault",
+      "label": "Recovery vault",
+      "x": 16.12,
+      "y": 2.7
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "label": "Select resources"
+     },
+     {
+      "from": "d",
+      "to": "b",
+      "label": "Select databases"
+     },
+     {
+      "from": "e",
+      "to": "b",
+      "label": "Select file systems",
+      "route": "hv"
+     },
+     {
+      "from": "b",
+      "to": "v",
+      "dash": true,
+      "label": "Store recovery points"
+     },
+     {
+      "from": "v",
+      "to": "r",
+      "dash": true,
+      "label": "Copy recovery points",
+      "route": "vh"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Select resources",
+      "text": "The backup plan includes compute resources by selection or tag.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Select databases",
+      "text": "The same plan can include supported database types.",
+      "nodes": [
+       "b",
+       "d"
+      ],
+      "edges": [
+       "d-b"
+      ]
+     },
+     {
+      "title": "Select file systems",
+      "text": "The plan includes file data where supported.",
+      "nodes": [
+       "b",
+       "e"
+      ],
+      "edges": [
+       "e-b"
+      ]
+     },
+     {
+      "title": "Store recovery points",
+      "text": "Backup jobs write recovery points to the selected vault.",
+      "nodes": [
+       "b",
+       "v"
+      ],
+      "edges": [
+       "b-v"
+      ]
+     },
+     {
+      "title": "Copy recovery points",
+      "text": "An optional copy action protects against Region or account loss.",
+      "nodes": [
+       "r",
+       "v"
+      ],
+      "edges": [
+       "v-r"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "AWS Backup Vault Lock",
+   "body": "Vault Lock enforces a **WORM** (write once, read many) state for every recovery point in a vault. It protects against accidental or malicious deletes and against updates that shorten or alter retention. Once active in compliance mode, **not even the root user, and not AWS, can delete** the backups before retention ends.",
+   "table": {
+    "head": [
+     "",
+     "Governance mode",
+     "Compliance mode"
+    ],
+    "rows": [
+     [
+      "Who can change or remove the lock",
+      "Users with the right IAM permissions",
+      "Nobody after the grace time expires"
+     ],
+     [
+      "Grace time",
+      "Not applicable",
+      "Minimum 72 hours (3 days) during which you can still change or remove it"
+     ],
+     [
+      "Controls",
+      "Minimum and maximum retention",
+      "Minimum and maximum retention"
+     ],
+     [
+      "Typical use",
+      "Safety net you may need to adjust",
+      "Regulation, ransomware resilience"
+     ]
+    ]
+   },
+   "points": [
+    "Settings: **minimum retention days** and optional **maximum retention days**; a job whose retention is outside the range is rejected.",
+    "The lock is on the **vault**, so it covers everything stored there. Existing recovery points are not affected by a maximum.",
+    "Together with a cross-account copy it gives a backup an attacker with admin credentials cannot erase. See Lesson 13.2 for logically air-gapped vaults and multi-party approval."
+   ],
+   "exam": "Even the root user cannot delete backups for seven years: Backup Vault Lock in compliance mode with a minimum retention of seven years.",
+   "arch": {
+    "title": "Backup Vault Lock",
+    "slide": 655,
+    "caption": "Compliance-mode Vault Lock protects retained recovery points against premature deletion.",
+    "w": 9.77,
+    "h": 5,
+    "nodes": [
+     {
+      "id": "b",
+      "icon": "AWS-Backup",
+      "label": "AWS Backup",
+      "x": 0.64,
+      "y": 1.3
+     },
+     {
+      "id": "v",
+      "icon": "Res_AWS-Backup_Backup-Vault",
+      "label": "Backup vault",
+      "x": 4.2,
+      "y": 0.64
+     },
+     {
+      "id": "l",
+      "icon": "Res_AWS-Backup_Vault-Lock",
+      "label": "Compliance lock",
+      "x": 8.4,
+      "y": 1.3
+     }
+    ],
+    "edges": [
+     {
+      "from": "b",
+      "to": "v",
+      "label": "Write recovery point",
+      "route": "vh"
+     },
+     {
+      "from": "l",
+      "to": "v",
+      "label": "Enforce retention"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Architecture overview",
+      "text": "Compliance-mode Vault Lock protects retained recovery points against premature deletion.",
+      "nodes": [
+       "b",
+       "v",
+       "l"
+      ],
+      "edges": []
+     },
+     {
+      "title": "Write recovery point",
+      "text": "Backups are assigned a retention period when stored.",
+      "nodes": [
+       "b",
+       "v"
+      ],
+      "edges": [
+       "b-v"
+      ]
+     },
+     {
+      "title": "Enforce retention",
+      "text": "Compliance mode makes the rule immutable after its grace time.",
+      "nodes": [
+       "l",
+       "v"
+      ],
+      "edges": [
+       "l-v"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Reading the scenario",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Hours of downtime acceptable, lowest cost",
+      "Backup and restore"
+     ],
+     [
+      "Database must be live, servers can wait",
+      "Pilot light"
+     ],
+     [
+      "Serve some traffic at once at reduced capacity",
+      "Warm standby"
+     ],
+     [
+      "Near-zero RTO and RPO across Regions",
+      "Multi-site or Aurora Global active-active"
+     ],
+     [
+      "On-premises servers, seconds RPO, and failback",
+      "Elastic Disaster Recovery"
+     ],
+     [
+      "One-time lift-and-shift",
+      "Application Migration Service (AWS Transform MGN)"
+     ],
+     [
+      "Stop the test automatically if errors rise",
+      "FIS stop condition on a CloudWatch alarm"
+     ],
+     [
+      "Tag-driven backups across many services",
+      "AWS Backup plan"
+     ],
+     [
+      "Nobody, not even root, may delete backups",
+      "Backup Vault Lock, compliance mode"
+     ],
+     [
+      "RTO hours, lowest cost",
+      "Backup and restore"
+     ],
+     [
+      "Must answer immediately at reduced capacity",
+      "Warm standby"
+     ],
+     [
+      "Servers, seconds RPO, low standing cost",
+      "Elastic Disaster Recovery"
+     ],
+     [
+      "Failover must not rely on control planes",
+      "ARC routing controls"
+     ],
+     [
+      "Orchestrate many steps with approvals",
+      "ARC Region switch plan"
+     ],
+     [
+      "Partners allow-list fixed IPs",
+      "Global Accelerator"
+     ],
+     [
+      "Assess against RTO and RPO across many apps",
+      "Resilience Hub policies and assessments"
+     ],
+     [
+      "Hidden dependencies nobody documented",
+      "Resilience Hub dependency discovery"
+     ],
+     [
+      "Repeatable recovery steps with audit trail",
+      "SSM Automation runbooks"
+     ],
+     [
+      "Prove it survives an AZ power loss",
+      "FIS AZ power interruption scenario"
+     ],
+     [
+      "Stop if customers are affected",
+      "FIS stop conditions on alarms"
+     ],
+     [
+      "What should the hypothesis measure?",
+      "Customer-facing steady-state metrics"
+     ]
+    ]
+   },
+   "exam": "Name the number first (RTO or RPO), then the cheapest strategy that meets it.\n\nSize the strategy to the numbers, then make failover independent of what failed.\n\nAssess, automate, then inject and measure, with a safety stop."
+  },
+  {
+   "heading": "Worked scenarios: recovery strategies",
+   "points": [
+    "150 on-premises servers, RPO of seconds, RTO under 1 hour, low standby cost, must return to the data centre: Elastic Disaster Recovery (continuous replication, recovery plans, failback). Nightly backup has an RPO of a day; MGN is a migration tool with no failback; active/active costs too much.",
+    "Internal reporting can be down 8 hours and lose 24 hours of data, lowest cost: backup and restore, with daily backups copied to a second Region and infrastructure as code to rebuild.",
+    "Booking service must answer within 5 minutes of a Region failure, accepts reduced capacity, loses at most 1 second of data, uses ECS and Aurora PostgreSQL: warm standby with Aurora Global Database and a small ECS service in the second Region, scaled up on failover. Pilot light must launch compute first.",
+    "Engineers struggled to edit DNS during an incident because the APIs were slow and failing; the company needs a reliable manual way to shift traffic: ARC routing controls attached to Route 53 health checks on failover records.",
+    "A 40-step manual failover across six teams (scale EKS/ECS, Aurora switchover, routing, director approval) with auditors wanting evidence and achieved RTO: ARC Region switch plan. Step Functions in the primary Region depends on the failed Region.",
+    "A partner API is allow-listed by IP in customs systems, some of which cache DNS for hours, and must fail over in under a minute between two Regions: Global Accelerator with endpoint groups. A short Route 53 TTL is ignored by caching clients; CloudFront edge IPs change, so they cannot be allow-listed."
+   ]
+  },
+  {
+   "heading": "Worked scenarios: recovery drills and chaos testing",
+   "points": [
+    "40 critical applications across 25 accounts, each with a stated RTO and RPO, nobody knows which can meet them, wants continuous assessment with gaps and fixes managed from one account: Resilience Hub with resilience policies, failure mode assessments and an Organizations delegated administrator. A one-off Well-Architected review is not continuous; Config rules only check settings.",
+    "Tracking service never tested for AZ loss, to be tested in production during business hours and stopped immediately if the order success rate falls below 99.5%: an FIS experiment from the AZ power interruption scenario with a stop condition on an order success rate alarm. Deleting subnets is destructive and irreversible; manually stopping instances is a partial simulation with no automatic stop.",
+    "The first chaos hypothesis for the booking service must show whether customers are affected: booking success rate above 99.9% and p99 latency below 400 ms. CPU, instance count or 'no log errors' are internal or too brittle.",
+    "Auditors want quarterly evidence of recovery time when the primary Region loses connectivity to the secondary, measured from the moment of failure and through the real failover path including DNS: run the FIS cross-Region connectivity scenario and measure from injection to recovery using Route 53 health check history and canary alarms. Replica lag only indicates RPO; a tabletop is an estimate.",
+    "A 14-step manual DR procedure (restore an RDS snapshot, update Parameter Store, restart ECS services) that is often missed and must run identically every time with a record: a Systems Manager Automation runbook run from the recovery Region. A cron job in the primary Region lives in the failed Region.",
+    "A checkout path spanning 12 accounts, one experiment injecting latency into several of them at once, with account owners keeping control of what can be targeted: an FIS multi-account experiment from an orchestrator account, with target account configurations and roles scoped by each account."
+   ]
+  },
+  {
+   "heading": "Additional services",
+   "services": [
+    "AWS-Resilience-Hub",
+    "AWS-Systems-Manager",
+    "Amazon-CloudWatch"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,2354 @@
+{
+ "id": "0801",
+ "chapter": 8,
+ "num": "8.1",
+ "c03": false,
+ "from": [
+  "67"
+ ],
+ "title": "Kinesis, Firehose, Flink, MSK",
+ "domain": 1,
+ "task": "1.5",
+ "titleVi": "",
+ "core": "A stream is a durable, ordered log that many readers can replay; a delivery service is a pipe that empties it into a store. Pick the stream for custom, replayable, low-latency processing, the delivery service for managed loading, Flink for computation on the move, and Kafka when the applications already speak Kafka.",
+ "services": [
+  "Amazon-Kinesis-Data-Streams",
+  "Amazon-Data-Firehose",
+  "Amazon-Managed-Service-for-Apache-Flink",
+  "Amazon-Managed-Streaming-for-Apache-Kafka",
+  "AWS-Lambda",
+  "Amazon-Simple-Storage-Service",
+  "Amazon-OpenSearch-Service"
+ ],
+ "flow": {
+  "title": "A real-time analytics pipeline from devices to dashboards",
+  "steps": [
+   {
+    "title": "Produce",
+    "text": "Devices and applications put records with the SDK, the KPL or the Kinesis Agent; the partition key (device ID) spreads load and keeps per-device order.",
+    "icon": "AWS-IoT-Core",
+    "zone": "Sources"
+   },
+   {
+    "title": "Ingest",
+    "text": "Data Streams holds the records in shards, copied across three AZs, with enough retention to replay after a failure.",
+    "icon": "Amazon-Kinesis-Data-Streams",
+    "zone": "Ingest"
+   },
+   {
+    "title": "Compute",
+    "text": "Managed Service for Apache Flink reads through enhanced fan-out, keeps windowed state and writes aggregates to a second stream.",
+    "icon": "Amazon-Managed-Service-for-Apache-Flink",
+    "zone": "Process"
+   },
+   {
+    "title": "Deliver",
+    "text": "Firehose buffers the raw and the aggregated data, converts it to Parquet and writes to S3 and OpenSearch.",
+    "icon": "Amazon-Data-Firehose",
+    "zone": "Deliver"
+   },
+   {
+    "title": "Analyse",
+    "text": "Athena and dashboards read the S3 lake; OpenSearch serves live views and alerts.",
+    "icon": "Amazon-OpenSearch-Service",
+    "zone": "Analyse"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A logistics company has 40,000 trucks sending GPS and engine telemetry every second, about 8 MB/s in total. Per-truck order must be kept. A routing service and a fraud service each need to read the whole feed with sub-second latency, and an engineer must be able to replay the last 7 days after a bug. All data must also be archived in S3 as Parquet for Athena, with as little code as possible.",
+  "answer": "Kinesis Data Streams (at least 8 shards, truck ID as partition key, 7-day retention) with enhanced fan-out for the two consumers, and Amazon Data Firehose reading the stream to write Parquet to S3.",
+  "why": "Order per truck and replay need a stream; 8 MB/s needs at least 8 shards at 1 MB/s each. Two consumers that both need low latency and full throughput share 2 MB/s per shard in classic mode, so each is registered for enhanced fan-out. Firehose gives a no-code archive with Glue-based Parquet conversion. Firehose alone cannot replay or serve two readers, SQS has no replay and no per-key order at this scale, and MSK would add cluster operations with no Kafka requirement."
+ },
+ "traps": [
+  "Firehose is near real time and has no replay or storage of its own, so it never answers 'replay the last week' or 'sub-second delivery'. Data Streams cannot write to S3 by itself.",
+  "Adding classic consumers does not add read throughput: they share 2 MB/s per shard. Only enhanced fan-out gives each consumer its own 2 MB/s per shard.",
+  "Ordering holds per partition key within a shard, not across the stream. A hot partition key throttles one shard, and adding shards does not fix it.",
+  "Kinesis records cannot be deleted or edited; they expire. Retention up to 365 days is a Data Streams feature, not a Firehose one.",
+  "Kinesis Data Analytics is now Managed Service for Apache Flink; the old SQL-only application type was discontinued in January 2026. Kinesis Data Firehose is now Amazon Data Firehose, and Elasticsearch is now OpenSearch Service.",
+  "Kinesis Data Streams defaults to 1 MiB per record and supports up to 10 MiB when enabled. MSK topics also have tunable message-size limits. MSK partitions can only be increased, not decreased."
+ ],
+ "flashcards": [
+  {
+   "q": "Write limits of one Kinesis Data Streams shard?",
+   "a": "1 MB/s or 1,000 records/s, whichever comes first; beyond that ProvisionedThroughputExceededException."
+  },
+  {
+   "q": "Classic read limits per shard?",
+   "a": "2 MB/s and 5 GetRecords calls per second, shared across all consumers."
+  },
+  {
+   "q": "What does enhanced fan-out change?",
+   "a": "Each registered consumer gets its own 2 MB/s per shard, pushed over HTTP/2 (no polling, about 70 ms); 20 consumers by default."
+  },
+  {
+   "q": "Retention of Data Streams, and what is guaranteed about order?",
+   "a": "24 hours by default up to 365 days; records are immutable; order is guaranteed per shard (per partition key) only."
+  },
+  {
+   "q": "On-demand or provisioned capacity mode?",
+   "a": "On-demand: no planning, spiky or unknown traffic. Provisioned: you set and reshard shards for steady, cost-tuned load."
+  },
+  {
+   "q": "KPL, Kinesis Agent or SDK for producers?",
+   "a": "KPL batches, aggregates, compresses and retries; the Agent ships log files (to Streams or Firehose); the SDK is the simple direct call."
+  },
+  {
+   "q": "Where does KCL keep its checkpoints?",
+   "a": "In a DynamoDB lease table, one lease per shard, so workers can share and resume shards."
+  },
+  {
+   "q": "How do you fix a hot shard caused by one partition key?",
+   "a": "Use a higher-cardinality key or add a random suffix for the large key; more shards alone will not help."
+  },
+  {
+   "q": "Firehose destinations?",
+   "a": "S3, Redshift (via S3 COPY), OpenSearch Service/Serverless, Splunk, Iceberg tables, HTTP endpoints, and partners such as Datadog, New Relic, MongoDB and Snowflake."
+  },
+  {
+   "q": "How does Firehose buffering work?",
+   "a": "It flushes when buffer size or buffer time is reached, whichever comes first (S3: 1 to 128 MiB, 0 to 900 s); that makes it near real time."
+  },
+  {
+   "q": "What can Firehose do to the data on the way?",
+   "a": "Lambda transformation, JSON to Parquet/ORC conversion using the Glue Data Catalog, compression and dynamic partitioning; failures go to an S3 prefix."
+  },
+  {
+   "q": "Streams or Firehose for replay and several consumers?",
+   "a": "Data Streams. Firehose has no storage, no replay and is fully managed, with automatic scaling."
+  },
+  {
+   "q": "What replaced Kinesis Data Analytics?",
+   "a": "Amazon Managed Service for Apache Flink (Java, Scala, Python, SQL; KPU billing); the SQL-only application type was discontinued in January 2026."
+  },
+  {
+   "q": "Three use cases of Flink on a stream?",
+   "a": "Streaming ETL, continuous metric generation (leaderboards), and responsive analytics with alerting."
+  },
+  {
+   "q": "Data Streams versus MSK on message size?",
+   "a": "Streams: 1 MiB by default, configurable up to 10 MiB for intermittent large records. MSK: 1 MB default, configurable higher (for example 10 MB)."
+  },
+  {
+   "q": "What are MSK Serverless and MSK Connect?",
+   "a": "Serverless: Kafka with no capacity to manage (IAM auth). Connect: managed Kafka Connect for source and sink connectors such as Debezium and S3 sink."
+  },
+  {
+   "q": "Who can consume from MSK?",
+   "a": "Managed Service for Apache Flink, Glue streaming ETL, Lambda, Firehose, and apps on EC2, ECS and EKS."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "An advertising platform ingests 10 MB/s of clickstream records into Kinesis Data Streams. Three independent applications (bidding, fraud scoring and reporting) must each read the entire feed with latency under a second. With classic consumers the applications are repeatedly delayed and fall behind. What should the solutions architect do?",
+   "options": [
+    "Add more classic consumers to each application",
+    "Provision at least 10 shards and register each application as an enhanced fan-out consumer",
+    "Replace the stream with a Firehose delivery stream per application",
+    "Raise the retention period to 7 days"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Classic consumers share 2 MB/s per shard, so three readers of a 10 MB/s feed cannot all keep up. Enhanced fan-out gives each registered consumer its own 2 MB/s per shard, and 10 MB/s of writes needs at least 10 shards. More classic consumers divide the same bandwidth, Firehose is buffered near real time with no replay, and retention does not change read throughput."
+  },
+  {
+   "q": "A company wants application logs from several thousand instances in S3 as Parquet, with sensitive fields masked on the way. The team has no appetite to run servers or manage scaling, and a delay of a few minutes is acceptable. Which solution has the least operational effort?",
+   "options": [
+    "Kinesis Data Streams with a KCL application on EC2 writing Parquet files to S3",
+    "Amazon Data Firehose with a Lambda transformation for masking and record format conversion to Parquet using the Glue Data Catalog",
+    "A Lambda function triggered by each log line that appends to an S3 object",
+    "Managed Service for Apache Flink writing to S3 with a custom sink"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Firehose is serverless, buffers for near-real-time delivery, supports Lambda transformation and converts JSON to Parquet with a Glue schema. The KCL application on EC2 and the custom Flink job both add code or clusters to manage, and appending to S3 objects from Lambda cannot be done (objects are immutable) and would be expensive per line."
+  },
+  {
+   "q": "A retailer runs an on-premises Kafka cluster with Kafka Connect sinks and producers that send messages of up to 8 MB. The company wants to move to AWS with the minimum of application changes and less cluster administration. What should the solutions architect recommend?",
+   "options": [
+    "Kinesis Data Streams with a larger shard count",
+    "Amazon SQS standard queues",
+    "Amazon MSK, with the broker message size setting raised and MSK Connect for the sinks",
+    "Amazon Data Firehose with direct PUT"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Existing Kafka clients and connectors point to MSK, and its message size is configurable beyond the 1 MB default, while MSK Connect replaces self-run Kafka Connect. Kinesis Data Streams can accept an occasional 8 MB record with the right settings but uses a different API, SQS cannot take 8 MB messages and Firehose caps records at about 1 MB."
+  },
+  {
+   "q": "A stream keyed by customer ID has 8 shards. Throttling errors appear on just one shard while the others run below 20 percent. One large customer produces most of the traffic. What is the best fix?",
+   "options": [
+    "Double the shard count with UpdateShardCount",
+    "Switch the consumers to enhanced fan-out",
+    "Add a random suffix to the partition key for the large customer so its records spread over several shards, and merge them downstream",
+    "Enable KMS server-side encryption"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "One key maps to one hash value and so one shard, so more shards cannot help. Spreading the large customer across derived keys distributes the write load. Fan-out concerns reading, and encryption does not change throughput."
+  },
+  {
+   "q": "A game studio needs a live leaderboard and a trigger that raises an alert when a player's score rises by more than 500 percent within a five-minute sliding window. Events arrive in a Kinesis data stream. The old design used a Kinesis Data Analytics SQL application. Which approach should be used for the new design?",
+   "options": [
+    "A Lambda function per record that stores state in memory",
+    "Amazon Data Firehose with a one-minute buffer",
+    "A Managed Service for Apache Flink application with sliding windows, writing to a stream or OpenSearch",
+    "Amazon SQS with a worker fleet"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Windowed, stateful, continuous computation on a stream is the job of Flink. The SQL-only application type was discontinued in January 2026, so a new design should use Managed Service for Apache Flink. Lambda keeps no durable state between invocations, Firehose only delivers, and a queue offers no windowing."
+  },
+  {
+   "q": "An application produces 3,000 messages per second of 1 KB each. They must be processed by Lambda and the raw messages archived in S3, at the lowest cost. A proposal writes them into DynamoDB and processes the table's stream. Which design is cheaper and meets the need?",
+   "options": [
+    "Kinesis Data Streams with 3 shards, a Lambda consumer, and Amazon Data Firehose delivering to S3",
+    "DynamoDB with 3,000 write capacity units and DynamoDB Streams, as proposed",
+    "A 10-shard Kinesis stream with enhanced fan-out",
+    "SNS topic with an SQS queue and a Lambda writing each message to S3"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "3,000 messages of 1 KB is 3 MB/s, which three shards carry at far lower cost than 3,000 WCU of DynamoDB. Data Streams cannot write to S3 itself, so Firehose handles the archive. A 10-shard stream is over-provisioned and fan-out is not needed for one consumer, and the SNS and SQS path would call S3 once per message."
+  }
+ ],
+ "sections": [
+  {
+   "heading": "The streaming family and who does what",
+   "body": "Streaming services split into **ingest and store**, **compute** and **deliver**. Records are copied synchronously across **three Availability Zones** as soon as they are accepted, so a single AZ failure never loses accepted data.",
+   "table": {
+    "head": [
+     "Service",
+     "Role",
+     "You write",
+     "Typical job"
+    ],
+    "rows": [
+     [
+      "Kinesis Data Streams (KDS)",
+      "Durable, ordered, replayable log",
+      "Producers and consumers",
+      "Clickstreams, IoT, application logs, metrics"
+     ],
+     [
+      "Amazon Data Firehose",
+      "Managed delivery pipe",
+      "Nothing (optional Lambda)",
+      "Load streams into S3, Redshift, OpenSearch, Splunk, HTTP"
+     ],
+     [
+      "Managed Service for Apache Flink",
+      "Stateful stream computation",
+      "Flink application (Java, Scala, Python, SQL)",
+      "Windowed aggregates, streaming ETL, alerting"
+     ],
+     [
+      "Amazon MSK",
+      "Managed Apache Kafka",
+      "Kafka clients",
+      "Kafka workloads moved to AWS"
+     ]
+    ]
+   },
+   "exam": "Ingest at scale and replay: Data Streams. Load into a store with no code: Firehose. Compute on the stream: Flink.",
+   "arch": {
+    "title": "Streaming pipeline options",
+    "slide": 466,
+    "caption": "Kinesis Data Streams, managed Flink and Firehose provide separate ingestion, processing and delivery stages.",
+    "w": 13.6,
+    "h": 6.67,
+    "nodes": [
+     {
+      "id": "p",
+      "icon": "Res_Generic-Application",
+      "label": "Producers",
+      "x": 1.0,
+      "y": 2.12
+     },
+     {
+      "id": "k",
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "Kinesis Data Streams",
+      "x": 3.67,
+      "y": 1.08
+     },
+     {
+      "id": "f",
+      "icon": "Amazon-Managed-Service-for-Apache-Flink",
+      "label": "Managed Apache Flink",
+      "x": 6.35,
+      "y": 2.12
+     },
+     {
+      "id": "h",
+      "icon": "Amazon-Data-Firehose",
+      "label": "Amazon Data Firehose",
+      "x": 9.02,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "S3 bucket",
+      "x": 11.7,
+      "y": 1.6
+     },
+     {
+      "id": "o",
+      "icon": "Amazon-OpenSearch-Service",
+      "label": "OpenSearch Service",
+      "x": 11.7,
+      "y": 4.97
+     }
+    ],
+    "edges": [
+     {
+      "from": "p",
+      "to": "k",
+      "label": "Put records",
+      "n": "1",
+      "route": "vh"
+     },
+     {
+      "from": "k",
+      "to": "f",
+      "label": "Read events",
+      "n": "2",
+      "route": "hv"
+     },
+     {
+      "from": "f",
+      "to": "h",
+      "label": "Send results",
+      "n": "3",
+      "route": "vh"
+     },
+     {
+      "from": "h",
+      "to": "b",
+      "dash": true,
+      "label": "Store output"
+     },
+     {
+      "from": "h",
+      "to": "o",
+      "label": "Index output",
+      "dash": true
+     }
+    ],
+    "steps": [
+     {
+      "title": "Put records",
+      "text": "Producers submit events to a durable stream.",
+      "nodes": [
+       "k",
+       "p"
+      ],
+      "edges": [
+       "p-k"
+      ]
+     },
+     {
+      "title": "Read events",
+      "text": "Flink computes streaming results.",
+      "nodes": [
+       "f",
+       "k"
+      ],
+      "edges": [
+       "k-f"
+      ]
+     },
+     {
+      "title": "Send results",
+      "text": "A managed delivery stream buffers transformed events.",
+      "nodes": [
+       "f",
+       "h"
+      ],
+      "edges": [
+       "f-h"
+      ]
+     },
+     {
+      "title": "Store output",
+      "text": "S3 is a common delivery target.",
+      "nodes": [
+       "b",
+       "h"
+      ],
+      "edges": [
+       "h-b"
+      ]
+     },
+     {
+      "title": "Index output",
+      "text": "OpenSearch is another possible destination.",
+      "nodes": [
+       "h",
+       "o"
+      ],
+      "edges": [
+       "h-o"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Data Streams: shards, partition keys, retention",
+   "body": "A stream is a set of **shards**; each shard is an ordered sequence of records. A record carries a **partition key**, which is hashed to pick the shard, so every record with the same key lands in the same shard and keeps its order. ==Ordering is guaranteed per shard only==, never across the whole stream.",
+   "points": [
+    "**Retention** is 24 hours by default and can be raised to **365 days**; beyond 24 hours is billed extra.",
+    "Records are **immutable**: nothing can be edited or deleted, they only expire.",
+    "**Replay** is built in: a consumer can re-read from any point still inside the retention window (an older timestamp, a sequence number, TRIM_HORIZON or LATEST).",
+    "**Many applications** can read the same stream independently, each at its own position.",
+    "A record defaults to a maximum of **1 MiB** (data blob plus partition key). Set the stream's maximum record size to allow bursts of records up to **10 MiB**. `PutRecords` supports up to 500 records and 10 MiB total per request, including partition keys.",
+    "Encryption in transit is TLS; server-side encryption at rest uses **KMS** (optional on the stream).",
+    "When a shard is split or merged, the parent shard still has to be read to the end before its children, to keep ordering."
+   ],
+   "exam": "Replay, many consumers, ordering by key and up to a year of retention: Data Streams, not Firehose, not SQS.",
+   "arch": {
+    "title": "Sharded Kinesis data streams",
+    "slide": 467,
+    "caption": "Producers route records by partition key and consumers read ordered records from each shard.",
+    "w": 9.93,
+    "h": 7.94,
+    "groups": [
+     {
+      "kind": "box",
+      "label": "Kinesis data stream",
+      "x": 4.16,
+      "y": 1.13,
+      "w": 1.7,
+      "h": 6.55
+     }
+    ],
+    "nodes": [
+     {
+      "id": "p",
+      "icon": "Res_Generic-Application",
+      "label": "Producers",
+      "x": 1.0,
+      "y": 1.6
+     },
+     {
+      "id": "a",
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "Shard A",
+      "x": 3.99,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Res_Generic-Application",
+      "label": "Consumers",
+      "x": 8.03,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "Shard B",
+      "x": 4.51,
+      "y": 4.44
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "Shard C",
+      "x": 4.51,
+      "y": 6.24
+     }
+    ],
+    "edges": [
+     {
+      "from": "p",
+      "to": "a",
+      "label": "Route by key",
+      "n": "1"
+     },
+     {
+      "from": "p",
+      "to": "b",
+      "label": "Write into shard"
+     },
+     {
+      "from": "p",
+      "to": "d",
+      "label": "Write into shard"
+     },
+     {
+      "from": "a",
+      "to": "c",
+      "label": "Read ordered records",
+      "n": "2"
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "label": "Consume independently"
+     },
+     {
+      "from": "d",
+      "to": "c",
+      "label": "Replay retained data"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Route by key",
+      "text": "Kinesis hashes each partition key to select a shard.",
+      "nodes": [
+       "a",
+       "p"
+      ],
+      "edges": [
+       "p-a"
+      ]
+     },
+     {
+      "title": "Write into shard",
+      "text": "A provisioned stream can change shard count as its throughput needs change.",
+      "nodes": [
+       "b",
+       "p"
+      ],
+      "edges": [
+       "p-b"
+      ]
+     },
+     {
+      "title": "Write into shard",
+      "text": "On-demand streams manage the underlying shards automatically.",
+      "nodes": [
+       "d",
+       "p"
+      ],
+      "edges": [
+       "p-d"
+      ]
+     },
+     {
+      "title": "Read ordered records",
+      "text": "Ordering is local to the shard.",
+      "nodes": [
+       "a",
+       "c"
+      ],
+      "edges": [
+       "a-c"
+      ]
+     },
+     {
+      "title": "Consume independently",
+      "text": "Consumers can checkpoint their read position.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Replay retained data",
+      "text": "Retained records support replay.",
+      "nodes": [
+       "c",
+       "d"
+      ],
+      "edges": [
+       "d-c"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Capacity modes: on-demand or provisioned?",
+   "table": {
+    "head": [
+     "",
+     "On-demand",
+     "Provisioned"
+    ],
+    "rows": [
+     [
+      "Capacity planning",
+      "None; Kinesis adds and removes shards itself",
+      "You choose the shard count and change it over time"
+     ],
+     [
+      "Fits",
+      "Spiky or unknown traffic, new workloads, small teams",
+      "Steady, predictable throughput where cost is tuned"
+     ],
+     [
+      "Scaling limit",
+      "Absorbs up to roughly double the previous peak, then adapts",
+      "UpdateShardCount, SplitShard, MergeShards (you or a scaler call them)"
+     ],
+     [
+      "Billing",
+      "Per stream-hour plus per GB written and read",
+      "Per shard-hour plus per million PUT payload units"
+     ],
+     [
+      "Switching",
+      "Can switch modes in place, a limited number of times per day",
+      "Same"
+     ]
+    ]
+   },
+   "points": [
+    "Records are written with a **batched call** (PutRecords) or one at a time (PutRecord); batching is cheaper and faster.",
+    "**Resharding** is how provisioned streams change size: split a hot shard, merge two cold ones.",
+    "Sizing rule: shards needed is the larger of (MB/s in) and (records/s in divided by 1,000)."
+   ],
+   "exam": "Unpredictable traffic with no capacity planning: on-demand. Predictable steady load at lowest cost: provisioned."
+  },
+  {
+   "heading": "Producers and consumers",
+   "table": {
+    "head": [
+     "Tool",
+     "Side",
+     "What it adds"
+    ],
+    "rows": [
+     [
+      "AWS SDK",
+      "Producer or consumer",
+      "Simple calls (PutRecord/PutRecords, GetRecords); you handle retries and batching"
+     ],
+     [
+      "Kinesis Producer Library (KPL)",
+      "Producer",
+      "Batching, aggregation, compression, retries; Java with a native C++ core"
+     ],
+     [
+      "Kinesis Agent",
+      "Producer",
+      "Tails log files on a server and ships them; can target Data Streams and Firehose"
+     ],
+     [
+      "Kinesis Client Library (KCL)",
+      "Consumer",
+      "Coordinated reads across workers, one lease per shard, checkpoints in DynamoDB"
+     ],
+     [
+      "Lambda event source mapping",
+      "Consumer",
+      "Polls shards for you; batch size, batch window, parallelization factor, bisect-on-error"
+     ],
+     [
+      "Firehose, Flink, Glue streaming",
+      "Consumer",
+      "Managed readers that land or transform data"
+     ]
+    ]
+   },
+   "exam": "Checkpointing and coordinated reads across many workers: KCL (state lives in a DynamoDB table). Simple event-driven reads: Lambda.",
+   "arch": {
+    "title": "Kinesis producers and consumers",
+    "slide": 469,
+    "caption": "Applications write records into shards and independent consumer groups read them.",
+    "w": 11.15,
+    "h": 5.8,
+    "nodes": [
+     {
+      "id": "p",
+      "icon": "Res_Generic-Application",
+      "label": "SDK or KPL",
+      "x": 1.0,
+      "y": 1.6
+     },
+     {
+      "id": "k",
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "Kinesis Data Streams",
+      "x": 3.75,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Res_Generic-Application",
+      "label": "KCL application",
+      "x": 6.5,
+      "y": 1.6
+     },
+     {
+      "id": "a",
+      "icon": "Res_Server",
+      "label": "Kinesis Agent",
+      "x": 1.0,
+      "y": 4.1
+     },
+     {
+      "id": "l",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Lambda consumer",
+      "x": 7.02,
+      "y": 4.1
+     },
+     {
+      "id": "h",
+      "icon": "Amazon-Data-Firehose",
+      "label": "Amazon Data Firehose",
+      "x": 9.25,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "p",
+      "to": "k",
+      "label": "PutRecords",
+      "n": "1"
+     },
+     {
+      "from": "a",
+      "to": "k",
+      "label": "Publish log data"
+     },
+     {
+      "from": "k",
+      "to": "c",
+      "label": "Read shards",
+      "n": "2"
+     },
+     {
+      "from": "k",
+      "to": "l",
+      "label": "Event source mapping",
+      "route": "vh"
+     },
+     {
+      "from": "k",
+      "to": "h",
+      "label": "Managed delivery"
+     }
+    ],
+    "steps": [
+     {
+      "title": "PutRecords",
+      "text": "The producer sets partition keys and writes records to shards.",
+      "nodes": [
+       "k",
+       "p"
+      ],
+      "edges": [
+       "p-k"
+      ]
+     },
+     {
+      "title": "Publish log data",
+      "text": "An agent can also publish collected records.",
+      "nodes": [
+       "a",
+       "k"
+      ],
+      "edges": [
+       "a-k"
+      ]
+     },
+     {
+      "title": "Read shards",
+      "text": "The Kinesis Client Library coordinates workers and checkpoints.",
+      "nodes": [
+       "c",
+       "k"
+      ],
+      "edges": [
+       "k-c"
+      ]
+     },
+     {
+      "title": "Event source mapping",
+      "text": "Lambda can consume records with polling or supported enhanced fan-out.",
+      "nodes": [
+       "k",
+       "l"
+      ],
+      "edges": [
+       "k-l"
+      ]
+     },
+     {
+      "title": "Managed delivery",
+      "text": "Firehose can read a stream as its source.",
+      "nodes": [
+       "h",
+       "k"
+      ],
+      "edges": [
+       "k-h"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Limits to know, and classic versus enhanced fan-out",
+   "table": {
+    "head": [
+     "Limit",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Write per shard",
+      "1 MB/s or 1,000 records/s, whichever is hit first"
+     ],
+     [
+      "Over the write limit",
+      "ProvisionedThroughputExceededException; retry with backoff"
+     ],
+     [
+      "Classic read per shard",
+      "2 MB/s shared by all consumers, 5 GetRecords calls/s shared"
+     ],
+     [
+      "Enhanced fan-out read",
+      "2 MB/s per shard per registered consumer, pushed over HTTP/2; no polling"
+     ],
+     [
+      "Registered enhanced consumers",
+      "20 per stream by default"
+     ],
+     [
+      "Retention",
+      "24 hours to 365 days"
+     ],
+     [
+      "Latency",
+      "Around 200 ms classic; about 70 ms with enhanced fan-out"
+     ]
+    ]
+   },
+   "points": [
+    "**Classic (shared)**: consumers pull, so adding readers divides the same 2 MB/s.",
+    "**Enhanced fan-out**: each consumer is registered and receives its own 2 MB/s per shard through SubscribeToShard.",
+    "KCL 2.x and Lambda can use enhanced fan-out; it costs extra per consumer-shard-hour and per GB.",
+    "The steady provisioned shard rates remain 1 MB/s in and 2 MB/s out. Larger records use burst capacity. Check the consumer path before enabling them, including the Lambda event source mapping payload and the Data Firehose destination."
+   ],
+   "diagram": {
+    "caption": "With enhanced fan-out each consumer gets a dedicated pipe per shard.",
+    "nodes": [
+     {
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "Shard",
+      "sub": "2 MB/s per consumer",
+      "edge": "push (HTTP/2)"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Consumer A",
+      "sub": "registered"
+     },
+     {
+      "icon": "Amazon-Managed-Service-for-Apache-Flink",
+      "label": "Consumer B",
+      "sub": "registered"
+     }
+    ]
+   },
+   "exam": "Several consumers each need full throughput and low latency: enhanced fan-out. Adding classic consumers never adds bandwidth."
+  },
+  {
+   "heading": "Hot shards, throttling and duplicates",
+   "points": [
+    "**Hot shard**: one partition key (or a few) takes a shard's full 1 MB/s while others sit idle. Adding shards does not help if the traffic is one key.",
+    "Fix with a **higher-cardinality partition key** (device ID instead of region), or add a random suffix for a very large tenant and merge downstream.",
+    "Producers should **batch (KPL aggregation), retry with exponential backoff and jitter** after ProvisionedThroughputExceeded.",
+    "Delivery is **at least once**: producer retries and consumer restarts can duplicate records, so consumers must be idempotent (see Lesson 7.1).",
+    "**Lambda consumers**: a failing batch blocks its shard, so use bisect-on-error, a maximum record age and an on-failure destination; raise the **parallelization factor** (up to 10 per shard) for throughput.",
+    "A consumer that falls behind shows rising **GetRecords.IteratorAgeMilliseconds**; when it nears retention, data is lost to expiry."
+   ],
+   "exam": "ProvisionedThroughputExceeded on one shard with others idle: fix the partition key. On all shards: add capacity."
+  },
+  {
+   "heading": "Amazon Data Firehose: delivery without code",
+   "body": "**Amazon Data Firehose** (formerly Kinesis Data Firehose) is a fully managed, serverless delivery stream. It scales automatically, needs no shards and is billed on the data that passes through. Data is delivered in **near real time**, because records are buffered first.",
+   "table": {
+    "head": [
+     "Direction",
+     "Options"
+    ],
+    "rows": [
+     [
+      "Sources",
+      "Direct PUT (SDK, KPL, Kinesis Agent), Kinesis Data Streams, Amazon MSK, CloudWatch Logs and Events, EventBridge, AWS IoT"
+     ],
+     [
+      "AWS destinations",
+      "S3, Redshift (loaded through an S3 COPY), OpenSearch Service and OpenSearch Serverless, Apache Iceberg tables"
+     ],
+     [
+      "Partner destinations",
+      "Splunk, Snowflake, Datadog, New Relic, MongoDB, Dynatrace and others"
+     ],
+     [
+      "Custom",
+      "Any HTTP endpoint that follows the Firehose request format"
+     ],
+     [
+      "Backup",
+      "Optionally keep all source records, or only failed ones, in an S3 bucket"
+     ]
+    ]
+   },
+   "exam": "Land streaming data in S3, Redshift, OpenSearch or Splunk with no servers: Firehose. A record is at most about 1 MB.",
+   "arch": {
+    "title": "Firehose sources and destinations",
+    "slide": 471,
+    "caption": "Firehose can consume multiple source types and deliver to managed or HTTP destinations.",
+    "w": 17.27,
+    "h": 7.89,
+    "nodes": [
+     {
+      "id": "p",
+      "icon": "Res_Generic-Application",
+      "label": "Direct PUT",
+      "x": 1.16,
+      "y": 1.06
+     },
+     {
+      "id": "k",
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "Kinesis Data Streams",
+      "x": 4.07,
+      "y": 1.01
+     },
+     {
+      "id": "h",
+      "icon": "Amazon-Data-Firehose",
+      "label": "Amazon Data Firehose",
+      "x": 8.53,
+      "y": 3.12
+     },
+     {
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "S3 bucket",
+      "x": 12.21,
+      "y": 0.64
+     },
+     {
+      "id": "r",
+      "icon": "Amazon-Redshift",
+      "label": "Amazon Redshift",
+      "x": 15.9,
+      "y": 1.72
+     },
+     {
+      "id": "l",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Transform",
+      "x": 4.84,
+      "y": 6.04
+     },
+     {
+      "id": "o",
+      "icon": "Amazon-OpenSearch-Service",
+      "label": "OpenSearch Service",
+      "x": 12.21,
+      "y": 6.04
+     },
+     {
+      "id": "e",
+      "icon": "Res_Generic-Application",
+      "label": "HTTP endpoint",
+      "x": 15.9,
+      "y": 6.04
+     }
+    ],
+    "edges": [
+     {
+      "from": "p",
+      "to": "h",
+      "route": "vh",
+      "label": "Send records",
+      "n": "1"
+     },
+     {
+      "from": "k",
+      "to": "h",
+      "label": "Read source stream"
+     },
+     {
+      "from": "h",
+      "to": "l",
+      "label": "Transform batch",
+      "both": true,
+      "n": "2"
+     },
+     {
+      "from": "h",
+      "to": "b",
+      "dash": true,
+      "label": "Buffer and deliver"
+     },
+     {
+      "from": "b",
+      "to": "r",
+      "dash": true,
+      "label": "Stage then COPY"
+     },
+     {
+      "from": "h",
+      "to": "o",
+      "label": "Index records",
+      "dash": true,
+      "route": "hv"
+     },
+     {
+      "from": "h",
+      "to": "e",
+      "dash": true,
+      "label": "Deliver via HTTP"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Send records",
+      "text": "Producers can write directly to the delivery stream.",
+      "nodes": [
+       "h",
+       "p"
+      ],
+      "edges": [
+       "p-h"
+      ]
+     },
+     {
+      "title": "Read source stream",
+      "text": "Firehose can consume Kinesis Data Streams.",
+      "nodes": [
+       "h",
+       "k"
+      ],
+      "edges": [
+       "k-h"
+      ]
+     },
+     {
+      "title": "Transform batch",
+      "text": "Optional Lambda processing transforms a batch before delivery.",
+      "nodes": [
+       "h",
+       "l"
+      ],
+      "edges": [
+       "h-l"
+      ]
+     },
+     {
+      "title": "Buffer and deliver",
+      "text": "Firehose writes buffered objects to S3.",
+      "nodes": [
+       "b",
+       "h"
+      ],
+      "edges": [
+       "h-b"
+      ]
+     },
+     {
+      "title": "Stage then COPY",
+      "text": "For Redshift, records are staged in S3 before loading.",
+      "nodes": [
+       "b",
+       "r"
+      ],
+      "edges": [
+       "b-r"
+      ]
+     },
+     {
+      "title": "Index records",
+      "text": "OpenSearch can receive a stream of indexable records.",
+      "nodes": [
+       "h",
+       "o"
+      ],
+      "edges": [
+       "h-o"
+      ]
+     },
+     {
+      "title": "Deliver via HTTP",
+      "text": "Configure the integration for a supported HTTP destination.",
+      "nodes": [
+       "e",
+       "h"
+      ],
+      "edges": [
+       "h-e"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Buffering, transformation and format conversion",
+   "points": [
+    "Firehose collects records in a **buffer** and flushes when either the **size** or the **time** threshold is reached, whichever comes first.",
+    "Busy streams hit the size limit; quiet streams hit the time limit. For S3 the buffer size is 1 to 128 MiB and the interval 0 to 900 seconds (the default is 5 MiB or 300 s).",
+    "Historically the floor was about **60 seconds**, so the exam answer for Firehose is ==near real time==; very small intervals are now configurable but cost smaller files.",
+    "**Lambda transformation**: Firehose invokes your function with a batch; each record must come back as Ok, Dropped or ProcessingFailed with the same record ID. Blueprints exist for common cases.",
+    "**Format conversion**: JSON can be converted to **Parquet or ORC** using a schema from the Glue Data Catalog, which cuts Athena scan costs.",
+    "**Compression** (gzip, Snappy, ZIP) and **dynamic partitioning** (prefixes such as customer and date) shape the S3 layout.",
+    "Failed transformations and failed deliveries go to the **S3 backup or error prefix** so nothing is silently lost.",
+    "With buffering hints of 32 MiB and 60 seconds, a busy stream can reach the size hint first. At low traffic, the interval usually determines when Firehose delivers a batch."
+   ],
+   "exam": "Real-time flush from a stream to S3 means Lambda or a KCL app; Firehose always buffers.",
+   "arch": {
+    "title": "Firehose buffering and backup",
+    "slide": 473,
+    "caption": "Firehose optionally transforms incoming records, buffers delivery and stores failed records.",
+    "w": 9,
+    "h": 5.8,
+    "nodes": [
+     {
+      "id": "k",
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "Kinesis Data Streams",
+      "x": 1.0,
+      "y": 1.6
+     },
+     {
+      "id": "h",
+      "icon": "Amazon-Data-Firehose",
+      "label": "Amazon Data Firehose",
+      "x": 4.61,
+      "y": 2.16
+     },
+     {
+      "id": "d",
+      "icon": "Res_Generic-Application",
+      "label": "Destination",
+      "x": 7.1,
+      "y": 1.6
+     },
+     {
+      "id": "l",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Lambda function",
+      "x": 4.05,
+      "y": 4.1
+     },
+     {
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "Backup bucket",
+      "x": 7.1,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "k",
+      "to": "h",
+      "label": "Read records",
+      "n": "1",
+      "route": "hv"
+     },
+     {
+      "from": "h",
+      "to": "l",
+      "label": "Transform batch",
+      "both": true,
+      "n": "2",
+      "route": "vh"
+     },
+     {
+      "from": "h",
+      "to": "d",
+      "dash": true,
+      "label": "Deliver batch",
+      "route": "vh"
+     },
+     {
+      "from": "h",
+      "to": "b",
+      "dash": true,
+      "label": "Back up errors",
+      "route": "vh"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Read records",
+      "text": "Select the durable stream as the source.",
+      "nodes": [
+       "h",
+       "k"
+      ],
+      "edges": [
+       "k-h"
+      ]
+     },
+     {
+      "title": "Transform batch",
+      "text": "An optional Lambda function can transform a batch of records.",
+      "nodes": [
+       "h",
+       "l"
+      ],
+      "edges": [
+       "h-l"
+      ]
+     },
+     {
+      "title": "Deliver batch",
+      "text": "Firehose buffers according to destination settings before delivery.",
+      "nodes": [
+       "d",
+       "h"
+      ],
+      "edges": [
+       "h-d"
+      ]
+     },
+     {
+      "title": "Back up errors",
+      "text": "Depending on destination configuration, save failed records or all source records.",
+      "nodes": [
+       "b",
+       "h"
+      ],
+      "edges": [
+       "h-b"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Data Streams or Firehose?",
+   "table": {
+    "head": [
+     "",
+     "Kinesis Data Streams",
+     "Amazon Data Firehose"
+    ],
+    "rows": [
+     [
+      "Purpose",
+      "Ingest at scale; custom producers and consumers",
+      "Load streaming data into stores"
+     ],
+     [
+      "Latency",
+      "Real time (about 200 ms, less with fan-out)",
+      "Near real time (buffered)"
+     ],
+     [
+      "Scaling",
+      "You manage shards, or choose on-demand",
+      "Automatic, serverless"
+     ],
+     [
+      "Storage and replay",
+      "1 to 365 days; replay supported",
+      "None; no replay"
+     ],
+     [
+      "Consumers",
+      "Many, each reading independently",
+      "One delivery path per destination"
+     ],
+     [
+      "Code",
+      "You write producers and consumers",
+      "Configuration, optional Lambda"
+     ],
+     [
+      "Typical pairing",
+      "Source for Firehose, Flink and Lambda",
+      "Reads from a stream and lands it in S3"
+     ]
+    ]
+   },
+   "exam": "Needs replay, ordering or several readers: Data Streams. Needs only to land data in S3 with the least effort: Firehose. Often both: Data Streams, then Firehose."
+  },
+  {
+   "heading": "Managed Service for Apache Flink (formerly Kinesis Data Analytics)",
+   "body": "**Amazon Managed Service for Apache Flink** runs Apache Flink applications without clusters to run. It reads from Data Streams, MSK, S3 or custom connectors, keeps **state** and **checkpoints**, and writes to Data Streams, Firehose, S3, OpenSearch, DynamoDB and other sinks. The older name was Kinesis Data Analytics.",
+   "points": [
+    "**Use cases**: streaming ETL (select columns, light transformation), continuous metrics (a live leaderboard), and responsive analytics (look for a pattern and raise an alert).",
+    "Write the logic in **Java, Scala, Python or SQL**; **Studio notebooks** (Apache Zeppelin) give an interactive way to explore and then deploy.",
+    "**Serverless and automatic scaling**; billed per **KPU** (one vCPU and 4 GB) hour, not cheap for always-on jobs.",
+    "Access to sources and sinks is controlled with an **IAM role**; Lambda can be used to pre-process input.",
+    "The **SQL-only Kinesis Data Analytics** product (input stream, reference table, error stream) is **discontinued**: no new applications since 15 Oct 2025, and applications deleted from 27 Jan 2026. Use Flink (Flink SQL or Studio) instead.",
+    "Flink supports event-time **windows** (tumbling, sliding, session) and exactly-once state, which Lambda cannot do natively."
+   ],
+   "exam": "Continuous windowed aggregation or anomaly detection on a stream: Managed Service for Apache Flink. Simple per-record logic: Lambda.",
+   "arch": [
+    {
+     "title": "Stream analytics",
+     "slide": 476,
+     "caption": "Managed Service for Apache Flink consumes streaming input and sends results to a configured sink.",
+     "w": 10.95,
+     "h": 5.93,
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Amazon-Kinesis-Data-Streams",
+       "label": "Input stream",
+       "x": 1.16,
+       "y": 1.97
+      },
+      {
+       "id": "f",
+       "icon": "Amazon-Managed-Service-for-Apache-Flink",
+       "label": "Managed Apache Flink",
+       "x": 5.37,
+       "y": 0.64
+      },
+      {
+       "id": "o",
+       "icon": "Amazon-Kinesis-Data-Streams",
+       "label": "Results stream",
+       "x": 9.58,
+       "y": 1.3
+      },
+      {
+       "id": "b",
+       "icon": "Amazon-Data-Firehose",
+       "label": "Delivery input",
+       "x": 1.16,
+       "y": 4.5
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "f",
+       "label": "Consume source",
+       "n": "1"
+      },
+      {
+       "from": "f",
+       "to": "o",
+       "label": "Emit transformed records",
+       "n": "2",
+       "route": "hv"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Architecture overview",
+       "text": "Managed Service for Apache Flink consumes streaming input and sends results to a configured sink.",
+       "nodes": [
+        "a",
+        "f",
+        "o",
+        "b"
+       ],
+       "edges": []
+      },
+      {
+       "title": "Consume source",
+       "text": "The Flink job consumes a supported stream source.",
+       "nodes": [
+        "a",
+        "f"
+       ],
+       "edges": [
+        "a-f"
+       ]
+      },
+      {
+       "title": "Emit transformed records",
+       "text": "Send the results to an output stream for independent consumers.",
+       "nodes": [
+        "f",
+        "o"
+       ],
+       "edges": [
+        "f-o"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Legacy SQL stream analytics",
+     "slide": 477,
+     "caption": "Existing historical designs used a SQL application with live input, reference data, output and error streams.",
+     "w": 13.6,
+     "h": 6.67,
+     "nodes": [
+      {
+       "id": "k",
+       "icon": "Amazon-Kinesis-Data-Streams",
+       "label": "Input data stream",
+       "x": 1.0,
+       "y": 1.08
+      },
+      {
+       "id": "f",
+       "icon": "Amazon-Data-Firehose",
+       "label": "Optional input stream",
+       "x": 3.67,
+       "y": 2.12
+      },
+      {
+       "id": "a",
+       "icon": "Amazon-Managed-Service-for-Apache-Flink",
+       "label": "Legacy SQL app",
+       "x": 5.79,
+       "y": 1.61
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-Kinesis-Data-Streams",
+       "label": "Output stream",
+       "x": 9.02,
+       "y": 1.08
+      },
+      {
+       "id": "s",
+       "icon": "Amazon-Data-Firehose",
+       "label": "Delivery stream",
+       "x": 11.7,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "Reference data",
+       "x": 6.35,
+       "y": 4.97
+      },
+      {
+       "id": "e",
+       "icon": "Amazon-Kinesis-Data-Streams",
+       "label": "Error stream",
+       "x": 9.02,
+       "y": 4.97
+      },
+      {
+       "id": "r",
+       "icon": "Amazon-Redshift",
+       "label": "Warehouse",
+       "x": 11.7,
+       "y": 4.97
+      }
+     ],
+     "edges": [
+      {
+       "from": "k",
+       "to": "a",
+       "route": "hv",
+       "label": "Input records"
+      },
+      {
+       "from": "f",
+       "to": "a",
+       "label": "Input records",
+       "route": "vh"
+      },
+      {
+       "from": "b",
+       "to": "a",
+       "label": "Reference table",
+       "route": "vhv"
+      },
+      {
+       "from": "a",
+       "to": "d",
+       "dash": true,
+       "label": "Transformed output",
+       "route": "vh"
+      },
+      {
+       "from": "a",
+       "to": "e",
+       "dash": true,
+       "label": "Error stream"
+      },
+      {
+       "from": "d",
+       "to": "s",
+       "dash": true,
+       "label": "Deliver results",
+       "route": "hv"
+      },
+      {
+       "from": "s",
+       "to": "r",
+       "label": "Load results",
+       "dash": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Input records",
+       "text": "The historical SQL application read a live input stream.",
+       "nodes": [
+        "a",
+        "k"
+       ],
+       "edges": [
+        "k-a"
+       ]
+      },
+      {
+       "title": "Input records",
+       "text": "Firehose was another possible input path for this legacy design.",
+       "nodes": [
+        "a",
+        "f"
+       ],
+       "edges": [
+        "f-a"
+       ]
+      },
+      {
+       "title": "Reference table",
+       "text": "S3 supplied reference data to enrich records.",
+       "nodes": [
+        "a",
+        "b"
+       ],
+       "edges": [
+        "b-a"
+       ]
+      },
+      {
+       "title": "Transformed output",
+       "text": "Queries published results to an output stream.",
+       "nodes": [
+        "a",
+        "d"
+       ],
+       "edges": [
+        "a-d"
+       ]
+      },
+      {
+       "title": "Error stream",
+       "text": "Errors could be isolated from successful results.",
+       "nodes": [
+        "a",
+        "e"
+       ],
+       "edges": [
+        "a-e"
+       ]
+      },
+      {
+       "title": "Deliver results",
+       "text": "Firehose buffered and delivered the outputs.",
+       "nodes": [
+        "d",
+        "s"
+       ],
+       "edges": [
+        "d-s"
+       ]
+      },
+      {
+       "title": "Load results",
+       "text": "Redshift or S3 could receive streaming results. The separate SQL application service has ended.",
+       "nodes": [
+        "r",
+        "s"
+       ],
+       "edges": [
+        "s-r"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "Streaming architecture patterns and sizing",
+   "body": "A common **real-time layer** feeds one stream, processes it, then forks the result: the raw stream is archived to S3 through Firehose, the aggregated stream feeds dashboards and alerts.",
+   "points": [
+    "**Ingest**: producers write to Data Streams; Lambda or Flink reads.",
+    "**Archive**: Firehose reads the stream (or the processed stream) and writes Parquet to S3 for Athena, EMR and Redshift Spectrum.",
+    "**Serve**: Flink or Lambda output goes to OpenSearch, DynamoDB or another stream for apps.",
+    "**Size by arithmetic**: 3,000 messages a second of 1 KB is 3 MB/s, so 3 shards (the 1,000 records/s limit gives the same answer).",
+    "**Compare costs**: sending the same load into DynamoDB means 3,000 write capacity units (one per KB) plus Streams, many times the price of three shards. Data Streams cannot write to S3 on its own, so add Firehose for the output."
+   ],
+   "exam": "Cheapest way to take a high-volume stream to S3: Data Streams with Firehose (or Firehose alone) rather than DynamoDB Streams.",
+   "arch": [
+    {
+     "title": "Stream processing and archive",
+     "slide": 479,
+     "caption": "Independent streaming paths can analyze, transform and store the same event feed.",
+     "w": 17.49,
+     "h": 8.55,
+     "nodes": [
+      {
+       "id": "p",
+       "icon": "Res_Generic-Application",
+       "label": "Producers",
+       "x": 0.94,
+       "y": 1.3
+      },
+      {
+       "id": "k",
+       "icon": "Amazon-Kinesis-Data-Streams",
+       "label": "Kinesis Data Streams",
+       "x": 3.37,
+       "y": 0.64
+      },
+      {
+       "id": "f",
+       "icon": "Amazon-Managed-Service-for-Apache-Flink",
+       "label": "Managed Apache Flink",
+       "x": 6.49,
+       "y": 1.97
+      },
+      {
+       "id": "o",
+       "icon": "Amazon-Kinesis-Data-Streams",
+       "label": "Results stream",
+       "x": 9.58,
+       "y": 1.3
+      },
+      {
+       "id": "h",
+       "icon": "Amazon-Data-Firehose",
+       "label": "Amazon Data Firehose",
+       "x": 13.08,
+       "y": 1.97
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "S3 bucket",
+       "x": 15.56,
+       "y": 0.74
+      },
+      {
+       "id": "l",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Record transform",
+       "x": 7.01,
+       "y": 7.11
+      },
+      {
+       "id": "r",
+       "icon": "Amazon-Redshift",
+       "label": "Amazon Redshift",
+       "x": 16.12,
+       "y": 7.11
+      }
+     ],
+     "edges": [
+      {
+       "from": "p",
+       "to": "k",
+       "label": "Put events",
+       "n": "1",
+       "route": "vh"
+      },
+      {
+       "from": "k",
+       "to": "f",
+       "label": "Consume records",
+       "n": "2",
+       "route": "hv"
+      },
+      {
+       "from": "f",
+       "to": "o",
+       "label": "Write results",
+       "n": "3",
+       "route": "vh"
+      },
+      {
+       "from": "o",
+       "to": "h",
+       "label": "Managed delivery",
+       "n": "4",
+       "route": "hv"
+      },
+      {
+       "from": "h",
+       "to": "l",
+       "label": "Optional transformation",
+       "both": true,
+       "n": "5"
+      },
+      {
+       "from": "h",
+       "to": "b",
+       "dash": true,
+       "label": "Archive results",
+       "route": "hv"
+      },
+      {
+       "from": "b",
+       "to": "r",
+       "label": "Load warehouse",
+       "dash": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Put events",
+       "text": "The durable stream receives the real-time producer traffic.",
+       "nodes": [
+        "k",
+        "p"
+       ],
+       "edges": [
+        "p-k"
+       ]
+      },
+      {
+       "title": "Consume records",
+       "text": "Flink reads independently to compute live results.",
+       "nodes": [
+        "f",
+        "k"
+       ],
+       "edges": [
+        "k-f"
+       ]
+      },
+      {
+       "title": "Write results",
+       "text": "An output stream can serve consumers of the derived data.",
+       "nodes": [
+        "f",
+        "o"
+       ],
+       "edges": [
+        "f-o"
+       ]
+      },
+      {
+       "title": "Managed delivery",
+       "text": "Firehose reads the derived events for storage delivery.",
+       "nodes": [
+        "h",
+        "o"
+       ],
+       "edges": [
+        "o-h"
+       ]
+      },
+      {
+       "title": "Optional transformation",
+       "text": "Use Lambda when records need light transformation before delivery.",
+       "nodes": [
+        "h",
+        "l"
+       ],
+       "edges": [
+        "h-l"
+       ]
+      },
+      {
+       "title": "Archive results",
+       "text": "Firehose stores the results in S3.",
+       "nodes": [
+        "b",
+        "h"
+       ],
+       "edges": [
+        "h-b"
+       ]
+      },
+      {
+       "title": "Load warehouse",
+       "text": "Redshift can load the staged dataset.",
+       "nodes": [
+        "b",
+        "r"
+       ],
+       "edges": [
+        "b-r"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Compare a stream and a table change log",
+     "slide": 480,
+     "caption": "Select Kinesis for a durable event log or DynamoDB when the workload needs table state.",
+     "w": 10.95,
+     "h": 5.27,
+     "nodes": [
+      {
+       "id": "p",
+       "icon": "Res_Generic-Application",
+       "label": "Producers",
+       "x": 1.16,
+       "y": 1.3
+      },
+      {
+       "id": "k",
+       "icon": "Amazon-Kinesis-Data-Streams",
+       "label": "Kinesis Data Streams",
+       "x": 4.65,
+       "y": 0.64
+      },
+      {
+       "id": "l",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Stream consumer",
+       "x": 9.58,
+       "y": 0.64
+      },
+      {
+       "id": "q",
+       "icon": "Res_Generic-Application",
+       "label": "Producers",
+       "x": 1.16,
+       "y": 3.84
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-DynamoDB",
+       "label": "DynamoDB",
+       "x": 5.37,
+       "y": 3.84
+      },
+      {
+       "id": "z",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Table consumer",
+       "x": 9.58,
+       "y": 3.84
+      }
+     ],
+     "edges": [
+      {
+       "from": "p",
+       "to": "k",
+       "label": "Write event stream",
+       "n": "1",
+       "route": "vh"
+      },
+      {
+       "from": "k",
+       "to": "l",
+       "label": "Consume stream",
+       "n": "2"
+      },
+      {
+       "from": "q",
+       "to": "d",
+       "label": "Write item state"
+      },
+      {
+       "from": "d",
+       "to": "z",
+       "dash": true,
+       "label": "Read changes"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Write event stream",
+       "text": "Size shards for the steady input byte rate and records per second.",
+       "nodes": [
+        "k",
+        "p"
+       ],
+       "edges": [
+        "p-k"
+       ]
+      },
+      {
+       "title": "Consume stream",
+       "text": "A Kinesis consumer processes records with the stream retention and replay model.",
+       "nodes": [
+        "k",
+        "l"
+       ],
+       "edges": [
+        "k-l"
+       ]
+      },
+      {
+       "title": "Write item state",
+       "text": "DynamoDB consumes write capacity based on item size and stores the latest state.",
+       "nodes": [
+        "d",
+        "q"
+       ],
+       "edges": [
+        "q-d"
+       ]
+      },
+      {
+       "title": "Read changes",
+       "text": "DynamoDB Streams forwards updates to a consumer.",
+       "nodes": [
+        "d",
+        "z"
+       ],
+       "edges": [
+        "d-z"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "Comparing queues, topics, streams and stores",
+   "table": {
+    "head": [
+     "Service",
+     "Data",
+     "Retention",
+     "Ordering",
+     "Scaling",
+     "Readers"
+    ],
+    "rows": [
+     [
+      "SQS standard",
+      "Deleted once consumed",
+      "1 minute to 14 days",
+      "None (best effort)",
+      "Automatic, very high",
+      "EC2, Lambda; one consumer per message"
+     ],
+     [
+      "SQS FIFO",
+      "Deleted once consumed",
+      "1 minute to 14 days",
+      "Per message group ID",
+      "300 messages/s, 3,000 with batching (high-throughput mode raises it)",
+      "EC2, Lambda"
+     ],
+     [
+      "SNS",
+      "Pushed, not stored",
+      "None",
+      "None (FIFO topics exist)",
+      "Automatic",
+      "SQS, Lambda, HTTP, email, Firehose"
+     ],
+     [
+      "Kinesis Data Streams",
+      "Immutable log",
+      "24 hours to 365 days",
+      "Per shard",
+      "Shards or on-demand",
+      "Lambda, KCL, Firehose, Flink; many at once"
+     ],
+     [
+      "DynamoDB",
+      "Mutable table",
+      "Unlimited, or TTL",
+      "None",
+      "RCU/WCU or on-demand",
+      "DynamoDB Streams, Kinesis"
+     ],
+     [
+      "S3",
+      "Mutable objects",
+      "Unlimited, lifecycle rules",
+      "None",
+      "3,500 writes and 5,500 reads per second per prefix",
+      "SDK, event notifications"
+     ]
+    ]
+   },
+   "body": "SQS now accepts messages up to 1 MiB (it was 256 KB). For SQS and SNS delivery details see Lesson 7.1.",
+   "exam": "Immutable, replayable and several independent readers: a stream. Work to be done once and removed: a queue."
+  },
+  {
+   "heading": "Amazon MSK and Kafka basics",
+   "body": "**Amazon Managed Streaming for Apache Kafka (MSK)** runs real Apache Kafka, so existing Kafka producers, consumers, tooling and connectors work unchanged. In Kafka, producers write to **topics**, which are split into **partitions** replicated across **brokers**; consumers poll from a topic in consumer groups.",
+   "points": [
+    "AWS creates, updates and deletes the cluster and runs the **brokers and the controller layer** (ZooKeeper nodes, or KRaft on newer versions) for you.",
+    "The cluster lives **in your VPC**, spread across **2 or 3 AZs**; use 3 for high availability.",
+    "**Automatic recovery** replaces failed brokers; data is kept on **EBS volumes** (with tiered storage available) for as long as you configure.",
+    "**MSK Serverless**: no capacity to size; MSK provisions and scales compute and storage, and clients authenticate with IAM.",
+    "**Express brokers** give higher throughput and faster scaling per broker than standard brokers (see Lesson 8.2).",
+    "**Security**: TLS in transit (a plaintext option exists), KMS at rest, and authentication with IAM access control, SASL/SCRAM (Secrets Manager) or mutual TLS (ACM Private CA).",
+    "Brokers sit on **private IPs in your subnets**; cross-account and cross-VPC access uses multi-VPC private connectivity (PrivateLink) and the cluster policy.",
+    "**MSK Replicator** copies topics between clusters, including across Regions, for DR."
+   ],
+   "exam": "Existing Kafka applications, Kafka Connect or Kafka-specific clients: Amazon MSK.",
+   "arch": {
+    "title": "Kafka producers, brokers and consumers",
+    "slide": 483,
+    "caption": "Kafka clients exchange records through partitioned topics on brokers.",
+    "w": 17.27,
+    "h": 7.89,
+    "groups": [
+     {
+      "kind": "box",
+      "label": "Kafka cluster",
+      "x": 4.17,
+      "y": 0.43,
+      "w": 9.71,
+      "h": 3.06
+     }
+    ],
+    "nodes": [
+     {
+      "id": "p",
+      "icon": "Res_Generic-Application",
+      "label": "Kafka producers",
+      "x": 1.16,
+      "y": 3.54
+     },
+     {
+      "id": "a",
+      "icon": "Amazon-Managed-Streaming-for-Apache-Kafka",
+      "label": "Broker A",
+      "x": 4.12,
+      "y": 1.37
+     },
+     {
+      "id": "b",
+      "icon": "Amazon-Managed-Streaming-for-Apache-Kafka",
+      "label": "Broker B",
+      "x": 8.53,
+      "y": 2.88
+     },
+     {
+      "id": "c",
+      "icon": "Amazon-Managed-Streaming-for-Apache-Kafka",
+      "label": "Broker C",
+      "x": 12.21,
+      "y": 0.7
+     },
+     {
+      "id": "u",
+      "icon": "Res_Generic-Application",
+      "label": "Kafka consumers",
+      "x": 15.9,
+      "y": 1.79
+     }
+    ],
+    "edges": [
+     {
+      "from": "p",
+      "to": "a",
+      "label": "Publish records"
+     },
+     {
+      "from": "a",
+      "to": "b",
+      "dash": true,
+      "label": "Replicate partitions"
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "dash": true,
+      "label": "Replicate partitions"
+     },
+     {
+      "from": "c",
+      "to": "u",
+      "both": true,
+      "label": "Consume records"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Publish records",
+      "text": "Producers send records to a topic and partition.",
+      "nodes": [
+       "a",
+       "p"
+      ],
+      "edges": [
+       "p-a"
+      ]
+     },
+     {
+      "title": "Replicate partitions",
+      "text": "The broker cluster replicates partition data according to the topic settings.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Replicate partitions",
+      "text": "Replica placement distributes recovery capacity.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Consume records",
+      "text": "Consumers read records and commit offsets in their consumer group.",
+      "nodes": [
+       "c",
+       "u"
+      ],
+      "edges": [
+       "c-u"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Data Streams or Amazon MSK?",
+   "table": {
+    "head": [
+     "",
+     "Kinesis Data Streams",
+     "Amazon MSK"
+    ],
+    "rows": [
+     [
+      "Unit of scale",
+      "Shards (split and merge)",
+      "Topics with partitions; partitions can only be added, never removed"
+     ],
+     [
+      "Message size",
+      "1 MiB default per record, configurable up to 10 MiB for intermittent large records",
+      "1 MB default, raised by configuration (for example to 10 MB)"
+     ],
+     [
+      "In-flight encryption",
+      "TLS",
+      "TLS or PLAINTEXT"
+     ],
+     [
+      "At-rest encryption",
+      "KMS",
+      "KMS"
+     ],
+     [
+      "API",
+      "AWS API, IAM, fully AWS-native",
+      "Open Kafka protocol; portable"
+     ],
+     [
+      "Operations",
+      "Serverless-like, nothing to patch",
+      "Cluster sizing and broker settings (less with Serverless)"
+     ],
+     [
+      "Integration",
+      "Lambda, Firehose, Flink natively",
+      "Kafka ecosystem; Lambda, Flink, Glue and Firehose also read it"
+     ]
+    ]
+   },
+   "exam": "Reusing Kafka code, protocols and connectors: MSK. If the only concern is occasional large events, Data Streams supports records up to 10 MiB with the appropriate stream and consumer settings. AWS-native with the least operations: Data Streams."
+  },
+  {
+   "heading": "MSK consumers, Connect and Serverless",
+   "points": [
+    "**Consumers** of an MSK topic include **Managed Service for Apache Flink**, **AWS Glue streaming ETL** (Spark Structured Streaming), **Lambda** (event source mapping, also for self-managed Kafka), Amazon Data Firehose, and your own apps on **EC2, ECS and EKS**.",
+    "**MSK Connect** runs managed **Kafka Connect** workers: source connectors (for example Debezium change data capture from a database) and sink connectors (for example to S3 or OpenSearch). It scales workers automatically and loads plugins from S3.",
+    "**MSK Serverless** suits spiky or unknown Kafka demand with no capacity planning; it requires IAM authentication, so clients must support it.",
+    "**Provisioned MSK** suits steady heavy throughput, custom broker configuration and cost tuning with instance sizes and storage.",
+    "Producers can be Kinesis, IoT, DMS, RDS change streams or your applications; MSK is also a source for the data lake pipelines in Lesson 8.2."
+   ],
+   "exam": "Kafka sink to S3 or a database with no code: MSK Connect. Unknown Kafka load, no capacity planning: MSK Serverless.",
+   "arch": {
+    "title": "MSK consumer options",
+    "slide": 485,
+    "caption": "MSK feeds managed and self-managed consumers across application platforms.",
+    "w": 11.15,
+    "h": 5.8,
+    "nodes": [
+     {
+      "id": "m",
+      "icon": "Amazon-Managed-Streaming-for-Apache-Kafka",
+      "label": "Amazon MSK",
+      "x": 1.0,
+      "y": 1.08
+     },
+     {
+      "id": "f",
+      "icon": "Amazon-Managed-Service-for-Apache-Flink",
+      "label": "Managed Apache Flink",
+      "x": 3.75,
+      "y": 2.12
+     },
+     {
+      "id": "l",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Lambda function",
+      "x": 7.02,
+      "y": 2.17
+     },
+     {
+      "id": "g",
+      "icon": "AWS-Glue",
+      "label": "AWS Glue",
+      "x": 3.75,
+      "y": 4.1
+     },
+     {
+      "id": "e",
+      "icon": "Res_Amazon-EC2_Instances",
+      "label": "EC2 instances",
+      "x": 5.98,
+      "y": 4.1
+     },
+     {
+      "id": "c",
+      "icon": "Amazon-Elastic-Container-Service",
+      "label": "Amazon ECS",
+      "x": 9.25,
+      "y": 3.58
+     }
+    ],
+    "edges": [
+     {
+      "from": "m",
+      "to": "f",
+      "label": "Stream processing",
+      "route": "vh"
+     },
+     {
+      "from": "m",
+      "to": "l",
+      "label": "Event source mapping"
+     },
+     {
+      "from": "m",
+      "to": "g",
+      "label": "Stream ETL",
+      "route": "vh"
+     },
+     {
+      "from": "m",
+      "to": "e",
+      "label": "Kafka clients",
+      "route": "hv"
+     },
+     {
+      "from": "m",
+      "to": "c",
+      "label": "Container consumers",
+      "route": "vh"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Stream processing",
+      "text": "Flink can run stateful streaming transformations.",
+      "nodes": [
+       "f",
+       "m"
+      ],
+      "edges": [
+       "m-f"
+      ]
+     },
+     {
+      "title": "Event source mapping",
+      "text": "Lambda can consume an eligible MSK source.",
+      "nodes": [
+       "l",
+       "m"
+      ],
+      "edges": [
+       "m-l"
+      ]
+     },
+     {
+      "title": "Stream ETL",
+      "text": "Glue provides another managed processing option.",
+      "nodes": [
+       "g",
+       "m"
+      ],
+      "edges": [
+       "m-g"
+      ]
+     },
+     {
+      "title": "Kafka clients",
+      "text": "Run consumer code on EC2 where the workload needs custom hosts.",
+      "nodes": [
+       "e",
+       "m"
+      ],
+      "edges": [
+       "m-e"
+      ]
+     },
+     {
+      "title": "Container consumers",
+      "text": "Containers use standard Kafka client libraries.",
+      "nodes": [
+       "c",
+       "m"
+      ],
+      "edges": [
+       "m-c"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Reading the scenario",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Replay the last days after a consumer bug",
+      "Data Streams retention (Firehose cannot replay)"
+     ],
+     [
+      "Several apps each need full read throughput",
+      "Enhanced fan-out"
+     ],
+     [
+      "Load into S3, Redshift or Splunk with no code",
+      "Amazon Data Firehose"
+     ],
+     [
+      "Convert JSON to Parquet in flight",
+      "Firehose format conversion with the Glue Data Catalog"
+     ],
+     [
+      "Sliding-window aggregate or anomaly on a stream",
+      "Managed Service for Apache Flink"
+     ],
+     [
+      "Existing Kafka clients, 8 MB messages",
+      "Amazon MSK"
+     ],
+     [
+      "One shard throttles while others are idle",
+      "Partition key design, not more shards"
+     ],
+     [
+      "Unpredictable stream traffic",
+      "On-demand capacity mode"
+     ]
+    ]
+   },
+   "exam": "Name the pipe (stream, delivery, compute or Kafka), then name its limit (replay, buffer, state or message size)."
+  }
+ ]
+}

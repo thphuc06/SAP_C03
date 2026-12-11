@@ -1,0 +1,1114 @@
+{
+ "id": "1503",
+ "chapter": 15,
+ "num": "15.3",
+ "c03": true,
+ "from": [
+  "24",
+  "27",
+  "47"
+ ],
+ "title": "AI security, cost and observability",
+ "domain": 2,
+ "task": "2.5, 3.1, 5.3",
+ "titleVi": "",
+ "core": "A model's instructions are suggestions. Controls that must hold belong outside the model, where a prompt cannot reach them. Most AI spend is tokens times price. A model can be available, fast and wrong.",
+ "services": [
+  "Amazon-Bedrock",
+  "Amazon-Bedrock-AgentCore",
+  "AWS-Step-Functions",
+  "AWS-Organizations",
+  "AWS-Identity-and-Access-Management",
+  "Amazon-Cognito",
+  "AWS-Secrets-Manager",
+  "Amazon-SageMaker-AI",
+  "AWS-Compute-Optimizer",
+  "Savings-Plans"
+ ],
+ "flow": {
+  "title": "Four layers of control: filter, identify, authorise, approve",
+  "steps": [
+   {
+    "title": "Filter",
+    "text": "Bedrock Guardrails evaluate inputs and outputs: content filters, denied topics, PII, grounding.",
+    "icon": "Amazon-Bedrock",
+    "zone": "Model boundary"
+   },
+   {
+    "title": "Identify",
+    "text": "AgentCore Identity authenticates the caller (inbound) and obtains OAuth tokens on the user's behalf (outbound).",
+    "icon": "Amazon-Bedrock-AgentCore",
+    "zone": "Agent"
+   },
+   {
+    "title": "Authorise",
+    "text": "AgentCore Policy (Cedar) at the Gateway checks every tool call, deny by default.",
+    "icon": "Amazon-Bedrock-AgentCore",
+    "zone": "Gateway"
+   },
+   {
+    "title": "Approve",
+    "text": "High-risk actions pause at a Step Functions task token for a reviewer, and escalate on timeout.",
+    "icon": "AWS-Step-Functions",
+    "zone": "Workflow"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A customer-service agent can issue refunds through a refund tool exposed by AgentCore Gateway. Refunds above 500 dollars must never be issued by the agent, whatever a customer writes. The limit must be enforced deterministically and be reviewable by auditors.",
+  "answer": "An AgentCore Policy rule (Cedar) at the gateway denying refund tool calls with an amount above 500.",
+  "why": "The policy deterministically checks every tool call and its parameters, sits outside the model, and is readable by auditors. A system prompt is probabilistic: a crafted message can override it. A guardrail denied topic judges conversation text, not the amount parameter. Fine-tuning only makes refusal likelier, never certain."
+ },
+ "traps": [
+  "A system prompt, fine-tuning or temperature = 0 is not a mandatory control; the right answer always puts the control outside the model.",
+  "AWS WAF inspects HTTP traffic, not the meaning of a conversation; Comprehend in Lambda covers PII only and is custom glue.",
+  "Contextual grounding scores support from the source (probabilistic, with a threshold) and does not prove rule compliance; only Automated Reasoning returns valid/invalid and the rule broken.",
+  "A denied topic blocks even the questions the assistant is meant to answer, and does not check tool call parameters.",
+  "Do not store passwords or use a shared service account for an agent; use outbound OAuth on the user's behalf. An IAM role does not grant access inside a SaaS service.",
+  "Bedrock Agents user confirmation is approval by the chat user, not a separate reviewer hours later; Lambda polling is limited to 15 minutes per run.",
+  "Prompt caching is NOT available with batch inference; it is on-demand only, and pays off only when the prefix is identical and requested often enough to stay warm (TTL about 5 minutes).",
+  "Intelligent prompt routing only chooses between models in the same family and needs no training; distillation needs a training investment and suits only narrow tasks.",
+  "Provisioned throughput commits spend but does not remove repeated tokens or an oversized model.",
+  "A SageMaker Savings Plan for an endpoint idle 90% of the time just discounts unused capacity; the right move is serverless or async inference.",
+  "Calling Bedrock directly in another Region costs inter-Region transfer, adds latency and may break residency; VPC peering does not remove the charges.",
+  "The data quality monitor looks only at inputs; it does not say whether the model is still correct (that is model quality, which needs labels).",
+  "A wrong prediction is not an error: invocation error or latency alarms will not catch drift.",
+  "Bedrock model invocation logging is off by default; token metrics show how much, but only invocation logs show which prompts.",
+  "Model Monitor is for predictive models with tabular inputs; for an LLM with no labels, evaluate sampled production responses (LLM-as-a-judge).",
+  "A guardrail blocks content and does not measure answer quality; CloudTrail is API audit, not an agent trace."
+ ],
+ "flashcards": [
+  {
+   "q": "Which guardrail policy catches prompt injection and jailbreaks?",
+   "a": "The prompt attack category of content filters."
+  },
+  {
+   "q": "What does the sensitive information policy of Guardrails do?",
+   "a": "Detects PII and custom regex, then blocks or masks it."
+  },
+  {
+   "q": "How do you use a guardrail with a model outside Bedrock?",
+   "a": "The ApplyGuardrail API, which works with any model."
+  },
+  {
+   "q": "How do you force every Bedrock call in an account to carry a guardrail?",
+   "a": "The IAM condition bedrock:GuardrailIdentifier."
+  },
+  {
+   "q": "How do you force a guardrail on every inference call across the whole organisation?",
+   "a": "A Bedrock policy in AWS Organizations referencing the approved guardrail version, attached at the root."
+  },
+  {
+   "q": "Contextual grounding or Automated Reasoning for RAG answers?",
+   "a": "Contextual grounding (compares with retrieved passages, scores relevance). Automated Reasoning is for eligibility/policy answers: formal logic, valid/invalid/satisfiable, names the rule broken."
+  },
+  {
+   "q": "What are the directions of AgentCore Identity?",
+   "a": "Inbound (validate tokens from Cognito/Okta/Entra ID), workload identity for the agent, outbound (OAuth client credentials/API key, or OAuth with user consent); tokens sit in the vault."
+  },
+  {
+   "q": "An agent must act with the signed-in user's own permissions, with no stored passwords?",
+   "a": "AgentCore Identity: inbound IdP plus outbound OAuth on the user's behalf, tokens in the token vault."
+  },
+  {
+   "q": "Where does AgentCore Policy operate, and how?",
+   "a": "At the AgentCore Gateway, checking every tool call, deny by default; Cedar rules test the user, the tool and its parameters."
+  },
+  {
+   "q": "Who decides whether an action needs human approval?",
+   "a": "Deterministic rules that classify risk (read-only, low-risk write, high-risk), never the model."
+  },
+  {
+   "q": "A separate reviewer, a wait of hours, escalation on timeout, and an audit record?",
+   "a": "Step Functions with a task token (waitForTaskToken), timeout plus Catch to escalate, and the approval app calling SendTaskSuccess/Failure."
+  },
+  {
+   "q": "Bedrock: results needed tomorrow, large volume. What do you choose?",
+   "a": "Batch inference (about half the on-demand price)."
+  },
+  {
+   "q": "How do the Priority, Flex and Standard tiers differ?",
+   "a": "Standard: baseline per-token price for everyday traffic. Priority: pay a premium for faster output (customer-facing). Flex: discount for background/agentic work that can wait."
+  },
+  {
+   "q": "How much does prompt caching save, and what is the TTL?",
+   "a": "Cache reads cost up to 90% less; TTL is usually 5 minutes, reset on each hit, and some models offer 1 hour. The prefix must be identical; not available with batch."
+  },
+  {
+   "q": "Intelligent prompt routing: how much does it save, and is training needed?",
+   "a": "Up to 30% lower cost, no training; the router picks the smaller or larger model in the same family based on prompt difficulty."
+  },
+  {
+   "q": "How does Model Distillation work, and when do you use it?",
+   "a": "A teacher model generates training data for a small student model that learns one task; use it for narrow, high-volume tasks where a small accuracy loss is acceptable."
+  },
+  {
+   "q": "A SageMaker endpoint is idle over 90% of the time and cold starts are acceptable?",
+   "a": "SageMaker serverless inference (scales to zero)."
+  },
+  {
+   "q": "Large payloads and long processing on SageMaker, and you want to scale to zero?",
+   "a": "Asynchronous inference (batch transform if you process a whole dataset offline with no endpoint kept)."
+  },
+  {
+   "q": "Many small models on SageMaker, and you want to cut endpoint cost?",
+   "a": "Multi-model endpoint / inference components: many models share one endpoint's instances."
+  },
+  {
+   "q": "A training job with checkpoints, and you want to cut cost?",
+   "a": "SageMaker managed Spot training; add SageMaker AI Savings Plans for steady usage, and Capacity Blocks/HyperPod for large GPU runs."
+  },
+  {
+   "q": "You need more Bedrock capacity without paying inter-Region transfer?",
+   "a": "A cross-Region inference profile (geographic or global): you call the local Region, Bedrock routes over the AWS network, priced at the source Region."
+  },
+  {
+   "q": "What are the four kinds of SageMaker Model Monitor monitoring?",
+   "a": "Data quality, model quality, bias drift, feature attribution drift."
+  },
+  {
+   "q": "What does a model quality monitor need that a data quality monitor does not?",
+   "a": "Ground truth labels (merged with the captured predictions) to compute accuracy, precision and recall."
+  },
+  {
+   "q": "Which service do the bias drift and feature attribution drift monitors rely on?",
+   "a": "SageMaker Clarify (bias configuration, attribution baseline)."
+  },
+  {
+   "q": "What are the four steps of a drift monitor?",
+   "a": "Baseline from training data, capture requests/responses, schedule a comparison, then a CloudWatch alarm and a retrain pipeline."
+  },
+  {
+   "q": "Why do you need a baseline?",
+   "a": "Without a reference there is nothing to compare against, so drift cannot be detected."
+  },
+  {
+   "q": "How do you find which of several applications sharing one Bedrock model is spending the tokens?",
+   "a": "Give each application a tagged application inference profile, and add model invocation logging to see the prompts."
+  },
+  {
+   "q": "Is Bedrock model invocation logging on or off by default?",
+   "a": "Off; you must enable it to get full prompts and responses."
+  },
+  {
+   "q": "How do you see every step (model call, tool, memory, gateway) of an agent run on AgentCore?",
+   "a": "CloudWatch generative AI observability / AgentCore observability spans, instrumented with OpenTelemetry."
+  },
+  {
+   "q": "An LLM app's answers are getting worse and there are no labels. How do you measure it?",
+   "a": "Sample responses from the invocation logs, score them with an evaluation job (LLM-as-a-judge), publish the scores to CloudWatch and set an alarm."
+  },
+  {
+   "q": "How do you get ongoing evidence that approval rates do not drift against an age group?",
+   "a": "A Model Monitor bias drift schedule using SageMaker Clarify, with age as the facet."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A customer chatbot on Amazon Bedrock must refuse harmful content, never give investment advice about freight futures, mask customers' phone numbers and email addresses in responses, and resist jailbreak attempts. Compliance requires these controls to hold regardless of how users phrase their requests. What should the solutions architect implement?",
+   "options": [
+    "System prompt instructions listing each rule",
+    "AWS WAF in front of the chatbot API",
+    "A Bedrock guardrail with content filters including prompt attacks, a denied topic for investment advice, and sensitive information masking",
+    "Amazon Comprehend PII detection in a Lambda function after each response"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Each requirement maps to a guardrail policy enforced outside the model. A system prompt can be overridden; WAF inspects HTTP, not the meaning of a conversation; Comprehend in Lambda covers PII only and is custom glue."
+  },
+  {
+   "q": "A company has 45 accounts where teams build generative AI features on Amazon Bedrock. An audit found some teams calling models without the company's approved guardrail. The guardrail must apply to every model inference call in every account, without relying on teams to configure it. What should the solutions architect implement?",
+   "options": [
+    "A wiki page describing the guardrail standard",
+    "An SCP that denies bedrock:InvokeModel entirely",
+    "A Bedrock policy in AWS Organizations referencing the approved guardrail version, attached to the organisation root",
+    "A Config rule that reports applications without guardrails"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "A Bedrock policy applies the guardrail to every inference call beneath the root with no team configuration. A wiki is a convention the audit shows is not followed; denying InvokeModel stops all AI features instead of governing them; Config reports after the fact, if it can see the calls at all."
+  },
+  {
+   "q": "An assistant answers customers' questions about whether a shipment qualifies for duty relief, based on a 60-page written customs policy. Compliance wants each answer verified against the policy's rules, with an explanation of which rule an incorrect answer breaks. Which control should the solutions architect add?",
+   "options": [
+    "Contextual grounding checks with a high threshold",
+    "Setting the model temperature to zero",
+    "A denied topic for duty relief",
+    "Automated Reasoning checks built from the customs policy document"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Automated Reasoning builds rules from the policy, uses formal logic, and reports valid/invalid and the rule broken. Grounding scores support from passages and does not prove rule compliance; temperature zero is more consistent, not more correct; a denied topic blocks the very questions the assistant must answer."
+  },
+  {
+   "q": "A company is building a scheduling agent on AgentCore. Dispatchers sign in through the company's Okta. The agent must read and update each dispatcher's own calendar in a SaaS calendar service. The agent must only ever have the access that the signed-in dispatcher has, and must not store passwords. What should the solutions architect implement?",
+   "options": [
+    "AgentCore Identity with Okta as the inbound identity provider, and outbound OAuth on the user's behalf with tokens held in the token vault",
+    "A shared calendar service account whose credentials are in Secrets Manager",
+    "Each dispatcher's password stored encrypted in DynamoDB",
+    "An IAM role for the agent with full access to the calendar API"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Inbound validates the dispatcher through Okta, and outbound OAuth with consent uses only their token. A shared service account would let the agent reach every dispatcher's calendar; stored passwords are ruled out and a serious liability; IAM does not grant access inside a SaaS service."
+  },
+  {
+   "q": "An operations agent can propose cancelling shipments. Cancellations worth more than 50,000 dollars must be approved by a duty manager, who may take several hours to respond. If nobody responds within eight hours, the request must escalate to a second manager, and every decision must be recorded with the reviewer's identity. What should the solutions architect implement?",
+   "options": [
+    "Bedrock Agents user confirmation in the chat session",
+    "A Step Functions task using waitForTaskToken to an approval app, with an eight-hour timeout and a Catch that escalates",
+    "A Lambda function that polls an inbox every minute",
+    "An SNS email asking the manager to reply yes"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A task token pauses for hours, escalates on timeout with Catch, and the execution history records the decision. User confirmation is approval by the chat user, not a separate manager; Lambda polling is custom, fragile and limited to 15 minutes per run; email has no reliable identity, timeout or record."
+  },
+  {
+   "q": "Each night, a company summarises two million customs documents with a Bedrock model. Summaries are read by analysts the next morning. The job currently runs on-demand and is the largest line on the AI bill. What should the solutions architect recommend?",
+   "options": [
+    "Switch the job to the Priority service tier",
+    "Buy provisioned throughput for the overnight window",
+    "Enable prompt caching on each request",
+    "Submit the documents as a Bedrock batch inference job"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Large volume with results needed later: batch inference is much cheaper than on-demand. Priority pays more for speed nobody needs; provisioned throughput is a pricier hourly commitment for this work; each document differs so there is little to cache, and caching is not available in batch."
+  },
+  {
+   "q": "A customs assistant sends a 25,000-token system prompt, including the full tariff guide, with every question. Questions arrive several times a minute all day. Most of each request's input cost is the unchanging guide. What should the solutions architect recommend?",
+   "options": [
+    "Use prompt caching, with a cache checkpoint after the system prompt and guide",
+    "Switch to a larger model with a bigger context window",
+    "Move the assistant to batch inference",
+    "Buy provisioned throughput"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "The prefix is long, identical and requested often enough to stay warm, and cache reads are billed far lower. A larger model costs more per token; an interactive assistant cannot wait for a batch job; provisioned throughput commits spend without removing the repeated tokens."
+  },
+  {
+   "q": "A support assistant uses a large model for every question. Analysis shows most questions are simple tracking lookups, while some are complex claims disputes. The team wants lower cost without building or training anything. What should the solutions architect recommend?",
+   "options": [
+    "Distil a small model from the large one",
+    "Switch every question to the smallest model",
+    "Use the Priority tier",
+    "Use Bedrock intelligent prompt routing across a small and large model in the same family"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Mixed difficulty and no training: routing sends simple questions to the small model and hard ones to the large model. Distillation involves training; the smallest model for everything would hurt complex disputes; the Priority tier costs more."
+  },
+  {
+   "q": "A company extracts the same 12 fields from millions of bills of lading a day. A large model does this accurately, but cost and latency are too high. The team accepts a small accuracy loss and is willing to invest in a one-off customisation. What should the solutions architect recommend?",
+   "options": [
+    "Enable prompt caching for each document",
+    "Use Bedrock Model Distillation to train a smaller model on the large model's outputs for this task",
+    "Use intelligent prompt routing",
+    "Buy provisioned throughput for the large model"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "One narrow task at huge volume, with customisation acceptable: distillation gives a small model that runs far cheaper and faster. Each document differs so caching helps little; every request is the same difficulty so routing adds little; provisioned throughput still runs the expensive model."
+  },
+  {
+   "q": "An application in eu-west-1 calls a Bedrock model endpoint in us-east-1 directly, because it needed more capacity at peak. The team now sees inter-Region data transfer charges and higher latency. Processing anywhere within the EU is acceptable. What should the solutions architect recommend?",
+   "options": [
+    "Move the application to us-east-1",
+    "Buy provisioned throughput in us-east-1",
+    "Add a VPC peering connection between the Regions",
+    "Call Bedrock in eu-west-1 using the EU geographic cross-Region inference profile"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "The EU geographic profile means local calls, Bedrock adds EU capacity over the AWS network, priced at the source Region, and data stays in the EU. Moving to us-east-1 is a large migration that takes data out of the EU; provisioned throughput in us-east-1 keeps the cross-Region calls and charges; VPC peering is still inter-Region traffic and still charged."
+  },
+  {
+   "q": "A fintech runs a risk-scoring model on a SageMaker AI endpoint. After launching in a new market, the distribution of the input features looks quite different from the training data, but nothing alerted. The team wants an alert when production inputs drift from the training data. What should they do?",
+   "options": [
+    "A CloudWatch alarm on endpoint latency",
+    "Retrain the model every week regardless",
+    "Run a Clarify bias report once at deployment",
+    "A Model Monitor data quality schedule, using a baseline from the training data and endpoint data capture, with a CloudWatch alarm"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "The data quality monitor compares captured live data with the training baseline statistics. Latency does not change when inputs drift; retraining is blind and sends no alert; a one-off bias report measures fairness at one moment, not input drift."
+  },
+  {
+   "q": "For the same fraud model, the input distribution is already monitored. The team needs to know whether precision and recall are falling; investigators confirm fraud about two weeks after each transaction. What should they add?",
+   "options": [
+    "A Model Monitor model quality schedule that merges the investigators' labels with captured predictions",
+    "A second data quality monitor",
+    "Alarms on invocation errors",
+    "An A/B test against the previous model"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Precision and recall need ground truth: the model quality monitor combines late-arriving labels with captured predictions. Data quality looks only at inputs, wrong predictions are not invocation errors, and an A/B test compares two models rather than continuously monitoring one."
+  },
+  {
+   "q": "Four applications run on the same Bedrock foundation model. Spend on the model doubled last month, and finance wants to know which application caused it and which prompts are largest. Only aggregate CloudWatch token metrics are available today. What should the architect do?",
+   "options": [
+    "Read CloudTrail management events",
+    "Enable X-Ray tracing on the model",
+    "Divide the bill evenly between the applications",
+    "Give each application its own tagged application inference profile, and enable model invocation logging to analyse prompt sizes"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Tagged application inference profiles attribute cost and tokens per application; invocation logging (off by default) provides the full prompts and responses. CloudTrail has no token counts or prompt contents, X-Ray gives timing rather than tokens, and an even split is guesswork."
+  },
+  {
+   "q": "A customer service agent built with Strands Agents on Bedrock AgentCore sometimes calls the wrong tool and takes 40 seconds to answer. Engineers need to see each step of a run (model calls, tool calls, memory reads) with timings. What should they use?",
+   "options": [
+    "Model invocation logs alone",
+    "CloudWatch generative AI observability, with the agent instrumented through OpenTelemetry",
+    "An Application Signals availability SLO",
+    "CloudTrail data events"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Generative AI observability gives an end-to-end trace of every step with timings. Invocation logs cover model calls only; an SLO tells you it is slow but not why; CloudTrail is API audit, not a trace of the run."
+  },
+  {
+   "q": "A company's policy assistant answers staff questions from a knowledge base that changes weekly. Staff say answers have become vaguer over three months, and there are no labels for production questions. The team wants continuing measurement of answer quality in production. What should they implement?",
+   "options": [
+    "A stricter Bedrock guardrail",
+    "A Model Monitor data quality schedule",
+    "Sample responses from invocation logs each day and score them with a Bedrock LLM-as-a-judge evaluation, publishing scores to CloudWatch with an alarm",
+    "An alarm on output token count"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "With no labels, score sampled production responses with a judge model and track the scores over time. A guardrail blocks content rather than measuring quality, Model Monitor is built for structured inputs on SageMaker endpoints, and output length is not quality."
+  }
+ ],
+ "sections": [
+  {
+   "heading": "Bedrock Guardrails policies",
+   "table": {
+    "head": [
+     "Policy",
+     "Catches"
+    ],
+    "rows": [
+     [
+      "Content filters",
+      "Hate, violence, sexual, misconduct, prompt attacks; text and images"
+     ],
+     [
+      "Denied topics",
+      "Subjects you define, such as investment advice"
+     ],
+     [
+      "Word filters",
+      "Profanity and custom words or phrases"
+     ],
+     [
+      "Sensitive information",
+      "PII and custom regex: block or mask"
+     ],
+     [
+      "Contextual grounding",
+      "Answers not supported by the source, or off the question"
+     ],
+     [
+      "Automated Reasoning",
+      "Answers that contradict your written rules"
+     ]
+    ]
+   },
+   "exam": "Prompt injection and jailbreak attempts are caught by the prompt attack category of content filters."
+  },
+  {
+   "heading": "Applying guardrails everywhere",
+   "points": [
+    "**Inputs and outputs are evaluated separately**, each with its own action.",
+    "The **ApplyGuardrail API** works with any model, including ones outside Bedrock.",
+    "The IAM condition **bedrock:GuardrailIdentifier** forces a guardrail on calls.",
+    "**Bedrock policies in Organizations** enforce a guardrail on every call, organisation-wide.",
+    "**Versions** pin a tested guardrail; update deliberately."
+   ],
+   "exam": "A guardrail developers can skip is a suggestion. Enforce it with IAM, or across accounts with a Bedrock policy."
+  },
+  {
+   "heading": "Contextual grounding or Automated Reasoning?",
+   "table": {
+    "head": [
+     "",
+     "Contextual grounding",
+     "Automated Reasoning"
+    ],
+    "rows": [
+     [
+      "Question",
+      "Is it supported by the source?",
+      "Is it consistent with the rules?"
+     ],
+     [
+      "How",
+      "Compares the answer with retrieved passages; also scores relevance to the question",
+      "Rules built from your policy documents; formal logic, not probability"
+     ],
+     [
+      "Result",
+      "A threshold you tune",
+      "Valid, invalid or satisfiable"
+     ],
+     [
+      "Suits",
+      "RAG answers",
+      "Eligibility and policy answers"
+     ]
+    ]
+   },
+   "exam": "Verifiable against written rules, with an explanation of which rule failed: Automated Reasoning."
+  },
+  {
+   "heading": "AgentCore Identity",
+   "table": {
+    "head": [
+     "Direction",
+     "Question",
+     "Mechanism"
+    ],
+    "rows": [
+     [
+      "Inbound",
+      "Who is calling the agent?",
+      "Validate tokens from Cognito, Okta, Entra ID"
+     ],
+     [
+      "Workload",
+      "Which agent is this?",
+      "An agent identity, separate from any user"
+     ],
+     [
+      "Outbound, as itself",
+      "Agent calls a service",
+      "OAuth client credentials or API key, vaulted"
+     ],
+     [
+      "Outbound, for a user",
+      "Agent acts on a user's behalf",
+      "OAuth with user consent; tokens in the vault"
+     ]
+    ]
+   },
+   "exam": "Act with the user's own permissions, not a shared super-account: outbound OAuth on the user's behalf."
+  },
+  {
+   "heading": "Deciding what an agent may do",
+   "points": [
+    "**AgentCore Gateway** exposes tools to agents through one controlled entry point.",
+    "**AgentCore Policy** checks every tool call at the gateway, **deny by default**.",
+    "**Cedar** rules can test the user, the tool and its parameters, such as an amount.",
+    "Least privilege for the agent's own IAM role, as for any workload.",
+    "Observability traces every step, for audit and evaluation."
+   ],
+   "exam": "A hard limit on a tool's parameters, enforced whatever the prompt: a policy at the gateway."
+  },
+  {
+   "heading": "Which actions need a human?",
+   "table": {
+    "head": [
+     "Tier",
+     "Examples",
+     "Approval"
+    ],
+    "rows": [
+     [
+      "Read-only",
+      "Lookups, status queries",
+      "Autonomous"
+     ],
+     [
+      "Low-risk writes",
+      "Routine updates",
+      "Single reviewer, or none"
+     ],
+     [
+      "High-risk",
+      "Payments, deletion, external messages",
+      "Required; may need several reviewers"
+     ]
+    ]
+   },
+   "exam": "Classify risk with deterministic rules. Never let the model decide whether it needs approval."
+  },
+  {
+   "heading": "Which approval pattern?",
+   "table": {
+    "head": [
+     "",
+     "Step Functions task token",
+     "Bedrock Agents confirmation"
+    ],
+    "rows": [
+     [
+      "Who approves",
+      "A separate reviewer, possibly hours later",
+      "The end user"
+     ],
+     [
+      "Mechanism",
+      "Task emits a token and pauses; approval app calls SendTaskSuccess or Failure",
+      "User confirmation before a function runs, or return of control to the application"
+     ],
+     [
+      "Timing",
+      "Waits up to a year; timeout and Catch",
+      "Interactive, in the conversation; application handles timeouts"
+     ],
+     [
+      "Audit",
+      "Execution history records the decision",
+      "No built-in record of a separate reviewer"
+     ]
+    ]
+   },
+   "exam": "A separate reviewer, possibly hours later, with escalation: Step Functions with a task token."
+  },
+  {
+   "heading": "Reading the scenario: AI security and human approval",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Block topics, mask PII, stop jailbreaks",
+      "Guardrails policies"
+     ],
+     [
+      "Every account must use the guardrail",
+      "Bedrock policy in Organizations"
+     ],
+     [
+      "Provably consistent with written rules",
+      "Automated Reasoning checks"
+     ],
+     [
+      "Agent acts with the user's own access",
+      "AgentCore Identity, OAuth for the user"
+     ],
+     [
+      "Hard limit on a tool, whatever the prompt",
+      "AgentCore Policy at the gateway"
+     ],
+     [
+      "Separate reviewer, hours, escalation",
+      "Step Functions task token"
+     ]
+    ]
+   },
+   "exam": "Every right answer here sits outside the model. A system prompt is never enough."
+  },
+  {
+   "heading": "AI/ML Cost Optimisation · Core idea: tokens × price",
+   "body": "The question to ask: where is the AI waste: **repeated tokens**, an **oversized model**, the **wrong tier**, an **idle endpoint**, or **data moved needlessly**? Then use the feature built for that kind of waste.\n\nSend fewer tokens, to a cheaper model, at a cheaper tier: batch what can wait, cache what repeats, route or distil to smaller models, and use cross-Region inference instead of paying to move data.",
+   "exam": "Find the AI waste, then use the feature built for it."
+  },
+  {
+   "heading": "Bedrock inference options and cost",
+   "table": {
+    "head": [
+     "Option",
+     "Fits",
+     "Cost effect"
+    ],
+    "rows": [
+     [
+      "On-demand, Standard tier",
+      "Interactive, everyday traffic",
+      "Baseline per-token price"
+     ],
+     [
+      "Priority tier",
+      "Latency-critical, customer-facing",
+      "Premium for faster output"
+     ],
+     [
+      "Flex tier",
+      "Agentic or background, can wait",
+      "Discount for lower priority"
+     ],
+     [
+      "Batch inference",
+      "Large jobs, results later",
+      "About half the on-demand price"
+     ],
+     [
+      "Provisioned throughput",
+      "Steady high volume, custom models",
+      "Pay for model units by the hour"
+     ]
+    ]
+   },
+   "exam": "Results needed tomorrow, not now: batch. Can wait seconds longer: Flex. Must be fastest: Priority."
+  },
+  {
+   "heading": "Prompt caching",
+   "points": [
+    "Caches a **repeated prompt prefix**, such as a long system prompt or document.",
+    "Cache reads are billed far below normal input: up to **90%** lower cost.",
+    "TTL usually **5 minutes**, reset on each hit; some models offer 1 hour.",
+    "The prefix must be **identical**; put changing content **after** the checkpoint.",
+    "On-demand only; **not available with batch inference**."
+   ],
+   "exam": "The same long context sent with every request: prompt caching."
+  },
+  {
+   "heading": "Prompt routing or distillation?",
+   "table": {
+    "head": [
+     "",
+     "Intelligent Prompt Routing",
+     "Model Distillation"
+    ],
+    "rows": [
+     [
+      "Idea",
+      "Pick a model per request",
+      "Train a small model to copy a big one"
+     ],
+     [
+      "How it works",
+      "The router chooses within a model family; simple prompts go to the smaller model",
+      "A teacher model generates training data; a student model learns one task"
+     ],
+     [
+      "Cost",
+      "Up to 30% lower cost",
+      "Much faster and cheaper to run"
+     ],
+     [
+      "Training needed?",
+      "No",
+      "Yes (one-off investment)"
+     ],
+     [
+      "Best for",
+      "Mixed difficulty",
+      "Narrow, high-volume tasks"
+     ]
+    ]
+   },
+   "exam": "Mixed difficulty, no training effort: routing. One narrow task at huge volume: distillation."
+  },
+  {
+   "heading": "SageMaker AI inference options",
+   "table": {
+    "head": [
+     "Option",
+     "Fits"
+    ],
+    "rows": [
+     [
+      "Real-time endpoint",
+      "Steady, low-latency traffic"
+     ],
+     [
+      "Serverless inference",
+      "Intermittent traffic; scales to zero; cold starts"
+     ],
+     [
+      "Asynchronous inference",
+      "Large payloads, long processing; scales to zero"
+     ],
+     [
+      "Batch transform",
+      "Whole datasets offline; no endpoint kept"
+     ],
+     [
+      "Multi-model and inference components",
+      "Many models sharing one endpoint's instances"
+     ]
+    ]
+   },
+   "exam": "Idle most of the day and cold starts acceptable: serverless. Many small models: share an endpoint."
+  },
+  {
+   "heading": "Training cost levers",
+   "points": [
+    "**Managed Spot training** with checkpoints, for large discounts.",
+    "**SageMaker AI Savings Plans** for steady training and inference.",
+    "Right-size instances; stop idle notebooks and endpoints.",
+    "**Capacity Blocks** or **HyperPod** for long, large GPU runs.",
+    "Fine-tune or distil a small model instead of always calling a large one."
+   ],
+   "exam": "Checkpointed training jobs: managed Spot. Idle endpoints: Compute Optimizer finds them."
+  },
+  {
+   "heading": "Calling another Region, or cross-Region inference?",
+   "table": {
+    "head": [
+     "",
+     "Application calls a remote Region",
+     "Cross-Region inference profile"
+    ],
+    "rows": [
+     [
+      "Who moves the data",
+      "You move the data",
+      "Bedrock routes for you"
+     ],
+     [
+      "Cost",
+      "Inter-Region data transfer charges",
+      "You call your local Region only; Bedrock routes over the AWS network; priced at the source Region"
+     ],
+     [
+      "Latency / failover",
+      "Added latency on every call; your code manages failover",
+      "Geographic or global profiles"
+     ],
+     [
+      "Residency",
+      "May break residency rules",
+      "A geographic profile keeps data within the geography (for example the EU)"
+     ]
+    ]
+   },
+   "exam": "More capacity without paying to move prompts between Regions: a cross-Region inference profile."
+  },
+  {
+   "heading": "Reading the scenario: AI cost",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Millions of prompts, results by morning",
+      "Batch inference"
+     ],
+     [
+      "Same long context every request",
+      "Prompt caching"
+     ],
+     [
+      "Mixed easy and hard questions",
+      "Intelligent prompt routing"
+     ],
+     [
+      "One narrow task, huge volume",
+      "Model distillation"
+     ],
+     [
+      "Model idle most of the day",
+      "SageMaker serverless inference"
+     ],
+     [
+      "Calling another Region for capacity",
+      "Cross-Region inference profile"
+     ]
+    ]
+   },
+   "exam": "Find the waste: repeated tokens, oversized model, wrong tier, idle endpoint, or data moved needlessly."
+  },
+  {
+   "heading": "Worked scenario · AI/ML Cost Optimisation",
+   "body": "Each night, a company summarises two million customs documents with a Bedrock model. Summaries are read by analysts the next morning. The job currently runs on-demand and is the largest line on the AI bill.",
+   "points": [
+    "**Answer:** Submit the documents as a Bedrock batch inference job.",
+    "**Why:** Large volume, results can wait: batch runs asynchronously at a much lower price (about half of on-demand). The Priority tier pays more for speed nobody needs overnight; provisioned throughput is an hourly commitment for work that batch handles more cheaply; prompt caching does not help because each document differs, and caching is not available in batch."
+   ]
+  },
+  {
+   "heading": "AI/ML Observability and Model Drift · SageMaker Model Monitor: four kinds of monitoring",
+   "body": "Model Monitor compares production data with a reference. Each monitor type needs a different prerequisite.\n\nIts quality has to be measured (inputs, outputs, fairness, cost) because no error code will report it, and every step an agent takes has to be traced.",
+   "table": {
+    "head": [
+     "Monitor",
+     "Detects",
+     "Needs"
+    ],
+    "rows": [
+     [
+      "Data quality",
+      "Inputs drifting from training data",
+      "Baseline, data capture"
+     ],
+     [
+      "Model quality",
+      "Accuracy, precision falling",
+      "Ground truth labels"
+     ],
+     [
+      "Bias drift",
+      "Predictions becoming unfair",
+      "SageMaker Clarify config"
+     ],
+     [
+      "Feature attribution drift",
+      "Different features driving results",
+      "SageMaker Clarify baseline"
+     ]
+    ]
+   },
+   "exam": "Inputs only: data quality. Correctness: model quality, which needs labels."
+  },
+  {
+   "heading": "How a drift monitor works",
+   "body": "Four steps: **Baseline** (statistics from the training data), **Capture** (the endpoint records requests and responses), **Schedule** (compare the capture with the baseline on a schedule), **Alarm** (CloudWatch, then a retrain pipeline).",
+   "points": [
+    "No baseline, no drift: the comparison needs a reference.",
+    "Data quality looks only at inputs; to know whether the model is still correct you need labels (ground truth), which often arrive late and must be merged with the captured predictions."
+   ],
+   "exam": "No baseline, no drift: the comparison needs a reference."
+  },
+  {
+   "heading": "Observing Amazon Bedrock",
+   "table": {
+    "head": [
+     "Signal",
+     "Source"
+    ],
+    "rows": [
+     [
+      "Invocations, latency, throttles",
+      "CloudWatch runtime metrics"
+     ],
+     [
+      "Input and output tokens",
+      "CloudWatch metrics, per model"
+     ],
+     [
+      "Full prompts and responses",
+      "Model invocation logging, off by default"
+     ],
+     [
+      "Cost per application",
+      "Application inference profiles with tags"
+     ],
+     [
+      "Guardrail interventions",
+      "Guardrail metrics and traces"
+     ]
+    ]
+   },
+   "exam": "Token metrics show how much; invocation logs show which prompts."
+  },
+  {
+   "heading": "Tracing agents",
+   "body": "When the question is 'why did the agent do that?', you need an end-to-end trace of the whole run, not just the model call.",
+   "table": {
+    "head": [
+     "Need",
+     "Feature"
+    ],
+    "rows": [
+     [
+      "Every step of an agent run",
+      "CloudWatch generative AI observability"
+     ],
+     [
+      "Model calls, tools, memory, gateway",
+      "AgentCore observability spans"
+     ],
+     [
+      "Strands, LangChain, LangGraph",
+      "OpenTelemetry instrumentation"
+     ],
+     [
+      "Tokens, latency, errors per agent",
+      "Curated dashboards"
+     ]
+    ]
+   },
+   "exam": "Why did the agent do that? End-to-end trace of the run, not just the model call."
+  },
+  {
+   "heading": "Drift in predictive models and in LLM apps",
+   "table": {
+    "head": [
+     "",
+     "Predictive models",
+     "LLM applications"
+    ],
+    "rows": [
+     [
+      "Tool",
+      "Model Monitor",
+      "Evaluation on live samples"
+     ],
+     [
+      "Data",
+      "Tabular inputs and labels",
+      "Free-text inputs and answers"
+     ],
+     [
+      "How it measures",
+      "Statistical baseline",
+      "Judge model scores"
+     ],
+     [
+      "Source",
+      "Ground truth for accuracy",
+      "Sample from invocation logs"
+     ],
+     [
+      "Response to drift",
+      "Retrain",
+      "Fix prompt, model or knowledge base"
+     ]
+    ]
+   },
+   "exam": "LLM answers getting worse with no labels: score sampled production responses with an evaluation job."
+  },
+  {
+   "heading": "Reading the scenario: model and agent observability",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Inputs no longer look like training data",
+      "Data quality monitor"
+     ],
+     [
+      "Accuracy falling, labels arrive later",
+      "Model quality monitor"
+     ],
+     [
+      "Predictions becoming unfair to a group",
+      "Bias drift with Clarify"
+     ],
+     [
+      "Which application drives token spend",
+      "Invocation logs, inference profiles"
+     ],
+     [
+      "Why did the agent take that path?",
+      "Generative AI observability traces"
+     ],
+     [
+      "LLM answers worse, no labels",
+      "Evaluation on sampled traffic"
+     ]
+    ]
+   },
+   "exam": "Inputs, correctness, fairness, cost, and the agent's path."
+  },
+  {
+   "heading": "Scenarios 1-2: data quality and model quality",
+   "points": [
+    "**A fraud model on a SageMaker endpoint, with transaction features that drifted from the training data and nobody alerted**: a Model Monitor **data quality** schedule using a baseline from the training data, endpoint data capture and a CloudWatch alarm. Weekly retraining is blind and still gives no alert; a latency alarm cannot see drifted inputs; a one-off Clarify bias report only shows fairness at one moment.",
+    "**You need to know whether precision and recall are falling, and investigators confirm fraud about two weeks later**: a Model Monitor **model quality** schedule that merges the investigators' labels with the captured predictions. A second data quality monitor only watches inputs; an invocation error alarm cannot catch wrong predictions (wrong is not an error); an A/B test compares two models and does not monitor one."
+   ],
+   "exam": "Production inputs drifting from training data: data quality monitor. Is the model still correct, with labels arriving later: model quality monitor."
+  },
+  {
+   "heading": "Scenario 3: bias drift",
+   "body": "A credit model passed a fairness review before launch, and the regulator now requires ongoing evidence, recorded on a schedule, that approval rates do not drift against applicants over 60. Choose a **Model Monitor bias drift schedule using SageMaker Clarify, with age as the facet**.",
+   "points": [
+    "Data quality on the age feature: watches the age distribution, not outcomes",
+    "Removing age from the inputs: proxies can still carry bias, and it produces no evidence",
+    "A quarterly manual review: infrequent, not continuous"
+   ],
+   "exam": "Ongoing evidence that outcomes stay fair to a group: bias drift monitor."
+  },
+  {
+   "heading": "Scenarios 4-5: Bedrock cost and agent tracing",
+   "points": [
+    "**Four applications share one Bedrock model, spend doubled, and finance wants to know which application and which prompts are largest (only aggregate token metrics exist today)**: give each application its own **tagged application inference profile** and enable **model invocation logging** to analyse prompt sizes. CloudTrail has no token counts or prompt contents; X-Ray gives timing, not token attribution; an even split is guesswork.",
+    "**A Strands agent on Bedrock AgentCore sometimes calls the wrong tool and takes 40 seconds to answer**: use **CloudWatch generative AI observability** with the agent instrumented through **OpenTelemetry**. Invocation logs show model calls only, with no tools, memory or timeline; an SLO tells you it is slow, not why; CloudTrail is API audit, not a run trace."
+   ],
+   "exam": "Which application and which prompts drive token spend: inference profiles and invocation logs. Every step of an agent run, with timings: generative AI observability traces."
+  },
+  {
+   "heading": "Scenario 6: LLM drift with no labels",
+   "body": "A policy assistant answers staff questions from a knowledge base that changes weekly, and staff say answers have become vaguer over three months, with no labels for production questions. Solution: **each day, sample responses from the invocation logs and score them with a Bedrock LLM-as-a-judge evaluation**, publish the scores to CloudWatch and set an alarm.",
+   "points": [
+    "A stricter guardrail: blocks content, does not measure quality",
+    "Model Monitor: built for structured inputs and SageMaker endpoints",
+    "An alarm on output token count: length is not quality"
+   ],
+   "exam": "Generative answers drifting, no labels: evaluate sampled production responses."
+  },
+  {
+   "heading": "What to carry out of this lesson",
+   "points": [
+    "Model Monitor: data quality, model quality, bias, attribution.",
+    "Baseline, capture, schedule, alarm, then retrain.",
+    "Bedrock: token metrics, invocation logs, inference profiles.",
+    "Generative AI observability traces every agent step.",
+    "LLM drift: judge-scored samples from production."
+   ],
+   "exam": "Inputs, correctness, fairness, cost, and the agent's path."
+  },
+  {
+   "heading": "Monitoring model drift on SageMaker",
+   "steps": [
+    {
+     "title": "Baseline",
+     "text": "Generate statistics and constraints from the training data as the reference.",
+     "icon": "Amazon-SageMaker-AI",
+     "zone": "SageMaker"
+    },
+    {
+     "title": "Capture",
+     "text": "The endpoint records requests and responses (data capture) to S3.",
+     "icon": "Amazon-SageMaker-AI",
+     "zone": "SageMaker endpoint"
+    },
+    {
+     "title": "Schedule",
+     "text": "A monitoring schedule compares the captured data with the baseline (plus ground truth for model quality).",
+     "icon": "Amazon-SageMaker-AI",
+     "zone": "Model Monitor"
+    },
+    {
+     "title": "Alarm",
+     "text": "Violations are published as CloudWatch metrics and trigger an alarm.",
+     "icon": "Amazon-CloudWatch",
+     "zone": "CloudWatch"
+    },
+    {
+     "title": "Retrain",
+     "text": "The alarm goes through EventBridge to start a model retraining pipeline.",
+     "icon": "Amazon-EventBridge",
+     "zone": "Automation"
+    }
+   ]
+  },
+  {
+   "heading": "Worked scenario · AI/ML Observability and Model Drift",
+   "body": "A bank runs a fraud model on a SageMaker AI endpoint. After new merchant categories launched, the distribution of transaction features looks quite different from the training data, but nothing alerted. Investigators confirm fraud about two weeks after a transaction. The team wants an alert when production inputs drift from the training data, and later also wants to track precision and recall.",
+   "points": [
+    "**Answer:** A Model Monitor data quality schedule with a baseline from the training data and endpoint data capture, plus a CloudWatch alarm; then add a model quality schedule that merges the investigators' labels with the captured predictions.",
+    "**Why:** Data quality compares live inputs with the baseline, which is exactly the 'inputs drifted' requirement. Precision and recall need ground truth, so that is a model quality monitor. A latency alarm cannot see input drift (drifted data is served just as fast), weekly retraining is blind and sends no alert, and a one-off bias report measures fairness at a single moment."
+   ]
+  },
+  {
+   "heading": "Additional services",
+   "services": [
+    "Amazon-CloudWatch",
+    "Amazon-EC2",
+    "Amazon-EventBridge"
+   ]
+  }
+ ]
+}

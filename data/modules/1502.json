@@ -1,0 +1,990 @@
+{
+ "id": "1502",
+ "chapter": 15,
+ "num": "15.2",
+ "c03": true,
+ "from": [
+  "06",
+  "07"
+ ],
+ "title": "Generative AI: Bedrock, agents, RAG and inference",
+ "domain": 1,
+ "task": "1.2",
+ "titleVi": "",
+ "core": "Integrating generative AI is an architecture problem: access, safeguards, capacity, residency and cost. Call models across a multi-account estate, and give agents tools without giving away the keys. RAG does not change the model.",
+ "services": [
+  "Amazon-Bedrock",
+  "Amazon-Bedrock-AgentCore",
+  "AWS-Organizations",
+  "AWS-Identity-and-Access-Management",
+  "Amazon-CloudWatch",
+  "AWS-Lambda",
+  "Amazon-SageMaker-AI",
+  "AWS-PrivateLink",
+  "Amazon-OpenSearch-Service",
+  "Amazon-Simple-Storage-Service"
+ ],
+ "flow": {
+  "title": "A multi-account governance pattern for generative AI",
+  "steps": [
+   {
+    "title": "Define",
+    "text": "The Responsible AI team builds a guardrail (content filters, denied topics) in the management account.",
+    "icon": "Amazon-Bedrock",
+    "zone": "Management account"
+   },
+   {
+    "title": "Enforce",
+    "text": "A Bedrock policy in Organizations pins the guardrail version and applies it to OUs.",
+    "icon": "AWS-Organizations",
+    "zone": "Management account"
+   },
+   {
+    "title": "Restrict",
+    "text": "SCPs limit the approved models and the Regions that may be called.",
+    "icon": "AWS-Identity-and-Access-Management",
+    "zone": "Organization"
+   },
+   {
+    "title": "Invoke",
+    "text": "Workload accounts call Bedrock through interface VPC endpoints.",
+    "icon": "AWS-PrivateLink",
+    "zone": "Workload account"
+   },
+   {
+    "title": "Observe",
+    "text": "Invocation logs flow to the central log archive for audit.",
+    "icon": "Amazon-CloudWatch",
+    "zone": "Log archive"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A company has 60 AWS accounts, and teams in many of them are building generative AI features on Bedrock. The Responsible AI team has defined a guardrail with content filters and denied topics. Every model invocation in every account must pass through this guardrail, even if a team forgets to configure it, with the least operational overhead.",
+  "answer": "A Bedrock policy in AWS Organizations that references the guardrail version, attached to the root.",
+  "why": "A Bedrock policy (since April 2026) applies the guardrail to every invocation automatically, with no per-account setup. An AWS Config rule only detects after the fact. An SCP that requires a guardrail ID still makes each team configure one and breaks callers who forget. A central gateway can enforce it, but you must build and run a service that every request depends on."
+ },
+ "traps": [
+  "Residency rules out the global profile; cost rules out Provisioned Throughput (you pay for peak capacity all day). Geographic profiles sit between them.",
+  "A Bedrock policy is Regional and pins one guardrail version: enforcing in three Regions needs a guardrail and a policy for each.",
+  "An application inference profile per team also splits cost, but every team must change the model ID in its code; tags on the IAM role need no code change (since April 2026).",
+  "Lambda has a 15-minute limit, so it cannot hold a four-hour agent session; Bedrock Agents would force a rebuild of an agent already written in LangGraph.",
+  "Model invocation logging is off until enabled; OAuth tokens must never be in prompts, code or config: use the AgentCore Identity token vault.",
+  "Fine-tuning or pre-training for knowledge that keeps changing is wrong: that is RAG; training only addresses behaviour.",
+  "The chunking strategy cannot be changed after the data source is connected; changing it means re-ingesting.",
+  "A prompt saying \"use only the asker's company documents\" or a denied-topic guardrail is not access control; use a server-side metadata filter from the verified identity.",
+  "Reranking improves ordering, it does not block another tenant's documents; they can still be the best match.",
+  "SageMaker serverless inference is only 4 MB / 60 s; real-time is 25 MB / 60 s. Inputs of hundreds of MB or jobs of tens of minutes need asynchronous.",
+  "Bedrock serves only its own model catalogue; a model the company trained itself needs a SageMaker AI endpoint."
+ ],
+ "flashcards": [
+  {
+   "q": "What do you use to switch models across providers without code changes?",
+   "a": "The Converse API (one message format for all models, including tool use); read the model ID from configuration."
+  },
+  {
+   "q": "Geographic or global cross-Region inference profile?",
+   "a": "Geographic (US/EU/APAC, Standard pricing) when there is a data residency requirement; global (any commercial Region, about 10% cheaper, highest throughput) when there is no constraint."
+  },
+  {
+   "q": "What must the SCP allow to use a global inference profile?",
+   "a": "aws:RequestedRegion \"unspecified\" (for geographic profiles it must allow each listed Region)."
+  },
+  {
+   "q": "What is the Bedrock Flex tier for?",
+   "a": "Non-interactive work that can wait (agent steps, evaluations) at a discount. Priority is for latency-critical work at a premium price."
+  },
+  {
+   "q": "What is Bedrock Provisioned Throughput and when do you use it?",
+   "a": "Guaranteed capacity for one model, paid for whether used or not; use it when you need steady throughput, not to save money."
+  },
+  {
+   "q": "How do you force a guardrail on every invocation across an OU without configuring each account?",
+   "a": "A Bedrock policy in AWS Organizations (since April 2026) that pins a guardrail version; it is Regional, so one policy per Region."
+  },
+  {
+   "q": "How does an SCP restrict Bedrock to approved models?",
+   "a": "Deny bedrock:InvokeModel for model ARNs that are not approved (and restrict Regions)."
+  },
+  {
+   "q": "Bedrock cost per team in Cost Explorer, with no code or account changes?",
+   "a": "Tag each team's IAM role and activate the tag as a cost allocation tag (since April 2026). Application inference profiles also work but require changing the model ID in code."
+  },
+  {
+   "q": "What is the default for model invocation logging?",
+   "a": "Off until enabled; logs go to CloudWatch Logs or S3."
+  },
+  {
+   "q": "Bedrock Agents or AgentCore?",
+   "a": "Bedrock Agents: configure, little code, Bedrock models. AgentCore: any framework or model (LangGraph, Strands, CrewAI), MCP, VPC access, sessions up to 8 hours, agent-to-agent."
+  },
+  {
+   "q": "What do AgentCore Gateway, Identity and Policy do?",
+   "a": "Gateway: turns APIs/Lambda/OpenAPI specs into MCP tools. Identity: inbound sign-in plus an outbound token vault (OAuth, API keys). Policy: checks every tool call, deny by default, written in Cedar."
+  },
+  {
+   "q": "An agent must reach a third-party calendar on behalf of each customer through OAuth. What do you use?",
+   "a": "The AgentCore Identity token vault, holding tokens per user; tokens are never in prompts, code or config."
+  },
+  {
+   "q": "RAG or fine-tuning when facts change weekly and answers must cite sources?",
+   "a": "RAG. Customising the model is the wrong tool for changing knowledge and gives no citations."
+  },
+  {
+   "q": "Managed or custom knowledge base when you want the least operational overhead and have no vector-store requirement?",
+   "a": "Managed Knowledge Base. Custom only when you need a specific vector store, parsing or chunking."
+  },
+  {
+   "q": "Which vector store for billions of vectors, rare queries, lowest cost, sub-second acceptable?",
+   "a": "Amazon S3 Vectors (the trade is latency, not durability)."
+  },
+  {
+   "q": "Which vector store for hybrid keyword + vector search, high query rates and low latency?",
+   "a": "OpenSearch Serverless."
+  },
+  {
+   "q": "Matches are accurate but answers lack surrounding context (warnings, steps in the same section). What do you change?",
+   "a": "Hierarchical chunking: search the small child chunks, return the larger parent."
+  },
+  {
+   "q": "Order numbers or part codes that semantic search misses: what do you use?",
+   "a": "Hybrid search (adds keyword matching)."
+  },
+  {
+   "q": "How does Retrieve differ from RetrieveAndGenerate?",
+   "a": "Retrieve returns only chunks and you build the prompt; RetrieveAndGenerate does retrieval and generation, with citations, and needs the least code."
+  },
+  {
+   "q": "The right way to stop users seeing other tenants' documents in RAG?",
+   "a": "A metadata filter (tenant_id) applied server-side from the verified identity on every retrieval request; use separate knowledge bases for a silo tier."
+  },
+  {
+   "q": "Limits of the SageMaker real-time endpoint and serverless inference?",
+   "a": "Real-time: 25 MB, 60 s (8 minutes for streaming). Serverless: 4 MB, 60 s."
+  },
+  {
+   "q": "A 300 MB input, 20 minutes of processing, no requests for days at a time, lowest idle cost?",
+   "a": "SageMaker asynchronous inference (up to 1 GB, up to 1 hour), scaled to zero when idle."
+  },
+  {
+   "q": "When do you choose SageMaker AI instead of Bedrock?",
+   "a": "A model the company trained or an open-weight model not on Bedrock, a custom container, or a need to choose instance/GPU types."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A support assistant calls one model through InvokeModel with a model-specific request body. The team wants to compare models from three providers and switch between them freely, without changing application code when the model changes. What should be recommended?",
+   "options": [
+    "Write an adapter for each provider's request format behind InvokeModel",
+    "Use the Converse API and read the model ID from configuration",
+    "Purchase Provisioned Throughput for each candidate model",
+    "Host each model on its own SageMaker AI endpoint"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "The Converse API gives one message format across providers, so switching is a configuration change. Adapters are code the Converse API already removes. Provisioned Throughput buys capacity, does nothing for request format, and is costly for experiments. SageMaker AI endpoints add hosting to manage."
+  },
+  {
+   "q": "A customer assistant runs in eu-west-1 and is throttled during the European morning peak. Contracts require that customer prompts are processed only in EU Regions. The company wants to remove the throttling as cost-effectively as possible. What should be done?",
+   "options": [
+    "Switch to the global cross-Region inference profile",
+    "Switch to the EU geographic cross-Region inference profile",
+    "Purchase Provisioned Throughput in eu-west-1 sized for the peak",
+    "Send overflow requests to us-east-1 during the peak"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A geographic profile spreads load across EU Regions at Standard pricing and keeps residency. The global profile can process prompts outside the EU; Provisioned Throughput solves throttling but you pay for peak capacity all day; overflowing to us-east-1 breaks the EU processing requirement outright."
+  },
+  {
+   "q": "A company has 60 AWS accounts, and teams in many of them are building generative AI features on Bedrock. Every model invocation in every account must pass through a defined guardrail, even if a team forgets to configure it, with the LEAST operational overhead. What should be implemented?",
+   "options": [
+    "An AWS Config rule that flags applications calling Bedrock without a guardrail",
+    "A central gateway account that all Bedrock requests must pass through",
+    "An SCP that denies InvokeModel unless a guardrail identifier is supplied",
+    "A Bedrock policy in AWS Organizations, referencing the guardrail version, attached to the root"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "A Bedrock policy applies the guardrail to every invocation automatically with no per-account setup. A Config rule only detects after the fact. An SCP forces each team to supply a guardrail and breaks callers who forget. A central gateway can enforce it, but you must build and run a service that every request depends on."
+  },
+  {
+   "q": "Twelve product teams share one AI platform account, and each team's application calls Bedrock using its own IAM role. Finance wants monthly Bedrock cost by team in Cost Explorer. The platform team wants the LEAST effort, no change to the account structure, and no change to application code. What should be done?",
+   "options": [
+    "Tag each team's IAM role with a team tag and activate it as a cost allocation tag",
+    "A separate AWS account for each team",
+    "An application inference profile per team, tagged with a cost allocation tag",
+    "Parse invocation logs and multiply tokens by published prices"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Since April 2026, Bedrock cost is allocated by the calling principal's tags, with no code changes. A separate account per team is ruled out by the unchanged account structure. Application inference profiles also split cost, but every team must change the model ID in its code. Parsing logs builds a billing system by hand and drifts from actual charges."
+  },
+  {
+   "q": "A claims-handling agent built with LangGraph has sessions of up to four hours of back-and-forth and must call internal APIs that are reachable only inside a VPC. The team wants each user's session isolated and does not want to rewrite the agent. Where should the agent run?",
+   "options": [
+    "Rebuild it as a Bedrock Agent with action groups",
+    "An AWS Lambda function invoked for each claim",
+    "AgentCore Runtime, with AgentCore Gateway exposing the internal APIs as tools",
+    "A self-managed ECS service with custom per-user session isolation"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "An existing framework rules out Bedrock Agents (a rewrite); four hours exceeds Lambda's 15-minute limit; AgentCore Runtime runs the existing LangGraph code, isolates each session (microVM, up to 8 hours), and Gateway exposes the VPC-internal APIs as tools. Self-managed ECS means you build session isolation yourself."
+  },
+  {
+   "q": "An insurance company has thousands of policy documents that change every week. A chatbot must answer from the latest documents and show the source for each answer. The team has no ML specialists. Which solution fits best?",
+   "options": [
+    "Fine-tune a foundation model every week on the new documents",
+    "A Bedrock knowledge base over a synced data source, using RetrieveAndGenerate to get citations",
+    "Include every document in the system prompt of each request",
+    "Run continued pre-training each quarter and deploy the new model"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Weekly changes plus mandatory citations mean RAG. The knowledge base re-syncs as documents change and RetrieveAndGenerate returns citations to the source chunks. Fine-tuning and pre-training need ML skills, are slower than the rate of change, and give no citations; putting every document in the prompt costs money on every request and hits context limits."
+  },
+  {
+   "q": "A company has 900 million embeddings from a 15-year document archive. Auditors run a few hundred searches a day and accept responses within a second. The company uses a custom knowledge base and wants the lowest storage and query cost. Which vector store should it choose?",
+   "options": [
+    "Amazon OpenSearch Serverless",
+    "Amazon Aurora PostgreSQL with pgvector",
+    "Amazon S3 Vectors",
+    "Amazon Neptune Analytics"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Huge, rarely queried, sub-second acceptable, cheapest: every clause describes S3 Vectors. OpenSearch Serverless is fast but costly to keep running for a few hundred queries a day; Aurora is a provisioned database for a mostly idle archive; Neptune Analytics is for relationship-heavy GraphRAG, and nothing here needs a graph."
+  },
+  {
+   "q": "A SaaS platform uses one knowledge base for all customers' documents. Each chunk was ingested with a tenant_id metadata attribute, but retrieval does not use it. A user saw a passage from another customer's contract. What is the right fix?",
+   "options": [
+    "Add an instruction to the prompt to use only the user's own company's documents",
+    "Add a guardrail denied topic for the other customers' names",
+    "Apply a tenant_id metadata filter, taken from the verified token, on every retrieval request",
+    "Add a reranking model to improve relevance"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "The metadata already exists, so filter on it, from an identity the user cannot alter: other tenants' chunks are then never retrieved. A prompt is not access control (the passage has already been retrieved), a denied topic matches topics, not ownership, and reranking only changes the order, so another tenant's passage can still be the best match."
+  },
+  {
+   "q": "A data science team trained its own damage-assessment model. Each input is a bundle of photographs of about 300 MB, and each assessment takes around 20 minutes. Claims arrive unpredictably, sometimes none for days, and the company wants to pay as little as possible while idle. How should the model be hosted?",
+   "options": [
+    "A SageMaker AI real-time endpoint",
+    "SageMaker AI serverless inference",
+    "SageMaker AI asynchronous inference, scaled to zero when idle",
+    "An on-demand Amazon Bedrock model"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "300 MB and 20 minutes exceed every option except asynchronous (1 GB, up to 1 hour), and idle days make scale to zero the clincher. Real-time (25 MB, 60 s) and serverless (4 MB, 60 s) are far too small, and real-time instances run while idle. Bedrock serves its catalogue of models; this is the company's own model."
+  },
+  {
+   "q": "A knowledge base over long equipment manuals uses small fixed-size chunks. Retrieval finds the right passage, but answers often omit warnings and steps from the surrounding section. The team wants precise matching with more context in each answer. Which change fits?",
+   "options": [
+    "Increase the number of results returned from 5 to 50",
+    "Switch to no chunking, so each manual is one chunk",
+    "Re-ingest with hierarchical chunking, searching child chunks and returning their parents",
+    "Add a guardrail with a contextual grounding check"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Accurate retrieval with missing context is exactly what hierarchical chunking solves: small children keep the match precise and the parent supplies the section. Fifty results add many unrelated passages rather than the neighbouring ones; no chunking destroys match precision and floods the context; a grounding check only flags unsupported answers and cannot add context."
+  }
+ ],
+ "sections": [
+  {
+   "heading": "The core idea",
+   "body": "Integrating generative AI is an **architecture** problem: access, safeguards, capacity, residency and cost. Most AI questions on the exam are really governance and capacity questions wearing an AI costume."
+  },
+  {
+   "heading": "The Bedrock pieces an architect works with",
+   "table": {
+    "head": [
+     "Piece",
+     "What it is for"
+    ],
+    "rows": [
+     [
+      "Converse API",
+      "One request format across models, including tool use"
+     ],
+     [
+      "Inference profiles",
+      "Cross-Region routing, and per-application cost tracking"
+     ],
+     [
+      "Service tiers",
+      "Priority, Standard or Flex, per request"
+     ],
+     [
+      "Guardrails",
+      "Content filters and safeguards on inputs and outputs"
+     ],
+     [
+      "Knowledge Bases",
+      "Managed retrieval for RAG (covered in Lesson 15.2)"
+     ],
+     [
+      "Agents and AgentCore",
+      "Models that call tools to complete tasks"
+     ]
+    ]
+   },
+   "exam": "Only Bedrock and SageMaker AI appear in the exam guide's AI category. Amazon Q, Kendra and Comprehend do not."
+  },
+  {
+   "heading": "Ways to pay for inference",
+   "table": {
+    "head": [
+     "Option",
+     "Choose it for"
+    ],
+    "rows": [
+     [
+      "On-demand, Standard tier",
+      "Everyday interactive traffic"
+     ],
+     [
+      "Priority tier",
+      "Latency-critical, user-facing; premium price"
+     ],
+     [
+      "Flex tier",
+      "Non-interactive work that can wait; discounted"
+     ],
+     [
+      "Batch inference",
+      "Large offline jobs submitted as files"
+     ],
+     [
+      "Provisioned Throughput",
+      "Guaranteed capacity for one model"
+     ],
+     [
+      "Cross-Region inference",
+      "More throughput by spreading across Regions"
+     ]
+    ]
+   },
+   "exam": "Service tiers arrived in November 2025. Flex is the cost answer for agent steps and evaluations that can wait."
+  },
+  {
+   "heading": "Geographic or global cross-Region inference?",
+   "table": {
+    "head": [
+     "",
+     "Geographic profile",
+     "Global profile"
+    ],
+    "rows": [
+     [
+      "Scope",
+      "Stays in a geography: routes within US, EU or APAC",
+      "Any commercial Region"
+     ],
+     [
+      "Price",
+      "Standard pricing",
+      "About 10 percent cheaper"
+     ],
+     [
+      "Throughput",
+      "Within that geography",
+      "Highest available throughput"
+     ],
+     [
+      "Residency",
+      "Suits data residency rules",
+      "No geographic boundary"
+     ],
+     [
+      "SCPs",
+      "Must allow each listed Region",
+      "Must allow RequestedRegion unspecified"
+     ]
+    ]
+   },
+   "exam": "A residency requirement means geographic. No residency constraint and a cost goal means global."
+  },
+  {
+   "heading": "A multi-account pattern for generative AI",
+   "points": [
+    "**Define**: the Responsible AI team builds a guardrail in the management account.",
+    "**Enforce**: a Bedrock policy in Organizations applies it to OUs.",
+    "**Restrict**: SCPs limit approved models and Regions.",
+    "**Invoke**: workload accounts call Bedrock through VPC endpoints.",
+    "**Observe**: invocation logs flow to the central log archive."
+   ],
+   "exam": "Bedrock policies, since April 2026, enforce a guardrail on every invocation across an OU with no per-account setup."
+  },
+  {
+   "heading": "Central gateway or governed direct access?",
+   "table": {
+    "head": [
+     "",
+     "Central gateway account",
+     "Direct, governed access"
+    ],
+    "rows": [
+     [
+      "How it is called",
+      "One front door: workloads call an internal API",
+      "Each account calls Bedrock"
+     ],
+     [
+      "Safeguards",
+      "Central quotas, caching and model routing; one place to rotate and govern access",
+      "Bedrock policies enforce guardrails; SCPs limit models and Regions"
+     ],
+     [
+      "Cost",
+      "Cost per gateway",
+      "Cost by IAM principal tag or application profile"
+     ],
+     [
+      "Downside",
+      "A shared bottleneck to scale",
+      "No extra service in the request path"
+     ]
+    ]
+   },
+   "exam": "Custom routing, caching or central quotas justify a gateway. Consistent safeguards alone no longer do."
+  },
+  {
+   "heading": "Controls that belong in every account",
+   "points": [
+    "A Bedrock policy pins a guardrail version from the management account. One per Region.",
+    "SCP deny on `bedrock:InvokeModel` for model ARNs that are not approved.",
+    "Interface VPC endpoints for Bedrock runtime, with endpoint policies.",
+    "Model invocation logging to CloudWatch Logs or S3. Off until enabled.",
+    "Prompts and outputs are not used to train the models or shared with providers."
+   ],
+   "exam": "A Bedrock policy is Regional. Enforcing in three Regions means a guardrail and policy for each."
+  },
+  {
+   "heading": "What an agent is",
+   "body": "An agent is a **model in a loop**: it chooses a tool, calls it, reads the result, and decides again."
+  },
+  {
+   "heading": "Amazon Bedrock AgentCore components",
+   "table": {
+    "head": [
+     "Component",
+     "What it provides"
+    ],
+    "rows": [
+     [
+      "Runtime",
+      "Isolated session per user; microVM sessions up to 8 hours"
+     ],
+     [
+      "Gateway",
+      "Turns APIs, Lambda and OpenAPI specs into MCP tools"
+     ],
+     [
+      "Memory",
+      "Short-term within a session, long-term across sessions"
+     ],
+     [
+      "Identity",
+      "Inbound sign-in, outbound token vault for OAuth and API keys"
+     ],
+     [
+      "Policy",
+      "Checks every tool call; deny by default, written in Cedar"
+     ],
+     [
+      "Observability",
+      "OpenTelemetry traces, tokens and latency in CloudWatch"
+     ]
+    ]
+   },
+   "exam": "AgentCore is framework- and model-agnostic. Code Interpreter, Browser and Evaluations complete the set."
+  },
+  {
+   "heading": "Bedrock Agents or AgentCore?",
+   "table": {
+    "head": [
+     "",
+     "Bedrock Agents",
+     "AgentCore"
+    ],
+    "rows": [
+     [
+      "Philosophy",
+      "Configure, do not code",
+      "Bring your own agent"
+     ],
+     [
+      "Building blocks",
+      "Instructions, action groups, knowledge bases",
+      "Any framework: Strands, LangGraph, CrewAI"
+     ],
+     [
+      "Models",
+      "Bedrock-hosted models",
+      "Any model, inside or outside Bedrock"
+     ],
+     [
+      "Strength",
+      "Least code to a working agent",
+      "MCP tools, VPC access, long sessions, agent-to-agent communication"
+     ],
+     [
+      "Status",
+      "Still supported for existing users",
+      "The direction for new, complex workloads"
+     ]
+    ]
+   },
+   "exam": "An existing framework, a non-Bedrock model, MCP or long sessions means AgentCore."
+  },
+  {
+   "heading": "Giving agents tools safely",
+   "points": [
+    "Least privilege per tool. The agent's role should reach only what its tools need.",
+    "Credentials come from Identity's token vault, never from prompts, code or environment variables.",
+    "Policy intercepts each tool call, so a confused model cannot exceed its limits.",
+    "Prompt injection in retrieved content can steer an agent. Validate before acting.",
+    "High-impact actions wait for human approval. Lesson 15.3 covers the pattern."
+   ],
+   "exam": "Treat the model as untrusted. Enforce limits in the tool layer, where a prompt cannot argue its way past them."
+  },
+  {
+   "heading": "Reading the scenario: Bedrock and agents",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Swap models without code changes",
+      "Converse API"
+     ],
+     [
+      "Throttled, but data must stay in the EU",
+      "Geographic cross-Region profile"
+     ],
+     [
+      "Guardrail in every account, automatically",
+      "Bedrock policy in Organizations"
+     ],
+     [
+      "Bedrock cost per team, no code changes",
+      "Tags on each team's IAM role"
+     ],
+     [
+      "Existing LangGraph agent, hours-long sessions",
+      "AgentCore Runtime"
+     ],
+     [
+      "Act on a user's behalf in a SaaS app",
+      "AgentCore Identity token vault"
+     ]
+    ]
+   },
+   "exam": "Most AI questions are governance and capacity questions wearing an AI costume."
+  },
+  {
+   "heading": "What to carry out of this lesson",
+   "points": [
+    "Converse API for model portability. Inference profiles for routing and cost tags.",
+    "Geographic profile when residency matters; global when it does not.",
+    "Bedrock policies enforce a guardrail across an OU. Regional and version-pinned.",
+    "AgentCore for existing frameworks, long sessions, MCP tools, delegated credentials.",
+    "Treat the model as untrusted. Enforce limits in the tool layer."
+   ],
+   "exam": "Every date in this lesson is 2025 or later. Older courses cannot have taught it."
+  },
+  {
+   "heading": "AI Architecture: RAG and Inference · RAG or a customised model?",
+   "body": "The first question is always: is the problem **knowledge** or **behaviour**? RAG brings your documents in at the moment the model answers, so no retraining is needed. Customising or training a model is out of exam scope.\n\nIt changes what the model can see at the moment it answers. A knowledge problem (changing facts, citations required) means RAG; a hosting question means comparing payload size and processing time with the limits of each SageMaker AI option.",
+   "table": {
+    "head": [
+     "",
+     "Choose RAG when (the problem is knowledge)",
+     "Consider customisation when (the problem is behaviour)"
+    ],
+    "rows": [
+     [
+      "Nature",
+      "Facts the model was never trained on",
+      "A specific tone or output format"
+     ],
+     [
+      "Data",
+      "Content that changes often",
+      "Labelled examples are available"
+     ],
+     [
+      "Requirements",
+      "Answers must cite their sources; access depends on who is asking",
+      "A narrow task done consistently"
+     ]
+    ]
+   },
+   "exam": "Changing facts and citations mean RAG. Customising a model is the wrong tool for knowledge that changes weekly."
+  },
+  {
+   "heading": "The RAG pipeline: six steps",
+   "body": "Skill 1.2.4 is about ingestion and retrieval strategies. Most questions are about **chunking, vector storage and filtering**, not the model itself.",
+   "points": [
+    "**Connect**: S3, SharePoint, Confluence and others, synced into the knowledge base.",
+    "**Parse**: default parser, a foundation model, or Bedrock Data Automation.",
+    "**Chunk**: split documents into retrievable passages.",
+    "**Embed**: an embeddings model turns each chunk into a vector.",
+    "**Store**: a vector index holds vectors and metadata.",
+    "**Retrieve**: find, filter, rerank, then generate with citations."
+   ],
+   "exam": "RAG questions are rarely about the model. They are about data: how it is cut, stored, filtered and secured."
+  },
+  {
+   "heading": "Managed or custom knowledge base?",
+   "body": "A **Managed Knowledge Base** has been GA since June 2026: AWS runs the whole pipeline. A custom one lets you choose each piece.",
+   "table": {
+    "head": [
+     "",
+     "Managed Knowledge Base",
+     "Custom Knowledge Base"
+    ],
+    "rows": [
+     [
+      "Who runs it",
+      "AWS: ingestion, vectors, storage and retrieval",
+      "You choose each component"
+     ],
+     [
+      "Highlights",
+      "Six connectors, including SharePoint and S3; agentic retrieval for multi-step questions",
+      "Pick the vector store, parsing and chunking strategy; GraphRAG with Neptune Analytics; reuse an existing vector database"
+     ],
+     [
+      "Choose it when",
+      "Least operational overhead, no vector-store requirement",
+      "A named vector store or chunking need"
+     ]
+    ]
+   },
+   "exam": "Least operational overhead and no vector-store requirement: Managed. A named vector store or chunking need: custom."
+  },
+  {
+   "heading": "Vector stores for a custom knowledge base",
+   "table": {
+    "head": [
+     "Store",
+     "Choose it when"
+    ],
+    "rows": [
+     [
+      "OpenSearch Serverless",
+      "Default; hybrid search; needed for SharePoint, Confluence, Salesforce sources"
+     ],
+     [
+      "Aurora PostgreSQL (pgvector)",
+      "Vectors beside relational data you already run"
+     ],
+     [
+      "Neptune Analytics",
+      "GraphRAG: answers depend on relationships between entities"
+     ],
+     [
+      "Amazon S3 Vectors",
+      "Very large, cost-sensitive, sub-second is fast enough"
+     ],
+     [
+      "Third-party (Pinecone, MongoDB Atlas, Redis)",
+      "An existing estate of that system"
+     ]
+    ]
+   },
+   "exam": "S3 Vectors, GA December 2025, claims up to 90 percent lower cost. The trade is latency, not durability."
+  },
+  {
+   "heading": "S3 Vectors or OpenSearch Serverless?",
+   "table": {
+    "head": [
+     "",
+     "Choose S3 Vectors when",
+     "Choose OpenSearch when"
+    ],
+    "rows": [
+     [
+      "Priority",
+      "Scale and cost first",
+      "Latency and features first"
+     ],
+     [
+      "Scale / load",
+      "Billions of vectors; queries are occasional",
+      "High query rates; consistent low latency"
+     ],
+     [
+      "Features",
+      "Under a second is acceptable; lowest cost to store and query",
+      "Hybrid keyword and vector search; rich filtering and aggregations"
+     ]
+    ]
+   },
+   "exam": "Large and rarely queried means S3 Vectors. Busy, interactive and hybrid means OpenSearch."
+  },
+  {
+   "heading": "Chunking strategies",
+   "table": {
+    "head": [
+     "Strategy",
+     "What it does",
+     "Use it when"
+    ],
+    "rows": [
+     [
+      "Default",
+      "About 300 tokens, keeps sentences",
+      "No special structure"
+     ],
+     [
+      "Fixed-size",
+      "Set token count and overlap",
+      "Uniform documents"
+     ],
+     [
+      "Hierarchical",
+      "Small child chunks inside larger parents",
+      "Precise match, wide context"
+     ],
+     [
+      "Semantic",
+      "Splits where meaning changes",
+      "Topics shift within documents"
+     ],
+     [
+      "None",
+      "Each document is one chunk",
+      "Already split, such as FAQs"
+     ],
+     [
+      "Custom Lambda",
+      "Your logic after chunking",
+      "Special formats or metadata"
+     ]
+    ]
+   },
+   "exam": "The chunking strategy cannot be changed after the data source is connected. Choose before the first sync."
+  },
+  {
+   "heading": "Levers for retrieval quality",
+   "points": [
+    "**Metadata filtering** narrows search by tenant, department, date or document type.",
+    "**Hybrid search** adds keyword matching for part numbers, codes and names.",
+    "**Reranking models** reorder results so the best passages reach the model.",
+    "**Agentic retrieval** splits multi-part questions into sub-queries.",
+    "Structured data: **GenerateQuery** turns questions into SQL for Amazon Redshift."
+   ],
+   "exam": "Exact identifiers that semantic search misses, such as order numbers, are a hybrid search signal."
+  },
+  {
+   "heading": "Retrieve or RetrieveAndGenerate?",
+   "table": {
+    "head": [
+     "",
+     "Retrieve",
+     "RetrieveAndGenerate"
+    ],
+    "rows": [
+     [
+      "Who orchestrates",
+      "You",
+      "Bedrock"
+     ],
+     [
+      "Returns",
+      "Only the relevant chunks; you build the prompt",
+      "Retrieval and generation in one call, with citations to source chunks"
+     ],
+     [
+      "Flexibility",
+      "Any model, any framework; fits agents that decide what to do",
+      "Least code; Guardrails can be applied"
+     ]
+    ]
+   },
+   "exam": "Least code with citations: RetrieveAndGenerate. Custom prompting or an agent framework: Retrieve."
+  },
+  {
+   "heading": "Securing a RAG system",
+   "body": "Retrieval returns whatever was ingested. It **does not know who is asking**.",
+   "points": [
+    "Apply the filter **server-side** from the caller's verified identity, never from user input.",
+    "Use separate knowledge bases when isolation must be physical, as in a silo tier.",
+    "Use customer managed KMS keys for the vector store and multimodal storage.",
+    "Apply Guardrails on generation, including grounding checks against retrieved text."
+   ],
+   "exam": "A prompt telling the model to ignore other tenants' documents is not access control."
+  },
+  {
+   "heading": "SageMaker AI inference options",
+   "table": {
+    "head": [
+     "Option",
+     "Limits",
+     "Choose it when"
+    ],
+    "rows": [
+     [
+      "Real-time endpoint",
+      "25 MB, 60 s; 8 min streaming",
+      "Steady, low-latency traffic"
+     ],
+     [
+      "Serverless inference",
+      "4 MB, 60 s; pay per use",
+      "Intermittent, unpredictable traffic"
+     ],
+     [
+      "Asynchronous inference",
+      "1 GB, up to 1 hour; scales to zero",
+      "Large inputs, long processing, queued"
+     ],
+     [
+      "Batch transform",
+      "Datasets of GBs; runs for days",
+      "Offline scoring, no endpoint needed"
+     ]
+    ]
+   },
+   "exam": "Payload size and processing time decide this table. A 300 MB input or a 20-minute job means asynchronous."
+  },
+  {
+   "heading": "Bedrock or a SageMaker AI endpoint?",
+   "table": {
+    "head": [
+     "",
+     "Choose Bedrock when",
+     "Choose SageMaker AI when"
+    ],
+    "rows": [
+     [
+      "Nature",
+      "A foundation model by API",
+      "Your model, your hosting"
+     ],
+     [
+      "Condition",
+      "The model is offered on Bedrock; no infrastructure to manage",
+      "A model you trained or an open-weight model; custom container or framework"
+     ],
+     [
+      "Billing / control",
+      "Pay per token or by tier; Guardrails, knowledge bases, agents built in",
+      "Choose instance and GPU types; classic ML such as forecasting and classification"
+     ]
+    ]
+   },
+   "exam": "A model the company built itself, or one Bedrock does not offer, needs a SageMaker AI endpoint."
+  },
+  {
+   "heading": "Reading the scenario: RAG and inference",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Content changes weekly; cite sources",
+      "RAG, not a customised model"
+     ],
+     [
+      "RAG with least operational overhead",
+      "Managed Knowledge Base"
+     ],
+     [
+      "Billions of vectors, rarely queried, cheapest",
+      "Amazon S3 Vectors"
+     ],
+     [
+      "Accurate match, but answers lack context",
+      "Hierarchical chunking"
+     ],
+     [
+      "User saw another tenant's document",
+      "Server-side metadata filter"
+     ],
+     [
+      "Own model, huge inputs, long jobs",
+      "SageMaker asynchronous inference"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "How a question travels through RAG",
+   "steps": [
+    {
+     "title": "Connect and parse",
+     "text": "The knowledge base syncs documents from S3, SharePoint or Confluence, then parses them (default parser, foundation model or Data Automation).",
+     "icon": "Amazon-Simple-Storage-Service",
+     "zone": "Ingestion"
+    },
+    {
+     "title": "Chunk and embed",
+     "text": "Documents are chunked (the strategy is fixed after the first connection) and an embeddings model turns each chunk into a vector.",
+     "icon": "Amazon-Bedrock",
+     "zone": "Ingestion"
+    },
+    {
+     "title": "Store",
+     "text": "Vectors and metadata live in a vector index: OpenSearch Serverless, S3 Vectors, Aurora pgvector or Neptune Analytics.",
+     "icon": "Amazon-OpenSearch-Service",
+     "zone": "Ingestion"
+    },
+    {
+     "title": "Filter by identity",
+     "text": "When a user asks, the server applies a metadata filter (tenant_id) taken from the verified token, not from user input.",
+     "icon": "Amazon-Bedrock",
+     "zone": "Query"
+    },
+    {
+     "title": "Retrieve and rerank",
+     "text": "Search the vectors (optionally hybrid with keywords), then rerank so the best passages come first.",
+     "icon": "Amazon-OpenSearch-Service",
+     "zone": "Query"
+    },
+    {
+     "title": "Generate with citations",
+     "text": "RetrieveAndGenerate produces an answer with citations to the source chunks, optionally with Guardrails and a grounding check.",
+     "icon": "Amazon-Bedrock",
+     "zone": "Query"
+    }
+   ]
+  },
+  {
+   "heading": "Worked scenario · AI Architecture: RAG and Inference",
+   "body": "A freight company wants an assistant that answers customer questions about its shipping policies. The policies change almost every week, and legal requires every answer to cite the policy section it came from. The company has no ML team. The sources are SharePoint and an S3 bucket, with no requirement for a particular vector store or chunking approach.",
+   "points": [
+    "**Answer:** A Bedrock Managed Knowledge Base with SharePoint and S3 connectors, queried with RetrieveAndGenerate.",
+    "**Why:** Weekly change and mandatory citations both point to retrieval, and neither can be met by training: every change would need a training run, ML skills, and the model cannot cite sources. Putting everything in the system prompt pays for every policy on every request and hits context limits. No vector-store requirement plus least overhead means a Managed KB (a custom KB on OpenSearch Serverless works, but the team still owns a vector store). A self-managed vector database on EC2 is the most work."
+   ]
+  },
+  {
+   "heading": "Additional services",
+   "services": [
+    "Amazon-Aurora",
+    "Amazon-Neptune",
+    "Amazon-Redshift"
+   ]
+  }
+ ]
+}

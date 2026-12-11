@@ -1,0 +1,511 @@
+{
+ "id": "0603",
+ "chapter": 6,
+ "num": "6.3",
+ "c03": true,
+ "from": [
+  "12"
+ ],
+ "title": "Choosing storage, database and cache",
+ "domain": 1,
+ "task": "1.5",
+ "titleVi": "",
+ "core": "Choose the store from how the data is accessed, not from what the data looks like. Scale it for availability, and cache what is read too often.",
+ "services": [
+  "Amazon-RDS",
+  "Amazon-Aurora",
+  "Amazon-DynamoDB",
+  "Amazon-ElastiCache",
+  "Amazon-Elastic-Block-Store",
+  "Amazon-EFS",
+  "Amazon-FSx-for-NetApp-ONTAP",
+  "Amazon-Timestream"
+ ],
+ "example": {
+  "scenario": "A company is building a multi-Region payments ledger. Losing any acknowledged write in a Regional failure is unacceptable, and a read in any Region must return the latest balance. The team accepts higher write latency, and the table has no TTL or transactions.",
+  "answer": "DynamoDB global tables with multi-Region strong consistency (MRSC) across three Regions.",
+  "why": "Zero data loss plus the latest read everywhere is MRSC, and the scenario even removes its two restrictions (no TTL or transactions) and accepts the write latency. Eventual consistency (MREC) has an RPO of a few seconds and reads can be stale in another Region. Aurora Global Database replicates asynchronously, so RPO is not zero. A single-Region table with PITR only restores from backup and serves nothing in other Regions."
+ },
+ "traps": [
+  "A classic RDS Multi-AZ instance has a standby you cannot read, so it does not scale reads. A read replica is also not an automatic failover target, whereas Aurora Replicas are both readers and failover targets.",
+  "Aurora Global Database and DynamoDB MREC both replicate asynchronously, so RPO is not zero; only MRSC (three Regions, or two plus a witness) gives RPO zero, and the mode cannot be changed later.",
+  "Timestream for LiveAnalytics is closed to new customers (20 June 2025); 'has never used Timestream' is the planted detail: choose Timestream for InfluxDB.",
+  "40,000 IOPS used to force io2, but since September 2025 gp3 reaches 80,000 IOPS, so the cheaper gp3 wins unless sub-ms latency or Multi-Attach is needed. Striping gp2 with RAID 0 is the old workaround.",
+  "ElastiCache with lazy loading is exactly the caching logic the team wants to avoid; DAX only needs a client swap. More DynamoDB read capacity does not bring latency down to microseconds, and global tables are for multi-Region availability.",
+  "EFS is NFS only (no SMB); FSx for Windows is SMB only; S3 File Gateway is a hybrid gateway, not managed shared storage in AWS. Both SMB and NFS on the same data means FSx for NetApp ONTAP."
+ ],
+ "flashcards": [
+  {
+   "q": "RDS or Aurora for about 10 readers, failover in roughly 30 seconds, self-growing storage, MySQL?",
+   "a": "Aurora MySQL with Aurora Replicas (up to 15 readers on shared storage, fast failover)."
+  },
+  {
+   "q": "How does RDS Multi-AZ instance differ from a read replica?",
+   "a": "Multi-AZ: synchronous standby for failover, not readable. Read replica: asynchronous copy to scale reads (also cross-Region)."
+  },
+  {
+   "q": "What does an RDS Multi-AZ DB cluster give you?",
+   "a": "Two readable standbys and faster failover than Multi-AZ instance (but not enough for a tenfold read increase)."
+  },
+  {
+   "q": "RPO of zero and latest-write reads in every Region with DynamoDB?",
+   "a": "Global tables MRSC: exactly three Regions (or two plus a witness); no TTL, LSIs or transactions; slower writes; mode cannot be changed."
+  },
+  {
+   "q": "What are MREC's RPO and conflict handling?",
+   "a": "It is the default; replication typically under 1 second, RPO of a few seconds, last writer wins."
+  },
+  {
+   "q": "A new time-series workload and the team has never used Timestream?",
+   "a": "Timestream for InfluxDB; LiveAnalytics has been closed to new customers since 6/2025."
+  },
+  {
+   "q": "Maximum IOPS of gp3 and io2 Block Express?",
+   "a": "gp3 up to 80,000 IOPS and 2,000 MiB/s (since 9/2025); io2 Block Express up to 256,000 IOPS, sub-ms, Multi-Attach, 99.999 percent durability."
+  },
+  {
+   "q": "A 4 TiB EBS volume, 40,000 IOPS, millisecond latency acceptable, one instance, lowest cost?",
+   "a": "gp3 with 40,000 provisioned IOPS."
+  },
+  {
+   "q": "DAX or ElastiCache for microsecond reads on DynamoDB with no caching code?",
+   "a": "DAX (API-compatible, swap to the DAX client). ElastiCache is for other sources or computed results."
+  },
+  {
+   "q": "How do lazy loading and write-through differ?",
+   "a": "Lazy loading caches what is read; write-through updates the cache on writes so it stays fresh; TTL bounds staleness in both."
+  },
+  {
+   "q": "Managed, highly available storage for the same data over Windows (SMB, AD) and Linux (NFS)?",
+   "a": "Amazon FSx for NetApp ONTAP (multiprotocol)."
+  },
+  {
+   "q": "Which services fit Apache Cassandra and MongoDB-compatible workloads?",
+   "a": "Amazon Keyspaces (CQL, serverless) and Amazon DocumentDB."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A tracking database is MySQL on Amazon RDS. Read traffic will grow tenfold, needing around ten read replicas, and failover must complete within about 30 seconds. The team also wants storage to grow without intervention. Which solution should be recommended?",
+   "options": [
+    "RDS for MySQL Multi-AZ with ten read replicas",
+    "Amazon Aurora MySQL with Aurora Replicas",
+    "Migrate the data to Amazon DynamoDB",
+    "An RDS Multi-AZ DB cluster with two readable standbys"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Many readers, fast failover and self-growing storage on MySQL are all Aurora architecture properties (readers on shared storage that are also failover targets). RDS with ten read replicas lags asynchronously, each replica has its own storage and is not an automatic failover target. DynamoDB means rewriting a relational application for a read-scaling problem. A Multi-AZ DB cluster has only two readable standbys, which cannot serve tenfold read growth."
+  },
+  {
+   "q": "A database server needs a 4 TiB volume with a sustained 40,000 IOPS. Millisecond latency is acceptable, and the volume is attached to one instance. The company wants the lowest-cost volume that meets the requirement. Which EBS volume type should be chosen?",
+   "options": [
+    "io2 Block Express with 40,000 provisioned IOPS",
+    "Throughput Optimized HDD (st1)",
+    "Several gp2 volumes striped with RAID 0",
+    "gp3 with 40,000 provisioned IOPS"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Since September 2025 gp3 reaches up to 80,000 IOPS, so 40,000 IOPS fits comfortably in gp3 at lower cost. io2 Block Express meets it at a higher price, for latency and features nobody asked for. st1 is a hard disk for sequential throughput, nowhere near 40,000 IOPS. Striped gp2 is the old workaround, with more volumes to manage and IOPS tied to size."
+  },
+  {
+   "q": "A rate catalogue lives in DynamoDB. During peak hours the same items are read thousands of times per second, and the application needs microsecond read latency. The development team wants to avoid writing caching logic. What should be added?",
+   "options": [
+    "An ElastiCache for Valkey cluster with lazy loading in the application",
+    "A DynamoDB Accelerator (DAX) cluster, with the application using the DAX client",
+    "More provisioned read capacity on the table",
+    "DynamoDB global tables in a second Region"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "DynamoDB, microsecond latency and no caching code all point to DAX: an API-compatible cache that only needs a client swap. ElastiCache with lazy loading is exactly the caching logic the team wants to avoid. More read capacity adds throughput but latency stays at millisecond level. Global tables are for multi-Region availability, not microsecond reads."
+  },
+  {
+   "q": "A billing application runs on Windows and needs SMB file shares joined to Active Directory. A Linux analytics cluster must read the same files over NFS. The storage must be fully managed and highly available. Which storage should be chosen?",
+   "options": [
+    "Amazon FSx for Windows File Server",
+    "Amazon EFS",
+    "Amazon FSx for NetApp ONTAP",
+    "S3 File Gateway"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Two protocols on the same data (SMB and NFS, with AD) is the defining requirement, and multiprotocol access is ONTAP's strength. FSx for Windows has SMB and AD but no NFS for the Linux cluster. EFS is NFS for Linux with no SMB for Windows. S3 File Gateway is a hybrid gateway appliance, not managed shared storage in AWS."
+  },
+  {
+   "q": "A company is building a multi-Region payments ledger on DynamoDB. Losing any acknowledged write in a Regional failure is unacceptable, and a read in any Region must return the latest balance. The team accepts higher write latency, and the table has no TTL or transactions. Which design meets these requirements?",
+   "options": [
+    "DynamoDB global tables with multi-Region eventual consistency",
+    "DynamoDB global tables with multi-Region strong consistency across three Regions",
+    "Aurora Global Database with write forwarding",
+    "A single-Region DynamoDB table with point-in-time recovery"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "RPO of zero plus the latest read in every Region is MRSC (three Regions, or two plus a witness; it trades write latency and excludes TTL, LSIs and transactions). MREC has an RPO of a few seconds and reads can be stale. Aurora Global Database replicates asynchronously to secondaries, so RPO is not zero. PITR restores from backup; nothing serves other Regions."
+  }
+ ],
+ "sections": [
+  {
+   "heading": "General-purpose and analytical databases",
+   "table": {
+    "head": [
+     "Service",
+     "Access pattern it fits"
+    ],
+    "rows": [
+     [
+      "Amazon RDS",
+      "Relational, an engine you already run, moderate scale"
+     ],
+     [
+      "Amazon Aurora",
+      "Relational, high availability, many replicas, global reads"
+     ],
+     [
+      "Amazon DynamoDB",
+      "Known keys, any scale, single-digit millisecond"
+     ],
+     [
+      "Amazon DocumentDB",
+      "JSON documents, MongoDB-compatible APIs"
+     ],
+     [
+      "Amazon Neptune",
+      "Relationships: fraud rings, networks, recommendations"
+     ],
+     [
+      "Amazon Redshift",
+      "Analytics across large historical datasets"
+     ]
+    ]
+   },
+   "exam": "Ad hoc joins mean relational. Known access patterns at massive scale mean DynamoDB."
+  },
+  {
+   "heading": "Purpose-built stores in scope",
+   "table": {
+    "head": [
+     "Service",
+     "Choose it when",
+     "Watch for"
+    ],
+    "rows": [
+     [
+      "Amazon Keyspaces",
+      "Apache Cassandra workloads",
+      "CQL-compatible, serverless"
+     ],
+     [
+      "Amazon Timestream",
+      "Time-series metrics and telemetry",
+      "LiveAnalytics closed to new customers"
+     ],
+     [
+      "Amazon MemoryDB",
+      "In-memory speed as the primary, durable store",
+      "Not just a cache"
+     ],
+     [
+      "Amazon ElastiCache",
+      "Caching in front of another store",
+      "Valkey, Redis OSS or Memcached"
+     ]
+    ]
+   },
+   "exam": "Timestream for LiveAnalytics closed to new customers in June 2025. New work goes to Timestream for InfluxDB."
+  },
+  {
+   "heading": "RDS or Aurora?",
+   "table": {
+    "head": [
+     "",
+     "RDS",
+     "Aurora"
+    ],
+    "rows": [
+     [
+      "Strength",
+      "Familiar and economical",
+      "Availability and scale"
+     ],
+     [
+      "Engine",
+      "Oracle, SQL Server, Db2 or specific versions",
+      "MySQL or PostgreSQL compatible"
+     ],
+     [
+      "Reads",
+      "Moderate read scaling",
+      "Up to 15 replicas on shared storage"
+     ],
+     [
+      "Also",
+      "Lowest cost for steady, small workloads; least change from on premises",
+      "Fast failover, storage grows itself; Global Database and serverless"
+     ]
+    ]
+   },
+   "exam": "Many readers, fast failover or cross-Region reads point to Aurora. A commercial engine points to RDS."
+  },
+  {
+   "heading": "Scaling databases for availability",
+   "table": {
+    "head": [
+     "Mechanism",
+     "What it gives you"
+    ],
+    "rows": [
+     [
+      "RDS Multi-AZ instance",
+      "Synchronous standby for failover; not readable"
+     ],
+     [
+      "RDS Multi-AZ DB cluster",
+      "Two readable standbys, faster failover"
+     ],
+     [
+      "Read replicas",
+      "Asynchronous copies for reads, also cross-Region"
+     ],
+     [
+      "Aurora Replicas",
+      "Up to 15 readers on shared storage, failover targets"
+     ],
+     [
+      "Aurora Global Database",
+      "Cross-Region replicas, managed Regional failover"
+     ],
+     [
+      "DynamoDB global tables",
+      "Active-active in many Regions"
+     ]
+    ]
+   },
+   "exam": "Multi-AZ is for availability, replicas are for reads. A classic Multi-AZ standby serves no traffic."
+  },
+  {
+   "heading": "Global tables: eventual or strong consistency?",
+   "table": {
+    "head": [
+     "",
+     "Multi-Region Eventual (MREC)",
+     "Multi-Region Strong (MRSC)"
+    ],
+    "rows": [
+     [
+      "Default",
+      "Yes",
+      "No"
+     ],
+     [
+      "Regions",
+      "Replicas in any number of Regions",
+      "Exactly three Regions, or two plus a witness"
+     ],
+     [
+      "Replication",
+      "Typically under a second; last writer wins on conflicts",
+      "Reads always return the latest write"
+     ],
+     [
+      "RPO",
+      "A few seconds",
+      "Zero"
+     ],
+     [
+      "Trade-off",
+      "None",
+      "Higher write latency; no TTL, LSIs or transactions"
+     ]
+    ]
+   },
+   "exam": "RPO of zero and read-your-latest-write in any Region means MRSC. The mode cannot be changed later."
+  },
+  {
+   "heading": "Storage by access pattern",
+   "body": "Storage is chosen by access protocol first. Performance and cost come second.",
+   "table": {
+    "head": [
+     "Service",
+     "Protocol",
+     "Choose it when"
+    ],
+    "rows": [
+     [
+      "Amazon S3",
+      "Objects, HTTP",
+      "Durable, unlimited, most data"
+     ],
+     [
+      "S3 Express One Zone",
+      "Objects, one AZ",
+      "Single-digit ms, very high request rates"
+     ],
+     [
+      "EBS gp3",
+      "Block, one instance",
+      "Most volumes; up to 80,000 IOPS"
+     ],
+     [
+      "EBS io2 Block Express",
+      "Block, Multi-Attach",
+      "Sub-ms, beyond 80,000 IOPS"
+     ],
+     [
+      "Amazon EFS",
+      "NFS, Linux",
+      "Shared files across instances and AZs"
+     ],
+     [
+      "Amazon FSx",
+      "SMB, Lustre, ONTAP, OpenZFS",
+      "Windows, HPC or multiprotocol"
+     ]
+    ]
+   },
+   "exam": "Since September 2025 gp3 reaches 80,000 IOPS. The old rule, above 16,000 needs io2, is wrong."
+  },
+  {
+   "heading": "EBS gp3 or io2 Block Express?",
+   "table": {
+    "head": [
+     "",
+     "gp3",
+     "io2 Block Express"
+    ],
+    "rows": [
+     [
+      "Positioning",
+      "Cost-effective performance",
+      "The highest tier"
+     ],
+     [
+      "IOPS and throughput",
+      "Up to 80,000 IOPS and 2,000 MiB/s; IOPS and throughput set independently",
+      "Up to 256,000 IOPS"
+     ],
+     [
+      "Latency",
+      "Millisecond latency is acceptable",
+      "Sub-millisecond latency"
+     ],
+     [
+      "Also",
+      "Most databases and applications",
+      "Multi-Attach to several instances; 99.999 percent durability"
+     ]
+    ]
+   },
+   "exam": "IOPS alone no longer forces io2 below 80,000. Latency, Multi-Attach or extreme IOPS still do."
+  },
+  {
+   "heading": "Caching strategies",
+   "table": {
+    "head": [
+     "Cache",
+     "Sits in front of",
+     "Choose it when"
+    ],
+    "rows": [
+     [
+      "DynamoDB Accelerator (DAX)",
+      "DynamoDB only",
+      "Microsecond reads, no app logic change"
+     ],
+     [
+      "ElastiCache",
+      "Any database or API",
+      "Flexible caching, sessions, leaderboards"
+     ],
+     [
+      "CloudFront",
+      "Web origins",
+      "Content close to users"
+     ],
+     [
+      "API Gateway cache",
+      "REST API stages",
+      "Repeated identical API responses"
+     ]
+    ]
+   },
+   "exam": "Lazy loading caches what is read. Write-through keeps the cache fresh. TTL bounds staleness in both."
+  },
+  {
+   "heading": "DAX or ElastiCache?",
+   "table": {
+    "head": [
+     "",
+     "DAX",
+     "ElastiCache"
+    ],
+    "rows": [
+     [
+      "Source",
+      "DynamoDB, transparently",
+      "Relational or other sources"
+     ],
+     [
+      "Latency",
+      "Microsecond read latency",
+      "Depends on design"
+     ],
+     [
+      "Code change",
+      "Swap the client, keep the calls; item and query results cached",
+      "The application controls what is cached; cache computed results or sessions"
+     ],
+     [
+      "Note",
+      "None",
+      "Valkey is the lower-cost engine"
+     ]
+    ]
+   },
+   "exam": "DynamoDB with minimal code change means DAX. Any other source, or computed results, means ElastiCache."
+  },
+  {
+   "heading": "Reading the scenario",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Many readers, failover in seconds, MySQL",
+      "Aurora with Aurora Replicas"
+     ],
+     [
+      "RPO zero, latest write from any Region",
+      "DynamoDB global tables, MRSC"
+     ],
+     [
+      "New time-series workload",
+      "Timestream for InfluxDB"
+     ],
+     [
+      "40,000 IOPS, cost-sensitive",
+      "gp3, not io2"
+     ],
+     [
+      "Microsecond reads on DynamoDB",
+      "DAX"
+     ],
+     [
+      "Windows SMB and Linux NFS, same data",
+      "FSx for NetApp ONTAP"
+     ]
+    ]
+   },
+   "exam": "Three of these six answers changed since 2025. Check every number against today's limits."
+  }
+ ]
+}

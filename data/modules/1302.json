@@ -1,0 +1,427 @@
+{
+ "id": "1302",
+ "chapter": 13,
+ "num": "13.2",
+ "c03": true,
+ "from": [
+  "39"
+ ],
+ "title": "Resilient architecture and ransomware recovery",
+ "domain": 4,
+ "task": "4.3",
+ "titleVi": "",
+ "core": "Design systems that heal themselves, run containers across more than one cluster, govern backups centrally, and keep recovery copies out of an attacker's reach. Always assume the attacker already has administrator access.",
+ "services": [
+  "AWS-Backup",
+  "Amazon-Simple-Storage-Service",
+  "Amazon-Elastic-Block-Store",
+  "Amazon-GuardDuty",
+  "AWS-Organizations",
+  "Amazon-Elastic-Kubernetes-Service",
+  "AWS-Global-Accelerator",
+  "Amazon-Route-53"
+ ],
+ "flow": {
+  "title": "Recovering from ransomware when the admin is compromised",
+  "steps": [
+   {
+    "title": "Copy to vault",
+    "text": "Recovery points are copied to a compliance-locked, logically air-gapped vault, separate from the workload account.",
+    "icon": "AWS-Backup",
+    "zone": "Backup account"
+   },
+   {
+    "title": "Share to recovery",
+    "text": "The vault is shared with a recovery account; MPA ensures access can still be regained if the owning account is lost.",
+    "icon": "AWS-Organizations",
+    "zone": "Recovery account"
+   },
+   {
+    "title": "Scan malware",
+    "text": "GuardDuty Malware Protection for AWS Backup scans recovery points to find the newest clean one.",
+    "icon": "Amazon-GuardDuty",
+    "zone": "Recovery account"
+   },
+   {
+    "title": "Isolated restore",
+    "text": "Restore the clean copy into an isolated environment and verify it before touching production.",
+    "icon": "Amazon-Elastic-Block-Store",
+    "zone": "Recovery account"
+   },
+   {
+    "title": "Back to production",
+    "text": "Once confirmed safe, bring production services back from the verified copy.",
+    "icon": "Amazon-Route-53",
+    "zone": "Production"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A logistics company is worried about ransomware: an attacker could gain administrator access to any workload account. Backups are currently stored in each workload account. Requirements: backups must survive such an attack, and recovery must remain possible even if a workload account is lost completely.",
+  "answer": "Copy backups to a logically air-gapped vault (compliance-locked), share it with a recovery account and configure multi-party approval.",
+  "why": "The vault is isolated from the source account, compliance mode means nobody can delete the backups, and the recovery account can restore. With S3 versioning an admin can delete versions; an IAM deny policy can be removed by an admin; more frequent snapshots are still in the compromised account."
+ },
+ "traps": [
+  "Governance mode can be bypassed with permission; only Compliance mode stops even root.",
+  "S3 versioning, bucket policies and IAM deny all live in the compromised account, so an admin can remove them: they are not ransomware defences.",
+  "Recycle Bin for EBS snapshots only recovers deleted snapshots; it does not prevent deletion.",
+  "More AZs do not save you from a cluster's own failure (upgrade or misconfiguration); you need more clusters.",
+  "An Auto Scaling group using only EC2 health checks keeps broken-but-running instances; turn on ELB health checks."
+ ],
+ "flashcards": [
+  {
+   "q": "How do you recognise a design that is NOT statically stable?",
+   "a": "Recovery depends on launching new capacity or calling a control plane during the failure."
+  },
+  {
+   "q": "How do you make Auto Scaling replace instances that are broken but still running?",
+   "a": "Use ELB (load balancer) health checks in the Auto Scaling group."
+  },
+  {
+   "q": "Why is a single Multi-AZ EKS cluster not enough for a critical service?",
+   "a": "The cluster is a failure domain: a bad upgrade or misconfiguration takes it down even when the AZs are healthy."
+  },
+  {
+   "q": "How do you run multiple clusters to survive cluster and Region failure?",
+   "a": "Clusters in different Regions, deployed identically through GitOps, traffic split by Route 53 or Global Accelerator, upgraded one at a time."
+  },
+  {
+   "q": "How do you force every account in an OU to back up, with no opt-out?",
+   "a": "AWS Backup policies in Organizations attached to the OU, with tag-based selection and a delegated administrator."
+  },
+  {
+   "q": "How do Governance mode and Compliance mode differ?",
+   "a": "Governance can be bypassed by anyone with permission; Compliance cannot be bypassed by anyone, root included."
+  },
+  {
+   "q": "WORM storage in S3 that even root cannot delete?",
+   "a": "S3 Object Lock in compliance mode with a retention period."
+  },
+  {
+   "q": "Protect specific EBS snapshots (outside AWS Backup) from deletion?",
+   "a": "EBS snapshot lock in compliance mode with a fixed duration."
+  },
+  {
+   "q": "Admin credentials are stolen in the workload account: where should recovery copies live?",
+   "a": "In a compliance-locked, logically air-gapped vault in another account, with MPA and shared to a recovery account."
+  },
+  {
+   "q": "How do you know whether a recovery point contains malware before restoring?",
+   "a": "Scan it with GuardDuty Malware Protection for AWS Backup, and restore the newest clean one into an isolated environment first."
+  },
+  {
+   "q": "How do Backup Audit Manager and restore testing differ?",
+   "a": "Audit Manager reports on compliance with backup controls; restore testing runs scheduled restores to prove backups are usable."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "After a ransomware incident at a competitor, a company assumes an attacker could gain administrator access to any workload account. Backups are stored in each workload account. Backups must survive such an attack, and recovery must remain possible even if a workload account is lost. What should the solutions architect recommend?",
+   "options": [
+    "Copy backups to a logically air-gapped vault, compliance-locked and shared with a recovery account, with multi-party approval configured",
+    "Enable S3 versioning on the backup bucket",
+    "Add an IAM policy in each workload account denying backup deletion",
+    "Take snapshots twice as often"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "The air-gapped vault is out of the attacker's reach, locked, and restorable from another account. An administrator can delete versions or remove an IAM deny policy, and more snapshots are still in the compromised account."
+  },
+  {
+   "q": "A company's 200 accounts back up inconsistently. Policy says every RDS database and EBS volume tagged backup=daily needs daily backups kept 35 days, plus a copy in the central backup account. Teams must not be able to remove the arrangement. What should be implemented?",
+   "options": [
+    "Ask each team to create AWS Backup plans",
+    "AWS Backup policies in Organizations, attached to the OUs, with tag-based selection and cross-account copy, managed by a delegated administrator",
+    "Data Lifecycle Manager policies in each account",
+    "A Lambda function in each account taking snapshots"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Organizations backup policies are applied from the OU down, cannot be opted out of, and support tag-based selection and cross-account copy. DLM covers EBS only and can be removed by teams; Lambda is custom code that account admins can remove."
+  },
+  {
+   "q": "A regulator requires customs declaration files to be kept in S3 for seven years in write-once, read-many form. Nobody, including the root user and AWS account administrators, may delete or overwrite them during that period. What should be configured?",
+   "options": [
+    "S3 Object Lock in governance mode",
+    "A bucket policy denying s3:DeleteObject",
+    "MFA Delete on a versioned bucket",
+    "S3 Object Lock in compliance mode with a seven-year default retention"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Only compliance mode blocks even root and prevents shortening retention. Governance mode can be bypassed by users with permission, an administrator can change a bucket policy, and root with MFA can still delete under MFA Delete."
+  },
+  {
+   "q": "A team is about to restore servers from AWS Backup after a ransomware attack and suspects some recent recovery points already contain the malware. They want to identify clean recovery points before restoring into production. What should the solutions architect recommend?",
+   "options": [
+    "Restore the newest recovery point and scan it in production",
+    "Restore the oldest recovery point available",
+    "Ask application owners which date to restore from",
+    "Scan recovery points with GuardDuty Malware Protection for AWS Backup, and restore the newest clean one into an isolated environment first"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Scanning finds the newest clean point, and verifying it in isolation avoids reinfection and unnecessary data loss. The oldest point loses far more data than needed, and asking owners is a guess, not evidence."
+  },
+  {
+   "q": "A faulty add-on upgrade on a single production EKS cluster took every service offline for three hours, although all three AZs were healthy. The platform team wants to prevent one cluster problem from taking down production again, and also survive a Regional outage. What should the solutions architect recommend?",
+   "options": [
+    "Spread the existing cluster across more Availability Zones",
+    "Run production on two EKS clusters in different Regions, deployed identically through GitOps, with traffic shared by Global Accelerator, and upgrade one cluster at a time",
+    "Add more node groups to the existing cluster",
+    "Disable cluster add-on upgrades permanently"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "The problem was the cluster itself, so you need more than one cluster, and in different Regions to survive a Region loss. More AZs or node groups is still one cluster; disabling upgrades swaps an outage for a security risk."
+  }
+ ],
+ "sections": [
+  {
+   "heading": "Resilience design principles",
+   "body": "D4 questions often ask which principle a design violates. Remember all five and what they mean in practice.",
+   "table": {
+    "head": [
+     "Principle",
+     "In practice"
+    ],
+    "rows": [
+     [
+      "Redundancy",
+      "At least two of everything, across AZs"
+     ],
+     [
+      "Fault isolation",
+      "Cells, shards and accounts limit blast radius"
+     ],
+     [
+      "Static stability",
+      "Pre-provision; do not need to launch to recover"
+     ],
+     [
+      "Self-healing",
+      "Health checks replace what fails, automatically"
+     ],
+     [
+      "Graceful degradation",
+      "Shed optional features, keep the core working"
+     ]
+    ]
+   },
+   "exam": "If recovery depends on launching capacity or calling a control plane during the failure, it is not statically stable."
+  },
+  {
+   "heading": "Self-healing building blocks",
+   "body": "Each infrastructure layer has its own self-healing mechanism. The key is turning on the right kind of health check.",
+   "table": {
+    "head": [
+     "Mechanism",
+     "Heals"
+    ],
+    "rows": [
+     [
+      "Auto Scaling health checks",
+      "Replace unhealthy instances, using ELB health"
+     ],
+     [
+      "ECS service scheduler",
+      "Restart failed tasks to the desired count"
+     ],
+     [
+      "Kubernetes controllers",
+      "Reschedule failed pods; probes restart containers"
+     ],
+     [
+      "Route 53 health checks",
+      "Stop sending traffic to failed endpoints"
+     ],
+     [
+      "Aurora and RDS Multi-AZ",
+      "Automatic database failover"
+     ]
+    ]
+   },
+   "exam": "Use load balancer health checks in the Auto Scaling group, or broken-but-running instances (EC2 status OK) stay in service."
+  },
+  {
+   "heading": "One cluster, or several?",
+   "body": "With EKS/Kubernetes, the cluster is itself a failure domain: a bad upgrade or misconfiguration can take the whole cluster down even when every AZ is healthy.",
+   "table": {
+    "head": [
+     "",
+     "Single cluster, Multi-AZ",
+     "Multiple clusters"
+    ],
+    "rows": [
+     [
+      "Survives",
+      "Node and AZ loss",
+      "Cluster and Region loss"
+     ],
+     [
+      "Layout",
+      "Nodes and pods across AZs",
+      "Clusters in different AZ groups or Regions"
+     ],
+     [
+      "Operations",
+      "Simplest to operate: one control plane, one config",
+      "Same workloads deployed to each via GitOps; traffic split by Route 53 or Global Accelerator"
+     ],
+     [
+      "Risk",
+      "A bad upgrade affects everything",
+      "Upgrade one cluster at a time"
+     ]
+    ]
+   },
+   "exam": "The tiebreaker: a cluster is itself a failure domain. Upgrades and misconfiguration can take a whole cluster down; critical services should run on more than one cluster."
+  },
+  {
+   "heading": "Centralised backup governance",
+   "body": "With hundreds of accounts, do not leave backups to each team. Use **AWS Backup** together with **Organizations**.",
+   "table": {
+    "head": [
+     "Piece",
+     "Role"
+    ],
+    "rows": [
+     [
+      "Backup policies in Organizations",
+      "Plans, schedules and retention pushed to accounts"
+     ],
+     [
+      "Delegated administrator",
+      "Manage backups from a non-management account"
+     ],
+     [
+      "Tag-based resource selection",
+      "New resources protected automatically"
+     ],
+     [
+      "Cross-account and cross-Region copy",
+      "Copies outside the source account and Region"
+     ],
+     [
+      "Backup Audit Manager",
+      "Reports on compliance with backup controls"
+     ],
+     [
+      "Restore testing",
+      "Scheduled restores prove backups work"
+     ]
+    ]
+   },
+   "exam": "Teams cannot opt out of a backup policy attached to their OU."
+  },
+  {
+   "heading": "Immutability controls",
+   "body": "Each control protects a different scope. Tell **Governance** mode (can be bypassed with permission) from **Compliance** mode (nobody can bypass it).",
+   "table": {
+    "head": [
+     "Control",
+     "Protects",
+     "Strongest mode"
+    ],
+    "rows": [
+     [
+      "S3 Object Lock",
+      "Object versions in a bucket",
+      "Compliance: nobody can delete, even root"
+     ],
+     [
+      "EBS snapshot lock",
+      "Individual EBS snapshots",
+      "Compliance, after a cooling-off period"
+     ],
+     [
+      "Backup Vault Lock",
+      "All recovery points in a vault",
+      "Compliance: lock itself immutable"
+     ],
+     [
+      "Logically air-gapped vault",
+      "Backups isolated from the source account",
+      "Compliance-locked, AWS-isolated"
+     ]
+    ]
+   },
+   "exam": "Governance mode can be bypassed with permission. Compliance mode cannot be bypassed by anyone."
+  },
+  {
+   "heading": "Logically air-gapped vaults",
+   "points": [
+    "**Compliance-locked** vault, isolated from the account that created the backups.",
+    "**Shareable to a recovery account** to restore if the source is compromised.",
+    "**Multi-party approval (MPA)** restores access even if the owning account is lost.",
+    "Recovery points can be **scanned for malware with GuardDuty** before restore.",
+    "Covers EC2, EBS, RDS, Aurora, S3, EKS and more."
+   ],
+   "exam": "Admin credentials stolen in the workload account: recovery copies in a locked, air-gapped vault elsewhere."
+  },
+  {
+   "heading": "Reading the scenario",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Attackers may hold admin credentials",
+      "Compliance-mode locks, air-gapped vault"
+     ],
+     [
+      "Every account backed up, no opt-out",
+      "Organizations backup policies"
+     ],
+     [
+      "WORM records, even root cannot delete",
+      "S3 Object Lock compliance mode"
+     ],
+     [
+      "Protect specific EBS snapshots",
+      "EBS snapshot lock"
+     ],
+     [
+      "Is this backup clean before restoring?",
+      "Malware scanning, restore testing"
+     ],
+     [
+      "A bad cluster upgrade took everything down",
+      "Multiple clusters"
+     ]
+    ]
+   },
+   "exam": "Ransomware answers assume the attacker is an administrator. Design for that."
+  },
+  {
+   "heading": "Scenario: protecting backups from a compromised admin",
+   "body": "If backups sit in the workload account itself, a compromised admin can delete them all. Versioning, IAM deny and more frequent snapshots all live inside the compromised account.",
+   "points": [
+    "Right: copy backups to a **logically air-gapped vault**, compliance-locked, shared with a recovery account, with **MPA** configured.",
+    "Wrong: S3 versioning (an admin can delete versions), an IAM deny policy (an admin can remove the policy), more snapshots (still in the compromised account)."
+   ]
+  },
+  {
+   "heading": "Scenario: consistent backups for 200 accounts, and seven-year WORM",
+   "points": [
+    "200 accounts back up inconsistently; the policy says resources tagged backup=daily need daily backups kept 35 days plus a copy in the central account, and teams must not remove it: **AWS Backup policies in Organizations** attached to the OUs, with tag-based selection, cross-account copy and a delegated administrator. DLM covers EBS only and teams can remove it; Lambda is custom code and account admins can remove it.",
+    "Customs declaration files kept in S3 for 7 years, write-once-read-many, not deletable or overwritable even by root: **S3 Object Lock compliance mode** with a 7-year default retention. Governance mode can be bypassed; a bucket policy can be changed; with MFA Delete, root with MFA can still delete."
+   ]
+  },
+  {
+   "heading": "Scenario: snapshot lock, malware scanning and a failed cluster",
+   "points": [
+    "EBS snapshots not managed by AWS Backup must not be deletable for 30 days: **EBS snapshot lock in compliance mode, 30-day duration**. A tag is only a label; Recycle Bin recovers deleted snapshots but does not prevent deletion; snapshots cannot simply be copied to your own Glacier storage.",
+    "Recovery points may already contain malware: **scan with GuardDuty Malware Protection for AWS Backup** and restore the newest clean one into an **isolated** environment first. Do not restore the newest straight into production, do not ask owners to guess, and do not fall back to the oldest because it loses too much data.",
+    "A faulty add-on upgrade took the single EKS cluster offline for 3 hours although all 3 AZs were healthy: run **two EKS clusters in two Regions**, deployed identically through GitOps, share traffic with Global Accelerator and upgrade one cluster at a time. More AZs or node groups do not help because it is still one cluster."
+   ]
+  }
+ ]
+}

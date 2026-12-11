@@ -1,0 +1,3902 @@
+{
+ "id": "0701",
+ "chapter": 7,
+ "num": "7.1",
+ "c03": false,
+ "from": [
+  "66",
+  "01",
+  "02"
+ ],
+ "title": "Step Functions, SQS, SNS, Amazon MQ",
+ "domain": 1,
+ "task": "1.1",
+ "titleVi": "",
+ "core": "Decouple with the right messenger: Step Functions to orchestrate steps, SQS to buffer work for one consumer group, SNS to push one event to many, Amazon MQ when the application already speaks a broker protocol. Pair them for fan-out, and always plan for duplicates and poison messages. Every AWS messaging service can deliver a message more than once: at-least-once is the default. A server you can replace at any moment must remember nothing: the state has to live elsewhere.",
+ "services": [
+  "AWS-Step-Functions",
+  "Amazon-Simple-Queue-Service",
+  "Amazon-Simple-Notification-Service",
+  "Amazon-MQ",
+  "AWS-Lambda",
+  "Amazon-EventBridge",
+  "Amazon-Data-Firehose",
+  "Amazon-Simple-Storage-Service",
+  "Amazon-Kinesis-Data-Streams",
+  "Amazon-DynamoDB"
+ ],
+ "flow": {
+  "title": "Order events fanned out to queues, with a safety net",
+  "steps": [
+   {
+    "title": "Publish",
+    "text": "The order service publishes one event to an SNS topic; the producer knows nothing about its consumers.",
+    "icon": "Amazon-Simple-Notification-Service",
+    "zone": "Producer"
+   },
+   {
+    "title": "Filter",
+    "text": "Each subscription's filter policy decides whether the event reaches its queue.",
+    "icon": "Amazon-Simple-Notification-Service",
+    "zone": "Topic"
+   },
+   {
+    "title": "Queue",
+    "text": "Each interested service has its own SQS queue, which holds messages if the consumer is slow or down.",
+    "icon": "Amazon-Simple-Queue-Service",
+    "zone": "Queues"
+   },
+   {
+    "title": "Consume",
+    "text": "A Lambdan event source mapping polls the queue and processes batches; the function is idempotent, so a repeat is harmless.",
+    "icon": "AWS-Lambda",
+    "zone": "Consumers"
+   },
+   {
+    "title": "Park and replay",
+    "text": "Messages that keep failing move to a DLQ; after the fix a redrive task sends them back to the source queue.",
+    "icon": "Amazon-Simple-Queue-Service",
+    "zone": "Queues"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "An order platform must, for every placed order, update inventory, notify shipping and run fraud checks. Each team deploys independently and runs at its own speed. Fraud wants every order, shipping wants only paid orders, and inventory needs updates processed in order per product. Messages that fail repeatedly must be kept for debugging and replayed after a fix.",
+  "answer": "Publish orders to an SNS FIFO topic; subscribe an SQS FIFO queue per team (shipping with a filter policy on payment status); give every queue a DLQ and use redrive after fixes; consume with Lambda and make the writes idempotent.",
+  "why": "SNS gives fan-out, queues give per-team durability and independent pace, FIFO plus a message group ID per product gives ordering and deduplication, and filter policies stop shipping from receiving unpaid orders. A DLQ with redrive keeps failures for debugging. Calling each service from the producer couples the teams. A single shared queue would split messages between competing consumers instead of copying them. Step Functions would orchestrate a sequence, not broadcast an event."
+ },
+ "traps": [
+  "Standard queues can deliver duplicates and out of order. Exactly-once processing and ordering are FIFO features, and FIFO throughput is limited.",
+  "A DLQ's type must match its source queue (FIFO with FIFO, standard with standard), and the DLQ retention must outlast the source queue's.",
+  "The Lambda function's own DLQ does not apply to SQS polling; configure the DLQ on the queue.",
+  "A visibility timeout shorter than processing time causes duplicate processing; with Lambda, use six times the function timeout.",
+  "SNS DLQs attach to the subscription, not the topic, and without one the message is dropped after retries. Custom delivery policies exist only for HTTP/S.",
+  "Express workflows are not for year-long waits or human approval: that is Standard. Step Functions has no native Mechanical Turk integration; use a task token.",
+  "FIFO deduplication does not replace an idempotent consumer: it has only a 5-minute window and does not stop redelivery after a consumer failure.",
+  "Using the SQS message ID as the idempotency key is wrong: a producer retry creates a new ID. Use a business key.",
+  "A big FIFO backlog with low Lambda concurrency usually means too few message groups (for example a constant group ID). Raising concurrency or enabling high throughput mode does not help when there is only one group.",
+  "Direct cross-account targets work in the same Region only. A cross-Region hop is always bus to bus, and the target of a cross-Region rule must be an event bus, not Lambda or SQS.",
+  "A forwarding rule cannot save ingestion when the Region's EventBridge is impaired; you need a global endpoint. You cannot place your own Route 53 record in front of an AWS service endpoint.",
+  "A longer deregistration delay, NLB source IP affinity or larger instances only delay the loss of sessions. They do not move state off the instance.",
+  "ElastiCache Global Datastore has read-only secondaries: it does not fit when users write sessions in both Regions. Use DynamoDB global tables.",
+  "Express has no callback / .sync, and asynchronous Express is at-least-once: do not use it for long waits or non-idempotent steps such as payments.",
+  "Code in a durable function that sits outside a step runs again on every replay: random values, clock reads and side effects must go inside a step.",
+  "A quota increase cannot fix the fixed WebSocket limits (2 hours, 10 minutes): the right answer is a client heartbeat plus auto-reconnect."
+ ],
+ "flashcards": [
+  {
+   "q": "Step Functions Standard versus Express: duration and semantics?",
+   "a": "Standard: up to 1 year, exactly-once, priced per transition. Express: up to 5 minutes, at-least-once (async) or at-most-once (sync), priced by executions, duration and memory."
+  },
+  {
+   "q": "What are the integration patterns in Step Functions?",
+   "a": "Request-response, run a job (.sync, wait for completion) and wait for callback (.waitForTaskToken)."
+  },
+  {
+   "q": "How do you add human approval to a state machine?",
+   "a": "Use the wait-for-callback pattern with a task token; the approver or system returns it with SendTaskSuccess or SendTaskFailure."
+  },
+  {
+   "q": "What can start a Step Functions workflow?",
+   "a": "Console, SDK StartExecution, CLI, Lambda, API Gateway, EventBridge, CodePipeline or another state machine."
+  },
+  {
+   "q": "Synchronous versus asynchronous Express workflows?",
+   "a": "Synchronous waits and returns the result (for API calls); asynchronous returns a started confirmation and runs on its own."
+  },
+  {
+   "q": "How do you email someone when a state machine fails?",
+   "a": "EventBridge rule on the execution status event (failed, timed out, aborted) with an SNS topic target."
+  },
+  {
+   "q": "What are the SQS message size and retention limits?",
+   "a": "Up to 1 MiB per message (older material: 256 KB); retention 1 minute to 14 days, default 4 days."
+  },
+  {
+   "q": "Long polling versus short polling?",
+   "a": "Long polling waits 1 to 20 seconds for messages: fewer empty replies, lower cost and latency. Short polling returns immediately."
+  },
+  {
+   "q": "SQS FIFO ordering and throughput?",
+   "a": "Ordered per message group ID, deduplicated over 5 minutes; 300 messages/s (3,000 with batching) by default, more in high-throughput mode."
+  },
+  {
+   "q": "What is a DLQ rule for FIFO and standard queues?",
+   "a": "The DLQ must be the same type as the source. Set DLQ retention longer than the source's (up to 14 days)."
+  },
+  {
+   "q": "How do you replay messages from a DLQ after a bug fix?",
+   "a": "DLQ redrive: move messages back to the source (or another queue) in batches, with no custom code."
+  },
+  {
+   "q": "How should the SQS visibility timeout relate to a Lambda timeout?",
+   "a": "At least six times the function timeout (default queue visibility is 30 s, range 0 to 12 hours). The DLQ is set on the queue, not the function."
+  },
+  {
+   "q": "Why make SQS consumers idempotent?",
+   "a": "Messages can be processed twice after a timeout or failure; an upsert gives the same result, an insert duplicates."
+  },
+  {
+   "q": "When use Amazon MQ instead of SQS and SNS?",
+   "a": "When an application already uses JMS, AMQP, MQTT, STOMP or OpenWire (IBM MQ, TIBCO, RabbitMQ, ActiveMQ) and should move without a rewrite. It runs on brokers in Multi-AZ."
+  },
+  {
+   "q": "Numbers to remember for SNS?",
+   "a": "12,500,000 subscriptions per topic and 100,000 topics per account."
+  },
+  {
+   "q": "Why fan out SNS to SQS rather than call each service?",
+   "a": "Producer publishes once; each consumer gets a durable, retryable queue; consumers can be added later. The queue policy must allow the topic."
+  },
+  {
+   "q": "How do you send the same S3 event to several SQS queues?",
+   "a": "One notification rule per event type and prefix, so send it to an SNS topic and fan out (or use EventBridge)."
+  },
+  {
+   "q": "Which endpoints support custom SNS delivery policies, and where does the DLQ attach?",
+   "a": "Only HTTP/S. A DLQ (an SQS queue, FIFO for FIFO topics) attaches to the subscription."
+  },
+  {
+   "q": "SQS standard / SNS standard / EventBridge / Kinesis: default delivery guarantee?",
+   "a": "At least once (duplicates can happen). Exactly once is something your consumer does."
+  },
+  {
+   "q": "Deduplication window of SQS FIFO and SNS FIFO?",
+   "a": "5 minutes (by deduplication ID or content hash)."
+  },
+  {
+   "q": "How do you get an exactly-once effect when the broker is at-least-once?",
+   "a": "Idempotent consumer: conditional write on a business key (DynamoDB attribute_not_exists), TTL to expire keys. Powertools for AWS Lambda has an idempotency utility."
+  },
+  {
+   "q": "SQS FIFO or Kinesis when several teams read independently and need 7-day replay?",
+   "a": "Kinesis Data Streams (partition key per entity, extended retention). A queue deletes messages once processed."
+  },
+  {
+   "q": "What defines ordering in SQS FIFO and in Kinesis?",
+   "a": "SQS FIFO: message group ID. Kinesis: partition key (strict per shard)."
+  },
+  {
+   "q": "Default SQS FIFO throughput limit, and high throughput mode?",
+   "a": "300 TPS per partition per API action (3,000 with batches of 10); high throughput mode reaches 70,000 TPS in the largest Regions."
+  },
+  {
+   "q": "FIFO backlog growing while Lambda concurrency is low: usual cause?",
+   "a": "Too few message groups (for example a constant group ID). Use the entity ID (shipment ID) as the group ID."
+  },
+  {
+   "q": "How long does EventBridge retry an event to a target by default?",
+   "a": "Up to 24 hours / 185 retries, then it drops the event if there is no DLQ."
+  },
+  {
+   "q": "EventBridge direct cross-account target: conditions and supported targets?",
+   "a": "Since January 2025, same Region only; SQS, Lambda, SNS, Kinesis Data Streams, API Gateway; the target owner adds a resource policy."
+  },
+  {
+   "q": "What does cross-Region EventBridge use?",
+   "a": "A rule whose target is an event bus in another Region (bus to bus); the rule needs an IAM role to put events."
+  },
+  {
+   "q": "Let a whole organisation put events on the central bus with one statement?",
+   "a": "Condition key aws:PrincipalOrgID in the event bus policy."
+  },
+  {
+   "q": "What does an EventBridge global endpoint do, and what are its RTO/RPO?",
+   "a": "Fails ingestion over to a secondary Region using a Route 53 health check; needs a same-named custom bus plus replication for automatic failback; RTO/RPO of 360 seconds (420 at most)."
+  },
+  {
+   "q": "Do sticky sessions solve lost sessions on scale-in or Spot interruption?",
+   "a": "No. Stickiness hides statefulness; when the target goes, the session goes. Externalise the state (ElastiCache or DynamoDB)."
+  },
+  {
+   "q": "ElastiCache or DynamoDB for sessions when you must write in several Regions?",
+   "a": "DynamoDB global tables (writes in every Region, TTL). ElastiCache Global Datastore has read-only secondaries."
+  },
+  {
+   "q": "Step Functions Standard: maximum duration and semantics?",
+   "a": "Up to 1 year, exactly once, billed by state transitions, 90 days of execution history."
+  },
+  {
+   "q": "Which workflow type supports callbacks and .sync jobs?",
+   "a": "Standard only (task token: SendTaskSuccess / SendTaskFailure)."
+  },
+  {
+   "q": "Step Functions or Lambda durable functions when the team wants the workflow in its own code?",
+   "a": "Durable functions (since December 2025): steps and waits written in code, checkpoint and replay, up to 1 year, waits not charged for compute."
+  },
+  {
+   "q": "Coding rules for a durable function?",
+   "a": "Deterministic: no random values or clock reads outside a step. Put side effects inside steps, because replay reruns the code outside steps."
+  },
+  {
+   "q": "Waiting hours or days for a person or partner: is a polling loop in Lambda acceptable?",
+   "a": "No: it pays for idle time and stops at 15 minutes. Use a task token callback or a durable wait."
+  },
+  {
+   "q": "API Gateway WebSocket limits: connection duration, idle timeout, payload?",
+   "a": "2 hours (fixed), 10 minutes idle (fixed), 128 KB payload (frames of 32 KB or less). 500 new connections per second per Region is adjustable."
+  },
+  {
+   "q": "How does a backend push to a WebSocket client?",
+   "a": "Store the connection ID on the $connect route (DynamoDB), then post to the API Gateway @connections endpoint."
+  },
+  {
+   "q": "Express or Standard for 3,000 events per second with 4 short idempotent steps?",
+   "a": "Asynchronous Express: billed by execution and duration, fits high-volume, short, idempotent work."
+  },
+  {
+   "q": "Can an SQS delay queue replace a 7-day wait?",
+   "a": "No: delay is at most 15 minutes, so it becomes a re-enqueue loop with hand-built state. Use a durable function or a Standard callback."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A company uploads image files to S3. Three independent teams (thumbnailing, virus scanning, analytics) each want to process every uploaded object at their own pace, and a team that is down for hours must not lose events. The same event type and prefix cannot have several S3 notification rules. What design should be used?",
+   "options": [
+    "Configure three S3 event notifications, one for each team's queue",
+    "Send the S3 event to an SNS topic with an SQS queue per team subscribed",
+    "Send the S3 event to a single SQS queue shared by all three teams",
+    "Invoke a Lambda function that calls the three teams' APIs in sequence"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "SNS fan-out copies the event to every subscriber, and per-team SQS queues keep messages while a team is down. Overlapping notification rules for the same event and prefix are not allowed, a shared queue would split messages between teams, and a Lambda chain couples the teams and loses events on failure."
+  },
+  {
+   "q": "A trading platform must publish order events so that several downstream services each receive every event, in the order each product's events occurred, with no duplicates. Which design meets this?",
+   "options": [
+    "An SNS standard topic with SQS standard queue subscribers",
+    "An SNS FIFO topic with SQS FIFO queue subscribers, using the product ID as the message group ID",
+    "A single SQS standard queue with one consumer per service",
+    "An SNS topic with Lambda subscribers and content-based filtering"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "FIFO topics support message group ordering and deduplication and deliver to SQS FIFO queues, giving ordered fan-out. Standard topics and queues may duplicate and reorder; a single queue does not copy messages to each service; Lambda subscribers do not provide ordering semantics."
+  },
+  {
+   "q": "A consumer reads messages from an SQS queue and occasionally hits a malformed message that makes it fail repeatedly. These messages block nothing but keep reappearing, and engineers want to inspect them, fix the code, and then reprocess them without writing replay tooling. What should be configured?",
+   "options": [
+    "Lower the visibility timeout to one second",
+    "A dead-letter queue with a maximum receive count, then a redrive task after the fix",
+    "A delay queue with a 15-minute delay",
+    "A second consumer that deletes every message after two attempts"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A DLQ captures messages that exceed the receive count, and redrive returns them to the source without custom code. A shorter visibility timeout increases retries, a delay queue only postpones delivery, and deleting messages loses the evidence."
+  },
+  {
+   "q": "A loan application workflow calls several services, then waits up to 30 days for a manager's approval before continuing, and must never run a step twice. Which orchestration should be used?",
+   "options": [
+    "Step Functions Express with a synchronous execution",
+    "Step Functions Standard with a wait-for-callback task token",
+    "A Lambda function that sleeps until approval arrives",
+    "An SQS FIFO queue polled every minute by EC2"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Standard workflows run up to one year, are exactly-once, and support the callback pattern for human approval. Express is limited to 5 minutes and at-least-once or at-most-once; a Lambda function has a 15-minute limit; a polling EC2 loop is custom orchestration with extra operations."
+  },
+  {
+   "q": "A bank runs an application on premises that uses IBM MQ over JMS and MQTT. It is moving to AWS within a short window and cannot rewrite the messaging code. The solution must be highly available across AZs. What should the architect choose?",
+   "options": [
+    "Amazon SQS FIFO queues with the AWS SDK",
+    "Amazon SNS with HTTP endpoints",
+    "Amazon MQ in a Multi-AZ broker deployment",
+    "Amazon Kinesis Data Streams"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Amazon MQ supports the open protocols and runs brokers with Multi-AZ failover, enabling a re-platform with little change. SQS, SNS and Kinesis use AWS-specific APIs and would require a rewrite."
+  },
+  {
+   "q": "A Lambda function with a 60-second timeout is triggered by an SQS standard queue configured with a 30-second visibility timeout. Monitoring shows many messages processed twice, and some end up in the DLQ even though the function succeeds. What should be changed?",
+   "options": [
+    "Raise the function's reserved concurrency to zero",
+    "Set the queue visibility timeout to at least six times the function timeout and tune the batch size",
+    "Switch the queue to long polling with a 20-second wait",
+    "Add a DLQ to the Lambda function configuration"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Messages reappear because the visibility timeout is shorter than the function's run time, so others pick them up again; six times the function timeout is the recommendation. Long polling changes receive behaviour, not duplicates; a function DLQ does not apply to SQS polling; zero reserved concurrency would stop the function."
+  },
+  {
+   "q": "A payments system uses a Lambda function that reads an SQS standard queue. The function runs for 1 second and the visibility timeout is 5 minutes, but occasionally a payment is made twice. Which solution fixes the root cause?",
+   "options": [
+    "Increase the visibility timeout to 15 minutes",
+    "Record the payment ID in DynamoDB with a conditional write before calling the payment API, and skip the call if the write fails",
+    "Switch to an SQS FIFO queue with content-based deduplication",
+    "Replace SQS with an SNS topic that invokes the function directly"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Duplicate side effects are the consumer's job: an idempotency key based on the business ID makes every redelivery safe. The visibility timeout is already more than enough. FIFO deduplication only stops duplicate sends within 5 minutes, not redelivery after a crash. SNS is still at-least-once."
+  },
+  {
+   "q": "A company has 40,000 active shipments at once, and each shipment's events must be processed in order. The SQS FIFO queue uses the fixed message group ID \"status-updates\", and the backlog grows every afternoon while Lambda concurrency is low. Which change clears the backlog while preserving the required ordering?",
+   "options": [
+    "Use the shipment ID as the message group ID",
+    "Raise the Lambda function's reserved concurrency",
+    "Enable high throughput mode",
+    "Move to an SQS standard queue and sort by timestamp in the consumer"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "One message group delivers to one consumer at a time, so extra concurrency sits idle, and high throughput mode has nothing to spread when there is only one group. With the shipment ID, order is kept per shipment and 40,000 groups run in parallel. A standard queue loses ordering."
+  },
+  {
+   "q": "2,000 trucks each send telemetry readings every second. Three teams (routing, maintenance, data science) consume independently, readings from each truck must be processed in order, and data science must reprocess the previous 7 days of data. Which design fits?",
+   "options": [
+    "An EventBridge custom bus with an archive, replaying events when needed",
+    "An SNS standard topic fanning out to three SQS standard queues",
+    "One SQS FIFO queue per team, with the producer writing to all three",
+    "Kinesis Data Streams partitioned by truck ID, with retention extended to 7 days"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Several independent consumers, reprocessing history and per-entity order all point to a stream. EventBridge guarantees no ordering; SNS/SQS standard do not keep order; FIFO queues couple the producer to every team and delete messages once processed, so nothing can be replayed."
+  },
+  {
+   "q": "A platform account publishes events to a custom bus in eu-west-1. A team in another account, in the same Region, owns an SQS queue and wants these events without creating or managing any EventBridge resources, with the LEAST operational overhead. Which solution?",
+   "options": [
+    "A rule in the platform account targeting the queue directly, with a queue policy allowing the rule",
+    "A rule targeting the other account's default bus, plus a rule there targeting the queue",
+    "A Lambda function in the platform account that assumes a role and calls SendMessage",
+    "An SNS topic in the platform account with the queue subscribed to it"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Since January 2025 EventBridge supports direct cross-account targets (same Region) for SQS, Lambda, SNS, Kinesis and API Gateway: one rule and one queue policy. Bus to bus needs a rule in the receiving account. Lambda is custom code. SNS adds a service and a policy for no benefit."
+  },
+  {
+   "q": "Order services publish to a custom bus in us-east-1, and a rule already forwards every event to a bus of the same name in us-west-2. During an EventBridge impairment in us-east-1, producers received errors and orders were lost. The business wants publishing to continue automatically in a future impairment and to return to us-east-1 automatically afterwards. What should be implemented?",
+   "options": [
+    "Add a dead-letter queue to the forwarding rule",
+    "Put a Route 53 failover record in front of the EventBridge API endpoints",
+    "An EventBridge global endpoint with a Route 53 health check and event replication enabled",
+    "Have every producer publish each event to both Regions"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "The failure happened at ingestion (PutEvents), before any rule ran, so a rule's DLQ is useless. You cannot place your own DNS record in front of AWS service endpoints. Publishing to both Regions duplicates events and pushes failover logic into every producer. A global endpoint fails ingestion over, and replication allows automatic failback."
+  },
+  {
+   "q": "A booking website runs on an EC2 Auto Scaling group behind an ALB with sticky sessions, and shopping carts are held in instance memory. After scale-in events and deployments, customers lose their carts and are logged out. The company wants to keep scaling aggressively. Which change prevents the lost sessions?",
+   "options": [
+    "Increase the target group's deregistration delay to 30 minutes",
+    "Store sessions in Amazon ElastiCache and disable stickiness",
+    "Switch to a Network Load Balancer with source IP affinity",
+    "Use larger instances so scaling happens less often"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "State has to leave the instance: with sessions in a shared store, any instance can serve any user. Deregistration delay only lets in-flight requests finish, and the memory is still lost. NLB source IP affinity is another form of stickiness (and worse behind shared NAT). Larger instances reduce the loss but do not remove it, and contradict the wish to scale aggressively."
+  },
+  {
+   "q": "A customer portal runs active-active in eu-west-1 and us-east-1 with Route 53 latency routing. Users update session data constantly; changes must be visible in the other Region within about a second, and sessions must survive a node failure. Which session store meets these requirements?",
+   "options": [
+    "An ElastiCache Global Datastore spanning both Regions",
+    "A separate ElastiCache cluster in each Region",
+    "A DynamoDB global table with TTL on the session item",
+    "An S3 bucket in each Region with Cross-Region Replication"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Global tables accept writes in both Regions, typically replicate within about a second, and are durable. Global Datastore secondaries are read-only, so session writes in the second Region fail. Separate clusters do not replicate. S3 replication is asynchronous, can take minutes, and is not a session store."
+  },
+  {
+   "q": "A claims workflow validates a claim, waits for a surveyor's report (up to three weeks), then pays through a payments API that is not idempotent. Auditors need the execution history. Which approach is correct?",
+   "options": [
+    "An asynchronous Express workflow with a Wait state",
+    "A synchronous Express workflow invoked from API Gateway",
+    "A Lambda function that polls for the report periodically",
+    "A Standard workflow using a task token callback for the report"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Three weeks exceeds the 5-minute Express limit; asynchronous Express is at-least-once and could pay twice; synchronous Express has no execution history for auditors. A polling Lambda costs money and holds no durable state. Standard waits on a callback with no compute charge, runs exactly once and keeps history."
+  },
+  {
+   "q": "A team owns a Python onboarding process deployed as Lambda functions. It must pause for up to 7 days while a customer uploads documents. The team wants the whole workflow in its existing codebase and test suite, does not want to learn Amazon States Language, and must not pay for compute while waiting. Which solution needs the LEAST change?",
+   "options": [
+    "Rewrite the process as a Step Functions Standard workflow with a callback",
+    "A Lambda durable function, with a step for each stage and a wait for the upload callback",
+    "Re-enqueue a message on an SQS delay queue until the documents arrive",
+    "An EventBridge Scheduler schedule that invokes the function daily to check progress"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Durable functions keep the workflow in Python, checkpoint each step, and waits carry no compute charge. Step Functions is technically sound but forces States Language, which the team ruled out. SQS delay tops out at 15 minutes, so it becomes hundreds of re-enqueues with hand-built state. A daily check needs state stored and reloaded by hand and lags by up to a day."
+  },
+  {
+   "q": "A live tracking page receives shipment positions through an API Gateway WebSocket API, and dispatchers keep the page open all day. The page stops updating roughly every 2 hours, and quiet shipments stop updating after about 10 minutes without a position change. What should be done?",
+   "options": [
+    "Request a quota increase for WebSocket connection duration and idle timeout",
+    "Increase the timeout of the Lambda function behind the $default route",
+    "Have the client send periodic heartbeat messages and reconnect automatically when closed",
+    "Replace the WebSocket API with a REST API that the page polls every second"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "2 hours and 10 minutes are fixed limits and cannot be adjusted. A heartbeat keeps quiet connections alive and auto-reconnect handles the close at 2 hours. The Lambda timeout is irrelevant because API Gateway holds the socket. Polling every second adds cost and load for a worse experience."
+  }
+ ],
+ "sections": [
+  {
+   "heading": "Step Functions: Standard or Express?",
+   "body": "**AWS Step Functions** builds serverless workflows as a **state machine** written in JSON (Amazon States Language) and drawn in a visual editor. States can run in sequence, in parallel, branch on conditions, wait, time out, retry and handle errors. It can also pause for a **human approval**. A single state input or output is capped at 256 KiB. Chaining many Lambda functions through it adds a small latency per hop. For the Standard-versus-Express cost and durable-function angle, see Lessons 7.1 and 11.2.",
+   "table": {
+    "head": [
+     "",
+     "Standard",
+     "Express"
+    ],
+    "rows": [
+     [
+      "Max duration",
+      "1 year",
+      "5 minutes"
+     ],
+     [
+      "Start rate",
+      "Over 2,000 executions per second",
+      "Over 100,000 per second"
+     ],
+     [
+      "State transitions",
+      "Over 4,000 per second per account",
+      "Nearly unlimited"
+     ],
+     [
+      "Semantics",
+      "Exactly-once execution",
+      "At-least-once (asynchronous); at-most-once (synchronous)"
+     ],
+     [
+      "Pricing",
+      "Per state transition (costlier)",
+      "Per execution count, duration and memory (cheaper)"
+     ],
+     [
+      "History",
+      "Console and APIs, plus CloudWatch Logs if enabled",
+      "CloudWatch Logs only"
+     ]
+    ]
+   },
+   "exam": "Long-running, human approval, exactly-once: Standard. High-volume, short, event-processing bursts: Express.\n\nCallbacks and .sync jobs exist only in Standard. Waiting on anything external rules Express out.",
+   "arch": {
+    "title": "Design a Step Functions workflow",
+    "slide": 433,
+    "caption": "A state machine organizes tasks, conditional branches and parallel work into an explicit execution graph.",
+    "w": 11.15,
+    "h": 5.8,
+    "nodes": [
+     {
+      "id": "u",
+      "icon": "Res_Generic-Application",
+      "label": "Workflow input",
+      "x": 1.0,
+      "y": 2.12
+     },
+     {
+      "id": "c",
+      "icon": "AWS-Step-Functions",
+      "label": "Choice state",
+      "x": 3.75,
+      "y": 1.08
+     },
+     {
+      "id": "l",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Task branch",
+      "x": 7.35,
+      "y": 1.6
+     },
+     {
+      "id": "p",
+      "icon": "AWS-Step-Functions",
+      "label": "Parallel state",
+      "x": 3.75,
+      "y": 3.58
+     },
+     {
+      "id": "r",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Parallel task",
+      "x": 6.5,
+      "y": 4.1
+     },
+     {
+      "id": "a",
+      "icon": "Res_Generic-Application",
+      "label": "Workflow result",
+      "x": 9.25,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "c",
+      "label": "Evaluate input",
+      "n": "1",
+      "route": "vh"
+     },
+     {
+      "from": "c",
+      "to": "l",
+      "label": "One matching branch",
+      "n": "2",
+      "route": "hv"
+     },
+     {
+      "from": "c",
+      "to": "p",
+      "label": "Parallel branch"
+     },
+     {
+      "from": "p",
+      "to": "r",
+      "label": "Run branch tasks",
+      "route": "hv"
+     },
+     {
+      "from": "l",
+      "to": "a",
+      "label": "Return outcome",
+      "n": "3"
+     },
+     {
+      "from": "r",
+      "to": "a",
+      "label": "Join results"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Evaluate input",
+      "text": "A Choice state selects the branch based on state data.",
+      "nodes": [
+       "c",
+       "u"
+      ],
+      "edges": [
+       "u-c"
+      ]
+     },
+     {
+      "title": "One matching branch",
+      "text": "Only the branch matching the rule runs.",
+      "nodes": [
+       "c",
+       "l"
+      ],
+      "edges": [
+       "c-l"
+      ]
+     },
+     {
+      "title": "Parallel branch",
+      "text": "A different path can start parallel states.",
+      "nodes": [
+       "c",
+       "p"
+      ],
+      "edges": [
+       "c-p"
+      ]
+     },
+     {
+      "title": "Run branch tasks",
+      "text": "Each parallel branch receives input and contributes to the result.",
+      "nodes": [
+       "p",
+       "r"
+      ],
+      "edges": [
+       "p-r"
+      ]
+     },
+     {
+      "title": "Return outcome",
+      "text": "The chosen task path can finish execution.",
+      "nodes": [
+       "a",
+       "l"
+      ],
+      "edges": [
+       "l-a"
+      ]
+     },
+     {
+      "title": "Join results",
+      "text": "A parallel state waits for its branches to complete before continuing.",
+      "nodes": [
+       "a",
+       "r"
+      ],
+      "edges": [
+       "r-a"
+      ]
+     }
+    ]
+   },
+   "tables": [
+    {
+     "head": [
+      "",
+      "Choose Standard when",
+      "Choose Express when"
+     ],
+     "rows": [
+      [
+       "Profile",
+       "Long, auditable, non-idempotent",
+       "Short, high-volume, idempotent"
+      ],
+      [
+       "Duration",
+       "Runs longer than five minutes",
+       "Finishes inside five minutes"
+      ],
+      [
+       "Scale",
+       "Steps must not repeat, such as payments",
+       "Thousands of executions per second; steps are safe to repeat"
+      ],
+      [
+       "External waits",
+       "Waits for a callback or a .sync job",
+       "No callback / .sync support"
+      ],
+      [
+       "History / cost",
+       "Needs 90 days of execution history",
+       "Cost per execution matters most"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "The core idea",
+   "body": "Compute may hold only what it can **rebuild from a shared store**. When the question says \"sessions lost during scale-in or deploy\", the state is on the instance, and every option that keeps it there only delays the loss.\n\nWhere the state lives decides how you scale, how you recover, and what you pay for while you wait."
+  },
+  {
+   "heading": "Where each kind of state belongs",
+   "table": {
+    "head": [
+     "State",
+     "Put it in",
+     "Why"
+    ],
+    "rows": [
+     [
+      "User sessions",
+      "ElastiCache or DynamoDB",
+      "Shared, expires with TTL"
+     ],
+     [
+      "Uploaded files",
+      "Amazon S3",
+      "Not the instance disk"
+     ],
+     [
+      "Workflow progress",
+      "Step Functions or durable functions",
+      "Survives failures and waits"
+     ],
+     [
+      "WebSocket connection IDs",
+      "DynamoDB",
+      "Any backend can push"
+     ],
+     [
+      "Config and secrets",
+      "Parameter Store, Secrets Manager",
+      "Never baked into images"
+     ]
+    ]
+   },
+   "exam": "Compute holds nothing it cannot rebuild from a shared store."
+  },
+  {
+   "heading": "Sticky sessions or externalised state?",
+   "table": {
+    "head": [
+     "",
+     "Sticky sessions",
+     "Externalised state"
+    ],
+    "rows": [
+     [
+      "Where the state is",
+      "On the instance",
+      "In a shared store"
+     ],
+     [
+      "Mechanism",
+      "Load balancer pins a user to one target",
+      "Any target can serve any request"
+     ],
+     [
+      "Code",
+      "No code change needed",
+      "Small code change to read and write sessions"
+     ],
+     [
+      "Scale-in / deploy / Spot",
+      "Session lost when that target goes",
+      "Nothing lost"
+     ],
+     [
+      "Load",
+      "Uneven as users accumulate on some targets",
+      "Even across the fleet"
+     ]
+    ]
+   },
+   "exam": "Stickiness hides statefulness. It does not remove it, so scale-in and Spot still lose sessions.\n\nWrites from more than one Region rule out Global Datastore. That is a DynamoDB global tables question.",
+   "tables": [
+    {
+     "head": [
+      "",
+      "Choose ElastiCache when",
+      "Choose DynamoDB when"
+     ],
+     "rows": [
+      [
+       "Focus",
+       "Lowest latency, one Region",
+       "Durable and multi-Region"
+      ],
+      [
+       "Performance",
+       "Sub-millisecond reads at very high rates",
+       "Single-digit millisecond, fully managed"
+      ],
+      [
+       "Engine / TTL",
+       "Valkey or Redis OSS, with key TTL",
+       "TTL deletes expired sessions"
+      ],
+      [
+       "Operations",
+       "Serverless option removes node sizing",
+       "No cluster to size or patch"
+      ],
+      [
+       "Multi-Region",
+       "Global Datastore: secondaries are read-only",
+       "Global tables accept writes in every Region"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "Durable execution: three ways to run a multi-step workflow",
+   "body": "A workflow that waits for days should not hold compute, and should not lose its place when something fails.",
+   "table": {
+    "head": [
+     "Option",
+     "Duration",
+     "Semantics",
+     "Billed by"
+    ],
+    "rows": [
+     [
+      "Step Functions Standard",
+      "Up to 1 year",
+      "Exactly once",
+      "State transitions"
+     ],
+     [
+      "Express, asynchronous",
+      "Up to 5 minutes",
+      "At least once",
+      "Executions, duration, memory"
+     ],
+     [
+      "Express, synchronous",
+      "Up to 5 minutes",
+      "At most once",
+      "Executions, duration, memory"
+     ],
+     [
+      "Lambda durable functions",
+      "Up to 1 year",
+      "Checkpoint and replay",
+      "Invocations; waits not charged"
+     ]
+    ]
+   },
+   "exam": "The semantics column decides more questions than the duration column. Non-idempotent steps (such as payments) need exactly once."
+  },
+  {
+   "heading": "Starting a workflow and Express modes",
+   "points": [
+    "**Triggers**: the console, the SDK (StartExecution), the CLI (start-execution), a **Lambda** function, **API Gateway** (service integration), **EventBridge** (rules or schedules), **CodePipeline**, or another **Step Functions** workflow.",
+    "**Synchronous Express**: the caller waits and receives the result. Fits microservice orchestration behind API Gateway, with retries and parallel tasks.",
+    "**Asynchronous Express**: the caller receives only a 'started' confirmation and the workflow runs on its own. Fits messaging and work that needs no immediate answer.",
+    "A common serverless pattern: API Gateway calls Step Functions directly as a service proxy, which then reaches Lambda, DynamoDB, SQS or other services with no glue code.",
+    "The console offers ready-made sample projects to learn the common shapes."
+   ],
+   "exam": "A web request that needs the workflow result back is synchronous Express. Fire-and-forget is asynchronous.",
+   "arch": [
+    {
+     "title": "Start a state machine",
+     "slide": 435,
+     "caption": "A state machine accepts starts from application calls and AWS service integrations.",
+     "w": 13.6,
+     "h": 6.67,
+     "nodes": [
+      {
+       "id": "g",
+       "icon": "Amazon-API-Gateway",
+       "label": "API Gateway",
+       "x": 1.0,
+       "y": 4.38
+      },
+      {
+       "id": "e",
+       "icon": "Amazon-EventBridge",
+       "label": "EventBridge",
+       "x": 3.67,
+       "y": 2.39
+      },
+      {
+       "id": "l",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Lambda function",
+       "x": 5.83,
+       "y": 2.96
+      },
+      {
+       "id": "s",
+       "icon": "AWS-Step-Functions",
+       "label": "Step Functions",
+       "x": 9.02,
+       "y": 3.48
+      },
+      {
+       "id": "c",
+       "icon": "Res_Client",
+       "label": "SDK or CLI",
+       "x": 11.7,
+       "y": 2.96
+      }
+     ],
+     "edges": [
+      {
+       "from": "g",
+       "to": "s",
+       "route": "hv",
+       "label": "StartExecution"
+      },
+      {
+       "from": "e",
+       "to": "s",
+       "dash": true,
+       "route": "hv",
+       "label": "Event target"
+      },
+      {
+       "from": "l",
+       "to": "s",
+       "label": "StartExecution",
+       "route": "hv"
+      },
+      {
+       "from": "c",
+       "to": "s",
+       "label": "Start execution",
+       "route": "hv"
+      }
+     ],
+     "steps": [
+      {
+       "title": "StartExecution",
+       "text": "An API Gateway integration can start the workflow.",
+       "nodes": [
+        "g",
+        "s"
+       ],
+       "edges": [
+        "g-s"
+       ]
+      },
+      {
+       "title": "Event target",
+       "text": "An EventBridge rule can start a run based on an event or schedule.",
+       "nodes": [
+        "e",
+        "s"
+       ],
+       "edges": [
+        "e-s"
+       ]
+      },
+      {
+       "title": "StartExecution",
+       "text": "A Lambda function can use AWS SDK permissions to start the state machine.",
+       "nodes": [
+        "l",
+        "s"
+       ],
+       "edges": [
+        "l-s"
+       ]
+      },
+      {
+       "title": "Start execution",
+       "text": "Authorized SDK or CLI callers can invoke the API directly.",
+       "nodes": [
+        "c",
+        "s"
+       ],
+       "edges": [
+        "c-s"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Synchronous and asynchronous Express",
+     "slide": 439,
+     "caption": "The caller either waits for completion or gets an acknowledgment after start.",
+     "w": 10.95,
+     "h": 5.93,
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_Client",
+       "label": "Sync client",
+       "x": 1.16,
+       "y": 1.97
+      },
+      {
+       "id": "p",
+       "icon": "Amazon-API-Gateway",
+       "label": "Sync API",
+       "x": 4.65,
+       "y": 0.64
+      },
+      {
+       "id": "s",
+       "icon": "AWS-Step-Functions",
+       "label": "Sync Express",
+       "x": 9.58,
+       "y": 1.3
+      },
+      {
+       "id": "b",
+       "icon": "Res_Client",
+       "label": "Async client",
+       "x": 1.16,
+       "y": 4.5
+      },
+      {
+       "id": "q",
+       "icon": "Amazon-API-Gateway",
+       "label": "Async API",
+       "x": 6.09,
+       "y": 3.84
+      },
+      {
+       "id": "t",
+       "icon": "AWS-Step-Functions",
+       "label": "Async Express",
+       "x": 9.58,
+       "y": 4.5
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "p",
+       "both": true,
+       "label": "Request and wait",
+       "n": "1",
+       "route": "hv"
+      },
+      {
+       "from": "p",
+       "to": "s",
+       "both": true,
+       "label": "StartSyncExecution",
+       "n": "2"
+      },
+      {
+       "from": "b",
+       "to": "q",
+       "both": true,
+       "label": "Request and continue"
+      },
+      {
+       "from": "q",
+       "to": "t",
+       "dash": true,
+       "label": "StartExecution"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Request and wait",
+       "text": "The synchronous request remains open for the execution result.",
+       "nodes": [
+        "a",
+        "p"
+       ],
+       "edges": [
+        "a-p"
+       ]
+      },
+      {
+       "title": "StartSyncExecution",
+       "text": "A successful API response contains workflow completion and result information.",
+       "nodes": [
+        "p",
+        "s"
+       ],
+       "edges": [
+        "p-s"
+       ]
+      },
+      {
+       "title": "Request and continue",
+       "text": "The asynchronous caller receives confirmation that the run started.",
+       "nodes": [
+        "b",
+        "q"
+       ],
+       "edges": [
+        "b-q"
+       ]
+      },
+      {
+       "title": "StartExecution",
+       "text": "The workflow finishes later without holding the API call open.",
+       "nodes": [
+        "q",
+        "t"
+       ],
+       "edges": [
+        "q-t"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "Step Functions or Lambda durable functions?",
+   "table": {
+    "head": [
+     "",
+     "Choose Step Functions when",
+     "Choose durable functions when"
+    ],
+    "rows": [
+     [
+      "Nature",
+      "Orchestrate services",
+      "Workflow as application code"
+     ],
+     [
+      "Integrations",
+      "Direct integrations with many AWS services; Distributed Map for large parallel batches",
+      "Steps and waits written in the function's code"
+     ],
+     [
+      "Definition",
+      "Amazon States Language, visual workflow, execution history",
+      "Python, Node.js, Java, Go or .NET SDK"
+     ],
+     [
+      "Waiting",
+      "Standard: no charge while waiting",
+      "Waits pause execution and compute charges"
+     ],
+     [
+      "Team",
+      "Manages a separate workflow",
+      "Team stays inside Lambda"
+     ]
+    ]
+   },
+   "exam": "Both are durable for up to a year. The deciding detail is where the team wants the workflow logic to live. Durable functions arrived in December 2025; older material does not have them."
+  },
+  {
+   "heading": "Durable functions: the rules that bite",
+   "points": [
+    "**Replay from the start**: Lambda reruns your code and substitutes stored results for completed steps.",
+    "Code must be **deterministic**: no random values or clock reads outside a step.",
+    "Side effects go inside steps, so a completed step never runs again.",
+    "Execution timeout defaults to 24 hours, up to 1 year. History is kept 1 to 90 days.",
+    "Cross-account invoke of another function is not supported."
+   ],
+   "exam": "Checkpoint and replay means anything outside a step runs again on every resume. Keep it pure."
+  },
+  {
+   "heading": "Task types and integrations",
+   "table": {
+    "head": [
+     "Task type",
+     "What it does",
+     "Remember"
+    ],
+    "rows": [
+     [
+      "Lambda task",
+      "Invokes a Lambda function",
+      "Most common; mind per-hop latency"
+     ],
+     [
+      "Service task",
+      "Calls a supported AWS service directly",
+      "ECS and Fargate, DynamoDB, Batch, SNS, SQS, EMR, Glue, SageMaker AI, another state machine"
+     ],
+     [
+      "Activity task",
+      "A worker outside AWS services polls Step Functions for work",
+      "EC2, on-premises servers, mobile or any HTTP worker; it pulls the work"
+     ],
+     [
+      "Wait state",
+      "Waits for a duration or until a timestamp",
+      "No compute is used while waiting"
+     ]
+    ]
+   },
+   "points": [
+    "**Optimised integrations** are purpose-built for a service: invoke Lambda, run a Batch job, run an ECS task and wait for it, write to DynamoDB, publish to SNS or SQS, start EMR, Glue or SageMaker jobs, start another workflow.",
+    "**AWS SDK integrations** let a state call more than 200 AWS services through ordinary API calls, with no Lambda function between.",
+    "Three integration patterns: **request-response** (call and move on), **run a job (.sync)** (wait until the job finishes) and **wait for callback (.waitForTaskToken)** (pause until something returns the token).",
+    "Human approval or a third-party reply uses the task-token callback. Step Functions has no native Amazon Mechanical Turk integration, so use the callback pattern.",
+    "Task token callback: a Standard workflow pauses until SendTaskSuccess or SendTaskFailure.",
+    "Durable function waits pause on a timer or an external callback.",
+    "Heartbeat and timeout on the waiting state catch callers that never reply.",
+    "Polling loops in Lambda pay for idle time and stop at 15 minutes.",
+    "Skill 2.5.3 reuses this pattern for human approval of AI actions."
+   ],
+   "exam": "Remove 'glue' Lambda functions with SDK integrations. A step that waits for a person or an external system is a task token.\n\nA wait measured in hours or days is a callback, never a loop. Idle compute is the wrong answer.",
+   "arch": [
+    {
+     "title": "Step Functions optimized integrations",
+     "slide": 434,
+     "caption": "One workflow coordinates Lambda, data operations and managed batch jobs.",
+     "w": 9,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "s",
+       "icon": "AWS-Step-Functions",
+       "label": "Step Functions",
+       "x": 1.56,
+       "y": 2.16
+      },
+      {
+       "id": "l",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Lambda function",
+       "x": 4.05,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "AWS-Batch",
+       "label": "AWS Batch",
+       "x": 7.1,
+       "y": 2.17
+      },
+      {
+       "id": "g",
+       "icon": "AWS-Glue",
+       "label": "AWS Glue",
+       "x": 4.05,
+       "y": 4.1
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-DynamoDB",
+       "label": "DynamoDB",
+       "x": 7.1,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "s",
+       "to": "l",
+       "label": "Invoke function",
+       "route": "vh"
+      },
+      {
+       "from": "s",
+       "to": "b",
+       "route": "hvh",
+       "label": "Submit job"
+      },
+      {
+       "from": "s",
+       "to": "g",
+       "label": "Start Glue job",
+       "route": "vh"
+      },
+      {
+       "from": "s",
+       "to": "d",
+       "label": "Write state"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Invoke function",
+       "text": "Use a task state for work better handled by code.",
+       "nodes": [
+        "l",
+        "s"
+       ],
+       "edges": [
+        "s-l"
+       ]
+      },
+      {
+       "title": "Submit job",
+       "text": "An optimized integration can submit and wait for an eligible AWS Batch job.",
+       "nodes": [
+        "b",
+        "s"
+       ],
+       "edges": [
+        "s-b"
+       ]
+      },
+      {
+       "title": "Start Glue job",
+       "text": "A workflow can coordinate a scheduled ETL operation.",
+       "nodes": [
+        "g",
+        "s"
+       ],
+       "edges": [
+        "s-g"
+       ]
+      },
+      {
+       "title": "Write state",
+       "text": "SDK or optimized integrations can update DynamoDB without a glue Lambda.",
+       "nodes": [
+        "d",
+        "s"
+       ],
+       "edges": [
+        "s-d"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Orchestrate a serverless operation",
+     "slide": 441,
+     "caption": "API Gateway or an SDK starts the state machine, which can call Lambda and DynamoDB.",
+     "w": 13.6,
+     "h": 6.67,
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 1.0,
+       "y": 2.12
+      },
+      {
+       "id": "g",
+       "icon": "Amazon-API-Gateway",
+       "label": "API Gateway",
+       "x": 3.67,
+       "y": 1.08
+      },
+      {
+       "id": "s",
+       "icon": "AWS-Step-Functions",
+       "label": "Step Functions",
+       "x": 6.35,
+       "y": 1.6
+      },
+      {
+       "id": "l",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Lambda function",
+       "x": 9.02,
+       "y": 2.12
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-DynamoDB",
+       "label": "DynamoDB",
+       "x": 11.7,
+       "y": 1.6
+      },
+      {
+       "id": "e",
+       "icon": "Amazon-EventBridge",
+       "label": "EventBridge",
+       "x": 6.35,
+       "y": 4.97
+      },
+      {
+       "id": "n",
+       "icon": "Amazon-Simple-Notification-Service",
+       "label": "SNS topic",
+       "x": 9.02,
+       "y": 4.97
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "g",
+       "label": "REST request",
+       "n": "1",
+       "route": "hv"
+      },
+      {
+       "from": "g",
+       "to": "s",
+       "label": "Start workflow",
+       "n": "2",
+       "route": "hv"
+      },
+      {
+       "from": "e",
+       "to": "s",
+       "label": "Event trigger",
+       "dash": true,
+       "route": "vhv"
+      },
+      {
+       "from": "s",
+       "to": "l",
+       "label": "Run task",
+       "n": "3",
+       "route": "hv"
+      },
+      {
+       "from": "l",
+       "to": "d",
+       "label": "Write record",
+       "n": "4",
+       "route": "vh"
+      },
+      {
+       "from": "s",
+       "to": "n",
+       "dash": true,
+       "label": "Publish result"
+      }
+     ],
+     "steps": [
+      {
+       "title": "REST request",
+       "text": "Use the REST front door when external clients start work.",
+       "nodes": [
+        "g",
+        "u"
+       ],
+       "edges": [
+        "u-g"
+       ]
+      },
+      {
+       "title": "Start workflow",
+       "text": "A service integration starts the state machine.",
+       "nodes": [
+        "g",
+        "s"
+       ],
+       "edges": [
+        "g-s"
+       ]
+      },
+      {
+       "title": "Event trigger",
+       "text": "An event can start the same workflow independently.",
+       "nodes": [
+        "e",
+        "s"
+       ],
+       "edges": [
+        "e-s"
+       ]
+      },
+      {
+       "title": "Run task",
+       "text": "The state machine invokes Lambda for custom application logic.",
+       "nodes": [
+        "l",
+        "s"
+       ],
+       "edges": [
+        "s-l"
+       ]
+      },
+      {
+       "title": "Write record",
+       "text": "The task can use DynamoDB as its durable data store.",
+       "nodes": [
+        "d",
+        "l"
+       ],
+       "edges": [
+        "l-d"
+       ]
+      },
+      {
+       "title": "Publish result",
+       "text": "The workflow uses SNS to deliver outcome notifications.",
+       "nodes": [
+        "n",
+        "s"
+       ],
+       "edges": [
+        "s-n"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "Real-time push with API Gateway WebSocket",
+   "steps": [
+    {
+     "title": "Connect",
+     "text": "The $connect route stores the client's connection ID in DynamoDB.",
+     "icon": "Amazon-API-Gateway",
+     "zone": "API Gateway"
+    },
+    {
+     "title": "Subscribe",
+     "text": "A message route records which entity the client follows.",
+     "icon": "Amazon-DynamoDB",
+     "zone": "Backend"
+    },
+    {
+     "title": "Event",
+     "text": "A backend change is published to EventBridge or SNS.",
+     "icon": "Amazon-EventBridge",
+     "zone": "Backend"
+    },
+    {
+     "title": "Push",
+     "text": "Lambda posts the message to each connection via the @connections endpoint.",
+     "icon": "AWS-Lambda",
+     "zone": "Backend"
+    },
+    {
+     "title": "Disconnect",
+     "text": "The $disconnect route deletes the stale connection ID so nothing is pushed to a dead socket.",
+     "icon": "Amazon-DynamoDB",
+     "zone": "API Gateway"
+    }
+   ]
+  },
+  {
+   "heading": "Worked scenario · Stateless Design and Durable Workflows",
+   "body": "A damage-claims system validates the claim, waits for an independent surveyor's report (which can take up to 3 weeks), then pays the customer through a payments API that is not idempotent. Auditors need the execution history of each claim.",
+   "points": [
+    "**Answer:** A Step Functions Standard workflow that uses a task token callback to wait for the surveyor's report.",
+    "**Why:** Three weeks rules out Express (5 minutes maximum). A non-idempotent payment needs the exactly-once semantics of Standard (asynchronous Express is at-least-once and could pay twice). Auditors need execution history, which synchronous Express does not provide. A polling Lambda pays for repeated invocations and holds no durable state; Standard waits for weeks with no compute charge."
+   ]
+  },
+  {
+   "heading": "Error handling and alerting",
+   "body": "Each task state can declare how failures are treated, so errors do not need hand-written code in your functions.",
+   "points": [
+    "**Retry**: match error names (specific ones or the catch-all **States.ALL**), then set **IntervalSeconds**, **BackoffRate** and **MaxAttempts** for exponential backoff.",
+    "**Catch**: route to a fallback state when retries are exhausted, with the error details passed on.",
+    "**TimeoutSeconds** and **HeartbeatSeconds** stop tasks that hang.",
+    "**Alerting**: Step Functions emits execution status events (failed, timed out, aborted) to **EventBridge**. A rule can notify an **SNS** topic, so email goes out when a state machine fails.",
+    "A failed Standard execution can be **redriven** from the point of failure instead of restarted from the beginning."
+   ],
+   "exam": "Failure notifications for a workflow are an EventBridge rule on execution status, targeting SNS. Retries and catches live in the state machine definition.",
+   "arch": {
+    "title": "Workflow errors and alerting",
+    "slide": 440,
+    "caption": "A retry, catch state or workflow event can route failures into a notification channel.",
+    "w": 11.15,
+    "h": 5.8,
+    "nodes": [
+     {
+      "id": "u",
+      "icon": "Res_Client",
+      "label": "Client",
+      "x": 1.0,
+      "y": 2.12
+     },
+     {
+      "id": "s",
+      "icon": "AWS-Step-Functions",
+      "label": "Step Functions",
+      "x": 3.75,
+      "y": 1.08
+     },
+     {
+      "id": "l",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Lambda function",
+      "x": 6.5,
+      "y": 0.75
+     },
+     {
+      "id": "n",
+      "icon": "Amazon-Simple-Notification-Service",
+      "label": "SNS topic",
+      "x": 9.25,
+      "y": 2.17
+     },
+     {
+      "id": "e",
+      "icon": "Amazon-EventBridge",
+      "label": "EventBridge",
+      "x": 5.98,
+      "y": 4.1
+     },
+     {
+      "id": "a",
+      "icon": "Amazon-Simple-Queue-Service",
+      "label": "Failure queue",
+      "x": 9.25,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "s",
+      "label": "Start workflow",
+      "n": "1",
+      "route": "vh"
+     },
+     {
+      "from": "s",
+      "to": "l",
+      "label": "Run task",
+      "n": "2"
+     },
+     {
+      "from": "s",
+      "to": "n",
+      "dash": true,
+      "route": "vh",
+      "label": "Catch and notify"
+     },
+     {
+      "from": "s",
+      "to": "e",
+      "label": "Execution status",
+      "dash": true
+     },
+     {
+      "from": "e",
+      "to": "a",
+      "dash": true,
+      "label": "Notify downstream"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Start workflow",
+      "text": "Start the state machine and configure its error handling.",
+      "nodes": [
+       "s",
+       "u"
+      ],
+      "edges": [
+       "u-s"
+      ]
+     },
+     {
+      "title": "Run task",
+      "text": "Retry transient failures with the workflow's retry policy.",
+      "nodes": [
+       "l",
+       "s"
+      ],
+      "edges": [
+       "s-l"
+      ]
+     },
+     {
+      "title": "Catch and notify",
+      "text": "A Catch path can route failed work to a notification task.",
+      "nodes": [
+       "n",
+       "s"
+      ],
+      "edges": [
+       "s-n"
+      ]
+     },
+     {
+      "title": "Execution status",
+      "text": "Standard workflow state changes can also reach EventBridge.",
+      "nodes": [
+       "e",
+       "s"
+      ],
+      "edges": [
+       "s-e"
+      ]
+     },
+     {
+      "title": "Notify downstream",
+      "text": "A rule can deliver failed execution events to a queue or another target.",
+      "nodes": [
+       "a",
+       "e"
+      ],
+      "edges": [
+       "e-a"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "SQS: standard or FIFO?",
+   "body": "**Amazon SQS** is a serverless, managed queue integrated with IAM. It needs no provisioning, scales to very high throughput and is used to **decouple** producers from consumers. A queue can be read from EC2 (optionally in an Auto Scaling group), containers or Lambda, and can act as a **write buffer in front of DynamoDB**.\n\nEvery AWS messaging service can deliver the same message **more than once**. So \"exactly once\" is not something the broker gives you for free. It is something your **consumer** must guarantee (an idempotent consumer).\n\nCompare delivery and ordering for each service. Note that ordering on AWS is always **scoped** (per message group or per partition key). Nothing gives you global order cheaply.\n\nOrdering, deduplication and routing are choices you make, and \"exactly once\" is something your consumer does.",
+   "table": {
+    "head": [
+     "",
+     "Standard queue",
+     "FIFO queue"
+    ],
+    "rows": [
+     [
+      "Ordering",
+      "Best effort",
+      "Strict order within a message group ID"
+     ],
+     [
+      "Delivery",
+      "At least once; duplicates possible",
+      "Exactly-once processing (deduplication window)"
+     ],
+     [
+      "Throughput",
+      "Nearly unlimited",
+      "300 messages per second, 3,000 with batching; a high-throughput mode raises this a lot"
+     ],
+     [
+      "Name",
+      "Any",
+      "Must end in .fifo"
+     ],
+     [
+      "Deduplication",
+      "None",
+      "Deduplication ID or content-based, 5-minute window"
+     ],
+     [
+      "Dead-letter queue",
+      "Standard queue",
+      "FIFO queue"
+     ]
+    ]
+   },
+   "points": [
+    "**Message size**: up to 1 MiB (older material says 256 KB). Larger payloads go to S3 with a pointer.",
+    "**Retention**: 4 days by default, adjustable from 1 minute to 14 days.",
+    "**Encryption**: server-side by default, optionally with a KMS key; access through IAM and queue policies (also cross-account).",
+    "At-least-once is the default in SQS, SNS, EventBridge and Kinesis.",
+    "Ordering, deduplication and routing are design choices. None of them comes automatically.",
+    "Fix duplicate effects in the consumer with a business key. Do not swap the broker."
+   ],
+   "exam": "'Order matters' or 'no duplicates' is FIFO. 'Maximum throughput, order irrelevant' is Standard. See Lesson 7.1 for delivery guarantees.\n\nOrdering on AWS is always scoped: per message group or per partition key. Nothing gives you global order cheaply.",
+   "tables": [
+    {
+     "head": [
+      "Service",
+      "Delivery",
+      "Ordering"
+     ],
+     "rows": [
+      [
+       "SQS standard",
+       "At least once",
+       "Best effort only"
+      ],
+      [
+       "SQS FIFO",
+       "Deduplicated for 5 minutes",
+       "Strict, per message group ID"
+      ],
+      [
+       "SNS standard",
+       "At least once, retries then drops",
+       "None"
+      ],
+      [
+       "SNS FIFO",
+       "Deduplicated for 5 minutes",
+       "Strict; queues as subscribers"
+      ],
+      [
+       "EventBridge",
+       "At least once, 24 h / 185 retries",
+       "None"
+      ],
+      [
+       "Kinesis Data Streams",
+       "At least once",
+       "Strict, per shard, by partition key"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "Ordered processing: SQS FIFO or Kinesis?",
+   "body": "Both give ordering per entity. They differ in the consumption model.",
+   "table": {
+    "head": [
+     "",
+     "Choose SQS FIFO when",
+     "Choose Kinesis when"
+    ],
+    "rows": [
+     [
+      "Nature",
+      "Ordered work queue",
+      "Ordered, replayable log"
+     ],
+     [
+      "Consumers",
+      "One consumer group does the work",
+      "Several consumers read independently"
+     ],
+     [
+      "Order per entity",
+      "Message group ID",
+      "Partition key"
+     ],
+     [
+      "After processing",
+      "Messages are deleted once processed",
+      "Data is kept; replay from a point in time"
+     ],
+     [
+      "Failure / throughput",
+      "Per-message retry and dead-letter queue",
+      "Very high, sustained throughput"
+     ]
+    ]
+   },
+   "exam": "Several independent readers, or a need to reprocess history, means a stream. One worker pool means a queue.\n\nUse the entity ID as the message group ID. Order where the business needs it, parallel everywhere else.",
+   "points": [
+    "One message group is one lane. Messages in it are processed strictly in sequence.",
+    "FIFO default: 300 TPS per partition, per API action; 3,000 with batches of 10.",
+    "High throughput mode reaches 70,000 TPS in the largest Regions.",
+    "A constant group ID serialises the whole queue, whatever the mode.",
+    "Ask what must be ordered: per shipment, per account. Never everything."
+   ]
+  },
+  {
+   "heading": "Visibility timeout, polling and delay",
+   "table": {
+    "head": [
+     "Setting",
+     "Default and range",
+     "What it does"
+    ],
+    "rows": [
+     [
+      "Visibility timeout",
+      "30 seconds; 0 to 12 hours",
+      "Hides a received message from other consumers while it is processed; if not deleted in time, it reappears"
+     ],
+     [
+      "Long polling",
+      "Wait 1 to 20 seconds",
+      "Waits for messages to arrive: fewer empty responses, lower cost, lower latency"
+     ],
+     [
+      "Short polling",
+      "Wait 0",
+      "Returns at once, possibly empty; wastes requests"
+     ],
+     [
+      "Delivery delay",
+      "0 to 15 minutes",
+      "Postpones visibility of new messages (delay queue or per-message timer)"
+     ],
+     [
+      "Retention",
+      "4 days; 1 minute to 14 days",
+      "How long an unprocessed message survives"
+     ],
+     [
+      "Batch size",
+      "Up to 10 messages per call",
+      "Fewer API calls per message"
+     ]
+    ]
+   },
+   "points": [
+    "The consumer must **delete** a message after success. A crash before deletion means the message returns after the visibility timeout, which is why duplicates occur.",
+    "A consumer needing more time can extend a message's visibility with **ChangeMessageVisibility**.",
+    "**Scaling consumers**: Auto Scaling on a queue-depth based metric, for example messages per instance, scales workers with the backlog."
+   ],
+   "exam": "Duplicate processing with a slow consumer: visibility timeout is shorter than processing time. Cut empty-receive costs: long polling."
+  },
+  {
+   "heading": "Dead-letter queues and redrive",
+   "body": "If a consumer does not finish a message before the visibility timeout, the message returns to the queue. A **redrive policy** sets **maxReceiveCount**: once a message has been received that many times without deletion, SQS moves it to a **dead-letter queue (DLQ)** for inspection.",
+   "points": [
+    "The DLQ of a **FIFO queue must be FIFO**; the DLQ of a **standard queue must be standard**.",
+    "Retention keeps counting from the original enqueue time, so set the DLQ retention **longer than the source queue** (up to 14 days) or the messages expire before anyone looks.",
+    "**Redrive to source** (or to any other queue) lets you move DLQ messages back in batches after fixing the bug, with no custom code.",
+    "Alarm on the DLQ depth so a poison message does not go unnoticed."
+   ],
+   "exam": "Poison messages block nothing in a standard queue but loop forever without a DLQ. 'Replay failed messages without code' is DLQ redrive.\n\nWithout a dead-letter queue or destination, EventBridge and SNS eventually drop the event. Silence is the default: \"events silently missing\" means a DLQ was never configured.",
+   "arch": {
+    "title": "SQS dead-letter and redrive",
+    "slide": 443,
+    "caption": "Messages exceeding their receive threshold move to a matching dead-letter queue.",
+    "w": 9,
+    "h": 5.8,
+    "nodes": [
+     {
+      "id": "p",
+      "icon": "Res_Generic-Application",
+      "label": "Producer",
+      "x": 1.0,
+      "y": 1.6
+     },
+     {
+      "id": "q",
+      "icon": "Amazon-Simple-Queue-Service",
+      "label": "Source queue",
+      "x": 4.05,
+      "y": 1.08
+     },
+     {
+      "id": "c",
+      "icon": "Res_Generic-Application",
+      "label": "Consumer",
+      "x": 7.1,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-Simple-Queue-Service",
+      "label": "Dead-letter queue",
+      "x": 4.05,
+      "y": 4.1
+     },
+     {
+      "id": "o",
+      "icon": "Res_User",
+      "label": "Operator",
+      "x": 7.1,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "p",
+      "to": "q",
+      "label": "SendMessage",
+      "n": "1",
+      "route": "vh"
+     },
+     {
+      "from": "q",
+      "to": "c",
+      "label": "ReceiveMessage",
+      "n": "2",
+      "route": "hv"
+     },
+     {
+      "from": "q",
+      "to": "d",
+      "label": "Exceed receive count",
+      "dash": true,
+      "route": "vhv"
+     },
+     {
+      "from": "o",
+      "to": "d",
+      "label": "Inspect failures"
+     },
+     {
+      "from": "d",
+      "to": "q",
+      "dash": true,
+      "label": "Redrive messages"
+     }
+    ],
+    "steps": [
+     {
+      "title": "SendMessage",
+      "text": "New work is delivered to the source queue.",
+      "nodes": [
+       "p",
+       "q"
+      ],
+      "edges": [
+       "p-q"
+      ]
+     },
+     {
+      "title": "ReceiveMessage",
+      "text": "A handler receives a message and deletes it after success.",
+      "nodes": [
+       "c",
+       "q"
+      ],
+      "edges": [
+       "q-c"
+      ]
+     },
+     {
+      "title": "Exceed receive count",
+      "text": "The redrive policy moves repeatedly failed messages to the configured DLQ.",
+      "nodes": [
+       "d",
+       "q"
+      ],
+      "edges": [
+       "q-d"
+      ]
+     },
+     {
+      "title": "Inspect failures",
+      "text": "Investigate and fix the cause before replaying.",
+      "nodes": [
+       "d",
+       "o"
+      ],
+      "edges": [
+       "o-d"
+      ]
+     },
+     {
+      "title": "Redrive messages",
+      "text": "Move messages back to the source queue after the consumer is ready.",
+      "nodes": [
+       "d",
+       "q"
+      ],
+      "edges": [
+       "d-q"
+      ]
+     }
+    ]
+   },
+   "table": {
+    "head": [
+     "Source",
+     "Failure handling"
+    ],
+    "rows": [
+     [
+      "SQS",
+      "Redrive policy: maxReceiveCount, then a dead-letter queue"
+     ],
+     [
+      "SNS subscription",
+      "Subscription-level dead-letter queue"
+     ],
+     [
+      "EventBridge target",
+      "Retry policy per target, then an SQS dead-letter queue"
+     ],
+     [
+      "Lambda async invoke",
+      "On-failure destination: SQS, SNS, EventBridge or Lambda"
+     ],
+     [
+      "Kinesis to Lambda",
+      "Bisect batch, max retries, on-failure destination"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "SQS with Lambda: event source mapping",
+   "points": [
+    "The Lambda **event source mapping** polls the queue with long polling and invokes the function with a **batch** of messages (up to 10,000 for a standard queue or a FIFO queue using provisioned mode, and up to 10 for a FIFO queue in default mode. The complete batch, including metadata, must fit within the 6 MB synchronous invocation quota).",
+    "Set the queue **visibility timeout to at least six times the function timeout** (plus the batching window), so a message is not handed to another invoker while one is still running.",
+    "**DLQ**: configure it **on the SQS queue**. The DLQ setting on a Lambda function applies to asynchronous invocations only, not to queue polling.",
+    "**Partial batch response** lets the function report which messages failed, so only those return to the queue.",
+    "To limit load on a downstream database, use the mapping's **maximum concurrency**. Low reserved concurrency instead can cause throttled messages to hit the DLQ.",
+    "In a FIFO queue, Lambda processes one batch per message group at a time; a failing message blocks later messages in the same group."
+   ],
+   "exam": "Lambda timeout 60 s with a queue timeout of 30 s means duplicates. Use six times the function timeout.",
+   "arch": {
+    "title": "Lambda polls SQS",
+    "slide": 446,
+    "caption": "An event source mapping polls and batches messages before invoking Lambda.",
+    "w": 11.15,
+    "h": 5.8,
+    "nodes": [
+     {
+      "id": "q",
+      "icon": "Amazon-Simple-Queue-Service",
+      "label": "SQS queue",
+      "x": 1.0,
+      "y": 2.52
+     },
+     {
+      "id": "e",
+      "icon": "Res_Amazon-VPC_Endpoints",
+      "label": "Event source mapping",
+      "x": 3.75,
+      "y": 3.04
+     },
+     {
+      "id": "l",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Lambda function",
+      "x": 7.35,
+      "y": 2.52
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-Simple-Queue-Service",
+      "label": "Dead-letter queue",
+      "x": 9.25,
+      "y": 1.95
+     }
+    ],
+    "edges": [
+     {
+      "from": "q",
+      "to": "e",
+      "label": "Long poll",
+      "n": "1",
+      "route": "hv"
+     },
+     {
+      "from": "e",
+      "to": "l",
+      "label": "Invoke batch",
+      "n": "2"
+     },
+     {
+      "from": "q",
+      "to": "d",
+      "dash": true,
+      "label": "Repeated failures"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Long poll",
+      "text": "Lambda's poller receives messages under the queue visibility timeout.",
+      "nodes": [
+       "e",
+       "q"
+      ],
+      "edges": [
+       "q-e"
+      ]
+     },
+     {
+      "title": "Invoke batch",
+      "text": "The mapping adapts poller concurrency and invokes the handler with the batch.",
+      "nodes": [
+       "e",
+       "l"
+      ],
+      "edges": [
+       "e-l"
+      ]
+     },
+     {
+      "title": "Repeated failures",
+      "text": "Configure an SQS redrive policy for messages exceeding the receive threshold.",
+      "nodes": [
+       "d",
+       "q"
+      ],
+      "edges": [
+       "q-d"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Idempotency, big messages and queue patterns",
+   "points": [
+    "A message can be processed twice (timeouts, failures, standard queue duplicates), so make the consumer **idempotent**: an upsert into DynamoDB leaves the same result when repeated, a plain insert creates a duplicate.",
+    "**Large payloads**: SQS accepts up to 1 MiB. Above that, the **SQS Extended Client Library** stores the body in S3 and sends a pointer (up to 2 GB).",
+    "**Request and response queues**: a client posts to a request queue; workers process and answer through a response queue. This gives decoupling, fault tolerance and load balancing across workers.",
+    "**Buffer** a spiky producer in front of a slow database or a rate-limited service.",
+    "**Backlog scaling**: scale an Auto Scaling group on messages per instance.",
+    "Messages stay in the queue if consumers are down, which is the main fault-tolerance benefit.",
+    "Use a request queue between client and worker and a response queue back to the client. Give each request a correlation ID so the client can match a response. Workers can scale independently based on request backlog.",
+    "Take the key from the **event**, not the message: order ID, payment ID, event ID.",
+    "Conditional write first: a DynamoDB put with `attribute_not_exists` on the key. If the write fails, skip the side effect.",
+    "Expire keys with TTL once replays can no longer arrive.",
+    "Powertools for AWS Lambda ships an idempotency utility built on this pattern.",
+    "Do NOT use the SQS message ID as the key: a producer retry creates a new one."
+   ],
+   "exam": "'At least once' always pairs with 'idempotent consumer'. 'Payload bigger than the limit' means S3 pointer, via the Extended Client Library.\n\nBroker deduplication stops duplicate sends. Only an idempotent consumer stops duplicate effects.\n\nThe idempotency key must identify the business action. A broker-generated ID changes on every resend.",
+   "arch": [
+    {
+     "title": "Idempotent SQS writes",
+     "slide": 445,
+     "caption": "A stable item key lets the consumer avoid duplicate effects after retry.",
+     "w": 9,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "q",
+       "icon": "Amazon-Simple-Queue-Service",
+       "label": "SQS queue",
+       "x": 1.0,
+       "y": 3.37
+      },
+      {
+       "id": "c",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Consumer",
+       "x": 4.05,
+       "y": 2.0
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-DynamoDB",
+       "label": "DynamoDB",
+       "x": 7.1,
+       "y": 2.52
+      }
+     ],
+     "edges": [
+      {
+       "from": "q",
+       "to": "c",
+       "label": "Long poll",
+       "n": "1"
+      },
+      {
+       "from": "c",
+       "to": "d",
+       "label": "Idempotent write",
+       "n": "2",
+       "route": "hv"
+      },
+      {
+       "from": "c",
+       "to": "q",
+       "label": "Delete on success",
+       "route": "hv"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Long poll",
+       "text": "The client polls for work and receives batches.",
+       "nodes": [
+        "c",
+        "q"
+       ],
+       "edges": [
+        "q-c"
+       ]
+      },
+      {
+       "title": "Idempotent write",
+       "text": "Use a stable event key and appropriate update or conditional write semantics.",
+       "nodes": [
+        "c",
+        "d"
+       ],
+       "edges": [
+        "c-d"
+       ]
+      },
+      {
+       "title": "Delete on success",
+       "text": "A successful message is deleted to prevent further delivery.",
+       "nodes": [
+        "c",
+        "q"
+       ],
+       "edges": [
+        "c-q"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Asynchronous request and response queues",
+     "slide": 447,
+     "caption": "A request queue and a separate response queue decouple the client and worker.",
+     "w": 10.8,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Client",
+       "label": "Client",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "r",
+       "icon": "Amazon-Simple-Queue-Service",
+       "label": "Request queue",
+       "x": 4.05,
+       "y": 1.08
+      },
+      {
+       "id": "w",
+       "icon": "Res_Generic-Application",
+       "label": "Worker",
+       "x": 7.1,
+       "y": 1.6
+      },
+      {
+       "id": "s",
+       "icon": "Amazon-Simple-Queue-Service",
+       "label": "Response queue",
+       "x": 4.05,
+       "y": 4.1
+      },
+      {
+       "id": "ref1",
+       "icon": "Res_Server",
+       "label": "Server",
+       "x": 0.9,
+       "y": 3.65
+      },
+      {
+       "id": "ref2",
+       "icon": "Res_Server",
+       "label": "Server",
+       "x": 9.35,
+       "y": 1.7
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "r",
+       "label": "Submit work",
+       "n": "1",
+       "route": "vh"
+      },
+      {
+       "from": "r",
+       "to": "w",
+       "label": "Process request",
+       "n": "2",
+       "route": "hv"
+      },
+      {
+       "from": "w",
+       "to": "s",
+       "label": "Publish response",
+       "n": "3",
+       "route": "vh"
+      },
+      {
+       "from": "s",
+       "to": "u",
+       "label": "Read response",
+       "n": "4"
+      },
+      {
+       "from": "ref2",
+       "to": "s",
+       "label": "Queue message"
+      },
+      {
+       "from": "s",
+       "to": "ref1",
+       "label": "Forward request"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Submit work",
+       "text": "The request includes a correlation ID.",
+       "nodes": [
+        "r",
+        "u",
+        "ref1",
+        "ref2"
+       ],
+       "edges": [
+        "u-r"
+       ]
+      },
+      {
+       "title": "Process request",
+       "text": "The worker can scale independently of the client.",
+       "nodes": [
+        "r",
+        "w"
+       ],
+       "edges": [
+        "r-w"
+       ]
+      },
+      {
+       "title": "Publish response",
+       "text": "The worker includes the correlation ID in its result.",
+       "nodes": [
+        "s",
+        "w"
+       ],
+       "edges": [
+        "w-s"
+       ]
+      },
+      {
+       "title": "Read response",
+       "text": "The client retrieves the result after processing completes.",
+       "nodes": [
+        "s",
+        "u"
+       ],
+       "edges": [
+        "s-u"
+       ]
+      },
+      {
+       "title": "Related resources",
+       "text": "The queue message path connects Server and Response queue. The forward request path connects Response queue and Server.",
+       "nodes": [
+        "ref1",
+        "ref2",
+        "s"
+       ],
+       "edges": [
+        "ref2-s",
+        "s-ref1"
+       ]
+      }
+     ]
+    }
+   ],
+   "body": "The two layers of deduplication protect different things. Broker deduplication stops duplicate **sends**. Only an idempotent consumer stops duplicate **effects**.",
+   "table": {
+    "head": [
+     "",
+     "At the broker (FIFO deduplication)",
+     "In the consumer (idempotent processing)"
+    ],
+    "rows": [
+     [
+      "How",
+      "Deduplication ID or content hash",
+      "Key taken from the business event; conditional write before the side effect"
+     ],
+     [
+      "Scope",
+      "Five-minute window only",
+      "Survives retries, replays and redrives"
+     ],
+     [
+      "Catches",
+      "Producer retries",
+      "Redelivery after a consumer failure too"
+     ],
+     [
+      "Limit",
+      "Does not stop redelivery after a consumer fails",
+      "Must be coded in the consumer, but works on any broker"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Cross-account and cross-Region event routing",
+   "steps": [
+    {
+     "title": "Produce",
+     "text": "The workload account puts events on its own custom bus.",
+     "icon": "Amazon-EventBridge",
+     "zone": "Workload account"
+    },
+    {
+     "title": "Forward",
+     "text": "A rule sends events matching the pattern to the central bus.",
+     "icon": "Amazon-EventBridge",
+     "zone": "Workload account"
+    },
+    {
+     "title": "Govern",
+     "text": "The central bus policy admits the organisation only (aws:PrincipalOrgID). Archive and replay live here.",
+     "icon": "AWS-Organizations",
+     "zone": "Central account"
+    },
+    {
+     "title": "Route",
+     "text": "Central rules deliver events to targets in other accounts (direct target or their bus).",
+     "icon": "Amazon-Simple-Queue-Service",
+     "zone": "Central account"
+    },
+    {
+     "title": "Replicate",
+     "text": "Rules forward to a bus in another Region. Cross-Region always goes through an event bus.",
+     "icon": "Amazon-EventBridge",
+     "zone": "Other Region"
+    }
+   ]
+  },
+  {
+   "heading": "Worked scenario · Event-Driven Architecture and Delivery Guarantees",
+   "body": "A logistics company has a Lambda function that reads from an SQS standard queue and charges customers' cards through a third-party API. Each run takes under 2 seconds and the visibility timeout is 5 minutes. A few customers each week are charged twice for the same booking. The engineers propose raising the visibility timeout or switching to SQS FIFO.",
+   "points": [
+    "**Answer:** Record the booking ID in DynamoDB with a conditional write (attribute_not_exists) before charging, and skip the charge if the write fails.",
+    "**Why:** Duplicate side effects are a consumer problem. A longer visibility timeout is pointless because the function finishes well inside it. FIFO deduplication only stops duplicate sends within 5 minutes; if the consumer crashes after charging but before deleting the message, it is still redelivered. Switching to SNS invoking Lambda is still at-least-once and loses the queue's buffering and retry control."
+   ]
+  },
+  {
+   "heading": "Amazon MQ",
+   "body": "SQS and SNS are cloud-native services with AWS APIs. Many on-premises applications instead use **open protocols** such as JMS, AMQP, MQTT, STOMP, OpenWire and WebSocket. **Amazon MQ** is a managed message broker for **Apache ActiveMQ** and **RabbitMQ**, so those applications can move without being rewritten to SQS and SNS.",
+   "table": {
+    "head": [
+     "",
+     "SQS and SNS",
+     "Amazon MQ"
+    ],
+    "rows": [
+     [
+      "Protocol",
+      "Proprietary AWS APIs",
+      "Open: AMQP, MQTT, STOMP, OpenWire, JMS, WSS"
+     ],
+     [
+      "Scaling",
+      "Serverless, almost unlimited",
+      "Broker instances; scales less"
+     ],
+     [
+      "Features",
+      "Queue (SQS) or topic (SNS)",
+      "Both queues and topics in one broker"
+     ],
+     [
+      "High availability",
+      "Built in, multi-AZ",
+      "Multi-AZ with failover: active/standby pair for ActiveMQ, clustered nodes across AZs for RabbitMQ"
+     ],
+     [
+      "Choose when",
+      "New cloud-native design",
+      "Re-platforming existing brokers (IBM MQ, TIBCO EMS, RabbitMQ, ActiveMQ)"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "A broker-based app moves to Amazon MQ without code changes.",
+    "nodes": [
+     {
+      "label": "On-premises app",
+      "sub": "JMS, AMQP, MQTT client",
+      "edge": "same protocol"
+     },
+     {
+      "icon": "Amazon-MQ",
+      "label": "Amazon MQ broker",
+      "sub": "active in AZ-A",
+      "edge": "failover"
+     },
+     {
+      "icon": "Amazon-MQ",
+      "label": "Standby broker",
+      "sub": "AZ-B, shared storage"
+     }
+    ]
+   },
+   "exam": "'Existing application uses JMS, AMQP or MQTT and must move with minimal change' is Amazon MQ. A new design is SQS or SNS. See Lesson 14.2.",
+   "points": [
+    "Migration sources include IBM MQ, TIBCO EMS, RabbitMQ and Apache ActiveMQ. Choose a compatible Amazon MQ engine and test the application's protocols, broker features and delivery semantics during the migration."
+   ],
+   "arch": {
+    "title": "Replatform a messaging broker",
+    "slide": 449,
+    "caption": "Amazon MQ provides managed ActiveMQ or RabbitMQ brokers while clients retain compatible messaging protocols.",
+    "w": 13.91,
+    "h": 6.35,
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_Generic-Application",
+      "label": "Message producer",
+      "x": 1.16,
+      "y": 0.64
+     },
+     {
+      "id": "o",
+      "icon": "Amazon-MQ",
+      "label": "Legacy broker",
+      "x": 5.73,
+      "y": 4.44
+     },
+     {
+      "id": "m",
+      "icon": "Amazon-MQ",
+      "label": "Managed broker",
+      "x": 7.98,
+      "y": 1.67
+     },
+     {
+      "id": "b",
+      "icon": "Res_Generic-Application",
+      "label": "Message consumer",
+      "x": 12.54,
+      "y": 2.39
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "o",
+      "label": "Publish before migration"
+     },
+     {
+      "from": "o",
+      "to": "m",
+      "dash": true,
+      "label": "Migrate configuration"
+     },
+     {
+      "from": "m",
+      "to": "b",
+      "label": "Consume after cutover"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Publish before migration",
+      "text": "Inventory application protocols and broker dependencies.",
+      "nodes": [
+       "a",
+       "o"
+      ],
+      "edges": [
+       "a-o"
+      ]
+     },
+     {
+      "title": "Migrate configuration",
+      "text": "Create the compatible managed broker and migrate supported configuration and workloads.",
+      "nodes": [
+       "m",
+       "o"
+      ],
+      "edges": [
+       "o-m"
+      ]
+     },
+     {
+      "title": "Consume after cutover",
+      "text": "Repoint clients and verify delivery semantics before removing the legacy broker.",
+      "nodes": [
+       "b",
+       "m"
+      ],
+      "edges": [
+       "m-b"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "SNS: topics, publishing and security",
+   "body": "**Amazon SNS** is publish/subscribe. A producer sends one message to a **topic**; every subscriber receives its own copy. This replaces a producer that has to call each receiver directly.",
+   "points": [
+    "**Limits**: up to 12,500,000 subscriptions per topic and 100,000 topics per account.",
+    "**Subscribers**: SQS, Lambda, Amazon Data Firehose, HTTP/HTTPS endpoints, email, SMS and mobile push notifications.",
+    "**Publish**: topic publish with the SDK (create topic, subscribe, publish), or direct publish to a mobile platform endpoint (Apple APNs, Firebase Cloud Messaging, Amazon Device Messaging) after creating a platform application and endpoint.",
+    "**AWS services that publish to SNS**: CloudWatch alarms, S3 events, Auto Scaling notifications, CloudFormation state changes, AWS Budgets, DMS, RDS events, Lambda.",
+    "**Security**: HTTPS in transit, KMS at rest, client-side encryption if wanted. IAM policies for API access, and **topic access policies** (like S3 bucket policies) for cross-account access and to let services such as S3 publish.",
+    "If a topic is encrypted with a customer managed key, the publishing service needs permission on that key."
+   ],
+   "exam": "One event, many independent receivers: SNS. A topic policy is how S3 or another account gets permission to publish.",
+   "arch": {
+    "title": "AWS event publishers to SNS",
+    "slide": 452,
+    "caption": "Several AWS services can publish directly to an SNS topic.",
+    "w": 11.15,
+    "h": 7.94,
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_Amazon-CloudWatch_Alarm",
+      "label": "CloudWatch alarm",
+      "x": 1.55,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "S3 bucket",
+      "x": 3.75,
+      "y": 1.08
+     },
+     {
+      "id": "c",
+      "icon": "Amazon-EC2-Auto-Scaling",
+      "label": "Auto Scaling group",
+      "x": 5.95,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "AWS-CloudFormation",
+      "label": "CloudFormation",
+      "x": 9.25,
+      "y": 0.75
+     },
+     {
+      "id": "h",
+      "icon": "AWS-Budgets",
+      "label": "AWS Budgets",
+      "x": 1.0,
+      "y": 4.77
+     },
+     {
+      "id": "j",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Lambda function",
+      "x": 3.75,
+      "y": 3.92
+     },
+     {
+      "id": "k",
+      "icon": "Amazon-RDS",
+      "label": "Amazon RDS",
+      "x": 7.06,
+      "y": 4.48
+     },
+     {
+      "id": "m",
+      "icon": "AWS-Database-Migration-Service",
+      "label": "AWS DMS",
+      "x": 9.25,
+      "y": 3.92
+     },
+     {
+      "id": "s",
+      "icon": "Amazon-Simple-Notification-Service",
+      "label": "SNS topic",
+      "x": 5.65,
+      "y": 6.24
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "s",
+      "label": "Alarm notification",
+      "dash": true,
+      "route": "vh"
+     },
+     {
+      "from": "b",
+      "to": "s",
+      "dash": true,
+      "label": "Object event",
+      "route": "hv"
+     },
+     {
+      "from": "c",
+      "to": "s",
+      "dash": true,
+      "label": "Scaling notification"
+     },
+     {
+      "from": "d",
+      "to": "s",
+      "dash": true,
+      "label": "Stack event",
+      "route": "vhv"
+     },
+     {
+      "from": "h",
+      "to": "s",
+      "label": "Budget alert",
+      "dash": true
+     },
+     {
+      "from": "j",
+      "to": "s",
+      "label": "Publish API"
+     },
+     {
+      "from": "k",
+      "to": "s",
+      "label": "Database event",
+      "dash": true,
+      "route": "vh"
+     },
+     {
+      "from": "m",
+      "to": "s",
+      "dash": true,
+      "label": "publish",
+      "route": "vh"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Alarm notification",
+      "text": "Alarm actions publish state changes.",
+      "nodes": [
+       "a",
+       "s"
+      ],
+      "edges": [
+       "a-s"
+      ]
+     },
+     {
+      "title": "Object event",
+      "text": "S3 event notifications can target a topic.",
+      "nodes": [
+       "b",
+       "s"
+      ],
+      "edges": [
+       "b-s"
+      ]
+     },
+     {
+      "title": "Scaling notification",
+      "text": "Auto Scaling can publish supported scaling notifications.",
+      "nodes": [
+       "c",
+       "s"
+      ],
+      "edges": [
+       "c-s"
+      ]
+     },
+     {
+      "title": "Stack event",
+      "text": "CloudFormation can publish stack events.",
+      "nodes": [
+       "d",
+       "s"
+      ],
+      "edges": [
+       "d-s"
+      ]
+     },
+     {
+      "title": "Budget alert",
+      "text": "A configured budget can send a threshold notification.",
+      "nodes": [
+       "h",
+       "s"
+      ],
+      "edges": [
+       "h-s"
+      ]
+     },
+     {
+      "title": "Publish API",
+      "text": "The function can publish with IAM permission.",
+      "nodes": [
+       "j",
+       "s"
+      ],
+      "edges": [
+       "j-s"
+      ]
+     },
+     {
+      "title": "Database event",
+      "text": "RDS can deliver configured event subscriptions. DMS can publish task status notifications through an event subscription.",
+      "nodes": [
+       "k",
+       "m",
+       "s"
+      ],
+      "edges": [
+       "k-s",
+       "m-s"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Fan-out patterns",
+   "points": [
+    "**SNS + SQS fan-out**: publish once to a topic with several SQS queue subscribers. Each service gets its own queue, which adds **persistence, delayed processing and retries**, and new consumers can be added later without touching the producer.",
+    "The queue's access policy must allow the SNS topic to send messages. Delivery also works to queues in **other Regions**.",
+    "**S3 events to many queues**: S3 rejects ambiguous overlapping prefix and suffix filters for the same event types, so send the event to one SNS topic and fan out from there (or use EventBridge).",
+    "**SNS to S3 through Firehose**: subscribe an Amazon Data Firehose delivery stream (formerly Kinesis Data Firehose) to the topic and let it land the data in S3 or any supported destination.",
+    "**Raw message delivery** can strip the SNS envelope for SQS and HTTP subscribers."
+   ],
+   "exam": "Same S3 event for several consumers, durable and decoupled: SNS topic with SQS queue subscribers.",
+   "arch": [
+    {
+     "title": "Fan out a message to queues",
+     "slide": 455,
+     "caption": "SNS delivers an independent copy to each subscribing SQS queue.",
+     "w": 11.15,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "p",
+       "icon": "Res_Generic-Application",
+       "label": "Publisher",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "t",
+       "icon": "Amazon-Simple-Notification-Service",
+       "label": "SNS topic",
+       "x": 3.75,
+       "y": 1.6
+      },
+      {
+       "id": "q",
+       "icon": "Amazon-Simple-Queue-Service",
+       "label": "Queue A",
+       "x": 6.5,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Res_Generic-Application",
+       "label": "Consumer A",
+       "x": 9.25,
+       "y": 1.6
+      },
+      {
+       "id": "r",
+       "icon": "Amazon-Simple-Queue-Service",
+       "label": "Queue B",
+       "x": 6.5,
+       "y": 4.1
+      },
+      {
+       "id": "b",
+       "icon": "Res_Generic-Application",
+       "label": "Consumer B",
+       "x": 9.25,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "p",
+       "to": "t",
+       "label": "Publish once"
+      },
+      {
+       "from": "t",
+       "to": "q",
+       "label": "Fan out",
+       "dash": true
+      },
+      {
+       "from": "t",
+       "to": "r",
+       "label": "Fan out",
+       "dash": true
+      },
+      {
+       "from": "q",
+       "to": "a",
+       "label": "Poll queue"
+      },
+      {
+       "from": "r",
+       "to": "b",
+       "label": "Poll queue"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Publish once",
+       "text": "The producer sends one message to the SNS topic.",
+       "nodes": [
+        "p",
+        "t"
+       ],
+       "edges": [
+        "p-t"
+       ]
+      },
+      {
+       "title": "Fan out",
+       "text": "The topic is allowed to deliver to Queue A.",
+       "nodes": [
+        "q",
+        "t"
+       ],
+       "edges": [
+        "t-q"
+       ]
+      },
+      {
+       "title": "Fan out",
+       "text": "Queue B receives a separate copy under its own queue policy.",
+       "nodes": [
+        "r",
+        "t"
+       ],
+       "edges": [
+        "t-r"
+       ]
+      },
+      {
+       "title": "Poll queue",
+       "text": "Consumer A processes on its own schedule.",
+       "nodes": [
+        "a",
+        "q"
+       ],
+       "edges": [
+        "q-a"
+       ]
+      },
+      {
+       "title": "Poll queue",
+       "text": "Consumer B can lag, retry and scale independently.",
+       "nodes": [
+        "b",
+        "r"
+       ],
+       "edges": [
+        "r-b"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "S3 events to several consumers",
+     "slide": 456,
+     "caption": "S3 sends one notification to SNS for downstream fan-out.",
+     "w": 11.15,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "S3 bucket",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "t",
+       "icon": "Amazon-Simple-Notification-Service",
+       "label": "SNS topic",
+       "x": 3.75,
+       "y": 1.6
+      },
+      {
+       "id": "a",
+       "icon": "Amazon-Simple-Queue-Service",
+       "label": "Queue A",
+       "x": 6.5,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-Simple-Queue-Service",
+       "label": "Queue B",
+       "x": 6.5,
+       "y": 4.1
+      },
+      {
+       "id": "f",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Lambda function",
+       "x": 9.25,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "b",
+       "to": "t",
+       "dash": true,
+       "label": "Object event"
+      },
+      {
+       "from": "t",
+       "to": "a",
+       "label": "Send copy",
+       "dash": true
+      },
+      {
+       "from": "t",
+       "to": "c",
+       "label": "Send copy",
+       "dash": true,
+       "route": "vh"
+      },
+      {
+       "from": "t",
+       "to": "f",
+       "dash": true,
+       "label": "Invoke function"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Object event",
+       "text": "Configure a single matching S3 notification destination.",
+       "nodes": [
+        "b",
+        "t"
+       ],
+       "edges": [
+        "b-t"
+       ]
+      },
+      {
+       "title": "Send copy",
+       "text": "One subscription carries the event to the first SQS queue.",
+       "nodes": [
+        "a",
+        "t"
+       ],
+       "edges": [
+        "t-a"
+       ]
+      },
+      {
+       "title": "Send copy",
+       "text": "A separate queue receives its own copy.",
+       "nodes": [
+        "c",
+        "t"
+       ],
+       "edges": [
+        "t-c"
+       ]
+      },
+      {
+       "title": "Invoke function",
+       "text": "A Lambda subscription can process the same event independently.",
+       "nodes": [
+        "f",
+        "t"
+       ],
+       "edges": [
+        "t-f"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Archive SNS events to S3",
+     "slide": 457,
+     "caption": "A Firehose subscription delivers SNS event data to a storage bucket.",
+     "w": 11.15,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "u",
+       "icon": "Res_Generic-Application",
+       "label": "Publisher",
+       "x": 1.0,
+       "y": 2.52
+      },
+      {
+       "id": "s",
+       "icon": "Amazon-Simple-Notification-Service",
+       "label": "SNS topic",
+       "x": 3.19,
+       "y": 1.96
+      },
+      {
+       "id": "f",
+       "icon": "Amazon-Data-Firehose",
+       "label": "Amazon Data Firehose",
+       "x": 6.5,
+       "y": 2.52
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "S3 bucket",
+       "x": 9.25,
+       "y": 2.52
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "s",
+       "label": "Publish event",
+       "route": "vh"
+      },
+      {
+       "from": "s",
+       "to": "f",
+       "dash": true,
+       "label": "Subscribe Firehose",
+       "route": "hv"
+      },
+      {
+       "from": "f",
+       "to": "b",
+       "dash": true,
+       "label": "Store records"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Publish event",
+       "text": "The application sends a message to SNS.",
+       "nodes": [
+        "s",
+        "u"
+       ],
+       "edges": [
+        "u-s"
+       ]
+      },
+      {
+       "title": "Subscribe Firehose",
+       "text": "A Firehose subscription receives the event using the configured delivery role.",
+       "nodes": [
+        "f",
+        "s"
+       ],
+       "edges": [
+        "s-f"
+       ]
+      },
+      {
+       "title": "Store records",
+       "text": "The delivery stream buffers records and writes them to S3.",
+       "nodes": [
+        "b",
+        "f"
+       ],
+       "edges": [
+        "f-b"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "Message filtering and FIFO topics",
+   "table": {
+    "head": [
+     "Feature",
+     "How it works",
+     "Remember"
+    ],
+    "rows": [
+     [
+      "Filter policy",
+      "A JSON policy per subscription; messages that do not match are not delivered to it",
+      "No filter policy means the subscription receives every message"
+     ],
+     [
+      "Filter scope",
+      "Match on message attributes (default) or on the message body",
+      "Operators include exact, prefix, anything-but, numeric ranges and exists"
+     ],
+     [
+      "FIFO topic",
+      "Ordering by message group ID; deduplication ID or content-based deduplication",
+      "Subscribers are SQS FIFO queues; throughput matches SQS FIFO"
+     ],
+     [
+      "SNS FIFO + SQS FIFO",
+      "Fan-out with ordering and dedup",
+      "Choose it when many consumers need both order and no duplicates"
+     ]
+    ]
+   },
+   "points": [
+    "Example: an orders topic with filter policies sending Placed orders to one queue, Declined to another, Cancelled to an email subscription, and everything to an audit queue.",
+    "Filtering at the topic saves consumers from reading and discarding messages they do not need."
+   ],
+   "exam": "'Each queue should only get certain order states' is a filter policy. 'Fan-out plus ordering plus dedup' is SNS FIFO plus SQS FIFO.",
+   "arch": [
+    {
+     "title": "SNS FIFO to SQS FIFO",
+     "slide": 459,
+     "caption": "FIFO subscriptions keep ordered message groups and provide independent queues.",
+     "w": 9,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_Generic-Application",
+       "label": "Publisher",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "s",
+       "icon": "Amazon-Simple-Notification-Service",
+       "label": "SNS FIFO topic",
+       "x": 4.05,
+       "y": 1.6
+      },
+      {
+       "id": "q",
+       "icon": "Amazon-Simple-Queue-Service",
+       "label": "FIFO queue A",
+       "x": 7.1,
+       "y": 1.6
+      },
+      {
+       "id": "r",
+       "icon": "Amazon-Simple-Queue-Service",
+       "label": "FIFO queue B",
+       "x": 7.1,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "s",
+       "label": "Publish groups"
+      },
+      {
+       "from": "s",
+       "to": "q",
+       "dash": true,
+       "label": "Ordered copy"
+      },
+      {
+       "from": "s",
+       "to": "r",
+       "label": "Ordered copy",
+       "dash": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Publish groups",
+       "text": "Set a message group ID and configure deduplication for the topic.",
+       "nodes": [
+        "a",
+        "s"
+       ],
+       "edges": [
+        "a-s"
+       ]
+      },
+      {
+       "title": "Ordered copy",
+       "text": "The subscription delivers matching FIFO messages to the first queue.",
+       "nodes": [
+        "q",
+        "s"
+       ],
+       "edges": [
+        "s-q"
+       ]
+      },
+      {
+       "title": "Ordered copy",
+       "text": "The second queue independently processes the same ordered group.",
+       "nodes": [
+        "r",
+        "s"
+       ],
+       "edges": [
+        "s-r"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "SNS subscription filters",
+     "slide": 460,
+     "caption": "A topic routes messages only to subscriptions whose filters match.",
+     "w": 9.93,
+     "h": 7.94,
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_Generic-Application",
+       "label": "Publisher",
+       "x": 1.0,
+       "y": 1.6
+      },
+      {
+       "id": "n",
+       "icon": "Amazon-Simple-Notification-Service",
+       "label": "SNS topic",
+       "x": 4.51,
+       "y": 1.6
+      },
+      {
+       "id": "b",
+       "icon": "Amazon-Simple-Queue-Service",
+       "label": "Placed orders",
+       "x": 8.03,
+       "y": 1.6
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-Simple-Queue-Service",
+       "label": "Canceled orders",
+       "x": 8.03,
+       "y": 3.92
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-Simple-Queue-Service",
+       "label": "All orders",
+       "x": 8.03,
+       "y": 6.24
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "n",
+       "label": "Publish order event"
+      },
+      {
+       "from": "n",
+       "to": "b",
+       "label": "Match placed",
+       "dash": true
+      },
+      {
+       "from": "n",
+       "to": "c",
+       "label": "Match canceled",
+       "dash": true
+      },
+      {
+       "from": "n",
+       "to": "d",
+       "label": "Unfiltered delivery",
+       "dash": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Publish order event",
+       "text": "The message contains attributes or a body used by configured filters.",
+       "nodes": [
+        "a",
+        "n"
+       ],
+       "edges": [
+        "a-n"
+       ]
+      },
+      {
+       "title": "Match placed",
+       "text": "The subscription receives only matching placed events.",
+       "nodes": [
+        "b",
+        "n"
+       ],
+       "edges": [
+        "n-b"
+       ]
+      },
+      {
+       "title": "Match canceled",
+       "text": "A second subscription matches canceled events.",
+       "nodes": [
+        "c",
+        "n"
+       ],
+       "edges": [
+        "n-c"
+       ]
+      },
+      {
+       "title": "Unfiltered delivery",
+       "text": "A subscription with no filter receives every topic message.",
+       "nodes": [
+        "d",
+        "n"
+       ],
+       "edges": [
+        "n-d"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "SNS delivery retries, custom policies and DLQs",
+   "body": "When delivery fails with a server-side error, SNS applies a **delivery policy** with several phases: immediate retries, a pre-backoff phase, a backoff phase with growing delays, and a post-backoff phase.",
+   "table": {
+    "head": [
+     "",
+     "AWS managed endpoints (Lambda, SQS, Firehose)",
+     "Customer managed endpoints (HTTP/S, email, SMS)"
+    ],
+    "rows": [
+     [
+      "Immediate retries",
+      "3, no delay",
+      "0"
+     ],
+     [
+      "Pre-backoff",
+      "2 tries, 1 second apart",
+      "2 tries, 10 seconds apart"
+     ],
+     [
+      "Backoff",
+      "10 tries, exponential from 1 to 20 seconds",
+      "10 tries, exponential from 10 to 600 seconds"
+     ],
+     [
+      "Post-backoff",
+      "100,000 tries, 20 seconds apart",
+      "38 tries, 600 seconds apart"
+     ],
+     [
+      "Total",
+      "About 100,015 attempts over 23 days",
+      "About 50 attempts over 6 hours"
+     ]
+    ]
+   },
+   "points": [
+    "**Custom delivery policies** are supported **only for HTTP/S** endpoints (retry counts, delays, backoff function, throttling).",
+    "After the policy is exhausted, an undelivered message is **discarded** unless a **DLQ** is attached.",
+    "A DLQ is an **SQS queue** (an SQS FIFO queue for a FIFO topic) and is attached to the **subscription**, not to the topic."
+   ],
+   "exam": "Messages vanishing after SNS retries mean no DLQ. The DLQ belongs to the subscription. Custom retry tuning is HTTP/S only.",
+   "arch": {
+    "title": "SNS subscription failure queues",
+    "slide": 463,
+    "caption": "Each subscription may have a separate DLQ for failed deliveries.",
+    "w": 13.91,
+    "h": 6.35,
+    "nodes": [
+     {
+      "id": "p",
+      "icon": "Res_Generic-Application",
+      "label": "Publisher",
+      "x": 1.16,
+      "y": 3.06
+     },
+     {
+      "id": "t",
+      "icon": "Amazon-Simple-Notification-Service",
+      "label": "SNS topic",
+      "x": 4.24,
+      "y": 0.64
+     },
+     {
+      "id": "s",
+      "icon": "Res_Generic-Application",
+      "label": "Subscriber A",
+      "x": 8.75,
+      "y": 1.06
+     },
+     {
+      "id": "q",
+      "icon": "Amazon-Simple-Queue-Service",
+      "label": "Subscription DLQ A",
+      "x": 12.54,
+      "y": 1.72
+     },
+     {
+      "id": "v",
+      "icon": "Res_Generic-Application",
+      "label": "Subscriber B",
+      "x": 8.03,
+      "y": 4.92
+     },
+     {
+      "id": "r",
+      "icon": "Amazon-Simple-Queue-Service",
+      "label": "Subscription DLQ B",
+      "x": 12.54,
+      "y": 4.92
+     }
+    ],
+    "edges": [
+     {
+      "from": "p",
+      "to": "t",
+      "label": "Publish message",
+      "n": "1"
+     },
+     {
+      "from": "t",
+      "to": "s",
+      "label": "Deliver message",
+      "n": "2"
+     },
+     {
+      "from": "t",
+      "to": "v",
+      "label": "Deliver message"
+     },
+     {
+      "from": "s",
+      "to": "q",
+      "dash": true,
+      "label": "Failed delivery",
+      "route": "hv"
+     },
+     {
+      "from": "v",
+      "to": "r",
+      "dash": true,
+      "label": "Failed delivery"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Publish message",
+      "text": "The topic starts delivery separately for each subscription.",
+      "nodes": [
+       "p",
+       "t"
+      ],
+      "edges": [
+       "p-t"
+      ]
+     },
+     {
+      "title": "Deliver message",
+      "text": "SNS uses the endpoint's applicable retry policy.",
+      "nodes": [
+       "s",
+       "t"
+      ],
+      "edges": [
+       "t-s"
+      ]
+     },
+     {
+      "title": "Deliver message",
+      "text": "A failure on this subscription does not stop the other subscriber.",
+      "nodes": [
+       "t",
+       "v"
+      ],
+      "edges": [
+       "t-v"
+      ]
+     },
+     {
+      "title": "Failed delivery",
+      "text": "After retry exhaustion, SNS places the failed delivery into the configured SQS DLQ.",
+      "nodes": [
+       "q",
+       "s"
+      ],
+      "edges": [
+       "s-q"
+      ]
+     },
+     {
+      "title": "Failed delivery",
+      "text": "The second subscription can have its own failure queue.",
+      "nodes": [
+       "r",
+       "v"
+      ],
+      "edges": [
+       "v-r"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Reading the scenario",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Multi-step workflow, human approval, up to a year",
+      "Step Functions Standard with a task token"
+     ],
+     [
+      "High-volume short workflow, cost matters",
+      "Step Functions Express"
+     ],
+     [
+      "Buffer a spike for one consumer group",
+      "SQS standard queue"
+     ],
+     [
+      "Process in order, no duplicates",
+      "SQS FIFO (message group ID)"
+     ],
+     [
+      "Failed messages must be examined and replayed",
+      "DLQ and redrive to source"
+     ],
+     [
+      "One event, many independent consumers",
+      "SNS topic with SQS subscribers"
+     ],
+     [
+      "Each consumer wants only some events",
+      "SNS filter policies"
+     ],
+     [
+      "Existing JMS or AMQP application moves to AWS",
+      "Amazon MQ"
+     ],
+     [
+      "Charged twice, processed twice",
+      "Idempotent consumer, not a new broker"
+     ],
+     [
+      "In order for each customer",
+      "Message group ID or partition key"
+     ],
+     [
+      "Several teams, reprocess history",
+      "A stream, not a queue"
+     ],
+     [
+      "Events silently missing",
+      "A dead-letter queue that was never configured"
+     ],
+     [
+      "Receiving team manages nothing",
+      "Direct cross-account target"
+     ],
+     [
+      "Keep publishing if a Region fails",
+      "EventBridge global endpoint"
+     ],
+     [
+      "Logged out during scale-in or deploy",
+      "Session state on the instance"
+     ],
+     [
+      "Users write in either Region",
+      "DynamoDB global tables, not Global Datastore"
+     ],
+     [
+      "Waits days for a person or partner",
+      "Standard callback or a durable wait"
+     ],
+     [
+      "Thousands per second, idempotent steps",
+      "Express workflows on cost"
+     ],
+     [
+      "Team wants the workflow in its own code",
+      "Lambda durable functions"
+     ],
+     [
+      "Disconnects at 2 hours or 10 minutes",
+      "Fixed WebSocket limits; fix the client"
+     ]
+    ]
+   },
+   "exam": "Orchestrate: Step Functions. Buffer: SQS. Broadcast: SNS. Legacy protocol: Amazon MQ. Duplicates are always possible, so plan idempotency.\n\nEach phrase removes options before you read them. Find it in the scenario first.\n\nEach phrase is a constraint, and each constraint removes at least two options."
+  },
+  {
+   "heading": "Cross-account and cross-Region bus design",
+   "body": "The typical pattern: a workload account puts events on its own bus, a rule forwards matching events to a **central bus**, the central bus policy admits the organisation only, central rules deliver to targets in other accounts, and rules forward to a bus in another Region.",
+   "points": [
+    "The central bus is where policy, archive and replay live (skill 1.1.5: event buses and forwarding).",
+    "Forwarded events keep their original account and source fields.",
+    "Watch for loops when a forwarded event matches a rule that forwards it back.",
+    "`aws:PrincipalOrgID` in the bus policy admits the whole organisation in one statement.",
+    "Forwarded events keep their original account and source fields. Watch for loops.",
+    "Archive and replay on the central bus recovers events after a consumer bug.",
+    "Global endpoints fail ingestion over to a secondary Region."
+   ],
+   "exam": "Crossing a Region means a bus. Same Region, and the receiver wants nothing to manage, means a direct target.\n\nOne condition key, aws:PrincipalOrgID, replaces a bus policy that lists every account by number.",
+   "table": {
+    "head": [
+     "",
+     "Direct cross-account target",
+     "Forward to their event bus"
+    ],
+    "rows": [
+     [
+      "Form",
+      "Since January 2025",
+      "Bus to bus"
+     ],
+     [
+      "Supported targets",
+      "SQS, Lambda, SNS, Kinesis Data Streams, API Gateway",
+      "An event bus in the other account/Region"
+     ],
+     [
+      "Receiving side",
+      "Target owner adds a resource policy; no EventBridge resources in the receiving account",
+      "Receiving team owns its own rules; one delivery fans out to many targets"
+     ],
+     [
+      "Scope",
+      "Same Region only",
+      "Required for any cross-Region hop"
+     ],
+     [
+      "IAM",
+      "Resource policy on the target",
+      "Rule needs an IAM role to put events"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Forwarding rule or global endpoint?",
+   "table": {
+    "head": [
+     "",
+     "Cross-Region rule",
+     "Global endpoint"
+    ],
+    "rows": [
+     [
+      "Purpose",
+      "Copy events onward",
+      "Fail ingestion over"
+     ],
+     [
+      "Runs",
+      "Inside the source Region",
+      "Route 53 health check decides the active Region"
+     ],
+     [
+      "Producers",
+      "Keep publishing to one Region",
+      "Publish through the endpoint; moved to another Region on failure"
+     ],
+     [
+      "When a Region fails",
+      "Useless if that Region's EventBridge is impaired",
+      "Ingestion continues in the secondary Region"
+     ],
+     [
+      "Notes",
+      "Good for aggregation and analytics",
+      "Same-named custom bus in both Regions; replication needed for automatic failback; RTO and RPO of 360 seconds, 420 at most"
+     ]
+    ]
+   },
+   "exam": "If the requirement is that producers keep publishing when a Region fails, the rule is the wrong layer."
+  },
+  {
+   "heading": "Event delivery takeaways",
+   "points": [
+    "At least once everywhere. Duplicate effects are fixed in the consumer, with a business key.",
+    "Ordering is always scoped: message group ID or partition key, never global.",
+    "Stream for many readers and replay, queue for one worker pool.",
+    "Direct cross-account targets since January 2025. Cross-Region always needs a bus.",
+    "Global endpoints protect ingestion. Forwarding rules cannot."
+   ],
+   "exam": "Stale fact to watch: SQS messages now go up to 1 MiB, not the 256 KB older material teaches."
+  },
+  {
+   "heading": "Real-time push with API Gateway WebSocket APIs",
+   "body": "API Gateway holds the socket. Your backend only needs the connection ID and the `@connections` endpoint.",
+   "points": [
+    "**Connect**: the `$connect` route stores the connection ID in DynamoDB.",
+    "**Subscribe**: a message route records what the client follows.",
+    "**Event**: a backend change is published to EventBridge or SNS.",
+    "**Push**: Lambda posts to each connection via `@connections`.",
+    "**Disconnect**: the `$disconnect` route deletes the stale ID."
+   ]
+  },
+  {
+   "heading": "WebSocket limits that shape the design",
+   "table": {
+    "head": [
+     "Limit",
+     "Value",
+     "Adjustable?"
+    ],
+    "rows": [
+     [
+      "Connection duration",
+      "2 hours",
+      "No"
+     ],
+     [
+      "Idle timeout",
+      "10 minutes",
+      "No (send a heartbeat)"
+     ],
+     [
+      "Message payload",
+      "128 KB, sent in frames of 32 KB or less",
+      "No"
+     ],
+     [
+      "New connections",
+      "500 per second per account per Region",
+      "Yes"
+     ]
+    ]
+   },
+   "points": [
+    "Push, do not poll. Pushing a change beats thousands of clients asking every second."
+   ],
+   "exam": "A quota increase is never the answer to a 2-hour or 10-minute disconnect. Those limits are fixed: fix the client (heartbeat and auto-reconnect)."
+  },
+  {
+   "heading": "State and durable workflow takeaways",
+   "points": [
+    "Lost sessions on scale-in mean state on the instance. Move it out, do not protect the instance.",
+    "Writes in two Regions: DynamoDB global tables. Global Datastore secondaries are read-only.",
+    "Standard for long, exactly-once, callback. Express for short, high-volume, idempotent.",
+    "Durable functions since December 2025: durable workflows written as Lambda code.",
+    "WebSocket 2-hour and 10-minute limits are fixed. Heartbeat and reconnect."
+   ],
+   "exam": "Older courses have no durable functions. When code-first workflows appear, that option is now a real answer."
+  },
+  {
+   "heading": "Additional services",
+   "services": [
+    "Amazon-Route-53",
+    "Amazon-ElastiCache",
+    "Amazon-API-Gateway",
+    "Elastic-Load-Balancing"
+   ]
+  }
+ ]
+}

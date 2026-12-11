@@ -1,0 +1,1097 @@
+{
+ "id": "1102",
+ "chapter": 11,
+ "num": "11.2",
+ "c03": true,
+ "from": [
+  "26",
+  "28",
+  "31"
+ ],
+ "title": "Cost optimization by layer: compute, storage, DB, data transfer, observability",
+ "domain": 3,
+ "task": "3.1, 3.2, 3.4",
+ "titleVi": "",
+ "core": "The cheapest unit price does not help if you buy twice the units you need. Shape and size come before discounts: pick the cheapest compute model that fits, right-size it from real metrics, scale it to real demand, then commit to the floor that remains. Every gigabyte has a path, and every hop on the path may charge. Data costs grow quietly because nothing deletes it, so every store needs a rule for where data goes as it ages and when it is deleted.",
+ "services": [
+  "AWS-Compute-Optimizer",
+  "AWS-Step-Functions",
+  "AWS-Lambda",
+  "AWS-Fargate",
+  "Amazon-EC2-Auto-Scaling",
+  "Amazon-EC2",
+  "Amazon-Elastic-Container-Service",
+  "Savings-Plans",
+  "Amazon-CloudFront",
+  "Amazon-Virtual-Private-Cloud"
+ ],
+ "example": {
+  "scenario": "An internal dispatch portal runs on an Auto Scaling group sized for its weekday peak around the clock. Usage is heavy from 7 a.m. to 7 p.m. on weekdays and near zero otherwise. During the day, load varies with shipment volume. Costs must be cut.",
+  "answer": "Scheduled actions that reduce the group to a minimum outside working hours and restore it each morning, combined with target tracking during the day.",
+  "why": "Scheduled actions handle the hours known to be idle; target tracking handles variation within working hours. Step scaling alone keeps a large minimum unless schedules change it. A fixed size at the daily peak is the current waste, and 3-year Reserved Instances for the peak size commit to capacity that is idle most of the week."
+ },
+ "traps": [
+  "Do not buy RIs/Savings Plans before right-sizing and moving to Graviton: you would commit to a more expensive architecture or an oversized fleet.",
+  "A Lambda function that is I/O-bound waiting on an external API does not get faster with more memory; lower the memory and use arm64. Provisioned concurrency only adds an always-on charge.",
+  "Step Functions Standard is priced per state transition, so a short, high-volume workflow is expensive; adding states makes the bill bigger. Express fits only when the work is idempotent (at-least-once).",
+  "A Compute Savings Plan does not cover Step Functions state transitions.",
+  "Fargate has no RIs; it is discounted through Compute Savings Plans or Fargate Spot.",
+  "S3 Transfer Acceleration is not a CDN: it caches nothing and adds a per-GB fee; CloudFront is what cuts egress for popular content.",
+  "Global Accelerator speeds up the network path but caches nothing; Lambda@Edge adds compute, not a cache layer. Neither fixes an origin flooded by misses (that is Origin Shield).",
+  "An interface endpoint still charges hourly and per GB; only gateway endpoints (S3, DynamoDB) are free.",
+  "Collapsing everything into one AZ to avoid inter-AZ charges also removes resilience; the fix is zonal affinity.",
+  "Transit Gateway always charges per-GB processing; for one extremely heavy VPC pair, peering has no processing charge (CIDRs must not overlap). A Budgets alert only reports; it does not prevent a surprise bill.",
+  "Standard-IA has a retrieval fee and a 30-day minimum: files still read daily incur retrieval fees. When the pattern is unpredictable, use Intelligent-Tiering.",
+  "Deleting early (before 30/90/180 days) still bills the minimum duration; tiny objects cost more in IA and Glacier, so aggregate first.",
+  "Savings Plans do not apply to EBS storage. To cut volume cost, use gp3 and provision IOPS separately instead of buying a big gp2 for IOPS.",
+  "Aurora Serverless v2 suits variable load. With steady load and I/O above about 25% of cost, I/O-Optimized is the answer; read replicas do not remove I/O charges.",
+  "Exporting logs to Glacier makes them unsearchable (the scenario requires searchable); turning off logging breaks audit; high-resolution metrics cost more and are not logs."
+ ],
+ "flashcards": [
+  {
+   "q": "Step Functions Standard vs Express: what are the main differences?",
+   "a": "Standard: up to 1 year, exactly-once, priced per state transition, full history kept. Express: up to 5 minutes, at-least-once (async), priced per request + duration, logs to CloudWatch Logs; fits high-volume, short, idempotent work."
+  },
+  {
+   "q": "How is Lambda billed, and how do you reduce the cost?",
+   "a": "Memory × duration + requests. Reduce it by tuning memory (Compute Optimizer), moving to arm64 (cheaper per GB-second), and avoiding synchronous waiting."
+  },
+  {
+   "q": "Is provisioned concurrency charged while idle?",
+   "a": "Yes. It removes cold starts but is paid even when there are no requests."
+  },
+  {
+   "q": "When do you use Lambda Managed Instances?",
+   "a": "For steady, very high-volume, thread-safe functions where you want to keep the Lambda model but get EC2 pricing and commitments (EC2 price + 15% management fee, many requests per environment)."
+  },
+  {
+   "q": "Which tool recommends right-sizing for EC2, Lambda, Fargate, EBS and RDS?",
+   "a": "AWS Compute Optimizer (it also finds idle resources such as NAT gateways, SageMaker endpoints and ASGs)."
+  },
+  {
+   "q": "Which scaling policy: known hours / recurring cycles / default?",
+   "a": "Known hours: scheduled. Recurring daily/weekly cycles: predictive (scales ahead). Everything else: target tracking."
+  },
+  {
+   "q": "How do you run ECS tasks cheaply but keep some capacity that is never interrupted?",
+   "a": "A capacity provider strategy with a small base on Fargate and the rest weighted to Fargate Spot."
+  },
+  {
+   "q": "How is Fargate discounted: RIs or Savings Plans?",
+   "a": "Compute Savings Plans (there are no RIs for Fargate); also Fargate Spot."
+  },
+  {
+   "q": "Which compute lever should you consider first for portable code on x86 with images that already support Arm?",
+   "a": "Move to Graviton instances: better price-performance, done before buying commitments."
+  },
+  {
+   "q": "Which comes first: design levers or purchase options?",
+   "a": "Design levers first (model, size, scale), purchase options second (commit to the remaining floor)."
+  },
+  {
+   "q": "Which data flows are free in AWS (cost-wise)?",
+   "a": "Within one AZ over private IPs; an AWS origin (such as S3) to CloudFront; S3/DynamoDB access through a gateway endpoint."
+  },
+  {
+   "q": "Inter-AZ and inter-Region: which is charged?",
+   "a": "Both. Inter-AZ is charged in each direction; inter-Region is charged per GB and at a higher rate."
+  },
+  {
+   "q": "What usually causes a low CloudFront cache hit ratio?",
+   "a": "A cache key that includes headers/query strings/cookies that do not change the response; adjust the cache policy to forward the minimum."
+  },
+  {
+   "q": "When do you use Origin Shield?",
+   "a": "When caching is already tuned but the origin still gets misses from many edges/locations: it adds a Regional cache layer that collapses misses into one fetch, charged per request through it."
+  },
+  {
+   "q": "Heavy S3/DynamoDB traffic goes through a NAT gateway. What is the fix?",
+   "a": "Add gateway endpoints to the private subnets' route tables (no hourly or per-GB charge)."
+  },
+  {
+   "q": "How do you cut inter-AZ charges while still surviving the loss of an AZ?",
+   "a": "Zonal affinity: route each instance to the cache/dependency in its own AZ, while keeping capacity in every AZ."
+  },
+  {
+   "q": "One VPC pair moves 300 TB a month through a Transit Gateway, and the CIDRs do not overlap?",
+   "a": "Add a VPC peering connection for that pair only (no per-GB processing charge) with more specific routes; keep everything else on the TGW."
+  },
+  {
+   "q": "When does PrivateLink fit in the VPC connectivity cost comparison?",
+   "a": "To expose one service, or with overlapping CIDRs; its per-GB charge is lower than TGW but not zero."
+  },
+  {
+   "q": "What do CloudFront flat-rate plans include?",
+   "a": "Monthly Free/Pro/Business/Premium tiers bundling delivery, WAF, DDoS protection, Route 53 DNS, logs and edge compute, with no overage charges."
+  },
+  {
+   "q": "What do CloudFront price classes do?",
+   "a": "They limit the edge locations used, to cut cost when you do not need global reach."
+  },
+  {
+   "q": "S3 access pattern is unpredictable and objects are large. What do you choose?",
+   "a": "S3 Intelligent-Tiering. It tiers each object by its own access with no retrieval fee (only a small monitoring fee)."
+  },
+  {
+   "q": "What are the minimum storage durations for Standard-IA, Glacier IR, Glacier Flexible and Deep Archive?",
+   "a": "30 days, 90 days, 90 days, 180 days."
+  },
+  {
+   "q": "Keep 7 years, rarely read after 90 days, 48-hour retrieval is acceptable?",
+   "a": "A lifecycle rule to Glacier Deep Archive after 90 days, expiring after 7 years."
+  },
+  {
+   "q": "A versioned bucket keeps growing for no clear reason. Why?",
+   "a": "Noncurrent versions with no expiry rule (and possibly incomplete multipart uploads). Add a lifecycle rule to clean them up."
+  },
+  {
+   "q": "A 2 TB gp2 volume holds 300 GB of data and was enlarged to get 6,000 IOPS. What do you do?",
+   "a": "Move to a ~400 GB gp3 volume with 6,000 provisioned IOPS. gp3 sets IOPS apart from size."
+  },
+  {
+   "q": "When should you use Aurora I/O-Optimized?",
+   "a": "When I/O charges are more than about a quarter of Aurora spend. It removes per-I/O charges."
+  },
+  {
+   "q": "DynamoDB on-demand or provisioned?",
+   "a": "On-demand: unknown or spiky traffic. Provisioned (plus auto scaling): steady, predictable traffic with high utilisation."
+  },
+  {
+   "q": "Daily snapshots kept for 7 years but rarely restored?",
+   "a": "Data Lifecycle Manager: keep a few recent snapshots, archive monthly ones to the EBS snapshot archive tier, delete at 7 years."
+  },
+  {
+   "q": "CloudWatch Logs bill is growing. What is the default retention and how do you cut cost?",
+   "a": "The default is never expire. Filter at source (lower the log level), set retention, and use the Infrequent Access log class for rarely queried logs."
+  },
+  {
+   "q": "Do Savings Plans apply to EBS?",
+   "a": "No. Optimise EBS with gp3 and right-sizing, plus snapshot lifecycle and archive."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A company validates each tracking event with a five-step workflow that finishes in under two seconds. It runs 40 million times a day on Step Functions Standard, and every step is idempotent. The workflow bill is now larger than the compute it orchestrates. What should the solutions architect recommend?",
+   "options": [
+    "Move the workflow to EC2 instances running a custom orchestrator",
+    "Change the workflow to a Step Functions Express workflow",
+    "Buy a Compute Savings Plan",
+    "Add more steps to batch work inside each state"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Express is priced per request and duration, which fits short, very high-volume, idempotent runs. A custom orchestrator replaces a managed service with code and servers to run; a Compute Savings Plan does not cover Step Functions state transitions; adding steps means more transitions and a bigger Standard bill."
+  },
+  {
+   "q": "A company runs a Java 21 microservice estate on 300 x86 general-purpose EC2 instances. The container images are already built for both x86 and Arm. The team wants to reduce compute cost without reducing performance, before buying any new commitments. What should the solutions architect recommend first?",
+   "options": [
+    "Move to larger x86 instances and run fewer of them",
+    "Run all services on Spot Instances",
+    "Buy three-year Standard Reserved Instances for the current types",
+    "Migrate the services to equivalent Graviton instance types"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Graviton has better price-performance and the images already support Arm, so this is a design step to take before any commitment. Larger x86 instances have the same price-performance; Spot is risky for services not designed for interruption; 3-year RIs lock in the more expensive architecture."
+  },
+  {
+   "q": "A Lambda function that calls partner APIs is configured with 3008 MB of memory on x86. It uses under 200 MB and spends most of its time waiting for responses. The team wants to cut its cost with minimal effort. What should the solutions architect recommend?",
+   "options": [
+    "Add provisioned concurrency",
+    "Increase memory so the function runs faster",
+    "Apply Compute Optimizer's memory recommendation and switch the function to arm64",
+    "Rewrite the function to run on EC2"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "The function is I/O-bound and oversized: reduce memory per Compute Optimizer and use arm64 (lower price per GB-second). Provisioned concurrency adds an always-on charge; more memory/CPU does not speed up waiting on the network; rewriting for EC2 is high effort and pays for idle servers."
+  },
+  {
+   "q": "A telemetry ingestion function handles a steady 20,000 requests a second, all day, every day. Requests are short and the code is thread-safe. Finance wants to apply the company's existing commitment discounts to this workload and lower its cost, while keeping the Lambda programming model. What should the solutions architect recommend?",
+   "options": [
+    "Provisioned concurrency for the peak level",
+    "Increase the function's memory to reduce duration",
+    "Rewrite the service for Amazon ECS on EC2",
+    "Run the function on Lambda Managed Instances, covered by the existing Savings Plans"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Lambda Managed Instances give EC2 pricing with commitments, many requests per environment, and keep the Lambda model. Provisioned concurrency addresses latency, not the cost of steady volume; more memory gains little for short requests; rewriting for ECS abandons the Lambda model the team wants to keep."
+  },
+  {
+   "q": "Nightly report generation and all development environments run as ECS services on Fargate. Tasks can be interrupted and retried without harm. The team wants to cut cost while keeping a small amount of capacity that is never interrupted. What should the solutions architect configure?",
+   "options": [
+    "Move the tasks to Lambda",
+    "A capacity provider strategy with a small base on Fargate and the rest weighted to Fargate Spot",
+    "Buy Reserved Instances for Fargate",
+    "Run all tasks on Fargate On-Demand with larger task sizes"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "The base on Fargate guarantees the never-interrupted part, while the rest on Fargate Spot gets a deep discount. Lambda is limited to 15 minutes and is a redesign with no stated need; Fargate has no RIs (use Compute Savings Plans); larger On-Demand tasks cost more."
+  },
+  {
+   "q": "Customers worldwide download 200 MB route-planning map packs directly from an S3 bucket in eu-west-1. Downloads are slow outside Europe, and data transfer out is now the largest item on the bill. What should the solutions architect recommend?",
+   "options": [
+    "Enable S3 Transfer Acceleration on the bucket",
+    "Replicate the bucket to six Regions with Cross-Region Replication",
+    "Serve the map packs through a CloudFront distribution with the bucket as an origin using origin access control",
+    "Move the bucket to the S3 Express One Zone storage class"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "CloudFront caches at the edge, origin fetches from S3 are free of data transfer charges, and delivery is cheaper. Transfer Acceleration adds a per-GB fee and every download still comes from the bucket; CRR to six Regions means six copies of storage plus replication transfer; Express One Zone is for low-latency access in one AZ."
+  },
+  {
+   "q": "A company streams live depot camera feeds to viewers worldwide through CloudFront, from a single origin in us-east-1. Cache settings are already tuned. Requests from many edge locations still reach the origin for the same segments, and the origin is struggling. What should the solutions architect add?",
+   "options": [
+    "A second origin in another Region",
+    "CloudFront Origin Shield in us-east-1",
+    "AWS Global Accelerator in front of the origin",
+    "Lambda@Edge to rewrite requests"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Origin Shield is a Regional cache layer that collapses misses from many edges into one fetch per object. A second origin doubles infrastructure instead of reducing fetches; Global Accelerator speeds the network path but caches nothing; Lambda@Edge adds compute, not a cache layer."
+  },
+  {
+   "q": "Analytics instances in private subnets read 40 TB a month from S3 and write heavily to DynamoDB. All this traffic leaves through NAT gateways, and NAT gateway processing charges have become significant. What should the solutions architect do?",
+   "options": [
+    "Add S3 and DynamoDB gateway endpoints to the private subnets' route tables",
+    "Add interface endpoints for S3 and DynamoDB",
+    "Move the instances to public subnets with public IP addresses",
+    "Replace the NAT gateways with larger NAT instances"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Gateway endpoints have no hourly or per-GB charge, and the traffic bypasses NAT. Interface endpoints are still charged hourly and per GB; public subnets weaken security just to save money; NAT instances add operations work and the traffic still detours."
+  },
+  {
+   "q": "A pricing service runs in three AZs and calls a cache cluster many times per request. Cost reports show large inter-AZ data transfer charges between the two tiers. The service must remain resilient to the loss of an AZ. What should the solutions architect recommend?",
+   "options": [
+    "Move both tiers into a single AZ",
+    "Add a transit gateway between the tiers",
+    "Use larger cache nodes to reduce the number of calls",
+    "Route each service instance to cache nodes in its own AZ, keeping capacity in all three AZs"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Zonal affinity keeps calls within each zone while every zone still serves traffic. A single AZ removes the charge and the resilience together; a TGW adds a per-GB processing charge; the call count comes from the application, not node size."
+  },
+  {
+   "q": "A marketing website runs on CloudFront and S3. The small marketing team wants a predictable monthly bill that includes WAF and DDoS protection. Last year a traffic spike during a bot attack produced an unexpected bill. What should the solutions architect recommend?",
+   "options": [
+    "Subscribe to AWS Shield Advanced",
+    "Keep pay-as-you-go pricing and add an AWS Budgets alert",
+    "Move the distribution to a CloudFront flat-rate pricing plan",
+    "Put AWS Global Accelerator in front of CloudFront"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "A flat-rate plan has a fixed monthly price with WAF and DDoS protection included and no overage charges. Shield Advanced is strong protection but a large monthly fee for a marketing site; a Budgets alert reports the surprise after the fact and does not prevent it; Global Accelerator adds cost and does nothing for billing predictability."
+  },
+  {
+   "q": "A document store holds 400 TB of shipment files, mostly over 1 MB. Some files are read daily for weeks, others never again, and the pattern differs by customer and cannot be predicted. The team wants lower storage cost without retrieval surprises. What should the solutions architect recommend?",
+   "options": [
+    "A lifecycle rule moving everything to Standard-IA after 30 days",
+    "S3 Intelligent-Tiering for the bucket",
+    "Move everything to Glacier Flexible Retrieval",
+    "Keep everything in S3 Standard"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Unpredictable access per object and large objects: Intelligent-Tiering tiers each object by its own access with no retrieval fees. Standard-IA would charge retrieval fees on files still read daily; Glacier Flexible would make active files take minutes to hours to read; Standard pays the top rate for files nobody reads."
+  },
+  {
+   "q": "A company's database servers use 2 TB gp2 volumes. The data is only 300 GB, but the volumes were enlarged years ago to get 6,000 IOPS. The team wants the same performance at lower cost. What should the solutions architect recommend?",
+   "options": [
+    "Move the data to new 400 GB gp3 volumes with 6,000 provisioned IOPS",
+    "Modify the volumes to io2 Block Express",
+    "Move the data to st1 volumes",
+    "Keep gp2 and buy a Savings Plan"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "gp3 separates IOPS from size, so you pay for 400 GB and the IOPS needed, not 2 TB. io2 Block Express is premium performance the workload does not need; st1 is HDD for sequential data, not databases; Savings Plans do not apply to EBS storage."
+  },
+  {
+   "q": "Cost Explorer shows that I/O charges make up 60% of the spend on the busiest Aurora PostgreSQL cluster. Load is steady and the instances are correctly sized. The team wants to reduce the cluster's cost without changing the application. What should the solutions architect recommend?",
+   "options": [
+    "Migrate to Aurora Serverless v2",
+    "Switch the cluster's storage configuration to Aurora I/O-Optimized",
+    "Move the database to self-managed PostgreSQL on EC2",
+    "Add read replicas"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "I/O-Optimized has no per-I/O charges and wins when I/O exceeds about a quarter of Aurora spend, with no application change. Serverless v2 is for variable load and still charges per I/O on Standard; self-managed PostgreSQL adds operational cost and application risk; read replicas add instances and the I/O is still charged."
+  },
+  {
+   "q": "A company keeps a daily EBS snapshot of each finance server for seven years, all in the standard snapshot tier, created and deleted by scripts that often fail. Restores of anything older than a month are rare, and a slower restore is acceptable for those. What should the solutions architect implement?",
+   "options": [
+    "Keep daily standard snapshots, and fix the scripts",
+    "Create AMIs instead of snapshots",
+    "Copy snapshots to S3 manually each month",
+    "A Data Lifecycle Manager policy keeping recent daily snapshots, archiving monthly ones to the snapshot archive tier, and deleting at seven years"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "DLM automates tiered retention, archives the long-term points and deletes them at expiry. Keeping seven years of daily points pays full price; AMIs are still snapshots underneath at the same price; snapshots cannot simply be copied to your own bucket, and manual work is error-prone."
+  },
+  {
+   "q": "A company's CloudWatch Logs bill doubled in a year. Most log groups have no retention setting, services log at debug level in production, and most logs are only queried during audits. Logs must stay searchable for one year. What should the solutions architect recommend?",
+   "options": [
+    "Turn off logging for most services",
+    "Reduce production log level, set one-year retention on every log group, and use the Infrequent Access log class for audit-only logs",
+    "Export all logs to Glacier daily and delete them from CloudWatch",
+    "Move to high-resolution metrics instead of logs"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "This ingests less, keeps nothing past a year, and uses cheaper ingestion for audit logs while staying searchable. Turning off logging fails audit and operations needs; a Glacier export is no longer searchable; high-resolution metrics cost more and metrics are not logs."
+  }
+ ],
+ "sections": [
+  {
+   "heading": "Core idea: design first, discounts second",
+   "body": "The order of compute cost optimisation: **(1) choose the model** (serverless, container, EC2, Graviton), **(2) right-size**, **(3) scale with demand**, **(4) only then commit** to what remains with Savings Plans/Spot. Buying a commitment for an oversized fleet just locks the waste in.",
+   "exam": "Name the waste, choose the lever, and commit only to what remains."
+  },
+  {
+   "heading": "Compute cost levers",
+   "table": {
+    "head": [
+     "Lever",
+     "Typical effect"
+    ],
+    "rows": [
+     [
+      "Graviton (Arm) instances",
+      "Better price-performance than comparable x86"
+     ],
+     [
+      "Right-size from metrics",
+      "Remove unused CPU and memory"
+     ],
+     [
+      "Scale with demand",
+      "Pay for peaks only while they last"
+     ],
+     [
+      "Serverless for spiky work",
+      "No charge while idle"
+     ],
+     [
+      "Spot or Fargate Spot",
+      "Deep discount for interruptible work"
+     ]
+    ]
+   },
+   "exam": "Design levers first, purchase options second."
+  },
+  {
+   "heading": "Step Functions: Standard or Express?",
+   "table": {
+    "head": [
+     "",
+     "Standard",
+     "Express"
+    ],
+    "rows": [
+     [
+      "Best for",
+      "Long, auditable, exactly once",
+      "High volume, short, cheap"
+     ],
+     [
+      "Priced per",
+      "State transition",
+      "Request and duration"
+     ],
+     [
+      "Run time",
+      "Up to a year",
+      "Up to five minutes"
+     ],
+     [
+      "Execution semantics",
+      "Exactly-once",
+      "At-least-once when asynchronous"
+     ],
+     [
+      "History",
+      "Full history kept, task tokens, human waits",
+      "Sent to CloudWatch Logs"
+     ]
+    ]
+   },
+   "exam": "Millions of short, idempotent runs: Express. Long-running, waiting or non-idempotent: Standard."
+  },
+  {
+   "heading": "Lambda cost, decided by design",
+   "points": [
+    "Cost is **memory × duration**, plus requests; CPU scales with memory.",
+    "**arm64** is cheaper per GB-second than x86 for the same memory.",
+    "Tune memory: more memory can finish faster and cost less, or not (an I/O-bound function waiting on the network does not get faster).",
+    "**Provisioned concurrency** removes cold starts, but is paid while idle.",
+    "Avoid waiting: call services asynchronously; do not pay to sleep."
+   ],
+   "exam": "Compute Optimizer recommends Lambda memory sizes from real invocation metrics."
+  },
+  {
+   "heading": "Lambda or Lambda Managed Instances?",
+   "table": {
+    "head": [
+     "",
+     "Lambda, default",
+     "Lambda Managed Instances"
+    ],
+    "rows": [
+     [
+      "What it is",
+      "Pay per invocation duration",
+      "Lambda on EC2 you choose"
+     ],
+     [
+      "Price",
+      "By duration, scales to zero",
+      "EC2 price plus a 15% management fee; no per-request duration charge"
+     ],
+     [
+      "Concurrency",
+      "One request per environment at a time",
+      "Many requests per environment"
+     ],
+     [
+      "Commitments",
+      "Compute Savings Plans apply",
+      "Commitments apply to the EC2 part"
+     ],
+     [
+      "Ideal for",
+      "Spiky or low volume",
+      "Steady, very high-volume functions that want EC2 pricing"
+     ]
+    ]
+   },
+   "exam": "Steady, very high-volume functions that want EC2 pricing and commitments: Lambda Managed Instances. The code must be thread-safe because many requests share an environment."
+  },
+  {
+   "heading": "AWS Compute Optimizer",
+   "table": {
+    "head": [
+     "Recommends",
+     "For"
+    ],
+    "rows": [
+     [
+      "Instance type and size",
+      "EC2 instances and Auto Scaling groups"
+     ],
+     [
+      "Volume type, size, IOPS",
+      "EBS volumes, RDS storage"
+     ],
+     [
+      "Memory size",
+      "Lambda functions"
+     ],
+     [
+      "CPU and memory",
+      "ECS services on Fargate"
+     ],
+     [
+      "Instance class, I/O-Optimized",
+      "RDS and Aurora"
+     ],
+     [
+      "Idle resources to remove",
+      "NAT gateways, caches, SageMaker endpoints, ASGs"
+     ]
+    ]
+   },
+   "exam": "Rightsizing from measured utilisation, across EC2, Lambda, Fargate, EBS and RDS: Compute Optimizer."
+  },
+  {
+   "heading": "Scaling policies and when they fit",
+   "table": {
+    "head": [
+     "Policy",
+     "Fits"
+    ],
+    "rows": [
+     [
+      "Target tracking",
+      "Keep a metric near a target, such as 50% CPU"
+     ],
+     [
+      "Step scaling",
+      "Different responses for different breach sizes"
+     ],
+     [
+      "Scheduled scaling",
+      "Known patterns, such as office hours"
+     ],
+     [
+      "Predictive scaling",
+      "Recurring daily or weekly cycles, scale ahead"
+     ],
+     [
+      "Fargate Spot",
+      "Interruptible ECS tasks at a large discount"
+     ]
+    ]
+   },
+   "body": "Policies combine: scheduled actions lower the minimum outside working hours, and target tracking handles variation during them.",
+   "exam": "Known hours: scheduled. Recurring cycles: predictive. Everything else: target tracking."
+  },
+  {
+   "heading": "Reading the scenario: compute cost",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Millions of short, idempotent workflow runs",
+      "Step Functions Express"
+     ],
+     [
+      "Portable code on x86 instances",
+      "Move to Graviton"
+     ],
+     [
+      "Function memory far above what it uses",
+      "Compute Optimizer memory sizing"
+     ],
+     [
+      "Steady, huge Lambda volume",
+      "Lambda Managed Instances"
+     ],
+     [
+      "Idle nights and weekends",
+      "Scheduled scaling"
+     ],
+     [
+      "Interruptible ECS tasks",
+      "Fargate Spot capacity provider"
+     ]
+    ]
+   },
+   "exam": "Find the waste first: idle time, oversize, wrong model. Then pick the lever."
+  },
+  {
+   "heading": "Fargate Spot with a capacity provider strategy",
+   "body": "For an ECS service, a **capacity provider strategy** lets you run a small **base** on Fargate (On-Demand, never interrupted) and weight the rest toward **Fargate Spot**. You get both the deep discount and a minimum amount of capacity that is never interrupted.",
+   "points": [
+    "Fargate is discounted by **Compute Savings Plans**, not Reserved Instances.",
+    "Suits nightly reports and dev environments: tasks that can be interrupted and safely retried."
+   ]
+  },
+  {
+   "heading": "Content Delivery and Data Transfer Costs · Core idea: trace the byte's path",
+   "body": "Data transfer charges come from **distance** (AZ, Region, internet) and from **per-GB processing hops** (NAT gateway, Transit Gateway, interface endpoint). The method: trace the path, find the charged hop, then move the traffic onto a free or cheaper hop without giving up resilience.\n\nShorten the path, or move it onto free hops: serve from the edge, shield the origin, keep traffic private and in its own AZ, and pick the network path that charges least per GB.",
+   "exam": "Move bytes onto free or cheaper paths without giving up resilience."
+  },
+  {
+   "heading": "Where gigabytes cost money",
+   "table": {
+    "head": [
+     "Path",
+     "Charge"
+    ],
+    "rows": [
+     [
+      "Within one AZ, private IP",
+      "Free"
+     ],
+     [
+      "Between AZs in a Region",
+      "Charged in each direction"
+     ],
+     [
+      "Between Regions",
+      "Charged per GB, higher"
+     ],
+     [
+      "To the internet",
+      "Charged; lower through CloudFront"
+     ],
+     [
+      "AWS origin to CloudFront",
+      "No data transfer charge"
+     ],
+     [
+      "NAT gateway, TGW, interface endpoint",
+      "Per-GB processing on top"
+     ]
+    ]
+   },
+   "exam": "Processing charges stack: a byte through a NAT gateway and across AZs pays twice."
+  },
+  {
+   "heading": "CloudFront as a cost tool",
+   "points": [
+    "**Cache hits** never reach the origin: less compute and less egress.",
+    "Origin fetches from AWS origins (such as S3) carry **no data transfer charge**.",
+    "**Cache policies**: forward only the headers and query strings that matter.",
+    "**Origin groups** fail over to a secondary origin on errors.",
+    "**Price classes** limit edge locations to cut cost where reach allows.",
+    "For an S3 origin, use **origin access control (OAC)** so the bucket stays private."
+   ],
+   "exam": "A low cache hit ratio is usually a cache key that includes things that do not change the response."
+  },
+  {
+   "heading": "Longer TTLs, or Origin Shield?",
+   "table": {
+    "head": [
+     "",
+     "Tune caching",
+     "Origin Shield"
+    ],
+    "rows": [
+     [
+      "What it is",
+      "Fewer misses at each edge",
+      "One extra cache layer"
+     ],
+     [
+      "How",
+      "Longer TTLs where content allows; narrower cache keys; versioned file names",
+      "A Regional cache in front of the origin"
+     ],
+     [
+      "Effect",
+      "Fewer misses at the edge",
+      "Edges' misses collapse into one fetch"
+     ],
+     [
+      "Cost",
+      "Free to change",
+      "Charged per request through it"
+     ],
+     [
+      "Best with",
+      "Always do this first",
+      "Global audiences or several CDNs"
+     ]
+    ]
+   },
+   "exam": "Caching already tuned, origin still flooded by misses from many locations: Origin Shield."
+  },
+  {
+   "heading": "Private paths to AWS services",
+   "table": {
+    "head": [
+     "Path",
+     "Hourly",
+     "Per GB"
+    ],
+    "rows": [
+     [
+      "Gateway endpoint (S3, DynamoDB)",
+      "None",
+      "None"
+     ],
+     [
+      "Interface endpoint (PrivateLink)",
+      "Per AZ",
+      "Low processing charge"
+     ],
+     [
+      "NAT gateway",
+      "Per gateway",
+      "Processing charge, higher"
+     ],
+     [
+      "Regional NAT gateway",
+      "Spans AZs automatically",
+      "Processing charge"
+     ]
+    ]
+   },
+   "exam": "Heavy S3 or DynamoDB traffic through a NAT gateway: add free gateway endpoints."
+  },
+  {
+   "heading": "Availability Zone-aware design",
+   "points": [
+    "Keep chatty tiers in the same AZ: **zonal affinity** for calls and caches.",
+    "NAT and endpoints in **every AZ used**, so traffic stays local.",
+    "Load balancer **cross-zone** settings affect where requests go.",
+    "Replicas read locally: read from the replica in your own AZ.",
+    "**Never trade resilience for this**: stay multi-AZ, just route locally."
+   ],
+   "exam": "Cut inter-AZ charges by routing within each zone, not by collapsing into one zone."
+  },
+  {
+   "heading": "Connecting VPCs: cost per gigabyte",
+   "table": {
+    "head": [
+     "Option",
+     "Per-GB processing",
+     "Fits"
+    ],
+    "rows": [
+     [
+      "VPC peering",
+      "None; data transfer only",
+      "A few high-volume pairs"
+     ],
+     [
+      "Transit Gateway",
+      "Per GB, per attachment hop",
+      "Many VPCs, central routing"
+     ],
+     [
+      "PrivateLink",
+      "Per GB, lower",
+      "Expose one service, overlapping CIDRs"
+     ],
+     [
+      "Cloud WAN",
+      "Per GB plus core network",
+      "Global, policy-based networks"
+     ]
+    ]
+   },
+   "exam": "One pair of VPCs moving huge volumes through a transit gateway: add a peering connection for that pair."
+  },
+  {
+   "heading": "CloudFront flat-rate plans",
+   "points": [
+    "Monthly tiers: **Free, Pro, Business and Premium**, since November 2025.",
+    "Bundles delivery, **WAF**, **DDoS protection**, Route 53 DNS, logs and edge compute.",
+    "**No overage charges**, even during traffic spikes or attacks.",
+    "Pay-as-you-go remains; choose per distribution."
+   ],
+   "exam": "Predictable website cost with security included, no surprise bills: a flat-rate plan."
+  },
+  {
+   "heading": "Reading the scenario: data transfer cost",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Global downloads served from one Region",
+      "CloudFront with S3 origin"
+     ],
+     [
+      "Origin flooded despite good TTLs",
+      "Origin Shield"
+     ],
+     [
+      "S3 or DynamoDB traffic through NAT",
+      "Gateway endpoints"
+     ],
+     [
+      "High inter-AZ charges between tiers",
+      "Zonal affinity, stay multi-AZ"
+     ],
+     [
+      "One heavy VPC pair on a transit gateway",
+      "Peer that pair"
+     ],
+     [
+      "Predictable cost, fear of attack bills",
+      "CloudFront flat-rate plan"
+     ]
+    ]
+   },
+   "exam": "Trace the path, find the charged hop, and move the traffic to a free or cheaper one."
+  },
+  {
+   "heading": "Worked scenario · Content Delivery and Data Transfer Costs",
+   "body": "Customers worldwide download 200 MB route-planning map packs directly from an S3 bucket in eu-west-1. Downloads are slow outside Europe, and data transfer out is now the largest item on the bill.",
+   "points": [
+    "**Answer:** Serve the map packs through a CloudFront distribution with the bucket as an origin, using origin access control.",
+    "**Why:** Popular objects downloaded worldwide should be cached at the edge: cache hits never touch the bucket, origin fetches from S3 carry no data transfer charge, and delivery is cheaper. S3 Transfer Acceleration adds a per-GB fee and every download still comes from the bucket; replicating to six Regions means six copies of storage plus replication transfer; S3 Express One Zone is for low-latency access in one AZ, not global delivery."
+   ]
+  },
+  {
+   "heading": "Storage, Database and Observability Cost · The core idea: every store needs an ageing rule",
+   "body": "Ask how the data is used as it ages, then match the **tier** and the **deletion rule**. Do not forget the silent sources of waste: noncurrent versions, incomplete multipart uploads, old snapshots, and log groups with no retention.\n\nTier data by how it is used, provision performance separately from size, choose database capacity modes deliberately, and stop paying to keep logs nobody reads.",
+   "exam": "Every store needs a rule for where data goes as it ages, and when it is deleted."
+  },
+  {
+   "heading": "S3 storage classes by access pattern",
+   "table": {
+    "head": [
+     "Class",
+     "Fits",
+     "Watch for"
+    ],
+    "rows": [
+     [
+      "Intelligent-Tiering",
+      "Unknown or changing access",
+      "Small monitoring fee per object"
+     ],
+     [
+      "Standard-IA",
+      "Known infrequent, instant access",
+      "Retrieval fee, 30-day minimum"
+     ],
+     [
+      "Glacier Instant Retrieval",
+      "Rarely read, milliseconds",
+      "90-day minimum"
+     ],
+     [
+      "Glacier Flexible Retrieval",
+      "Archive, minutes to hours",
+      "90-day minimum"
+     ],
+     [
+      "Glacier Deep Archive",
+      "Compliance archive, hours",
+      "180-day minimum"
+     ]
+    ]
+   },
+   "exam": "Unknown access pattern: Intelligent-Tiering. Known and predictable: a lifecycle rule to the right class."
+  },
+  {
+   "heading": "Lifecycle rules, done well",
+   "points": [
+    "**Transition** by age, prefix or tag; **expire** what no rule requires.",
+    "Clean up **old noncurrent versions** and **incomplete multipart uploads**.",
+    "**Minimum durations**: early deletion still bills the minimum.",
+    "Tiny objects cost more per object in IA and Glacier: aggregate them first.",
+    "**EFS lifecycle**: Infrequent Access and Archive tiers, with return on access."
+   ],
+   "exam": "A versioned bucket growing without explanation: noncurrent versions with no expiry rule."
+  },
+  {
+   "heading": "EBS volume choice",
+   "table": {
+    "head": [
+     "Volume",
+     "Performance model",
+     "Fits"
+    ],
+    "rows": [
+     [
+      "gp3",
+      "IOPS and throughput set apart from size",
+      "Most workloads; the default"
+     ],
+     [
+      "gp2",
+      "IOPS grow with size, burst credits",
+      "Legacy; migrate to gp3"
+     ],
+     [
+      "io2 Block Express",
+      "High provisioned IOPS, high durability",
+      "Critical, latency-sensitive databases"
+     ],
+     [
+      "st1, sc1",
+      "Throughput-optimised HDD",
+      "Large sequential, cold data"
+     ]
+    ]
+   },
+   "exam": "Over-sized gp2 volumes bought for IOPS: move to gp3 and provision the IOPS directly."
+  },
+  {
+   "heading": "Database capacity choices",
+   "table": {
+    "head": [
+     "Choice",
+     "Fits"
+    ],
+    "rows": [
+     [
+      "DynamoDB on-demand",
+      "Unknown or spiky traffic; pay per request"
+     ],
+     [
+      "DynamoDB provisioned (plus auto scaling)",
+      "Steady, predictable traffic, high utilisation"
+     ],
+     [
+      "Aurora Standard",
+      "Low or moderate I/O"
+     ],
+     [
+      "Aurora I/O-Optimized",
+      "I/O over about a quarter of Aurora spend"
+     ],
+     [
+      "Aurora Serverless v2",
+      "Variable load; can scale to zero"
+     ],
+     [
+      "Savings Plans / Reserved instances",
+      "Steady database spend (Reserved instances or Database Savings Plans)"
+     ]
+    ]
+   },
+   "exam": "I/O charges dominating an Aurora bill: switch the cluster to I/O-Optimized."
+  },
+  {
+   "heading": "Backup retention without waste",
+   "points": [
+    "**AWS Backup lifecycle** moves recovery points to cold storage, then deletes them.",
+    "**Data Lifecycle Manager (DLM)** automates EBS snapshots and AMIs, with retention.",
+    "**EBS Snapshots Archive** for long retention that is rarely restored.",
+    "Retention by tier: frequent short-term points, few long-term ones.",
+    "Cross-Region copies only for what recovery needs."
+   ],
+   "exam": "Seven-year snapshot retention, rarely restored: archive tier, not standard snapshots."
+  },
+  {
+   "heading": "Cost-effective observability",
+   "table": {
+    "head": [
+     "Lever",
+     "Effect"
+    ],
+    "rows": [
+     [
+      "Filter at source",
+      "Do not ship debug logs nobody reads"
+     ],
+     [
+      "Log group retention",
+      "Default is never expire; set it"
+     ],
+     [
+      "Infrequent Access log class",
+      "Lower ingestion price for rarely queried logs"
+     ],
+     [
+      "CloudWatch Logs intelligent tiering",
+      "Ageing logs move to cheaper storage tiers"
+     ],
+     [
+      "Metric aggregation",
+      "Fewer dimensions, standard resolution, EMF"
+     ],
+     [
+      "Trace sampling",
+      "Keep a representative sample, not every request"
+     ]
+    ]
+   },
+   "exam": "Log groups with no retention setting keep everything forever and bill for it."
+  },
+  {
+   "heading": "Reading the scenario: signal to answer",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Access pattern unknown or changing",
+      "S3 Intelligent-Tiering"
+     ],
+     [
+      "Kept years for compliance, hours to restore",
+      "Lifecycle to Deep Archive"
+     ],
+     [
+      "Big gp2 volumes bought for IOPS",
+      "gp3 with provisioned IOPS"
+     ],
+     [
+      "Aurora bill dominated by I/O",
+      "Aurora I/O-Optimized"
+     ],
+     [
+      "Years of snapshots, rarely restored",
+      "Snapshot archive, lifecycle"
+     ],
+     [
+      "Logs kept forever, rarely read",
+      "Retention, IA class, filtering"
+     ]
+    ]
+   },
+   "exam": "Ask how data is used as it ages, then match the tier and the deletion rule."
+  },
+  {
+   "heading": "S3 data lifecycle over time",
+   "steps": [
+    {
+     "title": "New: S3 Standard",
+     "text": "Hot data, read often; highest storage price but no retrieval fee.",
+     "icon": "Amazon-Simple-Storage-Service",
+     "zone": "Day 0"
+    },
+    {
+     "title": "Intelligent-Tiering",
+     "text": "Each object moves tier by its own access, with no retrieval fee; only a small monitoring fee.",
+     "icon": "Amazon-Simple-Storage-Service",
+     "zone": "Unpredictable access"
+    },
+    {
+     "title": "Standard-IA or Glacier IR",
+     "text": "A lifecycle rule by age, prefix or tag; watch the 30 or 90 day minimums.",
+     "icon": "Amazon-Simple-Storage-Service-Glacier",
+     "zone": "After 30-90 days"
+    },
+    {
+     "title": "Glacier archive",
+     "text": "Multi-year compliance, retrieval in minutes to hours (Deep Archive: hours, 180-day minimum).",
+     "icon": "Amazon-Simple-Storage-Service-Glacier",
+     "zone": "Long term"
+    },
+    {
+     "title": "Expire",
+     "text": "A rule deletes data when the retention requirement ends; clean up noncurrent versions and incomplete multipart uploads.",
+     "icon": "Amazon-Simple-Storage-Service",
+     "zone": "End of life"
+    }
+   ]
+  },
+  {
+   "heading": "Worked scenario · Storage, Database and Observability Cost",
+   "body": "A company must keep signed customs declarations for seven years. After 90 days they are almost never read, and regulators accept retrieval within 48 hours. The files are currently in S3 Standard.",
+   "points": [
+    "**Answer:** A lifecycle rule to Glacier Deep Archive after 90 days, expiring after seven years.",
+    "**Why:** The pattern is known, retention is long and hours are acceptable: Deep Archive is the cheapest class, and expiry deletes the data at the end. Intelligent-Tiering pays monitoring fees on a pattern that is already known; Glacier Instant Retrieval pays for millisecond access nobody needs; Standard-IA is far more expensive than an archive class over seven years."
+   ]
+  },
+  {
+   "heading": "Additional services",
+   "services": [
+    "AWS-PrivateLink",
+    "AWS-Transit-Gateway",
+    "AWS-Cloud-WAN",
+    "Amazon-Simple-Storage-Service",
+    "AWS-WAF",
+    "AWS-Shield",
+    "Amazon-Simple-Storage-Service-Glacier",
+    "Amazon-Elastic-Block-Store",
+    "Amazon-EFS",
+    "Amazon-Aurora",
+    "Amazon-DynamoDB",
+    "AWS-Backup",
+    "Amazon-CloudWatch"
+   ]
+  }
+ ]
+}

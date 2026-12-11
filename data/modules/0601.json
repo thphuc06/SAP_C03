@@ -1,0 +1,1517 @@
+{
+ "id": "0601",
+ "chapter": 6,
+ "num": "6.1",
+ "c03": false,
+ "from": [
+  "64"
+ ],
+ "title": "DynamoDB and OpenSearch",
+ "domain": 1,
+ "task": "1.5",
+ "titleVi": "",
+ "core": "DynamoDB answers key-based questions at any scale with single-digit-millisecond latency, but only by key and index. OpenSearch answers the questions DynamoDB cannot: full-text search, arbitrary filters and log analytics. Real architectures stream changes from the first into the second.",
+ "services": [
+  "Amazon-DynamoDB",
+  "Amazon-OpenSearch-Service",
+  "Amazon-Kinesis-Data-Streams",
+  "Amazon-Data-Firehose",
+  "AWS-Lambda",
+  "Amazon-CloudWatch",
+  "Amazon-Simple-Storage-Service",
+  "Amazon-ElastiCache"
+ ],
+ "flow": {
+  "title": "DynamoDB as the record, OpenSearch for search",
+  "steps": [
+   {
+    "title": "Write",
+    "text": "The application writes items to the DynamoDB table; key lookups are served from here, with DAX in front for hot keys.",
+    "icon": "Amazon-DynamoDB",
+    "zone": "Primary store"
+   },
+   {
+    "title": "Capture",
+    "text": "Each change is captured in DynamoDB Streams, a 24-hour ordered log of item changes.",
+    "icon": "Amazon-DynamoDB",
+    "zone": "Primary store"
+   },
+   {
+    "title": "Transform",
+    "text": "A Lambda function turns each change into a document and indexes, updates or deletes it.",
+    "icon": "AWS-Lambda",
+    "zone": "Pipeline"
+   },
+   {
+    "title": "Index",
+    "text": "OpenSearch stores the documents in a multi-AZ domain and serves full-text and filtered queries.",
+    "icon": "Amazon-OpenSearch-Service",
+    "zone": "Search"
+   },
+   {
+    "title": "Query",
+    "text": "A search API queries OpenSearch; Dashboards visualise it; the item itself is fetched from DynamoDB by key.",
+    "icon": "Amazon-OpenSearch-Service",
+    "zone": "Search"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "An online marketplace stores 200 million product listings in DynamoDB, keyed by listing_id. Customers must now search by free text, filter by price, colour and seller, and sort by relevance, while product pages keep loading by listing_id in single-digit milliseconds. The company wants minimal custom code and wants search results to show new listings within seconds.",
+  "answer": "Keep DynamoDB as the system of record, stream changes with DynamoDB Streams into OpenSearch (Lambda indexer, or the zero-ETL integration through OpenSearch Ingestion), and run search queries against OpenSearch.",
+  "why": "DynamoDB can only query by key and index, so free-text search and arbitrary filters need a search engine. A stream keeps the index current within seconds. Adding a GSI per filter combination explodes cost and still has no relevance ranking. A nightly Scan to an index is stale and consumes read capacity. Moving everything into OpenSearch gives up the key-value latency and scaling the product pages rely on."
+ },
+ "traps": [
+  "LSIs must be created with the table and can never be added later; GSIs can be added any time. Questions that say 'a new access pattern on an existing table' mean GSI.",
+  "DynamoDB Streams keep changes for 24 hours only. A longer or multi-consumer requirement means Kinesis Data Streams for DynamoDB.",
+  "DAX does not help writes or strongly consistent reads, which go through to the table. It is also not a general cache: other sources need ElastiCache.",
+  "TTL deletion is not instant and consumes no write capacity; expired items can still be returned until removed. It is not a precise timer.",
+  "Global tables resolve conflicting writes with last writer wins. The table needs streams, and strong multi-Region consistency is a separate mode.",
+  "OpenSearch is not a primary database and is not serverless by default: a standard domain needs node sizing and multi-AZ planning, while OpenSearch Serverless is a separate option."
+ ],
+ "flashcards": [
+  {
+   "q": "Maximum DynamoDB item size?",
+   "a": "400 KB. Store large objects in S3 and keep the pointer in the item."
+  },
+  {
+   "q": "Provisioned or on-demand capacity?",
+   "a": "On-demand for spiky, unpredictable or new workloads. Provisioned with auto scaling for steady, predictable traffic at the lowest cost."
+  },
+  {
+   "q": "How much is 1 RCU and 1 WCU?",
+   "a": "1 RCU: one strongly consistent read of up to 4 KB per second (two eventually consistent). 1 WCU: one write of up to 1 KB per second. Transactions cost double."
+  },
+  {
+   "q": "Primary key options?",
+   "a": "Partition key alone (unique), or partition key plus sort key (unique pair). The key is fixed at table creation."
+  },
+  {
+   "q": "LSI or GSI?",
+   "a": "LSI: same partition key, alternate sort key, created only with the table, strong reads, 10 GB limit per key. GSI: new partition and sort key, any time, own capacity, eventual reads only."
+  },
+  {
+   "q": "What is PartiQL?",
+   "a": "A SQL-compatible query language for DynamoDB. It does not remove the key-based access model."
+  },
+  {
+   "q": "Transaction limits in DynamoDB?",
+   "a": "ACID across up to 100 items or 4 MB per transaction, at twice the capacity cost."
+  },
+  {
+   "q": "What is DAX and its key numbers?",
+   "a": "In-memory write-through cache for DynamoDB with microsecond reads; 5-minute default TTL; up to 10 nodes; 3 nodes across AZs for production."
+  },
+  {
+   "q": "DAX or ElastiCache for DynamoDB?",
+   "a": "DAX for item and query caching with no code rewrite. ElastiCache for aggregation results and non-DynamoDB sources."
+  },
+  {
+   "q": "DynamoDB Streams or Kinesis Data Streams for DynamoDB?",
+   "a": "Streams: 24-hour retention, Lambda triggers. Kinesis: up to 365 days, many consumers, Firehose and Flink; duplicates and ordering by timestamp."
+  },
+  {
+   "q": "How does TTL work?",
+   "a": "A number attribute with an epoch time in seconds; expired items are deleted free of write capacity, not instantly, and appear in Streams."
+  },
+  {
+   "q": "Global tables: what do they give and what do they need?",
+   "a": "Active-active multi-Region replicas with local writes, last writer wins, and Streams enabled. Strong consistency across Regions is a separate mode."
+  },
+  {
+   "q": "PITR window and restore behaviour?",
+   "a": "Any second in the last 1 to 35 days; restore creates a new table."
+  },
+  {
+   "q": "How do you analyse a DynamoDB table in Athena without using read capacity?",
+   "a": "Export to S3 (needs PITR), in DynamoDB JSON or Ion, and query with Athena."
+  },
+  {
+   "q": "How do you search S3 objects by date, customer or attribute?",
+   "a": "S3 event, Lambda writes an item per object into DynamoDB with a good key and GSI, and an API queries it."
+  },
+  {
+   "q": "What is OpenSearch Dashboards, and what was it called?",
+   "a": "The visualisation layer on OpenSearch, formerly Kibana. OpenSearch itself was Elasticsearch."
+  },
+  {
+   "q": "Name three OpenSearch domain design choices.",
+   "a": "Instance types and data node count, Multi-AZ (three AZs for production) with dedicated cluster manager nodes, and UltraWarm or cold storage for older data."
+  },
+  {
+   "q": "Two ways to send CloudWatch Logs to OpenSearch?",
+   "a": "A subscription filter to an AWS-managed Lambda (seconds), or a subscription filter to Data Firehose (near real time with buffering)."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A retail app uses DynamoDB to store orders with order_id as the partition key. A new reporting feature needs to list all orders for a customer, sorted by order date, with eventually consistent reads. The table already holds billions of items and cannot be recreated. What should be done?",
+   "options": [
+    "Add a local secondary index with customer_id and order_date",
+    "Add a global secondary index with customer_id as the partition key and order_date as the sort key",
+    "Run a Scan with a filter on customer_id",
+    "Export the table to S3 every night and query it with Athena for the app"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A GSI can be added at any time with a different partition key and sort key, and has its own capacity. An LSI must be defined at table creation and keeps the original partition key. A Scan reads the whole table, which is slow and costly at this size. A nightly export gives stale data and is not an application query path."
+  },
+  {
+   "q": "A gaming company sees a DynamoDB table throttled by a small set of extremely popular items that are read millions of times per second. Reads can be eventually consistent, and developers want microsecond latency without changing application logic beyond the client library. What should be used?",
+   "options": [
+    "Increase the provisioned write capacity",
+    "Place ElastiCache for Redis in front and rewrite the data access layer",
+    "Place a DynamoDB Accelerator cluster in front of the table",
+    "Enable DynamoDB Streams on the table"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "DAX is a write-through, in-memory cache that speaks the DynamoDB API, so the change is a client swap and hot keys are served from memory. Write capacity does not help a read problem. ElastiCache would work but means rewriting the access layer. Streams capture changes and do not speed up reads."
+  },
+  {
+   "q": "A compliance team needs every item change in a DynamoDB table retained for 90 days, and two separate systems must consume the changes independently: one loads them to S3 and one runs real-time analytics. Which approach meets this?",
+   "options": [
+    "DynamoDB Streams with a Lambda function for each system",
+    "Kinesis Data Streams for DynamoDB with retention set to 90 days, a Firehose delivery to S3 and a second consumer for analytics",
+    "TTL with an export to S3 every month",
+    "A global table in a second Region"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "DynamoDB Streams keep data only 24 hours. Kinesis Data Streams for DynamoDB supports configurable retention and multiple consumers such as Firehose and Flink. TTL deletes data and does not capture changes. A global table replicates data but does not give a change log with retention."
+  },
+  {
+   "q": "A product catalogue in DynamoDB needs free-text search with relevance ranking and filters on many attributes. Search results should show new items within seconds, and the team wants to minimise code to maintain. Which is the best design?",
+   "options": [
+    "Create a GSI for every filter combination and use PartiQL for text search",
+    "Run a nightly Scan of the table and load an OpenSearch domain",
+    "Enable the zero-ETL integration from DynamoDB to Amazon OpenSearch Service using OpenSearch Ingestion and query OpenSearch for search",
+    "Move the catalogue to RDS and add full-text indexes"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "A managed stream-based integration keeps OpenSearch current within seconds with no custom indexing code, while DynamoDB remains the record. Many GSIs cost a lot and still offer no relevance ranking. A nightly Scan is stale and consumes read capacity. Moving to RDS discards the DynamoDB scale the catalogue relies on."
+  },
+  {
+   "q": "Application logs from 300 EC2 instances are written to CloudWatch Logs. The security team wants them searchable in OpenSearch Dashboards within seconds with the least operational effort, and does not want to manage agents. Which solution fits?",
+   "options": [
+    "A subscription filter on the log groups that delivers to OpenSearch through an AWS-managed Lambda function",
+    "Install Logstash on every instance",
+    "Export log groups to S3 every day and load them into OpenSearch",
+    "Stream the logs to DynamoDB Streams and index them from there"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "A CloudWatch Logs subscription filter pushes new events as they arrive and requires no agents. Logstash on every instance is exactly the operational work to avoid. A daily export is not within seconds. DynamoDB Streams is for table changes, not log groups."
+  },
+  {
+   "q": "A company stores sessions and shopping data in DynamoDB and needs these results: expire cart items automatically after seven days at no write cost, and be able to recover from an accidental bulk delete to a time ten minutes ago. Which features should be enabled? (Choose 2.)",
+   "options": [
+    "Time to Live on an epoch-time attribute",
+    "DynamoDB Streams with a one-week retention",
+    "Point-in-time recovery",
+    "A DAX cluster",
+    "A global table"
+   ],
+   "answer": [
+    0,
+    2
+   ],
+   "explain": "TTL removes expired items without consuming write capacity. PITR restores the table to any second in the retention window into a new table. Streams retain only 24 hours and do not restore data. DAX is a read cache. A global table replicates deletes to the other Region, so it does not protect against accidental deletion."
+  }
+ ],
+ "sections": [
+  {
+   "heading": "DynamoDB at a glance",
+   "body": "**DynamoDB** is a fully managed, serverless NoSQL key-value and document database. There are no servers or disks to size, and it scales to very large request rates (millions of requests per second). It is a common migration target for Apache Cassandra workloads, although Amazon Keyspaces is the managed Cassandra-compatible service.",
+   "table": {
+    "head": [
+     "Fact",
+     "Detail"
+    ],
+    "rows": [
+     [
+      "Maximum item size",
+      "400 KB (use S3 for large objects and store the pointer)"
+     ],
+     [
+      "Capacity",
+      "Provisioned (RCU and WCU, optionally with auto scaling) or on-demand"
+     ],
+     [
+      "Operations",
+      "Create, read, update and delete items; batch operations; queries and scans"
+     ],
+     [
+      "Read consistency",
+      "Eventually consistent (default) or strongly consistent, chosen per read"
+     ],
+     [
+      "Transactions",
+      "ACID across items and tables in one Region (up to 100 items or 4 MB per transaction)"
+     ],
+     [
+      "Protection",
+      "On-demand backups, point-in-time recovery, encryption at rest always on"
+     ],
+     [
+      "Table classes",
+      "Standard, or Standard-Infrequent Access for rarely read, large tables (cheaper storage, dearer requests)"
+     ],
+     [
+      "Quotas",
+      "About 2,500 tables per Region by default; 5 LSIs and 20 GSIs per table"
+     ]
+    ]
+   },
+   "exam": "Millisecond key lookups at any scale with no servers: DynamoDB. Ad hoc joins and complex SQL: not DynamoDB."
+  },
+  {
+   "heading": "Tables, items and primary keys",
+   "body": "A table holds **items** (rows). Each item has **attributes**, which can differ between items and can be added over time. The **primary key** is chosen at table creation and cannot be changed.",
+   "points": [
+    "**Data types**: scalar (string, number, binary, boolean, null), document (list, map) and set (string set, number set, binary set).",
+    "**Partition key only (hash)**: must be unique for every item and should be high-cardinality, such as user_id, so data spreads evenly.",
+    "**Partition key plus sort key (range)**: the pair must be unique; items with the same partition key are stored together and ordered by the sort key, such as user_id plus game_id or a timestamp.",
+    "A **hot partition** (one key getting too much traffic) throttles; good key design is the main performance lever. Adaptive capacity helps but does not replace it.",
+    "You can query only by partition key (plus an optional sort key condition) on the table or an index; anything else is a scan."
+   ],
+   "table": {
+    "head": [
+     "Key design",
+     "Uniqueness",
+     "Good example"
+    ],
+    "rows": [
+     [
+      "Partition key only",
+      "Partition key unique per item",
+      "Users table keyed by user_id"
+     ],
+     [
+      "Partition key plus sort key",
+      "Combination unique; many items per partition key",
+      "Game results: user_id plus game_id, or order lines: order_id plus line number"
+     ]
+    ]
+   },
+   "exam": "A good partition key is high-cardinality and evenly accessed. A date as the partition key creates a hot partition."
+  },
+  {
+   "heading": "Capacity modes: provisioned or on-demand",
+   "table": {
+    "head": [
+     "",
+     "Provisioned",
+     "On-demand"
+    ],
+    "rows": [
+     [
+      "How you pay",
+      "For the RCUs and WCUs you reserve, per hour",
+      "Per read and write request"
+     ],
+     [
+      "Scaling",
+      "You set it; Application Auto Scaling can adjust within min and max, but reacts with a delay",
+      "Instant, to double the previous peak and beyond"
+     ],
+     [
+      "Best for",
+      "Steady or predictable traffic; cheapest per request at high utilisation; reserved capacity discounts",
+      "Spiky or unknown traffic, new tables, zero capacity planning"
+     ],
+     [
+      "Throttling",
+      "When you exceed provisioned capacity (burst credits help briefly)",
+      "Only at account and table limits"
+     ]
+    ]
+   },
+   "points": [
+    "**1 RCU**: one strongly consistent read per second of up to 4 KB, or two eventually consistent reads; a transactional read costs 2 RCUs.",
+    "**1 WCU**: one write per second of up to 1 KB; a transactional write costs 2 WCUs.",
+    "You can switch an existing table between the modes, but not constantly (about once per 24 hours).",
+    "Standard-IA table class lowers storage cost on large tables that are rarely read, and is independent of the capacity mode."
+   ],
+   "exam": "Unpredictable or spiky traffic, no capacity planning: on-demand. Steady and predictable traffic at the lowest cost: provisioned with auto scaling."
+  },
+  {
+   "heading": "Secondary indexes: LSI or GSI?",
+   "table": {
+    "head": [
+     "",
+     "Local Secondary Index (LSI)",
+     "Global Secondary Index (GSI)"
+    ],
+    "rows": [
+     [
+      "Keys",
+      "Same partition key, different sort key",
+      "Different partition key and optional sort key"
+     ],
+     [
+      "When it can be created",
+      "Only when the table is created",
+      "Any time, after the table exists"
+     ],
+     [
+      "Limit per table",
+      "5",
+      "20 by default (adjustable)"
+     ],
+     [
+      "Capacity",
+      "Shares the base table's capacity",
+      "Has its own provisioned or on-demand capacity"
+     ],
+     [
+      "Consistency",
+      "Strong or eventual reads",
+      "Eventual only"
+     ],
+     [
+      "Size limit",
+      "10 GB per partition key value (item collection)",
+      "None"
+     ]
+    ]
+   },
+   "points": [
+    "Queries can only use the partition key (and sort key) of the table or of an index; there is no ad hoc filtering like a relational database.",
+    "Choose which attributes to project into the index to keep it small.",
+    "A throttled GSI can back-pressure writes on the base table: size GSI capacity to match."
+   ],
+   "exam": "Query by a different partition key later on: GSI. Another sort order on the same key and strong reads, decided at creation: LSI."
+  },
+  {
+   "heading": "Reading, PartiQL, transactions and batches",
+   "points": [
+    "**GetItem**: single item by full key. **Query**: items with one partition key and an optional sort key condition. **Scan**: reads every item, slow and costly; filters apply after reading.",
+    "**PartiQL** is a SQL-compatible language for DynamoDB (SELECT, INSERT, UPDATE, DELETE). It makes access familiar, but it still follows the key model: a query without key conditions is a scan.",
+    "**Conditional writes** and atomic counters give optimistic locking and safe increments.",
+    "**Transactions** (TransactWriteItems, TransactGetItems) give all-or-nothing across up to 100 items, at twice the capacity cost.",
+    "**Batch** operations (BatchGetItem, BatchWriteItem) group calls for speed but are not atomic.",
+    "Strongly consistent reads are not available on GSIs or in other Regions of a global table."
+   ],
+   "exam": "All-or-nothing across several items or tables: DynamoDB transactions. SQL syntax over DynamoDB: PartiQL, not a different engine."
+  },
+  {
+   "heading": "DAX: DynamoDB Accelerator",
+   "body": "**DAX** is a managed, in-memory cache that sits in front of DynamoDB and speaks the DynamoDB API. You swap the client library, not the application logic. It cuts read latency from milliseconds to microseconds and absorbs **hot key** reads.",
+   "points": [
+    "Writes go **through** DAX to the table (write-through).",
+    "Caches individual items (GetItem) and query and scan results; only eventually consistent reads are served from cache.",
+    "The **item cache** for `GetItem` and `BatchGetItem` defaults to 5 minutes. The **query cache** for `Query` and `Scan` has a separate TTL and is not invalidated by item writes.",
+    "A cluster has up to **10 nodes** (one primary plus replicas); use **at least 3 nodes across AZs** for production.",
+    "Runs in your VPC; supports encryption at rest with KMS, IAM and CloudTrail."
+   ],
+   "table": {
+    "head": [
+     "",
+     "DAX",
+     "ElastiCache"
+    ],
+    "rows": [
+     [
+      "Sits in front of",
+      "DynamoDB only",
+      "Any database or API"
+     ],
+     [
+      "Application change",
+      "None beyond the client library",
+      "Code to read, fill and invalidate"
+     ],
+     [
+      "Caches",
+      "Items and query or scan results",
+      "Anything, including aggregates and computed results"
+     ],
+     [
+      "Best at",
+      "Microsecond reads for hot keys",
+      "Aggregation results, sessions, leaderboards"
+     ]
+    ]
+   },
+   "exam": "Read-heavy DynamoDB with hot keys and no code rewrite: DAX. Cache an aggregate of many items or use a non-DynamoDB source: ElastiCache. See Lesson 6.3.",
+   "arch": [
+    {
+     "title": "DAX between the app and table",
+     "slide": 404,
+     "caption": "DAX serves cached eventual reads and writes through to DynamoDB.",
+     "w": 9,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "vpc",
+       "label": "Application VPC",
+       "x": 3.7,
+       "y": 2.05,
+       "w": 1.7,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_Client",
+       "label": "Application",
+       "x": 1.0,
+       "y": 2.52
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-DynamoDB",
+       "label": "DAX cluster",
+       "x": 3.53,
+       "y": 3.37
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-DynamoDB",
+       "label": "DynamoDB table",
+       "x": 7.1,
+       "y": 2.52
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "c",
+       "both": true,
+       "label": "Read or write",
+       "n": "1",
+       "route": "vh"
+      },
+      {
+       "from": "c",
+       "to": "d",
+       "both": true,
+       "label": "Read miss or write",
+       "n": "2",
+       "route": "vh"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Architecture overview",
+       "text": "DAX serves cached eventual reads and writes through to DynamoDB.",
+       "nodes": [
+        "a",
+        "c",
+        "d"
+       ],
+       "edges": []
+      },
+      {
+       "title": "Read or write",
+       "text": "A DAX client uses the cluster endpoint for supported operations.",
+       "nodes": [
+        "a",
+        "c"
+       ],
+       "edges": [
+        "a-c"
+       ]
+      },
+      {
+       "title": "Read miss or write",
+       "text": "DAX reads from DynamoDB on a cache miss and forwards writes to the table.",
+       "nodes": [
+        "c",
+        "d"
+       ],
+       "edges": [
+        "c-d"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Cache DynamoDB access patterns",
+     "slide": 405,
+     "caption": "DAX caches DynamoDB operations, while ElastiCache stores custom computed results.",
+     "w": 11.15,
+     "h": 5.8,
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Res_Generic-Application",
+       "label": "Application",
+       "x": 1.0,
+       "y": 1.43
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-ElastiCache",
+       "label": "Custom cache",
+       "x": 3.75,
+       "y": 2.52
+      },
+      {
+       "id": "x",
+       "icon": "Amazon-DynamoDB",
+       "label": "DAX cluster",
+       "x": 5.98,
+       "y": 2.52
+      },
+      {
+       "id": "d",
+       "icon": "Amazon-DynamoDB",
+       "label": "DynamoDB",
+       "x": 9.25,
+       "y": 2.52
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "c",
+       "both": true,
+       "label": "Cache aggregates",
+       "route": "hv"
+      },
+      {
+       "from": "a",
+       "to": "x",
+       "both": true,
+       "label": "DynamoDB API calls"
+      },
+      {
+       "from": "x",
+       "to": "d",
+       "both": true,
+       "label": "Read cache miss"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Cache aggregates",
+       "text": "Explicitly cache precomputed results in ElastiCache.",
+       "nodes": [
+        "a",
+        "c"
+       ],
+       "edges": [
+        "a-c"
+       ]
+      },
+      {
+       "title": "DynamoDB API calls",
+       "text": "Use DAX for supported read operations against the underlying table.",
+       "nodes": [
+        "a",
+        "x"
+       ],
+       "edges": [
+        "a-x"
+       ]
+      },
+      {
+       "title": "Read cache miss",
+       "text": "DAX falls back to DynamoDB where it cannot return a cached item.",
+       "nodes": [
+        "d",
+        "x"
+       ],
+       "edges": [
+        "x-d"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "Streams and Kinesis Data Streams for DynamoDB",
+   "body": "Both capture an ordered log of item-level changes so other systems can react to them.",
+   "table": {
+    "head": [
+     "",
+     "DynamoDB Streams",
+     "Kinesis Data Streams for DynamoDB"
+    ],
+    "rows": [
+     [
+      "Retention",
+      "24 hours",
+      "Custom: from 24 hours up to 365 days"
+     ],
+     [
+      "Consumers",
+      "Lambda triggers, KCL applications, EC2",
+      "Many consumers, enhanced fan-out, Firehose, Managed Service for Apache Flink, Lambda"
+     ],
+     [
+      "Ordering and duplicates",
+      "Ordered per item; each change appears once",
+      "Records may be duplicated or arrive out of order; use timestamps to sequence"
+     ],
+     [
+      "Image options",
+      "Keys only, new image, old image, or both",
+      "Item changes with timestamps"
+     ],
+     [
+      "Typical use",
+      "Triggers, replication, indexing into search",
+      "Long-term capture, analytics, delivery to S3, Redshift and OpenSearch"
+     ]
+    ]
+   },
+   "exam": "React to a change with Lambda within 24 hours: DynamoDB Streams. Retain beyond 24 hours or fan out to several consumers and Firehose: Kinesis Data Streams for DynamoDB.",
+   "arch": [
+    {
+     "title": "DynamoDB change events and global tables",
+     "slide": 401,
+     "caption": "DynamoDB can publish an item-change stream and replicate table state across Regions.",
+     "w": 11.15,
+     "h": 5.8,
+     "groups": [
+      {
+       "kind": "region",
+       "label": "Region A",
+       "x": 0.65,
+       "y": 3.63,
+       "w": 1.7,
+       "h": 1.91
+      },
+      {
+       "kind": "region",
+       "label": "Region B",
+       "x": 8.9,
+       "y": 3.63,
+       "w": 1.7,
+       "h": 1.91
+      }
+     ],
+     "nodes": [
+      {
+       "id": "d",
+       "icon": "Amazon-DynamoDB",
+       "label": "DynamoDB",
+       "x": 1.0,
+       "y": 2.12
+      },
+      {
+       "id": "s",
+       "icon": "Amazon-Kinesis-Data-Streams",
+       "label": "DynamoDB Streams",
+       "x": 3.75,
+       "y": 1.08
+      },
+      {
+       "id": "l",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Lambda function",
+       "x": 6.5,
+       "y": 2.12
+      },
+      {
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Stream reader",
+       "x": 9.25,
+       "y": 2.17
+      },
+      {
+       "id": "a",
+       "icon": "Amazon-DynamoDB",
+       "label": "Global replica A",
+       "x": 1.0,
+       "y": 4.1
+      },
+      {
+       "id": "b",
+       "icon": "Amazon-DynamoDB",
+       "label": "Global replica B",
+       "x": 9.25,
+       "y": 4.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "d",
+       "to": "s",
+       "dash": true,
+       "label": "Capture changes",
+       "route": "vh"
+      },
+      {
+       "from": "s",
+       "to": "l",
+       "dash": true,
+       "label": "Trigger Lambda",
+       "route": "hv"
+      },
+      {
+       "from": "s",
+       "to": "e",
+       "label": "Read stream"
+      },
+      {
+       "from": "a",
+       "to": "b",
+       "label": "Replicate table changes",
+       "dash": true,
+       "both": true
+      }
+     ],
+     "steps": [
+      {
+       "title": "Capture changes",
+       "text": "Enable DynamoDB Streams on the table to capture updates.",
+       "nodes": [
+        "d",
+        "s"
+       ],
+       "edges": [
+        "d-s"
+       ]
+      },
+      {
+       "title": "Trigger Lambda",
+       "text": "An event source mapping consumes the stream.",
+       "nodes": [
+        "l",
+        "s"
+       ],
+       "edges": [
+        "s-l"
+       ]
+      },
+      {
+       "title": "Read stream",
+       "text": "Other applications can read the stream through supported libraries.",
+       "nodes": [
+        "e",
+        "s"
+       ],
+       "edges": [
+        "s-e"
+       ]
+      },
+      {
+       "title": "Replicate table changes",
+       "text": "Global table replicas can accept writes in multiple Regions. This is a data availability feature rather than another stream consumer.",
+       "nodes": [
+        "a",
+        "b"
+       ],
+       "edges": [
+        "a-b"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "DynamoDB change data into Kinesis",
+     "slide": 402,
+     "caption": "Send item changes to Kinesis Data Streams when consumers need additional streaming destinations.",
+     "w": 13.6,
+     "h": 6.67,
+     "nodes": [
+      {
+       "id": "d",
+       "icon": "Amazon-DynamoDB",
+       "label": "DynamoDB",
+       "x": 1.0,
+       "y": 3.48
+      },
+      {
+       "id": "s",
+       "icon": "Amazon-Kinesis-Data-Streams",
+       "label": "Kinesis Data Streams",
+       "x": 3.67,
+       "y": 2.11
+      },
+      {
+       "id": "c",
+       "icon": "Amazon-Managed-Service-for-Apache-Flink",
+       "label": "Managed Apache Flink",
+       "x": 6.35,
+       "y": 3.48
+      },
+      {
+       "id": "f",
+       "icon": "Amazon-Data-Firehose",
+       "label": "Amazon Data Firehose",
+       "x": 9.02,
+       "y": 2.39
+      },
+      {
+       "id": "b",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "S3 bucket",
+       "x": 11.7,
+       "y": 2.96
+      }
+     ],
+     "edges": [
+      {
+       "from": "d",
+       "to": "s",
+       "dash": true,
+       "label": "Deliver changes",
+       "route": "hv"
+      },
+      {
+       "from": "s",
+       "to": "c",
+       "label": "Analyze stream",
+       "route": "vh"
+      },
+      {
+       "from": "s",
+       "to": "f",
+       "label": "Subscribe to stream"
+      },
+      {
+       "from": "f",
+       "to": "b",
+       "dash": true,
+       "label": "Store records",
+       "route": "hv"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Deliver changes",
+       "text": "Configure the table's Kinesis streaming destination.",
+       "nodes": [
+        "d",
+        "s"
+       ],
+       "edges": [
+        "d-s"
+       ]
+      },
+      {
+       "title": "Analyze stream",
+       "text": "A separate consumer can compute near-real-time results.",
+       "nodes": [
+        "c",
+        "s"
+       ],
+       "edges": [
+        "s-c"
+       ]
+      },
+      {
+       "title": "Subscribe to stream",
+       "text": "Firehose can deliver a managed archive.",
+       "nodes": [
+        "f",
+        "s"
+       ],
+       "edges": [
+        "s-f"
+       ]
+      },
+      {
+       "title": "Store records",
+       "text": "Archive streaming records to S3.",
+       "nodes": [
+        "b",
+        "f"
+       ],
+       "edges": [
+        "f-b"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "heading": "TTL: expiring items automatically",
+   "points": [
+    "Pick one **number attribute** holding an **epoch time in seconds**; items whose time has passed are deleted by DynamoDB.",
+    "Deletion costs **no write capacity**, but is not instant: expired items can linger for up to a few days and still appear in reads, so filter them in queries.",
+    "Deletions appear in **DynamoDB Streams** flagged as service deletions, so you can archive them to S3 or Glacier with a Lambda function.",
+    "Typical uses: session data, temporary tokens, logs, shopping carts that should vanish.",
+    "TTL is a cost and housekeeping tool, not a precise timer."
+   ],
+   "exam": "Remove old items automatically at no write cost: TTL. Archive them first: TTL plus Streams plus Lambda to S3."
+  },
+  {
+   "heading": "Global tables: multi-Region, active-active",
+   "body": "A **global table** replicates one table to replicas in several Regions. Every replica accepts reads **and** writes, so users in each Region get low-latency local access, and the application keeps working if a Region fails.",
+   "points": [
+    "Active-active replication; typically under a second between Regions.",
+    "Replication relies on **DynamoDB Streams**, which are enabled for you.",
+    "The default mode is **eventually consistent**: concurrent writes to the same item are resolved by **last writer wins**.",
+    "**Multi-Region strong consistency** mode gives zero RPO, with trade-offs; see Lesson 6.3.",
+    "Use for low-latency worldwide applications and **disaster recovery**; point Route 53 or the application at the nearest healthy replica.",
+    "Replicated writes are billed as replicated write units in each replica Region."
+   ],
+   "diagram": {
+    "caption": "Each Region reads and writes locally; changes replicate both ways.",
+    "nodes": [
+     {
+      "icon": "Amazon-DynamoDB",
+      "label": "Replica us-east-1",
+      "sub": "Local reads and writes",
+      "edge": "Replicates"
+     },
+     {
+      "icon": "Amazon-DynamoDB",
+      "label": "Replica eu-west-1",
+      "sub": "Local reads and writes",
+      "edge": "Replicates"
+     },
+     {
+      "icon": "Amazon-DynamoDB",
+      "label": "Replica ap-southeast-2",
+      "sub": "Local reads and writes"
+     }
+    ]
+   },
+   "exam": "Active-active across Regions with local writes and fast failover: global tables. Last writer wins, so avoid writes to the same item in two Regions."
+  },
+  {
+   "heading": "Backups, point-in-time recovery, export and import",
+   "table": {
+    "head": [
+     "Feature",
+     "What it does",
+     "Details"
+    ],
+    "rows": [
+     [
+      "On-demand backup",
+      "Full snapshot at any moment, kept until you delete it",
+      "No performance impact; schedule, copy across Regions and accounts, and set lifecycle with AWS Backup"
+     ],
+     [
+      "Point-in-time recovery (PITR)",
+      "Continuous backups; restore to any second in the retention window",
+      "Window of 1 to 35 days; restore always creates a new table; must be enabled"
+     ],
+     [
+      "Export to S3",
+      "Writes table data to S3 in DynamoDB JSON or Amazon Ion format",
+      "Uses PITR data; consumes no read capacity; query with Athena; full or incremental"
+     ],
+     [
+      "Import from S3",
+      "Creates a new table from files in S3",
+      "CSV, DynamoDB JSON or Ion; consumes no write capacity"
+     ]
+    ]
+   },
+   "points": [
+    "Export to S3 is the clean path for analytics, archives and data lake feeds, instead of a full table scan.",
+    "Restore does not overwrite the source: you cut over to the new table yourself."
+   ],
+   "exam": "Recover from an accidental delete or bad write: PITR to a new table. Analyse the whole table in Athena without using read capacity: export to S3."
+  },
+  {
+   "heading": "Solution pattern: indexing S3 objects in DynamoDB",
+   "body": "S3 can list keys but cannot answer questions about object metadata quickly. Store a record for each object in DynamoDB and query that instead.",
+   "points": [
+    "An **S3 event notification** (object created) triggers a **Lambda function** that writes one item per object: key, size, owner, upload time, tags.",
+    "Key design drives the queries: partition key customer_id and sort key upload timestamp gives lists and **date-range queries** for one customer.",
+    "A **GSI** supports other lookups, such as objects with a certain attribute.",
+    "Keep a running total per customer (atomic counter) for **total storage used by a customer**.",
+    "Expose an **API** (API Gateway and Lambda) for metadata search.",
+    "Events can arrive more than once: make the write idempotent.",
+    "For analytics instead of an API, S3 Inventory or S3 Metadata tables queried with Athena avoid building the pipeline."
+   ],
+   "exam": "Search S3 object metadata by date, customer or attribute: S3 event, Lambda, DynamoDB index, not scanning the bucket.",
+   "arch": {
+    "title": "Index object metadata in DynamoDB",
+    "slide": 403,
+    "caption": "An S3 object event updates DynamoDB, which supports query patterns across object metadata.",
+    "w": 14.32,
+    "h": 6.54,
+    "nodes": [
+     {
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "S3 bucket",
+      "x": 1.16,
+      "y": 3.53
+     },
+     {
+      "id": "i",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Index function",
+      "x": 5.36,
+      "y": 0.64
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-DynamoDB",
+      "label": "Metadata table",
+      "x": 7.98,
+      "y": 4.57
+     },
+     {
+      "id": "a",
+      "icon": "Res_Generic-Application",
+      "label": "Metadata client",
+      "x": 12.95,
+      "y": 1.72
+     }
+    ],
+    "edges": [
+     {
+      "from": "b",
+      "to": "i",
+      "dash": true,
+      "label": "Object notification"
+     },
+     {
+      "from": "i",
+      "to": "d",
+      "label": "Upsert object metadata"
+     },
+     {
+      "from": "a",
+      "to": "d",
+      "both": true,
+      "label": "Query object attributes"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Object notification",
+      "text": "An S3 object change invokes the index function.",
+      "nodes": [
+       "b",
+       "i"
+      ],
+      "edges": [
+       "b-i"
+      ]
+     },
+     {
+      "title": "Upsert object metadata",
+      "text": "Include queryable fields such as object key, owner and creation date.",
+      "nodes": [
+       "d",
+       "i"
+      ],
+      "edges": [
+       "i-d"
+      ]
+     },
+     {
+      "title": "Query object attributes",
+      "text": "Use keys and indexes for date, customer or attribute lookups.",
+      "nodes": [
+       "a",
+       "d"
+      ],
+      "edges": [
+       "a-d"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Amazon OpenSearch Service",
+   "body": "**Amazon OpenSearch Service** is the managed version of OpenSearch, the open-source fork of Elasticsearch. Kibana became **OpenSearch Dashboards**. It indexes documents for fast search and aggregation. The classic Elasticsearch name is gone; treat any Elasticsearch wording on the exam as OpenSearch.",
+   "points": [
+    "Use cases: **log analytics**, real-time application monitoring, security analytics, **full-text search**, clickstream analytics, indexing.",
+    "Not a system of record: no transactions and no relational model; keep the source of truth in a database.",
+    "A **domain** runs on instances you size: choose instance types, number of data nodes, storage on EBS, and **Multi-AZ** (two or three AZs; three is the production recommendation).",
+    "**Dedicated cluster manager (master) nodes**, three for production, keep the cluster stable.",
+    "**UltraWarm and cold storage** keep older log indices cheaply in S3-backed tiers.",
+    "**OpenSearch Serverless** removes node sizing; it scales capacity automatically in OCUs and offers search, time series and vector search collections (used for RAG, see Lesson 15.2).",
+    "Security: VPC or public access, **fine-grained access control**, encryption at rest with KMS and in transit, **Cognito** or SAML sign-in for Dashboards.",
+    "**Snapshots** to S3 for backup and restore."
+   ],
+   "exam": "Full-text search, log analytics or dashboards over a lot of documents: OpenSearch. Single-key lookups: DynamoDB."
+  },
+  {
+   "heading": "Dashboards and ingestion options",
+   "table": {
+    "head": [
+     "Component",
+     "Role",
+     "Notes"
+    ],
+    "rows": [
+     [
+      "OpenSearch Dashboards",
+      "Visualisation and exploration on the indexed data",
+      "More advanced than CloudWatch dashboards for log analytics"
+     ],
+     [
+      "Logstash or Beats agents",
+      "Collect and ship logs from servers",
+      "Alternative to CloudWatch Logs where you set retention and granularity yourself"
+     ],
+     [
+      "OpenSearch Ingestion",
+      "Managed pipelines (Data Prepper) that filter, transform and load",
+      "Sources include S3, DynamoDB (zero-ETL) and others"
+     ],
+     [
+      "Amazon Data Firehose",
+      "Buffered delivery from streams and producers",
+      "Near real time; failed records can be saved to S3"
+     ],
+     [
+      "Lambda functions",
+      "Custom indexing code",
+      "Triggered by DynamoDB Streams, Kinesis, CloudWatch Logs"
+     ],
+     [
+      "CloudWatch Logs subscription filter",
+      "Pushes log events from log groups",
+      "Targets: Lambda, Firehose or Kinesis"
+     ]
+    ]
+   },
+   "exam": "Longer retention and richer queries over logs than CloudWatch Logs gives: OpenSearch with Dashboards.",
+   "points": [
+    "Logstash receives, parses and transforms log records before indexing them in OpenSearch. OpenSearch Dashboards queries that index and builds visualizations or dashboards from the results."
+   ]
+  },
+  {
+   "heading": "Pattern: search over DynamoDB data",
+   "body": "DynamoDB stays the system of record and serves key lookups. A stream feeds a search index for everything else.",
+   "points": [
+    "Applications **write** to DynamoDB with normal create, read, update and delete calls.",
+    "**DynamoDB Streams** emits each change to a **Lambda function**, which indexes, updates or removes the matching document in OpenSearch.",
+    "One API retrieves items by key from DynamoDB; another **searches** items through OpenSearch.",
+    "The managed alternative is the **zero-ETL integration** between DynamoDB and OpenSearch Service using OpenSearch Ingestion, with no Lambda code.",
+    "OpenSearch is eventually consistent with the table; the search result may lag a few seconds."
+   ],
+   "exam": "Search by text or arbitrary attributes on data held in DynamoDB: Streams, Lambda, OpenSearch; the table keeps the key lookups.",
+   "arch": {
+    "title": "Index DynamoDB in OpenSearch",
+    "slide": 408,
+    "caption": "A DynamoDB stream updates an OpenSearch index for full-text queries.",
+    "w": 11.15,
+    "h": 5.8,
+    "nodes": [
+     {
+      "id": "d",
+      "icon": "Amazon-DynamoDB",
+      "label": "DynamoDB",
+      "x": 1.0,
+      "y": 1.6
+     },
+     {
+      "id": "s",
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "DynamoDB Streams",
+      "x": 3.75,
+      "y": 1.6
+     },
+     {
+      "id": "l",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Index function",
+      "x": 6.5,
+      "y": 2.12
+     },
+     {
+      "id": "o",
+      "icon": "Amazon-OpenSearch-Service",
+      "label": "OpenSearch Service",
+      "x": 9.25,
+      "y": 1.6
+     },
+     {
+      "id": "a",
+      "icon": "Res_Generic-Application",
+      "label": "Search client",
+      "x": 9.25,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "d",
+      "to": "s",
+      "dash": true,
+      "label": "Change records"
+     },
+     {
+      "from": "s",
+      "to": "l",
+      "dash": true,
+      "label": "Consume events",
+      "route": "hv"
+     },
+     {
+      "from": "l",
+      "to": "o",
+      "label": "Upsert documents",
+      "route": "vh"
+     },
+     {
+      "from": "a",
+      "to": "o",
+      "label": "Search index",
+      "both": true
+     }
+    ],
+    "steps": [
+     {
+      "title": "Change records",
+      "text": "DynamoDB Streams records item changes from the primary table.",
+      "nodes": [
+       "d",
+       "s"
+      ],
+      "edges": [
+       "d-s"
+      ]
+     },
+     {
+      "title": "Consume events",
+      "text": "A Lambda event source mapping invokes the indexing function.",
+      "nodes": [
+       "l",
+       "s"
+      ],
+      "edges": [
+       "s-l"
+      ]
+     },
+     {
+      "title": "Upsert documents",
+      "text": "Write new or changed item data into the search index.",
+      "nodes": [
+       "l",
+       "o"
+      ],
+      "edges": [
+       "l-o"
+      ]
+     },
+     {
+      "title": "Search index",
+      "text": "Query OpenSearch for text, while DynamoDB remains the application record store.",
+      "nodes": [
+       "a",
+       "o"
+      ],
+      "edges": [
+       "a-o"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "Pattern: logs and streams into OpenSearch",
+   "table": {
+    "head": [
+     "Path",
+     "Latency",
+     "Notes"
+    ],
+    "rows": [
+     [
+      "CloudWatch Logs, subscription filter, Lambda (AWS-managed), OpenSearch",
+      "Near real time, seconds",
+      "Console-created integration; Lambda indexes events as they arrive"
+     ],
+     [
+      "CloudWatch Logs, subscription filter, Data Firehose, OpenSearch",
+      "Near real time, delayed by buffering",
+      "Buffers, retries, backs up failures to S3"
+     ],
+     [
+      "Kinesis Data Streams, Firehose, OpenSearch",
+      "Near real time",
+      "No code; add Lambda for transforms"
+     ],
+     [
+      "Kinesis Data Streams, Lambda, OpenSearch",
+      "Seconds",
+      "Custom parsing or enrichment before indexing"
+     ]
+    ]
+   },
+   "exam": "Logs searchable in OpenSearch within seconds: a subscription filter to Lambda. Buffered, no custom code and retried delivery: Firehose.",
+   "arch": {
+    "title": "CloudWatch Logs to OpenSearch",
+    "slide": 409,
+    "caption": "Two subscription paths can stream logs into an OpenSearch domain.",
+    "w": 9,
+    "h": 5.8,
+    "nodes": [
+     {
+      "id": "c",
+      "icon": "Amazon-CloudWatch",
+      "label": "CloudWatch Logs",
+      "x": 1.0,
+      "y": 2.12
+     },
+     {
+      "id": "l",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Delivery Lambda",
+      "x": 4.05,
+      "y": 1.6
+     },
+     {
+      "id": "o",
+      "icon": "Amazon-OpenSearch-Service",
+      "label": "OpenSearch Service",
+      "x": 7.1,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-CloudWatch",
+      "label": "CloudWatch Logs",
+      "x": 1.0,
+      "y": 4.1
+     },
+     {
+      "id": "s",
+      "icon": "Amazon-Data-Firehose",
+      "label": "Amazon Data Firehose",
+      "x": 4.05,
+      "y": 3.58
+     },
+     {
+      "id": "p",
+      "icon": "Amazon-OpenSearch-Service",
+      "label": "OpenSearch Service",
+      "x": 7.1,
+      "y": 4.1
+     }
+    ],
+    "edges": [
+     {
+      "from": "c",
+      "to": "l",
+      "dash": true,
+      "label": "Subscription filter",
+      "route": "vh"
+     },
+     {
+      "from": "l",
+      "to": "o",
+      "label": "Index logs"
+     },
+     {
+      "from": "d",
+      "to": "s",
+      "dash": true,
+      "label": "Subscription stream",
+      "route": "vh"
+     },
+     {
+      "from": "s",
+      "to": "p",
+      "label": "Deliver to index",
+      "route": "hv"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Subscription filter",
+      "text": "The direct subscription Lambda receives log records matching the filter.",
+      "nodes": [
+       "c",
+       "l"
+      ],
+      "edges": [
+       "c-l"
+      ]
+     },
+     {
+      "title": "Index logs",
+      "text": "Transform and forward the record to OpenSearch.",
+      "nodes": [
+       "l",
+       "o"
+      ],
+      "edges": [
+       "l-o"
+      ]
+     },
+     {
+      "title": "Subscription stream",
+      "text": "A Firehose destination provides buffering and managed delivery.",
+      "nodes": [
+       "d",
+       "s"
+      ],
+      "edges": [
+       "d-s"
+      ]
+     },
+     {
+      "title": "Deliver to index",
+      "text": "Configure the OpenSearch destination and failure handling.",
+      "nodes": [
+       "p",
+       "s"
+      ],
+      "edges": [
+       "s-p"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "heading": "DynamoDB or OpenSearch?",
+   "table": {
+    "head": [
+     "Need",
+     "Use",
+     "Why"
+    ],
+    "rows": [
+     [
+      "Key lookups at any scale, single-digit milliseconds",
+      "DynamoDB",
+      "Predictable, serverless, scales on demand"
+     ],
+     [
+      "Full-text search, fuzzy matching, relevance ranking",
+      "OpenSearch",
+      "Inverted index and query language"
+     ],
+     [
+      "Filter on any attribute, ad hoc",
+      "OpenSearch",
+      "DynamoDB reads only by key or index"
+     ],
+     [
+      "Log analytics and dashboards",
+      "OpenSearch",
+      "Aggregations over time; tiered storage"
+     ],
+     [
+      "ACID transaction on a few items",
+      "DynamoDB",
+      "Native transactions"
+     ],
+     [
+      "Hot keys read microsecond-fast",
+      "DAX in front of DynamoDB",
+      "No application rewrite"
+     ],
+     [
+      "Source of truth plus search",
+      "Both: DynamoDB plus a stream into OpenSearch",
+      "Each does what it is good at"
+     ]
+    ]
+   },
+   "exam": "Query by key: DynamoDB. Search by text or any attribute: OpenSearch. Both needed: a stream links them."
+  }
+ ]
+}

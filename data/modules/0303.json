@@ -1,0 +1,450 @@
+{
+ "id": "0303",
+ "chapter": 3,
+ "num": "3.3",
+ "c03": true,
+ "from": [
+  "04"
+ ],
+ "title": "Service mesh and ingress",
+ "domain": 1,
+ "task": "1.1",
+ "titleVi": "",
+ "core": "North-south traffic needs a front door. East-west traffic between services needs discovery, retries and trust. The first decision: is the question about the front door or about traffic between services?",
+ "services": [
+  "Elastic-Load-Balancing",
+  "Amazon-API-Gateway",
+  "Amazon-VPC-Lattice",
+  "AWS-Transit-Gateway",
+  "AWS-PrivateLink",
+  "Amazon-Elastic-Container-Service",
+  "Amazon-Elastic-Kubernetes-Service",
+  "AWS-Resource-Access-Manager"
+ ],
+ "example": {
+  "scenario": "A company acquired a regional carrier. Both companies' VPCs use 10.0.0.0/16 and re-addressing either is not possible this year. The company's billing service, on Lambda, must call the carrier's inventory API, which runs on EKS. Only the billing role may call it, and nothing else in either network may be reachable.",
+  "answer": "A VPC Lattice service network with an auth policy that allows only the billing role.",
+  "why": "Overlapping CIDRs rule out VPC peering and Transit Gateway (they cannot route the overlap and would expose whole networks). PrivateLink with an NLB handles the overlap but cannot authorise each call against a specific IAM role. Lattice does not care about CIDRs, exposes just the one service, and IAM decides who may call it."
+ },
+ "traps": [
+  "ALB and CloudFront have changing IPs: if partners must allow-list IPs, it has to be an NLB with Elastic IPs (and a proprietary TCP protocol rules out every HTTP option anyway).",
+  "HTTP API is cheaper but has no usage plans, WAF, caching or private endpoints. Adding CloudFront solves WAF only, not quotas.",
+  "Service Connect is for ECS only. If workloads run on EKS, Lambda or several accounts you need Lattice. Conversely, for ECS only in one account and Region, Lattice is unnecessary cost.",
+  "Transit Gateway connects networks and does not authorise by IAM; it cannot route overlapping CIDRs.",
+  "App Mesh, and AWS Batch/App Runner (see Lesson 3.2), are no longer in scope: if App Mesh appears in an answer, discard it."
+ ],
+ "flashcards": [
+  {
+   "q": "North-south or east-west: ALB, NLB, API Gateway versus Service Connect, Lattice?",
+   "a": "ALB, NLB, API Gateway: north-south (front door). Service Connect, VPC Lattice: east-west (between services)."
+  },
+  {
+   "q": "When do you choose NLB instead of ALB?",
+   "a": "TCP/UDP/TLS passthrough, static IP or Elastic IP per AZ (partner allow-list), preserving the client source IP, or a front end for PrivateLink."
+  },
+  {
+   "q": "What does ALB offer that NLB does not?",
+   "a": "Layer 7 routing (path/host/header), OIDC/Cognito auth, AWS WAF on the listener, Lambda as a target."
+  },
+  {
+   "q": "API Gateway: when must you use REST API rather than HTTP API?",
+   "a": "When you need API keys and usage plans per client, AWS WAF, caching, request validation, or a private endpoint. Otherwise HTTP API is cheaper and has native JWT authorisers."
+  },
+  {
+   "q": "How do several Ingresses on EKS share one ALB?",
+   "a": "IngressGroup in the AWS Load Balancer Controller (the default is one ALB per Ingress). Fargate pods need IP target mode."
+  },
+  {
+   "q": "ECS Service Connect or VPC Lattice?",
+   "a": "Service Connect when only ECS services talk to each other (automatic proxy, retries, metrics). Lattice for mixed compute, several VPCs/accounts, per-request IAM auth, no sidecars."
+  },
+  {
+   "q": "VPC Lattice or Transit Gateway?",
+   "a": "TGW connects networks (non-overlapping CIDRs, any protocol, SG/NACL). Lattice connects services (overlapping CIDRs fine, IAM auth, HTTP/HTTPS/gRPC)."
+  },
+  {
+   "q": "How do you privately share an RDS database with another account whose CIDR overlaps, with the least operations?",
+   "a": "VPC Lattice resource configuration (by RDS ARN) plus a resource gateway, shared through AWS RAM. No NLB, and no script to update IPs on failover."
+  },
+  {
+   "q": "Which protocol does a Lattice resource configuration support, and how is the resource identified?",
+   "a": "TCP only; identified by RDS ARN, IP address, domain name or CIDR range."
+  },
+  {
+   "q": "Status of AWS App Mesh?",
+   "a": "Discontinued on 30 September 2026; do not choose it on the exam."
+  },
+  {
+   "q": "Which Lattice component carries the IAM policy?",
+   "a": "The auth policy: attached to the service network, the service, or both."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A company offers a shipment-status service to partners over a proprietary TCP protocol. Several partners' firewalls only allow outbound traffic to explicitly allow-listed IP addresses, and the service must see each partner's real source IP for auditing. Which front end should be used?",
+   "options": [
+    "An Application Load Balancer with AWS WAF",
+    "An API Gateway Regional REST API",
+    "A Network Load Balancer with an Elastic IP address in each Availability Zone",
+    "Amazon CloudFront in front of an Application Load Balancer"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "A proprietary TCP protocol removes every HTTP option (ALB, API Gateway, CloudFront). An NLB carries raw TCP, has fixed addresses for the allow-list, and preserves the client source IP."
+  },
+  {
+   "q": "A company is publishing a rate-quote API to 200 partner companies. Each partner has a contracted monthly request quota and a per-second throttle, and the security team requires AWS WAF in front of the API. The backend is a set of Lambda functions. Which solution meets these requirements?",
+   "options": [
+    "An HTTP API with a JWT authoriser for each partner",
+    "A REST API with an API key and usage plan per partner, and AWS WAF associated with the stage",
+    "An Application Load Balancer with Lambda targets and AWS WAF",
+    "An HTTP API behind Amazon CloudFront, with AWS WAF on the distribution"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A quota and throttle per client is a usage plan, and usage plans exist only on REST APIs; WAF attaches to the stage. HTTP APIs have no usage plans (JWT only authenticates), an ALB has no concept of per-client quotas, and CloudFront solves WAF but not quotas."
+  },
+  {
+   "q": "EKS microservices used to run on AWS App Mesh (now discontinued) across three AWS accounts, and several also call Lambda functions. Security wants every service-to-service call authorised against IAM, and the platform team does not want sidecar proxies to maintain. What should replace App Mesh?",
+   "options": [
+    "A self-managed Istio installation on each cluster",
+    "ECS Service Connect with a shared AWS Cloud Map namespace",
+    "A VPC Lattice service network shared through AWS RAM, with auth policies on each service",
+    "A Transit Gateway connecting the three VPCs, with security groups between services"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Lattice supports EKS and Lambda targets, multiple accounts, IAM auth policies and no sidecars. Self-managed Istio is all sidecars and all yours to run. Service Connect is for ECS only. Transit Gateway is network reachability only, and security groups cannot authorise against IAM."
+  },
+  {
+   "q": "25 ECS services run in one account and Region, and each service has its own internal ALB so other services can reach it. The company wants service discovery, automatic retries and per-service traffic metrics, and to remove the internal load balancers, with the LEAST operational overhead and cost. What should be implemented?",
+   "options": [
+    "AWS Cloud Map DNS-based service discovery with no proxy",
+    "ECS Service Connect in a single namespace",
+    "Keep the internal load balancers and add AWS X-Ray tracing",
+    "A VPC Lattice service network with each ECS service registered"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Everything is ECS in one account and Region, so Service Connect gives discovery, retries and free CloudWatch metrics with no load balancers. Cloud Map DNS has no retries or metrics, and clients see stale DNS on scale-in. Keeping the ALBs contradicts the requirement. Lattice works but adds per-service and per-request charges for reach that is not needed."
+  },
+  {
+   "q": "Analytics jobs on EKS in an analytics account must query an Amazon RDS for PostgreSQL database in the data account. The VPC CIDRs overlap and VPC peering is not permitted. The database has no load balancer in front of it, and its IP changes on failover. Which solution provides private access with the LEAST operational overhead?",
+   "options": [
+    "A Network Load Balancer targeting the database's IP, exposed with PrivateLink, plus a Lambda function to update the target on failover",
+    "A Transit Gateway between the two accounts",
+    "A VPC Lattice resource configuration for the database ARN, with a resource gateway, shared through AWS RAM",
+    "Make the database publicly accessible and restrict it with a security group"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "A resource configuration identifies the database by ARN, so failover is handled, and it is shared privately through RAM. NLB with PrivateLink works, but the failover script is exactly the overhead the question warns about. Transit Gateway cannot route overlapping CIDRs. A public database fails the private-access requirement."
+  }
+ ],
+ "sections": [
+  {
+   "heading": "The core idea: north-south and east-west",
+   "body": "**North-south** traffic comes from clients into the system: it needs a front door. **East-west** traffic runs between internal services: it needs discovery, retries, encryption, trust and metrics. A service mesh gives every call between services all of that without changing the code. Decide first whether the question is about the front door or about traffic between services, and half the options disappear."
+  },
+  {
+   "heading": "The services and the direction they serve",
+   "table": {
+    "head": [
+     "Service",
+     "Direction",
+     "Best at"
+    ],
+    "rows": [
+     [
+      "Application Load Balancer",
+      "North-south",
+      "HTTP routing, auth, WAF"
+     ],
+     [
+      "Network Load Balancer",
+      "North-south",
+      "TCP and UDP, static IPs, PrivateLink"
+     ],
+     [
+      "Amazon API Gateway",
+      "North-south",
+      "API keys, quotas, transforms"
+     ],
+     [
+      "AWS Load Balancer Controller",
+      "North-south",
+      "ALB and NLB for Kubernetes"
+     ],
+     [
+      "ECS Service Connect",
+      "East-west",
+      "ECS service discovery and retries"
+     ],
+     [
+      "Amazon VPC Lattice",
+      "East-west",
+      "Any compute, across VPCs and accounts"
+     ]
+    ]
+   },
+   "exam": "AWS App Mesh is not on this list. It was discontinued on 30 September 2026: never choose App Mesh."
+  },
+  {
+   "heading": "Application or Network Load Balancer?",
+   "table": {
+    "head": [
+     "",
+     "Choose ALB when",
+     "Choose NLB when"
+    ],
+    "rows": [
+     [
+      "Layer",
+      "Layer 7 decisions",
+      "Layer 4 performance"
+     ],
+     [
+      "Protocol",
+      "HTTP/HTTPS: route on path, host or header",
+      "TCP, UDP or TLS passthrough"
+     ],
+     [
+      "Addresses",
+      "IPs change",
+      "Static IP or Elastic IP per AZ"
+     ],
+     [
+      "Auth / protection",
+      "Authenticate users with OIDC or Cognito; AWS WAF on the listener",
+      "Client source IP preserved"
+     ],
+     [
+      "Targets / use",
+      "Lambda functions as targets",
+      "Front end for a PrivateLink service"
+     ]
+    ]
+   },
+   "exam": "Fixed IPs for a partner allow-list, non-HTTP protocols, or PrivateLink all mean NLB."
+  },
+  {
+   "heading": "API Gateway: REST API or HTTP API?",
+   "table": {
+    "head": [
+     "",
+     "Choose REST API when",
+     "Choose HTTP API when"
+    ],
+    "rows": [
+     [
+      "Focus",
+      "Full API management",
+      "Lower cost and latency"
+     ],
+     [
+      "Quotas / auth",
+      "API keys and usage plans per client",
+      "Native JWT authorisers"
+     ],
+     [
+      "Protection",
+      "AWS WAF and resource policies",
+      "Features the API does not need are absent"
+     ],
+     [
+      "Features",
+      "Caching and request validation",
+      "Private integration through Cloud Map; automatic deployments"
+     ],
+     [
+      "Endpoints",
+      "Private or edge-optimised",
+      "Regional"
+     ]
+    ]
+   },
+   "exam": "Per-client quotas, WAF, caching or a private endpoint rule out HTTP APIs. Otherwise HTTP is cheaper."
+  },
+  {
+   "heading": "Kubernetes ingress on EKS",
+   "points": [
+    "**AWS Load Balancer Controller** watches the cluster and provisions load balancers.",
+    "An Ingress resource becomes an ALB; a Service of type LoadBalancer becomes an NLB.",
+    "IP target mode sends traffic straight to pod IPs. Required for Fargate pods.",
+    "IngressGroup lets several Ingress resources share one ALB.",
+    "EKS Auto Mode runs this capability for you."
+   ],
+   "exam": "One ALB per Ingress is the default and gets expensive. IngressGroup shares one across teams."
+  },
+  {
+   "heading": "East-west: ECS Service Connect or VPC Lattice?",
+   "table": {
+    "head": [
+     "",
+     "Choose Service Connect when",
+     "Choose VPC Lattice when"
+    ],
+    "rows": [
+     [
+      "Compute",
+      "ECS services together: all callers and callees run on ECS",
+      "Any compute: mixes EC2, ECS, EKS, Lambda and IPs"
+     ],
+     [
+      "Scope",
+      "Within one Region/account (namespace can be shared with RAM)",
+      "Crosses VPCs and accounts, no peering"
+     ],
+     [
+      "Mechanism",
+      "Proxy added to each task automatically",
+      "No sidecars to run or upgrade"
+     ],
+     [
+      "Features",
+      "Retries, outlier detection, free metrics",
+      "IAM auth policies on each request"
+     ]
+    ]
+   },
+   "exam": "Mixed compute, crossing VPCs, or per-request IAM authorisation means Lattice. ECS-only means Service Connect."
+  },
+  {
+   "heading": "VPC Lattice building blocks",
+   "table": {
+    "head": [
+     "Component",
+     "What it is"
+    ],
+    "rows": [
+     [
+      "Service network",
+      "Logical boundary that VPCs and services join"
+     ],
+     [
+      "Service",
+      "A named endpoint with listeners and routing rules"
+     ],
+     [
+      "Target group",
+      "EC2, IP, Lambda, ALB, ECS or Kubernetes targets"
+     ],
+     [
+      "Auth policy",
+      "IAM policy on the network, the service, or both"
+     ],
+     [
+      "Resource configuration",
+      "TCP access to resources such as an RDS database"
+     ],
+     [
+      "RAM share",
+      "How other accounts join the network or use a service"
+     ]
+    ]
+   },
+   "exam": "Services join a service network; VPCs associate with it. Neither side needs a route to the other."
+  },
+  {
+   "heading": "VPC Lattice or Transit Gateway?",
+   "table": {
+    "head": [
+     "",
+     "Transit Gateway",
+     "VPC Lattice"
+    ],
+    "rows": [
+     [
+      "Connects",
+      "Networks",
+      "Services"
+     ],
+     [
+      "What is exposed",
+      "Routes whole CIDR ranges",
+      "Exposes only named services"
+     ],
+     [
+      "Addresses",
+      "Needs non-overlapping CIDRs",
+      "Overlapping CIDRs are fine"
+     ],
+     [
+      "Protocols",
+      "Any port, any protocol",
+      "HTTP, HTTPS and gRPC; TCP via resources"
+     ],
+     [
+      "Control",
+      "Security groups and NACLs do the filtering",
+      "IAM decides who may call what"
+     ]
+    ]
+   },
+   "exam": "Network reachability is Transit Gateway. Service-to-service access with identity is Lattice."
+  },
+  {
+   "heading": "Lattice beyond HTTP: resource configurations",
+   "points": [
+    "A resource configuration exposes a **TCP** resource to other VPCs and accounts.",
+    "Identify the resource by RDS ARN, IP address, domain name or CIDR range.",
+    "**Resource gateway**: network interfaces in the provider VPC that receive the traffic.",
+    "Shared with RAM; reached via a service network or a resource endpoint.",
+    "TCP only, and block transitive sharing so a consumer cannot re-share it."
+   ],
+   "exam": "A database in another account, no load balancer in front, overlapping CIDRs: a Lattice resource configuration."
+  },
+  {
+   "heading": "Reading the scenario",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Partners allow-list our IP addresses",
+      "NLB with Elastic IPs"
+     ],
+     [
+      "Different quota for each API client",
+      "REST API usage plans"
+     ],
+     [
+      "App Mesh in the answer",
+      "A discontinued service"
+     ],
+     [
+      "ECS only, discovery and retries",
+      "ECS Service Connect"
+     ],
+     [
+      "Across accounts, overlapping CIDRs",
+      "VPC Lattice"
+     ],
+     [
+      "Database in another account, privately",
+      "Lattice resource configuration"
+     ]
+    ]
+   },
+   "exam": "Front door or between services? Decide that first and half the options disappear."
+  },
+  {
+   "heading": "What to carry out of this lesson",
+   "points": [
+    "NLB for fixed IPs, non-HTTP and PrivateLink. ALB for routing, auth and WAF.",
+    "REST API for usage plans, WAF, caching and private endpoints. Otherwise HTTP API.",
+    "App Mesh is discontinued as of 30 September 2026.",
+    "Service Connect for ECS together. Lattice for any compute across VPCs and accounts.",
+    "Lattice resource configurations reach databases and other TCP resources."
+   ],
+   "exam": "Scope reversal: C02 courses call VPC Lattice out of scope. On C03 it is named in skill 1.1.7."
+  }
+ ]
+}

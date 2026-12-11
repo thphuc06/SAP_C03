@@ -1,0 +1,410 @@
+{
+ "id": "0902",
+ "chapter": 9,
+ "num": "9.2",
+ "c03": true,
+ "from": [
+  "46"
+ ],
+ "title": "User-experience monitoring and SLOs",
+ "domain": 5,
+ "task": "5.3",
+ "titleVi": "",
+ "core": "Measure the user's real experience, judge it against an objective (SLO), and alert on how fast the error budget is burning, not on every small spike. When the fix is already known, run it automatically.",
+ "services": [
+  "Amazon-CloudWatch",
+  "AWS-Systems-Manager",
+  "Amazon-EventBridge",
+  "AWS-Lambda",
+  "Amazon-Simple-Notification-Service",
+  "Amazon-EC2-Auto-Scaling"
+ ],
+ "flow": {
+  "title": "Burn-rate alerting, then auto-remediation",
+  "steps": [
+   {
+    "title": "Long window",
+    "text": "A burn-rate alarm on a long window (for example 1 hour) confirms the error budget is being spent fast.",
+    "icon": "Amazon-CloudWatch",
+    "zone": "Application Signals"
+   },
+   {
+    "title": "Short window",
+    "text": "A short-window alarm, one twelfth as long (5 minutes), confirms the problem is still happening.",
+    "icon": "Amazon-CloudWatch",
+    "zone": "Application Signals"
+   },
+   {
+    "title": "Composite alarm",
+    "text": "Fires only when both are in alarm, removing false alarms from brief spikes.",
+    "icon": "Amazon-CloudWatch",
+    "zone": "CloudWatch"
+   },
+   {
+    "title": "Page / Notify",
+    "text": "SNS pages on-call and an OpsItem is created for tracking.",
+    "icon": "Amazon-Simple-Notification-Service",
+    "zone": "Action"
+   },
+   {
+    "title": "Auto-remediate",
+    "text": "An EventBridge rule starts an SSM Automation runbook when the fix is already known.",
+    "icon": "AWS-Systems-Manager",
+    "zone": "Action"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A travel company promises 99.9% availability for its search API over a rolling 28 days. A static alarm on any 5xx minute pages on-call several times a night for brief spikes. Every Sunday 02:00-02:30 the API goes down for planned maintenance, announced in advance and excluded by the customer agreement. The team wants to be paged only when the promise is genuinely at risk.",
+  "answer": "Create an Application Signals SLO for the search API with a recurring exclusion window for the Sunday maintenance, add burn-rate alarms on a long and a short window, and join them in a composite alarm that pages.",
+  "why": "An SLO with burn rate measures what matters (the budget burning), and the short window confirms the problem is still happening. The exclusion window removes the 30 minutes of maintenance from measurement without disabling alarms by hand. Anomaly detection only says something is unusual, not that the promise is at risk; raising the static threshold is arbitrary and may hide real outages; a dashboard reviewed each morning sends no alerts."
+ },
+ "traps": [
+  "RUM cannot detect a 3 a.m. failure if nobody is visiting: use Synthetics.",
+  "More canaries in the same Region do not reflect users in Brazil or India: you need RUM.",
+  "Anomaly detection is not the same as 'SLO at risk': unusual is not the same as at risk.",
+  "Lowering the goal or disabling alarms by hand to dodge maintenance is wrong: use an exclusion window.",
+  "Low traffic with a period-based SLI skews the numbers: switch to a request-based SLI."
+ ],
+ "flashcards": [
+  {
+   "q": "Synthetics or RUM to detect a failure at 3 a.m. when almost nobody visits?",
+   "a": "A CloudWatch Synthetics canary: it runs on a schedule with simulated users. RUM needs real users, so it is silent when nobody visits."
+  },
+  {
+   "q": "What gives you load time and JavaScript errors by country, browser and device for real users?",
+   "a": "CloudWatch RUM (add the web client to the site)."
+  },
+  {
+   "q": "What is Application Signals used for?",
+   "a": "Tracking service operations and dependencies: latency, faults, and creating SLOs per service."
+  },
+  {
+   "q": "What does Internet Monitor measure?",
+   "a": "Internet paths to your application: it detects problems at a network provider or geographic location."
+  },
+  {
+   "q": "What are an error budget and a burn rate?",
+   "a": "Error budget: the failure the goal allows (99.9% allows 0.1%). Burn rate: how fast the budget is being spent; above 1 means the goal will be missed if nothing changes."
+  },
+  {
+   "q": "What is the standard burn-rate alerting pattern?",
+   "a": "A long-window alarm (for example 1 hour) plus a short-window alarm (one twelfth, so 5 minutes), joined in a composite alarm, paging only when both are in alarm."
+  },
+  {
+   "q": "How do period-based and request-based SLIs differ, and when do you choose request-based?",
+   "a": "Period-based: each minute is healthy or unhealthy. Request-based: good requests over total requests. Choose request-based when traffic is low or uneven."
+  },
+  {
+   "q": "Planned maintenance is excluded by the agreement but is consuming error budget. What do you do?",
+   "a": "Add a recurring exclusion window to the SLO."
+  },
+  {
+   "q": "What actions can a CloudWatch alarm trigger?",
+   "a": "An SNS topic, a Systems Manager OpsItem, an EventBridge rule (to start SSM Automation), an Auto Scaling or EC2 action, or a Lambda function."
+  },
+  {
+   "q": "A recurring problem has a known manual fix. How do you run it automatically and keep a record of each occurrence?",
+   "a": "An alarm that creates an OpsItem, plus an EventBridge rule that starts an SSM Automation runbook."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "An online bank has a multi-step transfer flow. After a deployment it broke at 02:00 and customers reported it at 07:30; there is almost no traffic overnight. The team wants the whole journey checked every 5 minutes, around the clock, with an alarm on failure. What should they implement?",
+   "options": [
+    "CloudWatch RUM on the transfer pages",
+    "A CloudWatch Synthetics canary that scripts the whole journey, with an alarm on its success metric",
+    "A Route 53 health check on the home page",
+    "A metric filter on application error logs"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A canary runs on a schedule even with no users and checks the whole journey. RUM needs real users; a home page health check can stay green while transfers fail; a metric filter only sees errors the app logs and needs traffic."
+  },
+  {
+   "q": "Canaries in eu-west-1 show fast page loads, but customers in Brazil and India complain that the site is slow on mobile. The team needs actual page-load times and JavaScript errors, broken down by country, browser and device. What should they add?",
+   "options": [
+    "More canaries in eu-west-1",
+    "X-Ray tracing on the back end",
+    "CloudWatch RUM, with its web client added to the site",
+    "Application Load Balancer access logs"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "RUM collects real browser sessions with country, browser, device, load time and JavaScript errors. More canaries in the same Region are still not real users; X-Ray sees only the back end; ALB logs show server timing, with no rendering or JavaScript errors."
+  },
+  {
+   "q": "A service promises 99.9% availability over a rolling 28 days. A static alarm on any 5xx minute keeps paging on-call for brief spikes. The team wants pages only when the promise is genuinely at risk. Which solution fits best?",
+   "options": [
+    "Anomaly detection on the 5xx count",
+    "Raise the static threshold until the pages stop",
+    "A dashboard reviewed each morning",
+    "An Application Signals SLO with burn-rate alarms on a long and a short window, joined in a composite alarm"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Burn-rate alarms measure how fast the error budget is spent; the long window confirms real loss, the short window confirms it is still happening, and the composite alarm joins them. Anomaly detection only flags what is unusual; a higher threshold is arbitrary; a dashboard sends no alerts."
+  },
+  {
+   "q": "A partner API receives about 20 requests per minute overnight. With a period-based availability SLI, one failed request marks a whole minute unhealthy, so overnight attainment looks far worse than the share of requests that actually failed. What should they change?",
+   "options": [
+    "Use a request-based SLI that counts good requests against total requests",
+    "Switch to a latency SLI",
+    "Use a 5-minute period",
+    "Exclude the night from the SLO"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "A request-based SLI reflects the real failure ratio when traffic is low. A 5-minute period lets one failure spoil five minutes; latency is a different measure; excluding the night hides real failures from the objective."
+  },
+  {
+   "q": "EC2 batch servers regularly fill their temporary volume. Each time an engineer is paged, logs in and runs the same cleanup commands. The team wants the cleanup to run automatically, with a record of each occurrence for review. Which solution should they choose?",
+   "options": [
+    "A disk-usage alarm that sends an SNS email to the whole team",
+    "Replace the instances every night",
+    "A disk-usage alarm that creates a Systems Manager OpsItem, and an EventBridge rule on the alarm that starts an SSM Automation cleanup runbook",
+    "Double the volume size"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "The OpsItem records each occurrence, and EventBridge plus SSM Automation runs the known fix automatically. Email is still manual, nightly replacement disrupts batch jobs and ignores the trigger, and a bigger volume only delays the problem."
+  }
+ ],
+ "sections": [
+  {
+   "heading": "Watching from the user's side: four tools",
+   "body": "Each tool measures a different layer. The key distinction: **Synthetics works with no users**, while **RUM needs real users**.",
+   "table": {
+    "head": [
+     "Tool",
+     "Measures",
+     "Best at"
+    ],
+    "rows": [
+     [
+      "CloudWatch Synthetics",
+      "Scripted canaries on a schedule",
+      "Finding breakage before users do"
+     ],
+     [
+      "CloudWatch RUM",
+      "Real browser and mobile sessions",
+      "Actual load times and errors by geography"
+     ],
+     [
+      "Application Signals",
+      "Service operations and dependencies",
+      "Latency, faults and SLOs per service"
+     ],
+     [
+      "Internet Monitor",
+      "Internet paths to your application",
+      "Provider and location problems"
+     ]
+    ]
+   },
+   "exam": "Synthetics works with no users; RUM needs them."
+  },
+  {
+   "heading": "Synthetics or RUM?",
+   "body": "This is the most commonly confused pair in the module. They complement each other; neither replaces the other.",
+   "table": {
+    "head": [
+     "",
+     "Synthetics canaries",
+     "Real User Monitoring (RUM)"
+    ],
+    "rows": [
+     [
+      "Who runs it",
+      "Simulated users",
+      "Actual users"
+     ],
+     [
+      "Frequency",
+      "Runs every few minutes, any hour",
+      "Every real session"
+     ],
+     [
+      "Content",
+      "Scripted journeys, screenshots",
+      "Browsers, devices, countries"
+     ],
+     [
+      "Tells you",
+      "Catches breakage at 3 a.m.",
+      "Web vitals and JavaScript errors"
+     ],
+     [
+      "Weakness",
+      "Same path every time",
+      "Silent when nobody visits"
+     ]
+    ]
+   },
+   "exam": "Know before users notice, at quiet times: Synthetics. What real users see, by place and device: RUM."
+  },
+  {
+   "heading": "SLO building blocks",
+   "body": "An SLO in **Application Signals** consists of an SLI, an attainment goal, an error budget and a burn rate. There are two kinds of SLI: period-based and request-based.",
+   "table": {
+    "head": [
+     "Term",
+     "Meaning"
+    ],
+    "rows": [
+     [
+      "SLI",
+      "The measure: availability or latency"
+     ],
+     [
+      "Attainment goal",
+      "For example 99.9% over 28 days"
+     ],
+     [
+      "Error budget",
+      "The failure allowed by the goal"
+     ],
+     [
+      "Burn rate",
+      "How fast the budget is being spent"
+     ],
+     [
+      "Period-based SLI",
+      "Each minute healthy or unhealthy"
+     ],
+     [
+      "Request-based SLI",
+      "Good requests over total requests"
+     ]
+    ]
+   },
+   "exam": "Burn rate above 1 means the goal will be missed if nothing changes."
+  },
+  {
+   "heading": "Burn-rate alerting",
+   "body": "Instead of alarming on every error, combine **two windows**: a long window (for example 1 hour, high burn) confirms the budget is really being lost; a short window (one twelfth of it, so 5 minutes) confirms it is **still happening**. A **composite alarm** joins the two, and you page only when both are in ALARM.",
+   "points": [
+    "Long window: for example 1 hour, high burn rate",
+    "Short window: one twelfth of the long window, so 5 minutes",
+    "Composite alarm: both in alarm together",
+    "Page only while it is still happening, so you are not woken for something already over"
+   ],
+   "exam": "Pair a long and a short window so pages fire for real, ongoing budget loss."
+  },
+  {
+   "heading": "From alarm to action",
+   "body": "A CloudWatch alarm can trigger several kinds of action. When the incident has a known fix, let **SSM Automation** run it automatically.",
+   "table": {
+    "head": [
+     "Alarm action",
+     "Result"
+    ],
+    "rows": [
+     [
+      "SNS topic",
+      "Notify people or systems"
+     ],
+     [
+      "Systems Manager OpsItem",
+      "Track and review in OpsCenter"
+     ],
+     [
+      "EventBridge rule",
+      "Start an SSM Automation runbook"
+     ],
+     [
+      "Auto Scaling or EC2 action",
+      "Scale, stop, reboot or recover"
+     ],
+     [
+      "Lambda function",
+      "Run custom remediation"
+     ]
+    ]
+   },
+   "exam": "Known fix for a known alarm: run it automatically with SSM Automation."
+  },
+  {
+   "heading": "Reading the scenario",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Broken at night, found by customers",
+      "Synthetics canary"
+     ],
+     [
+      "Slow for some users in some countries",
+      "CloudWatch RUM"
+     ],
+     [
+      "Alert on objective, not every spike",
+      "SLO with burn-rate alarms"
+     ],
+     [
+      "Maintenance counts against the SLO",
+      "Exclusion windows"
+     ],
+     [
+      "Low traffic, one failure spoils a minute",
+      "Request-based SLI"
+     ],
+     [
+      "Known fix, run it automatically",
+      "Alarm to SSM Automation"
+     ]
+    ]
+   },
+   "exam": "Measure the user, judge against the objective, act automatically."
+  },
+  {
+   "heading": "Scenarios 1-2: canary vs RUM",
+   "body": "**A booking flow broke at 03:00 and customers reported it at 08:00**, traffic is very low at night, and the team wants the full journey checked every 5 minutes: choose a **Synthetics canary** that scripts the journey, with an alarm on its success metric. RUM needs real users; a Route 53 health check only covers the home page; a metric filter only sees errors the app logs and needs traffic.",
+   "points": [
+    "Canaries in eu-west-1 show fast loads, but customers in Brazil and India find the site slow on mobile: add **CloudWatch RUM** (web client) to get load times and JavaScript errors by country, browser and device.",
+    "More canaries in the same Region means the same browser path, not real users.",
+    "X-Ray measures only the back end; ALB access logs measure only server time and miss rendering and JavaScript errors."
+   ],
+   "exam": "Catch breakage when nobody is using the site: a Synthetics canary. What real users see, by place and device: RUM."
+  },
+  {
+   "heading": "Scenarios 3-5: SLOs in practice",
+   "points": [
+    "**A 99.9% promise over a rolling 28 days, and a static alarm on any 5xx minute pages on-call several times a night**: use an Application Signals SLO with burn-rate alarms on a long and a short window, joined in a composite alarm. Anomaly detection says only that something is unusual, not that the promise is at risk; raising the threshold is arbitrary and may hide real outages; a dashboard sends no alerts.",
+    "**Planned maintenance every Sunday 02:00-02:30 consumes the error budget each week even though the agreement excludes it**: add a **recurring exclusion window** to the SLO. Lowering the goal misstates the promise; disabling alarms by hand still consumes the budget; deleting and recreating the SLO loses history.",
+    "**A partner API gets about 20 requests per minute overnight, and with a period-based SLI one failed request marks a whole minute unhealthy**: switch to a **request-based SLI** (good requests over total). A longer period lets one failure spoil five minutes; a latency SLI measures something else; excluding the night hides real failures."
+   ],
+   "exam": "Alert when the promise is at risk, not on every spike: SLO burn-rate alarms. Low or uneven traffic: request-based SLI."
+  },
+  {
+   "heading": "Scenario 6: automating a repeated manual fix",
+   "body": "EC2 batch servers regularly fill their temporary volume; an engineer is paged, logs in and runs the same cleanup commands. Solution: a **disk-usage alarm that creates a Systems Manager OpsItem**, plus an **EventBridge rule on the alarm** that starts an **SSM Automation runbook** to clean up. Every occurrence leaves a record in OpsCenter for review.",
+   "points": [
+    "SNS email to the whole team: still manual, and noisier",
+    "Replace the instances every night: disrupts batch jobs and ignores the trigger",
+    "Double the volume size: only delays the same problem"
+   ],
+   "exam": "Known fix, run automatically, with a record: alarm to SSM Automation and OpsItem."
+  },
+  {
+   "heading": "What to carry out of this lesson",
+   "points": [
+    "Synthetics before users notice; RUM for what real users see.",
+    "SLOs in Application Signals: SLI, goal, error budget.",
+    "Burn-rate alarms: long and short window, joined by a composite alarm.",
+    "Exclusion windows for maintenance; request-based SLI for low traffic.",
+    "Alarm to SSM Automation for known fixes."
+   ],
+   "exam": "Measure the user, judge against the objective, act automatically."
+  }
+ ]
+}
