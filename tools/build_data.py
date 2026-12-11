@@ -41,6 +41,33 @@ for f in sorted(MOD_DIR.glob("*.json")):
             problems.append(f"{mid}: unknown flow icon {st['icon']}")
             st.pop("icon")
     for si, sec in enumerate(m.get("sections", [])):
+        arcs = sec.get("arch")
+        arcs = [] if not arcs else (arcs if isinstance(arcs, list) else [arcs])
+        for ai, a in enumerate(arcs):
+            where = f"{mid}: section {si} arch {ai}"
+            for key in ("w", "h", "nodes"):
+                if not a.get(key):
+                    problems.append(f"{where}: missing {key}")
+            ids = set()
+            for nd in a.get("nodes", []):
+                ids.add(nd.get("id"))
+                if nd.get("icon") and nd["icon"] not in icons:
+                    problems.append(f"{where}: unknown icon {nd['icon']}"); nd.pop("icon")
+                if not (0 <= nd.get("x", -1) < a.get("w", 0) and 0 <= nd.get("y", -1) < a.get("h", 0)):
+                    problems.append(f"{where}: node {nd.get('id')} outside grid")
+            for g in a.get("groups", []):
+                if g.get("x", 0) < 0 or g.get("y", 0) < 0 or g.get("x", 0) + g.get("w", 0) > a.get("w", 0) or g.get("y", 0) + g.get("h", 0) > a.get("h", 0):
+                    problems.append(f"{where}: group {g.get('label')} outside grid")
+            eids = set()
+            for e in a.get("edges", []):
+                eids.add(e.get("id") or f"{e.get('from')}-{e.get('to')}")
+                if e.get("from") not in ids or e.get("to") not in ids:
+                    problems.append(f"{where}: edge {e.get('from')}->{e.get('to')} has unknown node")
+            for st in a.get("steps", []):
+                for x in st.get("nodes", []):
+                    if x not in ids: problems.append(f"{where}: step '{st.get('title')}' unknown node {x}")
+                for x in st.get("edges", []):
+                    if x not in eids: problems.append(f"{where}: step '{st.get('title')}' unknown edge {x}")
         dg = sec.get("diagram")
         if not dg:
             continue

@@ -188,7 +188,10 @@ async function lesson(I,id){
   S.seen[id]=Date.now();save();
   const secs=m.sections||[];
   const dgm=d=>`<figure class="dgm"><div class="dgr">${d.nodes.map((n,k)=>`${k?`<div class="dar"${d.nodes[k-1].edge?'':' data-e=""'}><span>${esc(d.nodes[k-1].edge||'')}</span><i></i></div>`:''}<div class="dnode">${n.icon?`<img src="assets/aws/${encodeURIComponent(n.icon)}.svg" alt="" loading="lazy">`:`<span class="dnb">${k+1}</span>`}<div class="dnt"><b>${esc(n.label)}</b>${n.sub?`<small>${esc(n.sub)}</small>`:''}</div></div>`).join('')}</div>${d.caption?`<figcaption>${md(d.caption)}</figcaption>`:''}</figure>`;
-  const sec=(s,i)=>`<div class="s reveal" id="s${i}"><h3>${esc(s.heading)}</h3>${s.body?`<p>${md(s.body)}</p>`:''}${s.points?.length?`<ul>${s.points.map(p=>`<li>${md(p)}</li>`).join('')}</ul>`:''}${s.diagram?dgm(s.diagram):''}${s.table?`<div class="tbl"><table><thead><tr>${s.table.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${s.table.rows.map(r=>`<tr>${r.map(c=>`<td>${md(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:''}${s.exam?`<div class="exam">${flagI}<div><b>On the exam</b>${md(s.exam)}</div></div>`:''}</div>`;
+  const archList=s=>!s.arch?[]:Array.isArray(s.arch)?s.arch:[s.arch];
+  const archHTML=(a,i,k)=>{const st=a.steps||[];return `<div class="arch${S.archOff?' off':''}" data-ai="${i}-${k}"><div class="ahead"><span class="atag">Diagram</span><b>${esc(a.title||'Architecture')}</b><span class="spacer"></span>${a.slide?`<button class="small aslide" hidden>Original slide</button>`:''}<button class="small atog">${S.archOff?'Show':'Hide'}</button></div>
+    <div class="abody">${a.caption?`<p class="mute small acap">${md(a.caption)}</p>`:''}${st.length?`<div class="story astory"><div class="steps">${st.map((x,j)=>`<div class="step" data-s="${j}"><small>Step ${j+1}</small><h3>${esc(x.title)}</h3><p>${md(x.text)}</p></div>`).join('')}</div><div class="stage"><svg role="img" aria-label="${esc(a.title||'Architecture diagram')}"></svg></div></div>`:`<div class="stage astatic"><svg role="img" aria-label="${esc(a.title||'Architecture diagram')}"></svg></div>`}<div class="aimg" hidden></div></div></div>`};
+  const sec=(s,i)=>`<div class="s reveal" id="s${i}"><h3>${esc(s.heading)}</h3>${s.body?`<p>${md(s.body)}</p>`:''}${s.points?.length?`<ul>${s.points.map(p=>`<li>${md(p)}</li>`).join('')}</ul>`:''}${s.diagram?dgm(s.diagram):''}${archList(s).map((a,k)=>archHTML(a,i,k)).join('')}${s.table?`<div class="tbl"><table><thead><tr>${s.table.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${s.table.rows.map(r=>`<tr>${r.map(c=>`<td>${md(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:''}${s.exam?`<div class="exam">${flagI}<div><b>On the exam</b>${md(s.exam)}</div></div>`:''}</div>`;
   const flow=m.flow?.steps?.length>=2?m.flow:null;
   app.innerHTML=`<div style="--c:${D.c}">
   <div class="wrap lhead">
@@ -216,6 +219,7 @@ async function lesson(I,id){
       <button class="${S.done[id]?'':'pri'}" id="done">${S.done[id]?'✓ Completed':'Mark as completed'}</button>
       <div class="card mynote"><div class="row"><b>Your notes</b><span class="spacer"></span><span class="saved" id="sv"></span></div><textarea id="note" placeholder="Write your own notes for this module… Saved automatically.">${esc(S.notes[id]||'')}</textarea>
         <div class="row" style="margin-top:8px"><button id="tob" class="small">Send to notes board</button></div><p class="mute small" style="margin:8px 0 0">Tip: select any text in the lesson to save it as a sticky note.</p></div>
+      ${secs.some(x=>x.arch)?`<button class="small" id="atall">${S.archOff?'Show all diagrams':'Hide all diagrams'}</button>`:''}
       <div class="card small"><b>In this module</b><div class="mute">${secs.length} sections · ${m.flashcards?.length||0} flashcards · ${m.quiz?.length||0} questions</div></div>
     </aside>
   </div></div>`;
@@ -235,6 +239,9 @@ async function lesson(I,id){
   selectionToNote(id);
   // flow
   if(flow) drawFlow(flow,D.c);
+  // architecture diagrams
+  $$('.arch').forEach(el=>{const [i,k]=el.dataset.ai.split('-').map(Number);const a=archList(secs[i])[k];drawArch(el,a,D.c,`a${i}_${k}`)});
+  const atAll=$('#atall');if(atAll){atAll.onclick=()=>{S.archOff=!S.archOff;save();atAll.textContent=S.archOff?'Show all diagrams':'Hide all diagrams';$$('.arch').forEach(el=>{el.classList.toggle('off',!!S.archOff);$('.atog',el).textContent=S.archOff?'Show':'Hide'})}}
   // flashcards
   if(m.flashcards?.length){let fi=0;const fl=$('#flip');
     const sh=()=>{const c=m.flashcards[fi];$('#fq').innerHTML=md(c.q);$('#fa').innerHTML=md(c.a);$('#fcn').textContent=`${fi+1} / ${m.flashcards.length}`;fl.classList.remove('on')};
@@ -245,6 +252,55 @@ async function lesson(I,id){
   // quiz
   if(m.quiz?.length) $('#quiz').innerHTML=m.quiz.map((q,i)=>qBlock(q,i,`quiz:${id}-q${i}`)).join('');
   bindQuiz($('#quiz'));
+}
+
+/* architecture diagram (AWS-style): group boxes, grid-placed icons, routed and numbered edges, notes, step highlighting */
+const GK={cloud:['AWS-Cloud','#232F3E'],region:['Region','#00868A',1],vpc:['Virtual-private-cloud-VPC','#7B3FE4'],public:['Public-subnet','#5A7A0F'],private:['Private-subnet','#00868A'],account:['AWS-Account','#E7157B'],onprem:['Corporate-data-center','#7D8998'],asg:['Auto-Scaling-group','#ED7100',1],az:[null,'#147EBA',1],ou:[null,'#E7157B',1],org:[null,'#E7157B',1],spot:['Spot-Fleet','#ED7100'],server:['Server-contents','#7D8998'],ec2:['EC2-instance-contents','#ED7100'],edge:[null,'#ED7100',1],box:[null,'#7D8998',1]};
+function drawArch(el,a,color,uid){
+  const st=$('.stage',el),svg=$('svg',st),steps=a.steps||[];let cur=-1;
+  const N={};(a.nodes||[]).forEach(n=>N[n.id]=n);
+  const E=(a.edges||[]).map(e=>({...e,id:e.id||`${e.from}-${e.to}`}));
+  const rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const draw=()=>{const SW=st.clientWidth;if(!SW)return;const mob=innerWidth<860,p=mob?6:12;
+    const maxH=$('.astory',el)?Math.min(innerHeight*(mob?.5:.56),mob?420:560):Math.min(innerHeight*.8,680);
+    const u0=Math.min((SW-p*2)/a.w,(maxH-p*2)/a.h),u=mob?Math.max(40,u0):u0,CW=Math.max(SW,Math.ceil(u*a.w+p*2)),ox=(CW-u*a.w)/2,oy=p,H=Math.ceil(u*a.h+p*2);
+    st.style.height=H+'px';st.classList.toggle('pan',CW>SW+1);svg.setAttribute('viewBox',`0 0 ${CW} ${H}`);svg.setAttribute('height',H);svg.style.width=CW+'px';
+    const X=v=>ox+v*u,Y=v=>oy+v*u,isz=Math.max(20,Math.min(48,u*.6)),fs=u<56?10:u<80?11:12,lh=fs+2;
+    const maxc=Math.max(7,Math.floor(u*1.8/(fs*.56)));
+    const wrap=(t,n=2,mc=maxc)=>{const L=[''];String(t||'').split(' ').forEach(w=>{const c=(L[L.length-1]+' '+w).trim();if(c.length>mc&&L[L.length-1])L.push(w);else L[L.length-1]=c});if(L.length>n){L.length=n;L[n-1]=L[n-1].slice(0,mc-1)+'…'}return L};
+    const C=n=>[X(n.x+.5),Y(n.y+.5)-(n.label?lh*.6:0)],R=isz/2+6;
+    let h=`<defs>${['m','on'].map(t=>`<marker id="${uid}${t}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${t==='on'?color:'#545B64'}"/></marker>`).join('')}</defs><rect class="cv" x="0" y="0" width="${CW}" height="${H}"/>`;
+    [...(a.groups||[])].sort((g1,g2)=>g2.w*g2.h-g1.w*g1.h).forEach(g=>{const [gi,gc,gd]=GK[g.kind]||GK.box,gx=X(g.x),gy=Y(g.y),gs=Math.max(16,Math.min(24,u*.32));
+      h+=`<g class="ag"><rect x="${gx}" y="${gy}" width="${g.w*u}" height="${g.h*u}" fill="${g.kind==='public'?'#7AA11612':g.kind==='private'?'#00A4A612':'none'}" stroke="${gc}" stroke-width="1.4" ${gd?'stroke-dasharray="6 4"':''}/>${gi?`<image href="assets/aws/grp/${gi}.svg" x="${gx}" y="${gy}" width="${gs}" height="${gs}"/>`:''}<text x="${gx+(gi?gs+6:8)}" y="${gy+gs*.5+4}" style="fill:${gc};font-size:${fs}px;font-weight:700">${esc(g.label||'')}</text></g>`});
+    (a.notes||[]).forEach(n=>{const nw=(n.w||3)*u,L=wrap(n.text,8,Math.max(10,Math.floor(nw/(fs*.52))));h+=`<g class="anote"><text x="${X(n.x)}" y="${Y(n.y)+fs}" style="font-size:${fs}px">${L.map((l,j)=>`<tspan x="${X(n.x)}" dy="${j?lh:0}">${md(esc(l)).replace(/<[^>]+>/g,'')}</tspan>`).join('')}</text></g>`});
+    E.forEach(e=>{const A=N[e.from],B=N[e.to];if(!A||!B)return;const [ax,ay]=C(A),[bx,by]=C(B),r=e.route||'straight';
+      const cut=(x1,y1,x2,y2,r1,r2)=>{const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy)||1;return [x1+dx/L*r1,y1+dy/L*r1,x2-dx/L*r2,y2-dy/L*r2]};
+      let pts;if(r==='hv')pts=[[ax,ay],[bx,ay],[bx,by]];else if(r==='vh')pts=[[ax,ay],[ax,by],[bx,by]];else if(r==='hvh'){const mx=(ax+bx)/2;pts=[[ax,ay],[mx,ay],[mx,by],[bx,by]]}else if(r==='vhv'){const my=(ay+by)/2;pts=[[ax,ay],[ax,my],[bx,my],[bx,by]]}else pts=[[ax,ay],[bx,by]];
+      pts=pts.filter((q,i)=>!i||Math.hypot(q[0]-pts[i-1][0],q[1]-pts[i-1][1])>.5);
+      const k=pts.length-1,[s0x,s0y]=cut(...pts[0],...pts[1],R,0),[,,ekx,eky]=cut(...pts[k-1],...pts[k],0,R);pts[0]=[s0x,s0y];pts[k]=[ekx,eky];
+      const d='M'+pts.map(q=>q.join(' ')).join(' L');let best=0,bl=0;for(let i=0;i<k;i++){const l=Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]);if(l>bl){bl=l;best=i}}
+      const lx=(pts[best][0]+pts[best+1][0])/2,ly=(pts[best][1]+pts[best+1][1])/2,lab=e.label||'',tw=lab.length*fs*.56,bw=(e.n?fs*1.6:0)+(lab?tw+8:0);
+      h+=`<g class="ae" data-e="${esc(e.id)}"><path id="${uid}p${esc(e.id)}" d="${d}" class="${e.dash?'dash':''}" marker-end="url(#${uid}m)" ${e.both?`marker-start="url(#${uid}m)"`:''}/>${bw?`<g class="el"><rect x="${lx-bw/2}" y="${ly-fs*.8}" width="${bw}" height="${fs*1.6}" rx="${fs*.8}"/>${e.n?`<circle cx="${lx-bw/2+fs*.8}" cy="${ly}" r="${fs*.68}" style="fill:${color}"/><text class="en" x="${lx-bw/2+fs*.8}" y="${ly+fs*.36}" text-anchor="middle" style="font-size:${fs-1}px">${esc(e.n)}</text>`:''}${lab?`<text class="elt" x="${lx-bw/2+(e.n?fs*1.6:0)+4+tw/2}" y="${ly+fs*.36}" text-anchor="middle" style="font-size:${fs-.5}px">${esc(lab)}</text>`:''}</g>`:''}</g>`});
+    Object.values(N).forEach(n=>{const [cx,cy]=C(n),L=wrap(n.label);h+=`<g class="an" data-n="${esc(n.id)}"><rect class="nh" x="${cx-isz/2-5}" y="${cy-isz/2-5}" width="${isz+10}" height="${isz+10}" rx="9"/>${n.icon?`<image href="assets/aws/${encodeURIComponent(n.icon)}.svg" x="${cx-isz/2}" y="${cy-isz/2}" width="${isz}" height="${isz}"/>`:`<rect x="${cx-isz/2}" y="${cy-isz/2}" width="${isz}" height="${isz}" rx="8" class="nb"/>`}<text class="nlb" x="${cx}" y="${cy+isz/2+fs+3}" text-anchor="middle" style="font-size:${fs}px">${L.map((l,j)=>`<tspan x="${cx}" dy="${j?lh:0}">${esc(l)}</tspan>`).join('')}${n.sub?`<tspan class="nsub" x="${cx}" dy="${lh}" style="font-size:${fs-1.5}px">${esc(n.sub)}</tspan>`:''}</text></g>`});
+    h+=`<circle class="tok" r="5" style="fill:${color}" opacity="0"></circle>`;
+    svg.innerHTML=h;G={ox,u};set(cur)};
+  let G={ox:0,u:1};
+  const set=k=>{cur=k;const has=k>=0&&steps.length;const vis={n:new Set(),e:new Set()},now={n:new Set(steps[k]?.nodes||[]),e:new Set(steps[k]?.edges||[])};
+    if(has)steps.slice(0,k+1).forEach(s=>{(s.nodes||[]).forEach(x=>vis.n.add(x));(s.edges||[]).forEach(x=>vis.e.add(x))});
+    $$('.an',svg).forEach(g=>{const id=g.dataset.n;g.classList.toggle('cur',has&&now.n.has(id));g.classList.toggle('fut',has&&!vis.n.has(id))});
+    $$('.ae',svg).forEach(g=>{const id=g.dataset.e,on=has&&now.e.has(id);g.classList.toggle('cur',on);g.classList.toggle('fut',has&&!vis.e.has(id));$('path',g)?.setAttribute('marker-end',`url(#${uid}${on?'on':'m'})`)});
+    if(has&&st.classList.contains('pan')&&now.n.size){const xs=[...now.n].map(i=>N[i]).filter(Boolean).map(n=>G.ox+(n.x+.5)*G.u);if(xs.length)st.scrollTo({left:(Math.min(...xs)+Math.max(...xs))/2-st.clientWidth/2,behavior:rm?'auto':'smooth'})}
+    const tok=$('.tok',svg);if(!tok)return;tok.innerHTML='';const fe=[...now.e][0];
+    if(has&&fe&&!rm&&svg.querySelector(`[id="${uid}p${CSS.escape(fe)}"]`)){tok.setAttribute('opacity',1);tok.innerHTML=`<animateMotion dur="1.5s" repeatCount="indefinite"><mpath href="#${uid}p${fe}"/></animateMotion>`}else tok.setAttribute('opacity',0)};
+  const ro=new ResizeObserver(draw);ro.observe(st);
+  const sts=$$('.step',el);
+  const so=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){sts.forEach(x=>x.classList.toggle('on',x===e.target));set(+e.target.dataset.s)}}),{rootMargin:'-66% 0px -26% 0px'});
+  sts.forEach(x=>{so.observe(x);x.addEventListener('click',()=>{sts.forEach(y=>y.classList.toggle('on',y===x));set(+x.dataset.s)})});
+  $('.atog',el).onclick=e=>{const off=el.classList.toggle('off');e.target.textContent=off?'Show':'Hide'};
+  const bs=$('.aslide',el);if(bs&&a.slide){const src=`local/slides/p${String(a.slide).padStart(3,'0')}.png`;
+    fetch(src,{method:'HEAD'}).then(r=>{if(r.ok&&(r.headers.get('content-type')||'').includes('image'))bs.hidden=false}).catch(()=>{});
+    bs.onclick=()=>{const box=$('.aimg',el);if(box.hidden){box.innerHTML=`<img src="${src}" alt="Original slide ${a.slide}">`;box.hidden=false;bs.textContent='Hide slide'}else{box.hidden=true;bs.textContent='Original slide'}}}
+  onLeave(()=>{ro.disconnect();so.disconnect()});
 }
 
 /* scroll-telling diagram */
@@ -291,9 +347,9 @@ function drawFlow(flow,color){
     const tok=$('.tok',st);if(!tok)return;tok.innerHTML='';
     if(s>0&&!rm){tok.setAttribute('opacity',1);tok.innerHTML=`<animateMotion dur="1.6s" repeatCount="indefinite" rotate="auto"><mpath href="#fe${s}"/></animateMotion>`}else tok.setAttribute('opacity',0)};
   const ro=new ResizeObserver(draw);ro.observe(st);
-  const so=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){$$('.step').forEach(x=>x.classList.toggle('on',x===e.target));set(+e.target.dataset.s)}}),{rootMargin:'-45% 0px -45% 0px'});
-  $$('.step').forEach(e=>so.observe(e));
-  $$('.step').forEach(e=>e.addEventListener('click',()=>set(+e.dataset.s)));
+  const so=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){$$('#flow .step').forEach(x=>x.classList.toggle('on',x===e.target));set(+e.target.dataset.s)}}),{rootMargin:'-45% 0px -45% 0px'});
+  $$('#flow .step').forEach(e=>so.observe(e));
+  $$('#flow .step').forEach(e=>e.addEventListener('click',()=>set(+e.dataset.s)));
   onLeave(()=>{ro.disconnect();so.disconnect()});
 }
 

@@ -598,35 +598,202 @@
      ]
     ]
    },
-   "diagram": {
-    "caption": "Centralized enforcement: a breach moves the account into a restrictive OU.",
+   "exam": "One team controls and enforces limits for all accounts: centralized. Each team manages its own limits: StackSet-deployed, decentralized.",
+   "arch": {
+    "title": "Centralized budget enforcement across accounts",
+    "slide": 595,
+    "w": 13,
+    "h": 8,
+    "caption": "The management account owns the budget; when a member account overspends, automation moves it into an OU whose SCP blocks new spending.",
+    "groups": [
+     {
+      "kind": "org",
+      "label": "AWS Organizations",
+      "x": 0,
+      "y": 0,
+      "w": 13,
+      "h": 8
+     },
+     {
+      "kind": "account",
+      "label": "Management account",
+      "x": 0.3,
+      "y": 0.7,
+      "w": 6.4,
+      "h": 7
+     },
+     {
+      "kind": "ou",
+      "label": "Current OU",
+      "x": 7.2,
+      "y": 0.7,
+      "w": 5.5,
+      "h": 3.1
+     },
+     {
+      "kind": "ou",
+      "label": "Restrictive OU (deny SCP)",
+      "x": 7.2,
+      "y": 4.4,
+      "w": 5.5,
+      "h": 3.3
+     }
+    ],
     "nodes": [
      {
+      "id": "budgets",
       "icon": "AWS-Budgets",
-      "label": "Budget",
+      "label": "AWS Budgets",
       "sub": "per-account filter",
-      "edge": "breach"
+      "x": 1,
+      "y": 1.6
      },
      {
+      "id": "sns",
       "icon": "Amazon-Simple-Notification-Service",
       "label": "SNS topic",
-      "sub": "alert",
-      "edge": "invokes"
+      "x": 1,
+      "y": 3.9
      },
      {
-      "icon": "AWS-Lambda",
+      "id": "fn",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
       "label": "Lambda",
-      "sub": "move account, email",
-      "edge": "moves"
+      "sub": "MoveAccount API",
+      "x": 4.4,
+      "y": 3.9
      },
      {
-      "icon": "AWS-Organizations",
-      "label": "Restrictive OU",
-      "sub": "deny SCP applies"
+      "id": "mail",
+      "icon": "Res_Amazon-Simple-Notification-Service_Email-Notification",
+      "label": "Email to FinOps",
+      "x": 4.4,
+      "y": 6.1
+     },
+     {
+      "id": "acct",
+      "icon": "Res_AWS-Organizations_Account",
+      "label": "Member account",
+      "x": 9.4,
+      "y": 1.6
+     },
+     {
+      "id": "moved",
+      "icon": "Res_AWS-Organizations_Account",
+      "label": "Same account, moved",
+      "x": 8.4,
+      "y": 5.6
+     },
+     {
+      "id": "scp",
+      "icon": "Res_AWS-Identity-Access-Management_Permissions",
+      "label": "SCP",
+      "sub": "deny costly actions",
+      "x": 11,
+      "y": 5.6
+     }
+    ],
+    "edges": [
+     {
+      "from": "budgets",
+      "to": "acct",
+      "n": "1",
+      "label": "track spend",
+      "dash": true,
+      "route": "straight"
+     },
+     {
+      "from": "budgets",
+      "to": "sns",
+      "n": "2",
+      "label": "threshold breached"
+     },
+     {
+      "from": "sns",
+      "to": "fn",
+      "n": "3",
+      "label": "invoke"
+     },
+     {
+      "from": "fn",
+      "to": "moved",
+      "n": "4a",
+      "label": "move to OU",
+      "route": "hv"
+     },
+     {
+      "from": "fn",
+      "to": "mail",
+      "n": "4b",
+      "label": "notify"
+     },
+     {
+      "from": "scp",
+      "to": "moved",
+      "dash": true,
+      "label": "applies"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Budget per member account",
+      "text": "The management account creates a budget with a **linked-account filter**, so spend is tracked for one member account from the payer side, where the member cannot delete it.",
+      "nodes": [
+       "budgets",
+       "acct"
+      ],
+      "edges": [
+       "budgets-acct"
+      ]
+     },
+     {
+      "title": "Threshold breached",
+      "text": "When actual or forecast spend crosses the threshold, Budgets publishes an alert to an **SNS topic**.",
+      "nodes": [
+       "budgets",
+       "sns"
+      ],
+      "edges": [
+       "budgets-sns"
+      ]
+     },
+     {
+      "title": "Automation runs",
+      "text": "SNS invokes a **Lambda function** in the management account, the only account allowed to call Organizations APIs such as `MoveAccount`.",
+      "nodes": [
+       "sns",
+       "fn"
+      ],
+      "edges": [
+       "sns-fn"
+      ]
+     },
+     {
+      "title": "Account quarantined",
+      "text": "Lambda moves the account into a **restrictive OU**. The OU's **SCP** denies actions that create cost, for example launching instances, while existing workloads keep running.",
+      "nodes": [
+       "fn",
+       "moved",
+       "scp"
+      ],
+      "edges": [
+       "fn-moved",
+       "scp-moved"
+      ]
+     },
+     {
+      "title": "People are told",
+      "text": "The same function sends an email so the owners know why the account was restricted and how to get it moved back.",
+      "nodes": [
+       "fn",
+       "mail"
+      ],
+      "edges": [
+       "fn-mail"
+      ]
      }
     ]
-   },
-   "exam": "One team controls and enforces limits for all accounts: centralized. Each team manages its own limits: StackSet-deployed, decentralized."
+   }
   },
   {
    "heading": "Cost Explorer, including forecasts",

@@ -322,34 +322,229 @@
     "Use an app-side TGW route table with a default to the egress VPC and more-specific blackhole routes for the isolated spoke prefixes. The egress-side TGW route table carries return routes to each spoke.",
     "Return traffic uses a route in the egress attachment's table back to the app VPC CIDRs (propagated or static)."
    ],
-   "diagram": {
-    "caption": "Spoke VPCs reach the internet through one shared NAT in the egress VPC.",
+   "exam": "Dev must not reach Prod but both reach shared services: separate TGW route tables with selective association and propagation.",
+   "arch": {
+    "title": "Central egress: many VPCs share one NAT gateway through Transit Gateway",
+    "slide": 672,
+    "w": 16,
+    "h": 9,
+    "caption": "Spoke VPCs have no NAT or internet gateway. Their default route points to Transit Gateway, which sends internet traffic to a shared egress VPC.",
+    "groups": [
+     {
+      "kind": "region",
+      "label": "Region",
+      "x": 0,
+      "y": 0,
+      "w": 14.3,
+      "h": 9
+     },
+     {
+      "kind": "vpc",
+      "label": "App VPC A",
+      "x": 0.4,
+      "y": 0.8,
+      "w": 4.2,
+      "h": 3.6
+     },
+     {
+      "kind": "private",
+      "label": "Private subnet",
+      "x": 0.7,
+      "y": 1.5,
+      "w": 3.6,
+      "h": 2.6
+     },
+     {
+      "kind": "vpc",
+      "label": "App VPC B",
+      "x": 0.4,
+      "y": 5,
+      "w": 4.2,
+      "h": 3.6
+     },
+     {
+      "kind": "private",
+      "label": "Private subnet",
+      "x": 0.7,
+      "y": 5.7,
+      "w": 3.6,
+      "h": 2.6
+     },
+     {
+      "kind": "vpc",
+      "label": "Egress VPC",
+      "x": 8.6,
+      "y": 0.8,
+      "w": 5.4,
+      "h": 7.8
+     },
+     {
+      "kind": "public",
+      "label": "Public subnet",
+      "x": 8.9,
+      "y": 1.5,
+      "w": 4.8,
+      "h": 2.8
+     },
+     {
+      "kind": "private",
+      "label": "Private subnet (TGW attachment)",
+      "x": 8.9,
+      "y": 5,
+      "w": 4.8,
+      "h": 3.2
+     }
+    ],
     "nodes": [
      {
-      "icon": "Amazon-Virtual-Private-Cloud",
-      "label": "App VPCs",
-      "sub": "private subnets",
-      "edge": "0.0.0.0/0"
+      "id": "a",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "Workload A",
+      "x": 2,
+      "y": 2.3
      },
      {
+      "id": "b",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "Workload B",
+      "x": 2,
+      "y": 6.5
+     },
+     {
+      "id": "tgw",
       "icon": "AWS-Transit-Gateway",
       "label": "Transit Gateway",
-      "sub": "app route table",
-      "edge": "default route"
+      "sub": "two route tables",
+      "x": 5.9,
+      "y": 4.2
      },
      {
-      "icon": "Amazon-Virtual-Private-Cloud",
-      "label": "Egress VPC",
-      "sub": "NAT gateways",
-      "edge": "out"
+      "id": "att",
+      "icon": "Res_AWS-Transit-Gateway_Attachment",
+      "label": "TGW attachment",
+      "x": 10.8,
+      "y": 6.2
      },
      {
+      "id": "nat",
+      "icon": "Res_Amazon-VPC_NAT-Gateway",
+      "label": "NAT gateway",
+      "x": 10,
+      "y": 2.3
+     },
+     {
+      "id": "igw",
+      "icon": "Res_Amazon-VPC_Internet-Gateway",
+      "label": "Internet gateway",
+      "x": 12.6,
+      "y": 2.3
+     },
+     {
+      "id": "net",
+      "icon": "Res_Internet",
       "label": "Internet",
-      "sub": "single exit point"
+      "x": 15,
+      "y": 2.3
+     }
+    ],
+    "notes": [
+     {
+      "x": 4.75,
+      "y": 7.75,
+      "w": 3.6,
+      "text": "Spoke route table: 0.0.0.0/0 to egress VPC only, so A and B cannot reach each other."
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "tgw",
+      "n": "1",
+      "label": "0.0.0.0/0",
+      "route": "hv"
+     },
+     {
+      "from": "b",
+      "to": "tgw",
+      "n": "1",
+      "label": "0.0.0.0/0",
+      "route": "hv"
+     },
+     {
+      "from": "tgw",
+      "to": "att",
+      "n": "2",
+      "label": "default route",
+      "route": "vh"
+     },
+     {
+      "from": "att",
+      "to": "nat",
+      "n": "3",
+      "label": "subnet route",
+      "route": "hv"
+     },
+     {
+      "from": "nat",
+      "to": "igw",
+      "n": "4"
+     },
+     {
+      "from": "igw",
+      "to": "net"
+     }
+    ],
+    "steps": [
+     {
+      "title": "Spokes send everything to TGW",
+      "text": "App VPCs have **no NAT gateway and no internet gateway**. Their private route table sends `0.0.0.0/0` to the Transit Gateway attachment.",
+      "nodes": [
+       "a",
+       "b",
+       "tgw"
+      ],
+      "edges": [
+       "a-tgw",
+       "b-tgw"
+      ]
+     },
+     {
+      "title": "TGW routes to the egress VPC",
+      "text": "The spoke **TGW route table** has one default route to the egress VPC attachment. It has no routes to other spokes, so A and B stay isolated.",
+      "nodes": [
+       "tgw",
+       "att"
+      ],
+      "edges": [
+       "tgw-att"
+      ]
+     },
+     {
+      "title": "Into the NAT gateway",
+      "text": "In the egress VPC, the attachment subnet's route table sends internet-bound traffic to the **NAT gateway** in the public subnet.",
+      "nodes": [
+       "att",
+       "nat"
+      ],
+      "edges": [
+       "att-nat"
+      ]
+     },
+     {
+      "title": "Out through the IGW",
+      "text": "The NAT gateway translates the source address and forwards through the **internet gateway**. Return traffic follows the same path back; the egress route table needs routes to the spoke CIDRs via TGW.",
+      "nodes": [
+       "nat",
+       "igw",
+       "net"
+      ],
+      "edges": [
+       "nat-igw",
+       "igw-net"
+      ]
      }
     ]
-   },
-   "exam": "Dev must not reach Prod but both reach shared services: separate TGW route tables with selective association and propagation."
+   }
   },
   {
    "heading": "Sharing, Direct Connect gateway, peering and ECMP",

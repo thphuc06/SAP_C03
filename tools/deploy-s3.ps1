@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $root = Split-Path $PSScriptRoot -Parent
 $p = @(); if ($Profile) { $p = @('--profile', $Profile) }
-$skip = @('--exclude', '.git/*', '--exclude', 'tools/*', '--exclude', 'README.md', '--exclude', 'vercel.json', '--exclude', '.gitignore')
+$skip = @('--exclude', 'local/*', '--exclude', '.git/*', '--exclude', 'tools/*', '--exclude', 'README.md', '--exclude', 'vercel.json', '--exclude', '.gitignore')
 
 # Static assets: cache one day at the edge and in browsers.
 aws s3 sync $root "s3://$Bucket" --delete @skip --exclude 'index.html' --exclude 'data/*' --cache-control 'public,max-age=86400' @p
