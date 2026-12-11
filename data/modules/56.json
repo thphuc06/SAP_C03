@@ -1,0 +1,964 @@
+{
+ "id": "56",
+ "domain": 2,
+ "task": "2.4",
+ "title": "S3 Security, DDoS Protection and Threat Detection",
+ "titleVi": "",
+ "core": "Lock down S3 in layers (encryption, policies, private paths, immutability), absorb and filter attacks at the edge, and then detect, aggregate and investigate threats. Every service here answers one narrow question, so match the question to the service.",
+ "services": [
+  "Amazon-Simple-Storage-Service",
+  "AWS-Shield",
+  "AWS-WAF",
+  "AWS-Firewall-Manager",
+  "Amazon-Inspector",
+  "AWS-Config",
+  "Amazon-GuardDuty",
+  "AWS-Security-Hub"
+ ],
+ "sections": [
+  {
+   "heading": "Encrypting S3 objects at rest",
+   "body": "Every new S3 object is encrypted at rest by default. What differs is **who holds the key** and what shows up in your audit trail.",
+   "table": {
+    "head": [
+     "Option",
+     "Who manages the key",
+     "What to remember"
+    ],
+    "rows": [
+     [
+      "SSE-S3",
+      "AWS, entirely",
+      "AES-256; the default for new objects; no key audit trail for you"
+     ],
+     [
+      "SSE-KMS",
+      "KMS key you choose",
+      "Key use appears in CloudTrail; caller needs kms:GenerateDataKey to upload and kms:Decrypt to read; subject to KMS request quotas"
+     ],
+     [
+      "DSSE-KMS",
+      "KMS key you choose",
+      "Two layers of encryption, for strict compliance rules"
+     ],
+     [
+      "SSE-C",
+      "You supply the key on every request",
+      "AWS does not store the key; **HTTPS is mandatory**; the key must travel with each call"
+     ],
+     [
+      "Client-side",
+      "You, before upload",
+      "S3 only ever sees ciphertext; you carry key management and availability"
+     ]
+    ]
+   },
+   "points": [
+    "Objects stored in the Glacier storage classes are always AES-256 encrypted, with keys under AWS control.",
+    "With SSE-KMS, an object made public still **cannot be read anonymously**, because the reader would need permission on the KMS key.",
+    "**S3 Bucket Keys** cut the number of KMS calls (and the cost) for SSE-KMS by a large margin and help with KMS request throttling."
+   ],
+   "exam": "Need an audit trail of every key use or key control: SSE-KMS. Need to hold the keys yourself, outside AWS: SSE-C or client-side."
+  },
+  {
+   "heading": "Enforcing encryption and TLS",
+   "body": "Defaults are not guarantees. Use a **bucket policy** to make a rule that nobody can bypass, and the bucket's default encryption setting to cover uploads that say nothing.",
+   "points": [
+    "**Require encryption on upload**: deny s3:PutObject when the x-amz-server-side-encryption header is missing or is not the value you demand (for example aws:kms), and optionally pin the KMS key ID.",
+    "**Require TLS**: deny all S3 actions when the condition **aws:SecureTransport** is false. S3 offers both an HTTP and an HTTPS endpoint, and HTTPS is only recommended unless you force it.",
+    "Set a minimum TLS version with the s3:TlsVersion condition key.",
+    "SSE-C already refuses plain HTTP.",
+    "A separate **Block Public Access** setting (account or bucket level) stops accidental public exposure from ACLs and policies.",
+    "Existing unencrypted objects are re-encrypted by copying them over themselves (S3 Batch Operations at scale)."
+   ],
+   "exam": "'Reject uploads that are not encrypted' and 'reject HTTP' are both bucket-policy Deny statements with conditions."
+  },
+  {
+   "heading": "Who can access a bucket: IAM, bucket policy, ACL and conditions",
+   "body": "S3 access is **user based** (IAM policies: which API calls may this principal make) and **resource based** (bucket policies, plus object and bucket ACLs). A bucket policy applies bucket-wide, is the tool for **cross-account** access, and is the place to grant public read, force encryption and add conditions. ACLs are legacy; new buckets disable them by default.",
+   "table": {
+    "head": [
+     "Condition key",
+     "What it checks",
+     "Use"
+    ],
+    "rows": [
+     [
+      "aws:SourceIp",
+      "The caller's public IP or Elastic IP (never a private IP)",
+      "Allow only the office or NAT range"
+     ],
+     [
+      "aws:SourceVpce / aws:SourceVpc",
+      "The VPC endpoint (one or few) or the VPC (all its endpoints); only works through endpoints",
+      "Private-only access"
+     ],
+     [
+      "aws:PrincipalOrgID",
+      "That the caller belongs to your AWS Organization",
+      "Share with every account in the org in one line"
+     ],
+     [
+      "aws:RequestedRegion",
+      "The Region the API call targets",
+      "Deny use of unapproved Regions"
+     ],
+     [
+      "aws:MultiFactorAuthPresent",
+      "Whether the caller signed in with MFA",
+      "Require MFA for sensitive actions"
+     ],
+     [
+      "ec2:ResourceTag/key",
+      "Tags on the resource being acted on",
+      "Tag-based access control"
+     ],
+     [
+      "aws:SecureTransport",
+      "Whether the request used HTTPS",
+      "Deny plain HTTP"
+     ],
+     [
+      "CloudFront origin access",
+      "That the request comes through your distribution (OAC; the older OAI)",
+      "Serve a private bucket through CloudFront only"
+     ]
+    ]
+   },
+   "points": [
+    "**Bucket versus object ARNs**: s3:ListBucket applies to the bucket ARN (arn:aws:s3:::test); s3:GetObject, s3:PutObject and s3:DeleteObject apply to objects (arn:aws:s3:::test/*). Mixing them up is a common reason a policy 'does nothing'.",
+    "aws:PrincipalOrgID works in any resource policy, so a bucket for financial data can be readable only by accounts in the organization.",
+    "Trusted Advisor and IAM Access Analyzer report buckets that are public or shared outside the organization."
+   ],
+   "exam": "Cross-account access to a bucket: a bucket policy (plus an allow on the caller's side). Restrict to the whole organization: aws:PrincipalOrgID."
+  },
+  {
+   "heading": "Pre-signed URLs",
+   "body": "A **pre-signed URL** gives time-limited access to one object to someone with no AWS credentials. The holder acts with the permissions of **whoever generated the URL**, for GET (download) or PUT (upload).",
+   "points": [
+    "Generated with the SDK or the CLI. A download URL is easy from the CLI; an **upload** URL is harder and normally needs the SDK.",
+    "The default expiry in the CLI is **3,600 seconds**; change it with --expires-in (in seconds).",
+    "Maximum lifetime depends on the signer: IAM users can sign for up to 7 days, but a URL made with temporary credentials (a role) stops working when those credentials expire.",
+    "If the signer's permission is removed, the URL stops working too.",
+    "Examples: only logged-in users download a premium video; an ever-changing list of users fetches files via URLs made on demand; one user may upload a file to a precise key for a short time.",
+    "For a CDN, use CloudFront signed URLs or signed cookies instead."
+   ],
+   "exam": "Temporary access to one private object without giving out IAM credentials: pre-signed URL. Short expiry plus a precise key for uploads."
+  },
+  {
+   "heading": "Private paths to S3: gateway endpoint and access points",
+   "body": "A **gateway VPC endpoint** for S3 (S3 and DynamoDB are the two gateway endpoint types) is free and keeps instances in private subnets off the internet: a route-table entry sends S3 traffic through it. You then lock the bucket with a policy that names the endpoint.",
+   "points": [
+    "Public instances reach S3 via the internet, so a bucket policy matches them by **aws:SourceIp** (their public IP).",
+    "Private instances use the endpoint, so use **aws:SourceVpce** (named endpoints) or **aws:SourceVpc** (any endpoint in the VPC). SourceIp does not work for private addresses.",
+    "A gateway endpoint works only for traffic inside the VPC and Region; on-premises users and other Regions need an **interface endpoint** (PrivateLink).",
+    "An endpoint policy can further limit which buckets and actions the endpoint can reach.",
+    "A Deny unless SourceVpce also blocks console and admin access from outside the VPC, so test before applying.",
+    "**S3 Access Points** give each team its own DNS name and its own policy on a shared bucket (for example finance read-write on /finance, analytics read-only on everything). They can be restricted to one VPC, and are easier than one giant bucket policy.",
+    "**Multi-Region Access Points** add one global endpoint over replicated buckets."
+   ],
+   "diagram": {
+    "caption": "Private instances reach S3 through a free gateway endpoint.",
+    "nodes": [
+     {
+      "icon": "Amazon-EC2",
+      "label": "Private instance",
+      "sub": "no internet route",
+      "edge": "S3 prefix route"
+     },
+     {
+      "icon": "Amazon-Virtual-Private-Cloud",
+      "label": "Gateway endpoint",
+      "sub": "endpoint policy",
+      "edge": "AWS network"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "S3 bucket",
+      "sub": "policy: aws:SourceVpce"
+     }
+    ]
+   },
+   "exam": "Private subnet, no NAT, only from my VPC: gateway endpoint plus a bucket policy on aws:SourceVpce or aws:SourceVpc."
+  },
+  {
+   "heading": "S3 Object Lock and Glacier Vault Lock",
+   "body": "Both implement **WORM** (write once, read many) for compliance and retention, but they act on different things.",
+   "table": {
+    "head": [
+     "",
+     "S3 Object Lock",
+     "Glacier Vault Lock"
+    ],
+    "rows": [
+     [
+      "Applies to",
+      "Individual object versions in a versioned bucket",
+      "A whole S3 Glacier vault, by policy"
+     ],
+     [
+      "Mechanism",
+      "Retention period, or legal hold with no end date",
+      "A lockable vault lock policy (for example deny delete before a certain age)"
+     ],
+     [
+      "Modes",
+      "**Governance**: users with s3:BypassGovernanceRetention can override. **Compliance**: nobody, including root, can delete or shorten the lock until it expires",
+      "Initiate the lock, test for 24 hours, then complete it; afterwards the policy can never be changed or deleted"
+     ],
+     [
+      "Typical use",
+      "Records retention, immutable CloudTrail logs, ransomware protection",
+      "Regulatory archives in the Glacier vault service"
+     ]
+    ]
+   },
+   "points": [
+    "Object Lock requires **versioning**; a lock protects a version, not the key name.",
+    "A **legal hold** is independent of retention and is removed by anyone with permission.",
+    "AWS Backup Vault Lock does the same job for backups; see module 39."
+   ],
+   "exam": "'Even the root user cannot delete' means Compliance mode. 'Policy can never be edited again' means Glacier Vault Lock."
+  },
+  {
+   "heading": "DDoS attack types",
+   "body": "A **distributed denial of service** makes a service unavailable by overwhelming it, usually from many bots controlled by one attacker. Knowing the layer tells you the defence.",
+   "table": {
+    "head": [
+     "Attack",
+     "Layer",
+     "What it does",
+     "Defence"
+    ],
+    "rows": [
+     [
+      "SYN flood",
+      "4",
+      "Sends huge numbers of TCP connection requests",
+      "Shield, load balancers that absorb connections"
+     ],
+     [
+      "UDP reflection",
+      "3/4",
+      "Tricks other servers into sending large UDP replies at the victim",
+      "Shield, restrict UDP to what is needed"
+     ],
+     [
+      "DNS flood",
+      "DNS",
+      "Overwhelms DNS so users cannot find the site",
+      "Route 53 (global anycast network) plus Shield"
+     ],
+     [
+      "Slow Loris",
+      "7",
+      "Opens and holds many slow HTTP connections",
+      "CloudFront, ALB and WAF absorb and time out"
+     ],
+     [
+      "HTTP request flood",
+      "7",
+      "Many valid-looking requests to expensive URLs",
+      "WAF rate-based rules, CloudFront, scaling"
+     ],
+     [
+      "Cache busting",
+      "7",
+      "Varies the URL so the cache always misses and the origin is hit",
+      "WAF, cache key settings, CloudFront, scaling"
+     ]
+    ]
+   },
+   "exam": "Layer 3/4 volumetric floods: Shield. Layer 7 floods and bad requests: WAF with rate-based rules, behind CloudFront."
+  },
+  {
+   "heading": "AWS Shield and a DDoS-resistant architecture",
+   "table": {
+    "head": [
+     "",
+     "Shield Standard",
+     "Shield Advanced"
+    ],
+    "rows": [
+     [
+      "Cost",
+      "Free for every customer, always on",
+      "About $3,000 per month per organization, with a one-year commitment, plus data transfer fees"
+     ],
+     [
+      "Protects against",
+      "Common layer 3 and 4 attacks: SYN and UDP floods, reflection",
+      "More sophisticated and larger attacks, including layer 7 with WAF"
+     ],
+     [
+      "Resources",
+      "Everything on AWS, automatically",
+      "Elastic IPs (EC2), ELB, CloudFront, Global Accelerator, Route 53"
+     ],
+     [
+      "People",
+      "None",
+      "24/7 access to the Shield Response Team; needs a Business or Enterprise support plan"
+     ],
+     [
+      "Money",
+      "None",
+      "**Cost protection**: credits for scaling charges caused by an attack"
+     ],
+     [
+      "Extras",
+      "-",
+      "Health-based detection, attack diagnostics, WAF at no extra charge for protected resources, Firewall Manager integration"
+     ]
+    ]
+   },
+   "points": [
+    "**Be ready to scale**: put the fleet in an Auto Scaling group.",
+    "**Separate static from dynamic**: static content from S3 and CloudFront, dynamic from EC2 or ALB.",
+    "**Absorb at the edge**: CloudFront and Route 53 use the global edge network and, with Shield, stop an attack close to its source.",
+    "**Hide the origin**: instances in private subnets, load balancer security groups allowing only the CloudFront origin-facing prefix list, and no public access to origin IPs.",
+    "Filter the rest with WAF and use network ACLs and security groups to limit open ports."
+   ],
+   "diagram": {
+    "caption": "Layered defence: absorb at the edge, filter, then scale.",
+    "nodes": [
+     {
+      "icon": "Amazon-Route-53",
+      "label": "Route 53",
+      "sub": "global DNS, Shield Standard",
+      "edge": "resolve"
+     },
+     {
+      "icon": "Amazon-CloudFront",
+      "label": "CloudFront",
+      "sub": "edge cache, Shield Advanced",
+      "edge": "filter"
+     },
+     {
+      "icon": "AWS-WAF",
+      "label": "AWS WAF",
+      "sub": "rules and rate limits",
+      "edge": "forward"
+     },
+     {
+      "icon": "Elastic-Load-Balancing",
+      "label": "ALB",
+      "sub": "only CloudFront may connect",
+      "edge": "spread"
+     },
+     {
+      "icon": "Amazon-EC2-Auto-Scaling",
+      "label": "Auto Scaling",
+      "sub": "private subnets"
+     }
+    ]
+   },
+   "exam": "Frequent DDoS, a response team, or protection from DDoS-driven cost spikes: Shield Advanced."
+  },
+  {
+   "heading": "AWS WAF",
+   "body": "**AWS WAF** protects web applications from common exploits at layer 7. You define a **web ACL** of ordered rules with a default action. WAF is not a DDoS service on its own, but rate-based rules do blunt request floods.",
+   "points": [
+    "**Where it attaches**: CloudFront (rules run globally at the edge), Application Load Balancer, API Gateway REST APIs (Regional or edge), AppSync (GraphQL), Cognito user pools. It can therefore front CLB, EC2, custom origins and S3 websites through those services. It does not attach to a Network Load Balancer.",
+    "**Rule conditions**: IP addresses, geography, HTTP headers, body, URI, size limits, SQL injection, cross-site scripting (XSS), and **rate-based rules** that count requests per client in a time window.",
+    "**Actions**: Allow, Block, Count (to test a rule), CAPTCHA and Challenge.",
+    "**Managed rule groups** (190+, from AWS and Marketplace sellers): baseline (Common rule set, admin protection), use-case (SQL database, Windows, PHP, WordPress), **IP reputation** (Amazon IP reputation list, anonymous IP list) and **Bot Control**.",
+    "**Logging**: to CloudWatch Logs (about 5 MB per second), S3 (delivered about every 5 minutes) or Kinesis Data Firehose (subject to its quotas); the log destination name starts with aws-waf-logs-.",
+    "**Protect the origin**: CloudFront adds a secret custom header (for example X-Origin-Verify); a WAF rule on the ALB allows only requests with it, and Secrets Manager rotates the value with a Lambda function that updates CloudFront and WAF together. A newer option is CloudFront VPC origins, which keep the ALB private."
+   ],
+   "diagram": {
+    "caption": "Only requests that carry the rotating secret header reach the ALB.",
+    "nodes": [
+     {
+      "icon": "Amazon-CloudFront",
+      "label": "CloudFront",
+      "sub": "adds X-Origin-Verify header",
+      "edge": "request"
+     },
+     {
+      "icon": "AWS-WAF",
+      "label": "WAF on ALB",
+      "sub": "rule checks header value",
+      "edge": "allowed"
+     },
+     {
+      "icon": "Elastic-Load-Balancing",
+      "label": "ALB",
+      "sub": "no direct access"
+     },
+     {
+      "icon": "AWS-Secrets-Manager",
+      "label": "Secrets Manager",
+      "sub": "rotates secret, updates both"
+     }
+    ]
+   },
+   "exam": "SQL injection, XSS, bad bots, geo or rate rules: WAF. It cannot protect a Network Load Balancer or raw TCP."
+  },
+  {
+   "heading": "Firewall Manager, and WAF versus Firewall Manager versus Shield",
+   "body": "**AWS Firewall Manager** centrally applies a **security policy** to every account in an Organization, and to accounts created later. It needs AWS Organizations, a Firewall Manager administrator account and AWS Config. Policies are created per Region (CloudFront policies live in us-east-1) and new matching resources are covered automatically as they appear, which helps compliance.",
+   "table": {
+    "head": [
+     "",
+     "AWS WAF",
+     "AWS Shield",
+     "Firewall Manager"
+    ],
+    "rows": [
+     [
+      "Job",
+      "Define web ACL rules (the actual filtering)",
+      "DDoS protection",
+      "Deploy and enforce the other tools across accounts"
+     ],
+     [
+      "Scope",
+      "One resource or account",
+      "Standard: all; Advanced: chosen resources",
+      "Whole Organization, new accounts and new resources"
+     ],
+     [
+      "Covers",
+      "ALB, API Gateway, CloudFront, AppSync, Cognito",
+      "EC2 EIP, ELB, CloudFront, Global Accelerator, Route 53",
+      "WAF rules, Shield Advanced, security groups, Network Firewall, Route 53 Resolver DNS Firewall, network ACLs, third-party firewalls"
+     ],
+     [
+      "Choose it when",
+      "Granular protection of one application",
+      "Frequent DDoS, response team, cost protection",
+      "Many accounts, automatic protection of new resources"
+     ]
+    ]
+   },
+   "points": [
+    "The three are used **together**: WAF writes the rules, Firewall Manager rolls them out, Shield Advanced adds the response team, reporting and cost protection."
+   ],
+   "exam": "Same WAF or security group rules on 100 accounts, including future ones: Firewall Manager. One app on one account: WAF alone."
+  },
+  {
+   "heading": "Blocking an IP address, by architecture",
+   "body": "Where you can block depends on where the client's connection ends and who sees the client IP. Security groups only allow; they never deny.",
+   "table": {
+    "head": [
+     "Architecture",
+     "What sees the client IP",
+     "Where to block"
+    ],
+    "rows": [
+     [
+      "EC2 with a public IP",
+      "Instance, NACL and security group",
+      "NACL deny rule on the subnet; optional OS firewall. The security group cannot deny"
+     ],
+     [
+      "ALB in front of EC2",
+      "ALB (the connection ends there); the instance sees the ALB, with the client in X-Forwarded-For",
+      "NACL on the ALB's subnet; the ALB security group only allows"
+     ],
+     [
+      "NLB in front of EC2",
+      "Passes traffic through, so the instance sees the client IP",
+      "NACL on the target subnet; targets' security groups must allow clients, they cannot deny"
+     ],
+     [
+      "ALB plus WAF",
+      "WAF inspects the request",
+      "IP set block rule in the web ACL"
+     ],
+     [
+      "CloudFront, then ALB",
+      "The origin only sees CloudFront addresses, so NACLs are useless",
+      "WAF on CloudFront (IP set, geo match) or CloudFront geo restriction"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "Blocking at the edge is the only place that sees real clients.",
+    "nodes": [
+     {
+      "icon": "Amazon-CloudFront",
+      "label": "CloudFront",
+      "sub": "geo restriction",
+      "edge": "inspect"
+     },
+     {
+      "icon": "AWS-WAF",
+      "label": "WAF web ACL",
+      "sub": "IP set block rule",
+      "edge": "pass"
+     },
+     {
+      "icon": "Elastic-Load-Balancing",
+      "label": "ALB",
+      "sub": "only CloudFront IPs seen",
+      "edge": "forward"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "Instances",
+      "sub": "private IPs"
+     }
+    ]
+   },
+   "exam": "Block one IP behind CloudFront or ALB: WAF. Block it on a subnet or behind an NLB: NACL. A security group cannot."
+  },
+  {
+   "heading": "Amazon Inspector and AWS Config",
+   "body": "They are often confused. **Inspector** looks inside workloads for known **vulnerabilities**. **Config** records and judges the **configuration** of resources. Neither blocks anything.",
+   "table": {
+    "head": [
+     "",
+     "Amazon Inspector",
+     "AWS Config"
+    ],
+    "rows": [
+     [
+      "Question answered",
+      "Does this workload have a known vulnerability or unintended exposure?",
+      "Is this resource configured to my rules, and how has it changed?"
+     ],
+     [
+      "Scope",
+      "EC2 instances, container images in ECR, Lambda functions",
+      "Hundreds of resource types, per Region, aggregatable across Regions and accounts"
+     ],
+     [
+      "How",
+      "Continuous scanning against the CVE database; EC2 uses the SSM agent; images scanned on push; functions at deploy and on update",
+      "Configuration recorder, timeline, rules (managed, or custom in Lambda or Guard)"
+     ],
+     [
+      "Findings",
+      "Package vulnerabilities, **network reachability** (EC2), risk score for prioritising",
+      "Compliant or non-compliant; example: unrestricted SSH, public buckets, ALB changes over time"
+     ],
+     [
+      "Output",
+      "Security Hub, EventBridge",
+      "SNS, EventBridge; **auto-remediation through SSM Automation**"
+     ]
+    ]
+   },
+   "points": [
+    "Config rules trigger on **configuration change** and/or on a **schedule**; a non-compliant result can start an EventBridge event, which can chain to Lambda.",
+    "Typical remediations: close a security group rule, stop instances with non-approved tags.",
+    "Config rules detect and remediate **after the fact**; they do not deny the action. Preventive controls are SCPs, IAM and CloudFormation Hooks (see module 41).",
+    "Inspector Classic (assessment templates and agent) has ended; the current Inspector is the one above. See modules 22 and 51."
+   ],
+   "exam": "Vulnerabilities and CVEs: Inspector. Compliance with configuration rules and history: Config. Neither can deny an action."
+  },
+  {
+   "heading": "AWS managed logs and S3 event feeds",
+   "table": {
+    "head": [
+     "Log",
+     "Delivered to",
+     "Contains"
+    ],
+    "rows": [
+     [
+      "Load balancer access logs (ALB, NLB, CLB)",
+      "S3",
+      "Each request or connection handled by the load balancer"
+     ],
+     [
+      "CloudTrail",
+      "S3, CloudWatch Logs",
+      "API calls in your account"
+     ],
+     [
+      "VPC Flow Logs",
+      "S3, CloudWatch Logs",
+      "IP traffic to and from network interfaces"
+     ],
+     [
+      "Route 53 query logs",
+      "CloudWatch Logs",
+      "DNS queries that Route 53 receives"
+     ],
+     [
+      "S3 server access logs",
+      "S3",
+      "Requests made to a bucket; best effort, can take hours"
+     ],
+     [
+      "CloudFront access logs",
+      "S3",
+      "Every request the distribution received"
+     ],
+     [
+      "AWS Config",
+      "S3",
+      "Configuration snapshots and history"
+     ],
+     [
+      "WAF web ACL logs",
+      "CloudWatch Logs, S3, Firehose",
+      "Requests inspected and the rule that matched"
+     ]
+    ]
+   },
+   "points": [
+    "**S3 access logs** are detailed but delivered late and may be incomplete (best effort).",
+    "**S3 event notifications** (object created, removed, restored, replication events) go to **SNS, SQS or Lambda**, usually within seconds but sometimes minutes. With versioning enabled each write sends a notification; without it, two simultaneous writes to the same key may send only one.",
+    "**EventBridge** can also receive S3 object-level events; the classic route is CloudTrail data events for the bucket, and S3 can now send events to EventBridge directly.",
+    "Trusted Advisor checks bucket permissions, such as a bucket that is public."
+   ],
+   "exam": "React to an object upload in seconds: event notification or EventBridge. Detailed audit of requests: CloudTrail data events, not S3 access logs."
+  },
+  {
+   "heading": "Amazon GuardDuty",
+   "body": "**GuardDuty** is intelligent threat detection. It uses machine learning, anomaly detection and threat-intelligence feeds, is enabled with **one click** (30-day free trial), and needs **no agents and no extra log setup**: it reads its own copies of the data sources.",
+   "table": {
+    "head": [
+     "Data source or plan",
+     "What it can spot"
+    ],
+    "rows": [
+     [
+      "CloudTrail management events",
+      "Unusual API calls and unauthorised deployments, such as creating a trail or a VPC subnet"
+     ],
+     [
+      "CloudTrail S3 data events (S3 Protection)",
+      "Suspicious GetObject, ListObjects and DeleteObject activity"
+     ],
+     [
+      "VPC Flow Logs",
+      "Unusual internal traffic or unusual IP addresses"
+     ],
+     [
+      "DNS logs",
+      "Compromised EC2 instances sending encoded data in DNS queries"
+     ],
+     [
+      "Kubernetes audit logs (EKS Protection)",
+      "Suspicious activity and potential EKS cluster compromise"
+     ],
+     [
+      "Optional plans",
+      "Runtime monitoring (EKS, ECS, EC2), malware protection (EBS volumes, S3 objects), RDS login activity, Lambda network activity"
+     ]
+    ]
+   },
+   "points": [
+    "Findings go to **EventBridge**, whose rules can target Lambda or SNS; it has a dedicated finding for **cryptocurrency mining** attacks.",
+    "It is Regional, so enable it in each Region.",
+    "**Delegated administrator**: the Organizations management account designates a member account to enable and manage GuardDuty for every account in the organization."
+   ],
+   "diagram": {
+    "caption": "GuardDuty reads logs itself and routes findings to automation.",
+    "nodes": [
+     {
+      "icon": "AWS-CloudTrail",
+      "label": "Log sources",
+      "sub": "CloudTrail, flow, DNS, EKS",
+      "edge": "analysed by"
+     },
+     {
+      "icon": "Amazon-GuardDuty",
+      "label": "GuardDuty",
+      "sub": "ML and threat intelligence",
+      "edge": "finding"
+     },
+     {
+      "icon": "Amazon-EventBridge",
+      "label": "EventBridge",
+      "sub": "rule matches finding",
+      "edge": "target"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Lambda or SNS",
+      "sub": "remediate or notify"
+     }
+    ]
+   },
+   "exam": "Detect compromised instances, crypto mining or odd API behaviour with no agents: GuardDuty. Org-wide: delegated administrator."
+  },
+  {
+   "heading": "EC2 Instance Connect",
+   "body": "**EC2 Instance Connect** lets IAM control SSH access without distributing long-lived key pairs. The **SendSSHPublicKey** API pushes a one-time public key to the instance, valid for **60 seconds**, and you connect from the console or the EC2 Instance Connect CLI. Every call is logged in CloudTrail.",
+   "table": {
+    "head": [
+     "",
+     "EC2 Instance Connect",
+     "Session Manager",
+     "Classic SSH key pair"
+    ],
+    "rows": [
+     [
+      "Authorisation",
+      "IAM permission ec2-instance-connect:SendSSHPublicKey",
+      "IAM, via the SSM agent",
+      "A private key file you must protect"
+     ],
+     [
+      "Inbound port 22",
+      "Yes: allow the Region's EC2_INSTANCE_CONNECT range from ip-ranges.json (or your IP for a CLI session)",
+      "None needed",
+      "Yes, from your own range"
+     ],
+     [
+      "Network path",
+      "Public IP, or an Instance Connect Endpoint for private instances",
+      "Outbound HTTPS to Systems Manager",
+      "Direct"
+     ],
+     [
+      "Audit",
+      "CloudTrail",
+      "CloudTrail, session logs to S3 or CloudWatch Logs",
+      "Only server logs"
+     ]
+    ]
+   },
+   "exam": "Temporary, IAM-controlled SSH with the security group opened to the EC2 Instance Connect IP range: EC2 Instance Connect. No inbound port at all: Session Manager."
+  },
+  {
+   "heading": "Security Hub and Amazon Detective",
+   "body": "The tools above produce **findings**. **Security Hub** gathers and prioritises them in one place; **Detective** helps you find the root cause of one.",
+   "table": {
+    "head": [
+     "",
+     "AWS Security Hub",
+     "Amazon Detective"
+    ],
+    "rows": [
+     [
+      "Role",
+      "Central view and automated checks across accounts",
+      "Deep investigation of one finding or suspicious activity"
+     ],
+     [
+      "Input",
+      "Findings from GuardDuty, Inspector, Macie, IAM Access Analyzer, Systems Manager, Firewall Manager and partner products",
+      "Automatically collects and processes VPC Flow Logs, CloudTrail and GuardDuty findings (and EKS audit logs)"
+     ],
+     [
+      "Output",
+      "Dashboards, compliance standards, findings in a standard format, EventBridge events for automation",
+      "A graph-based behaviour view with visualisations that points to the root cause"
+     ],
+     [
+      "Setup notes",
+      "Config must be enabled for its automated checks; multi-account and cross-Region aggregation",
+      "Multi-account through Organizations; keeps up to a year of aggregated data"
+     ]
+    ]
+   },
+   "points": [
+    "The original Security Hub is now **Security Hub CSPM** (posture checks against standards); the new **Security Hub** (generally available December 2025) correlates findings into prioritised exposures. See module 21.",
+    "Pipeline: GuardDuty, Inspector, Macie, Access Analyzer and others report to Security Hub; an EventBridge event triggers automation; Detective is where you pivot to investigate.",
+    "Detective does not detect threats itself: it needs the data sources and tools above."
+   ],
+   "exam": "One dashboard of findings across accounts: Security Hub. Why did this finding happen, and what else did the actor touch: Detective."
+  }
+ ],
+ "flow": {
+  "title": "From activity to finding to investigation",
+  "steps": [
+   {
+    "title": "Activity",
+    "text": "API calls, network traffic and DNS queries happen across the accounts.",
+    "icon": "AWS-CloudTrail",
+    "zone": "Member accounts"
+   },
+   {
+    "title": "Detect",
+    "text": "GuardDuty reads the log sources itself; Inspector scans workloads for CVEs; Config judges configuration.",
+    "icon": "Amazon-GuardDuty",
+    "zone": "Detection tools"
+   },
+   {
+    "title": "Aggregate",
+    "text": "Security Hub collects the findings from all tools and accounts into one prioritised view.",
+    "icon": "AWS-Security-Hub",
+    "zone": "Delegated administrator"
+   },
+   {
+    "title": "Automate",
+    "text": "An EventBridge rule on a finding invokes Lambda or Systems Manager Automation to isolate or fix.",
+    "icon": "Amazon-EventBridge",
+    "zone": "Delegated administrator"
+   },
+   {
+    "title": "Investigate",
+    "text": "Detective builds a graph from flow logs, CloudTrail and GuardDuty to show the root cause.",
+    "icon": "Amazon-Detective",
+    "zone": "Delegated administrator"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A retailer runs a public storefront through CloudFront and an ALB, spread over 60 accounts in an organization. It has suffered HTTP floods from changing IP addresses, and analysts want the same protection applied automatically to every new account. Static assets sit in S3 and must be readable only through CloudFront; a compliance team also wants every threat finding visible in one place.",
+  "answer": "CloudFront with WAF (rate-based and managed rules) and Shield Advanced for the distribution and ALB, deployed through Firewall Manager; S3 bucket locked to CloudFront with origin access control; GuardDuty with a delegated administrator feeding Security Hub.",
+  "why": "Rate-based rules and managed rule groups are the WAF answer to layer 7 floods from rotating IPs; blocking one IP in a NACL fails because the ALB only sees CloudFront. Shield Advanced adds the response team and cost protection. Firewall Manager is what pushes the same policies to new and existing accounts. A bucket policy that trusts only the CloudFront origin access control closes the S3 path. GuardDuty needs no agents and, with a delegated administrator, covers all accounts; Security Hub gives the single view. Config rules would only detect, and Detective is for investigation, not detection."
+ },
+ "traps": [
+  "Security groups cannot deny. To block an address use a NACL (subnet level, or behind an NLB) or WAF (behind an ALB or CloudFront).",
+  "Behind CloudFront the origin only ever sees CloudFront addresses, so NACLs and security groups cannot block end users; block in WAF or with geo restriction.",
+  "WAF does not attach to a Network Load Balancer, and it is not a layer 3 or 4 DDoS tool. Volumetric DDoS is Shield.",
+  "aws:SourceIp never matches a private address, and requests through a gateway endpoint need aws:SourceVpce or aws:SourceVpc. A Deny unless SourceVpce also locks out the console.",
+  "SSE-KMS needs kms:GenerateDataKey on upload and kms:Decrypt on read; a public SSE-KMS object still cannot be read anonymously. SSE-C requires HTTPS.",
+  "Config rules and Inspector detect; they never block. Detective investigates; it does not detect. Security Hub aggregates; it is not a scanner."
+ ],
+ "flashcards": [
+  {
+   "q": "Which S3 encryption option makes key use visible in CloudTrail?",
+   "a": "SSE-KMS. The caller needs kms:GenerateDataKey to upload and kms:Decrypt to read."
+  },
+  {
+   "q": "How do you force HTTPS and encryption on an S3 bucket?",
+   "a": "Bucket policy Deny with aws:SecureTransport false, and a Deny on PutObject without the required x-amz-server-side-encryption value."
+  },
+  {
+   "q": "Which resource ARN does s3:ListBucket use, and which do s3:GetObject and s3:PutObject use?",
+   "a": "ListBucket: arn:aws:s3:::bucket. GetObject, PutObject, DeleteObject: arn:aws:s3:::bucket/*."
+  },
+  {
+   "q": "Restrict a bucket to all accounts in your organization?",
+   "a": "A bucket policy condition aws:PrincipalOrgID."
+  },
+  {
+   "q": "Default lifetime of a pre-signed URL, and whose permissions does it carry?",
+   "a": "3,600 seconds in the CLI (change with --expires-in); it carries the permissions of the identity that created it."
+  },
+  {
+   "q": "Private subnet instances need S3 with no internet. Which bucket-policy keys?",
+   "a": "Gateway VPC endpoint plus aws:SourceVpce (specific endpoints) or aws:SourceVpc (any endpoint in the VPC); not SourceIp."
+  },
+  {
+   "q": "Governance versus Compliance mode in S3 Object Lock?",
+   "a": "Governance can be bypassed by users with s3:BypassGovernanceRetention; Compliance cannot be shortened or deleted by anyone, including root. Both need versioning."
+  },
+  {
+   "q": "What makes Glacier Vault Lock special?",
+   "a": "Once the vault lock policy is completed (after a 24-hour test window) it can never be changed or deleted."
+  },
+  {
+   "q": "What are S3 Access Points for?",
+   "a": "Each team gets its own DNS name and policy on a shared bucket, optionally limited to one VPC; simpler than a huge bucket policy."
+  },
+  {
+   "q": "Shield Standard versus Advanced?",
+   "a": "Standard: free, automatic, layer 3 and 4. Advanced: about $3,000 per month per organization, 24/7 response team, cost protection, L7 with WAF, for EIP, ELB, CloudFront, Global Accelerator and Route 53."
+  },
+  {
+   "q": "Which resources can WAF attach to?",
+   "a": "CloudFront, ALB, API Gateway REST, AppSync, Cognito user pools. Not NLB."
+  },
+  {
+   "q": "What does Firewall Manager need and do?",
+   "a": "Organizations, a Firewall Manager administrator and Config; it enforces WAF, Shield Advanced, security group, Network Firewall and DNS Firewall policies on all and new accounts and resources."
+  },
+  {
+   "q": "How do you block a client IP when the ALB sits behind CloudFront?",
+   "a": "WAF on CloudFront (IP set or geo match) or CloudFront geo restriction; NACLs only see CloudFront."
+  },
+  {
+   "q": "Inspector or Config for CVEs?",
+   "a": "Inspector scans EC2, ECR images and Lambda for CVEs and network reachability. Config checks configuration compliance and history."
+  },
+  {
+   "q": "Can Config rules prevent a non-compliant change?",
+   "a": "No, they detect and can auto-remediate through SSM Automation. Prevention uses SCPs, IAM or CloudFormation Hooks."
+  },
+  {
+   "q": "What does GuardDuty analyse, and how is it managed across accounts?",
+   "a": "CloudTrail events, VPC Flow Logs, DNS logs, EKS audit logs and more. Findings to EventBridge; a delegated administrator manages all accounts."
+  },
+  {
+   "q": "How does EC2 Instance Connect authorise SSH?",
+   "a": "SendSSHPublicKey pushes a one-time key valid for 60 seconds, controlled by IAM and logged in CloudTrail; port 22 must allow the service's IP range."
+  },
+  {
+   "q": "Security Hub versus Detective?",
+   "a": "Security Hub aggregates and prioritises findings from many services and accounts (needs Config). Detective builds graphs from flow logs, CloudTrail and GuardDuty to find root cause."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A security policy states that every object in a bucket must be encrypted with a specific customer managed KMS key and that no request may use plain HTTP. Some developers' tools upload without any encryption header. What should the architect implement?",
+   "options": [
+    "Enable SSE-S3 default encryption and rely on developers to use HTTPS",
+    "A bucket policy that denies PutObject unless the request uses SSE-KMS with that key, plus a deny when aws:SecureTransport is false",
+    "A CloudTrail alarm that notifies the team of unencrypted uploads",
+    "An IAM policy on one team's role requiring HTTPS"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Only a bucket-policy Deny applies to every caller and rejects non-conforming requests. Default encryption would use SSE-S3 or the bucket default, not enforce the header, and does not require HTTPS. An alarm detects after the fact. An IAM policy on one role does not cover other principals."
+  },
+  {
+   "q": "A partner without an AWS account must upload one file to s3://reports/inbound/q3.csv within the next 15 minutes. The bucket must stay private. Which solution has the least exposure?",
+   "options": [
+    "Make the bucket public for 15 minutes",
+    "Create an IAM user for the partner and send the access keys",
+    "Generate a pre-signed PUT URL for that key with a 900-second expiry using the SDK",
+    "Allow the partner's IP in the bucket policy for the whole bucket"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "A pre-signed URL gives time-limited, key-specific upload rights with no credentials issued. Public access exposes everything. Long-lived keys for a one-off upload are unnecessary risk. Allowing the IP opens the whole bucket for as long as the policy stays."
+  },
+  {
+   "q": "Application servers in private subnets with no NAT or internet gateway must read from a bucket, and the bucket must not be reachable from anywhere else on the network. Cost should be minimal. What is the right design?",
+   "options": [
+    "A gateway VPC endpoint for S3, with a bucket policy that denies access unless aws:SourceVpce matches the endpoint",
+    "A NAT gateway and a bucket policy that allows aws:SourceIp for the instances' private addresses",
+    "An interface endpoint for S3 and a bucket policy on the instances' private IPs",
+    "A public bucket protected by a long random object name"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "A gateway endpoint is free and S3 conditions can name it. aws:SourceIp never matches private addresses and the NAT adds cost and an internet path. An interface endpoint works but costs more than needed, and private IPs still cannot be used in the policy. Obscurity is not access control."
+  },
+  {
+   "q": "A regulator requires that audit records in S3 cannot be deleted or overwritten by anyone, including the account root user, for seven years. What should be configured?",
+   "options": [
+    "S3 Object Lock in Governance mode with a seven-year retention",
+    "S3 Object Lock in Compliance mode with a seven-year retention on a versioned bucket",
+    "MFA Delete on the bucket",
+    "A bucket policy that denies s3:DeleteObject to all principals"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Compliance mode cannot be shortened or removed by any user, including root, until retention ends. Governance mode can be bypassed by users holding the bypass permission. MFA Delete can be turned off by the root user. A bucket policy can be edited by an administrator."
+  },
+  {
+   "q": "An online retailer behind CloudFront and an ALB suffers HTTP request floods from constantly changing IP addresses and occasionally volumetric SYN floods. Management wants a 24/7 response team and protection from the scaling costs of attacks. Which combination meets this?",
+   "options": [
+    "Security group rules to deny the attacking IP addresses",
+    "Shield Standard only, plus larger EC2 instances",
+    "CloudFront with AWS WAF rate-based rules and managed rule groups, and Shield Advanced on the distribution and ALB",
+    "Network ACL deny rules for the attacking addresses on the ALB subnet"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "WAF handles layer 7 floods with rate-based rules, CloudFront absorbs traffic at the edge, and Shield Advanced adds the response team, layer 3 and 4 protection and cost protection. Security groups cannot deny. Shield Standard has no response team or cost protection. NACLs cannot keep up with changing addresses and the ALB only sees CloudFront addresses anyway."
+  },
+  {
+   "q": "A web application is served by CloudFront with an Application Load Balancer origin. Security wants to block a malicious IP range and all traffic from one country. Which TWO actions should the architect take?",
+   "options": [
+    "Attach a WAF web ACL to the CloudFront distribution with an IP set block rule",
+    "Add a network ACL deny rule for the range on the ALB's subnets",
+    "Configure CloudFront geo restriction to block the country",
+    "Add deny rules to the ALB security group",
+    "Enable Shield Advanced on the distribution"
+   ],
+   "answer": [
+    0,
+    2
+   ],
+   "explain": "WAF on CloudFront filters on the real client IP at the edge, and CloudFront geo restriction blocks by country. A NACL on the ALB only sees CloudFront addresses. Security groups have no deny rules. Shield Advanced addresses DDoS, not blocking one range."
+  }
+ ]
+}

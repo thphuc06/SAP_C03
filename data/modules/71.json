@@ -1,0 +1,918 @@
+{
+ "id": "71",
+ "domain": 3,
+ "task": "3.3",
+ "title": "Cost Control Toolkit",
+ "titleVi": "",
+ "core": "Cost control has four jobs: label spend so you can see who caused it, watch it so surprises surface early, cap it so a runaway account stops itself, and commit to the steady part so the bill shrinks. Each job has one or two native tools; the exam tests which tool does which job.",
+ "services": [
+  "AWS-Budgets",
+  "AWS-Cost-Explorer",
+  "AWS-Compute-Optimizer",
+  "AWS-Trusted-Advisor",
+  "AWS-Support",
+  "Savings-Plans",
+  "AWS-Organizations",
+  "Amazon-Simple-Storage-Service"
+ ],
+ "sections": [
+  {
+   "heading": "Cost allocation tags and Tag Editor",
+   "body": "A tag only reaches the bill once it is **activated as a cost allocation tag** in the Billing and Cost Management console. Until then it exists on the resource but is invisible to cost reports.",
+   "points": [
+    "**AWS-generated tags** carry the ==aws:== prefix (for example aws:createdBy). AWS applies them for you once activated; they are not added to resources created before activation.",
+    "**User-defined tags** are yours; in reports their keys appear with a ==user:== prefix and become columns once activated.",
+    "Activation happens in the **management account** of the organization, and a newly activated tag can take **up to 24 hours** to show in Cost Explorer and the cost and usage reports.",
+    "**Tag Editor** (part of Resource Groups) lets you search tagged and untagged resources across **all Regions** from one screen, then add, change or delete tags on many resources at once.",
+    "Tag Editor fixes existing resources; it does not stop new untagged ones. Prevention is tag policies, SCPs and AWS Config (see module 29)."
+   ],
+   "diagram": {
+    "caption": "A tag must travel all the way to the billing console before cost reports can group by it.",
+    "nodes": [
+     {
+      "icon": "AWS-Management-Console",
+      "label": "Tag Editor",
+      "sub": "bulk tag, all Regions",
+      "edge": "tag"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "Tagged resources",
+      "sub": "CostCentre, Project",
+      "edge": "activate"
+     },
+     {
+      "icon": "AWS-Organizations",
+      "label": "Billing console",
+      "sub": "management account",
+      "edge": "24 hours"
+     },
+     {
+      "icon": "AWS-Cost-Explorer",
+      "label": "Reports",
+      "sub": "group by tag"
+     }
+    ]
+   },
+   "exam": "Tags exist but Cost Explorer cannot group by them: activate them as cost allocation tags in the management account."
+  },
+  {
+   "heading": "Trusted Advisor: what it checks",
+   "body": "Trusted Advisor inspects your account against AWS best practices and needs **no agent or setup**. It reports checks in six categories: **cost optimization, performance, security, fault tolerance, service limits** (now framed as service quotas) and, more recently, **operational excellence**.",
+   "points": [
+    "All customers see a small set of **core checks** (about seven, mostly security and service limits). The **full set** needs a Business, Enterprise On-Ramp or Enterprise support plan.",
+    "Full Trusted Advisor adds **programmatic access** through the AWS Support API, plus CloudWatch alarms on limit usage and check-status events in EventBridge.",
+    "Typical cost findings: idle load balancers, underused EC2 instances, unassociated Elastic IPs, low-utilisation EBS volumes, idle RDS instances.",
+    "A weekly summary email can be enabled from the console for the core checks.",
+    "**Good to know:** it flags an S3 **bucket** that is open to the public, but it cannot see whether individual **objects** are public. For that use S3 Block Public Access, AWS Config rules, Macie, or EventBridge on S3 events.",
+    "Trusted Advisor only **reports** service limits. It cannot raise them: use Service Quotas or open a support case."
+   ],
+   "exam": "Full checks and API access for Trusted Advisor means Business support or higher. It watches limits but never changes them."
+  },
+  {
+   "heading": "AWS Support plans compared",
+   "table": {
+    "head": [
+     "Plan",
+     "Trusted Advisor",
+     "Who you can reach",
+     "Response for the worst case",
+     "Extras"
+    ],
+    "rows": [
+     [
+      "Basic (free)",
+      "Core checks",
+      "Customer service 24x7 (account and billing), documentation, forums",
+      "No technical cases",
+      "Health Dashboard, whitepapers"
+     ],
+     [
+      "Developer",
+      "Core checks",
+      "Cloud Support Associates by email in business hours, one primary contact",
+      "System impaired: under 12 business hours",
+      "Experimenting and testing"
+     ],
+     [
+      "Business",
+      "Full checks and Support API",
+      "24x7 phone, email and chat with Cloud Support Engineers; unlimited contacts via IAM",
+      "Production system down: under 1 hour; impaired: under 4 hours",
+      "Production workloads; third-party software guidance"
+     ],
+     [
+      "Enterprise On-Ramp",
+      "Full checks and Support API",
+      "Same as Business, plus a pool of Technical Account Managers",
+      "Business-critical system down: under 30 minutes",
+      "Consultative reviews, event management"
+     ],
+     [
+      "Enterprise",
+      "Full checks and Support API",
+      "Designated Technical Account Manager, concierge team",
+      "Business-critical system down: under 15 minutes",
+      "Mission-critical workloads, operations reviews"
+     ]
+    ]
+   },
+   "body": "Read the plan from the requirement: **response time**, **a named TAM** and **full Trusted Advisor** are the three discriminators. AWS refreshes the packaging and prices of its plans from time to time, so rely on the tier logic, not on a plan's marketing name.",
+   "exam": "Under 15 minutes for a business-critical outage plus a designated TAM: Enterprise. Production down in under 1 hour: Business."
+  },
+  {
+   "heading": "Service Quotas: warn before the limit bites",
+   "body": "**Service Quotas** is the place to view, monitor and request increases for the quotas on your account, per service and per Region. Many quotas are adjustable by a request; some are hard limits.",
+   "points": [
+    "It publishes **usage metrics** to CloudWatch, so you can create an **alarm** on the Service Quotas console when usage crosses a threshold, for example 80% of Lambda concurrent executions.",
+    "The alarm notifies an SNS topic, so you can request an increase or shut resources down **before** the limit is reached.",
+    "Increases can be requested in the console or API, and a **quota request template** applies the same increase to new accounts in an organization.",
+    "Trusted Advisor also reports usage against limits, but only Service Quotas lets you **change** them without a support case.",
+    "Multi-account pattern: each account runs a refresh job and a rule that forwards check results to an **EventBridge bus** in a primary account, which fans out to SNS or a chat notifier."
+   ],
+   "diagram": {
+    "caption": "A usage alarm warns you before a quota blocks a deployment.",
+    "nodes": [
+     {
+      "icon": "AWS-Support",
+      "label": "Service Quotas",
+      "sub": "tracks usage per Region",
+      "edge": "usage metric"
+     },
+     {
+      "icon": "Amazon-CloudWatch",
+      "label": "CloudWatch alarm",
+      "sub": "for example 80%",
+      "edge": "notify"
+     },
+     {
+      "icon": "Amazon-Simple-Notification-Service",
+      "label": "SNS topic",
+      "sub": "email, chat, ticket",
+      "edge": "act"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Operator or Lambda",
+      "sub": "request increase"
+     }
+    ]
+   },
+   "exam": "Know before you hit a quota, with no support plan needed: a CloudWatch alarm from Service Quotas."
+  },
+  {
+   "heading": "EC2 purchase options",
+   "table": {
+    "head": [
+     "Option",
+     "Commitment",
+     "Pays off for",
+     "Watch for"
+    ],
+    "rows": [
+     [
+      "On-Demand",
+      "None",
+      "Short, spiky or unpredictable work; predictable per-second pricing",
+      "Highest unit price"
+     ],
+     [
+      "Spot",
+      "None",
+      "Fault-tolerant, flexible batch work at up to 90% off",
+      "Can be reclaimed with two minutes' notice"
+     ],
+     [
+      "Standard Reserved Instance",
+      "1 or 3 years",
+      "Steady, known configuration (up to 72% off)",
+      "Locked to family unless exchanged or sold"
+     ],
+     [
+      "Convertible Reserved Instance",
+      "1 or 3 years",
+      "Steady use, but the family or OS may change (up to 66% off)",
+      "Smaller discount; cannot be sold"
+     ],
+     [
+      "Savings Plans",
+      "1 or 3 years of dollars per hour",
+      "Steady spend with flexibility across usage",
+      "Unused commitment is still paid"
+     ],
+     [
+      "Dedicated Instances",
+      "None or reserved",
+      "Hardware used by only your account, for isolation rules",
+      "No view of sockets or cores, no placement control"
+     ],
+     [
+      "Dedicated Hosts",
+      "On-Demand or reservation",
+      "A whole physical server; licences counted per socket or core",
+      "You manage placement; host affinity keeps reboots on one host"
+     ],
+     [
+      "Capacity Reservation",
+      "None, pay while held",
+      "Guaranteed capacity in one AZ",
+      "Not a discount (see module 25)"
+     ]
+    ]
+   },
+   "exam": "Licence charged per socket or per core, or you must see the physical server: Dedicated Host with host affinity."
+  },
+  {
+   "heading": "Savings Plans",
+   "body": "A Savings Plan is a commitment to spend a fixed **dollars per hour** for **1 or 3 years**. Usage covered by the plan is billed at the discounted rate; anything above the commitment is billed **On-Demand**. Payment can be all upfront, partial upfront or no upfront (more upfront means a deeper discount).",
+   "table": {
+    "head": [
+     "Plan",
+     "Discount up to",
+     "Covers",
+     "Flexibility"
+    ],
+    "rows": [
+     [
+      "EC2 Instance Savings Plan",
+      "72% (same as Standard RI)",
+      "EC2 only",
+      "Locked to one instance family and Region; flexible on size, OS and tenancy"
+     ],
+     [
+      "Compute Savings Plan",
+      "66% (same as Convertible RI)",
+      "EC2, Fargate and Lambda",
+      "Any family, size, Region, OS and tenancy; you can move from EC2 to Fargate"
+     ],
+     [
+      "SageMaker Savings Plan",
+      "64%",
+      "SageMaker AI instance usage",
+      "Any instance family, size and Region"
+     ],
+     [
+      "Database Savings Plan",
+      "35% serverless, 20% provisioned",
+      "Aurora, RDS, DynamoDB and more (1-year term)",
+      "Engines, Regions and serverless or provisioned (see module 25)"
+     ]
+    ]
+   },
+   "points": [
+    "Savings Plans apply automatically, hour by hour, to the usage that earns the biggest saving first.",
+    "Reserved Instances are matched before Savings Plans; the rest of the usage then draws on the plan.",
+    "Savings Plans cannot be sold; a mistaken purchase can be **returned within 7 days**, in the same calendar month, within the plan's size limit."
+   ],
+   "exam": "Moving from EC2 to Fargate or Lambda, changing Region or family: Compute Savings Plan. Same family and Region, deepest discount: EC2 Instance."
+  },
+  {
+   "heading": "Reserved Instances: types and scope",
+   "table": {
+    "head": [
+     "",
+     "Standard RI",
+     "Convertible RI"
+    ],
+    "rows": [
+     [
+      "Discount",
+      "Up to 72%",
+      "Up to 66%"
+     ],
+     [
+      "What can change",
+      "AZ, size within a family (Linux default tenancy, regional scope), network type",
+      "Family, OS, tenancy and payment option, by exchanging for equal or greater value"
+     ],
+     [
+      "Terms",
+      "1 or 3 years",
+      "1 or 3 years"
+     ],
+     [
+      "Resale",
+      "Yes, on the Reserved Instance Marketplace",
+      "No"
+     ],
+     [
+      "Pick it when",
+      "The workload is stable and sized",
+      "Needs may drift, but you want a discount"
+     ]
+    ]
+   },
+   "points": [
+    "**Regional scope**: applies to any AZ in the Region and gives **instance size flexibility** for Linux with default tenancy, but **no capacity reservation**.",
+    "**Zonal scope**: tied to one AZ and **reserves capacity** there, but has no size flexibility.",
+    "Payment options: **All Upfront** (biggest discount), **Partial Upfront**, **No Upfront**.",
+    "RIs also exist for RDS, ElastiCache, Redshift and OpenSearch Service. Savings Plans, except the Database plan, do not cover those services."
+   ],
+   "exam": "An RI that must also guarantee capacity in one AZ is a zonal RI. A regional RI saves money but reserves nothing."
+  },
+  {
+   "heading": "Marketplace, sharing and renewal",
+   "points": [
+    "**Reserved Instance Marketplace**: sell the unused remainder of a **Standard** RI when plans change; buyers get a shorter term, often at a lower upfront price. Convertible RIs and Savings Plans cannot be sold.",
+    "**Sharing in an Organization**: by default every account in the organization shares RI and Savings Plans discounts, so one account's unused commitment covers another's matching usage.",
+    "The **payer (management) account** can turn sharing off for any account, including itself, when a business unit needs its own cost boundary.",
+    "**Queued purchases**: schedule an RI purchase ahead of time so a replacement begins the moment the old one expires; this is how you renew without a gap.",
+    "Commit to the steady floor of usage, then watch **coverage** and **utilisation** reports in Cost Explorer to size the next purchase."
+   ],
+   "diagram": {
+    "caption": "The management account owns the commitment, and linked accounts consume the discount.",
+    "nodes": [
+     {
+      "icon": "AWS-Organizations",
+      "label": "Management account",
+      "sub": "buys RIs, Savings Plans",
+      "edge": "shares"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "Member accounts",
+      "sub": "matching usage discounted",
+      "edge": "unused?"
+     },
+     {
+      "icon": "AWS-Marketplace_Light",
+      "label": "RI Marketplace",
+      "sub": "sell Standard RIs"
+     }
+    ]
+   },
+   "exam": "Standard RI no longer needed: sell it on the RI Marketplace. Convertible or Savings Plan: you cannot."
+  },
+  {
+   "heading": "Reserved Instances or Savings Plans?",
+   "table": {
+    "head": [
+     "Situation",
+     "Best fit",
+     "Why"
+    ],
+    "rows": [
+     [
+      "Single instance family, Region and OS for 3 years",
+      "EC2 Instance Savings Plan or Standard RI",
+      "Same top discount; the plan is simpler to manage"
+     ],
+     [
+      "Mix of EC2, Fargate and Lambda",
+      "Compute Savings Plan",
+      "RIs only cover EC2"
+     ],
+     [
+      "Family or Region will change",
+      "Compute Savings Plan or Convertible RI",
+      "Flexibility without losing the discount"
+     ],
+     [
+      "Must reserve capacity in an AZ",
+      "Zonal RI or Capacity Reservation",
+      "Savings Plans do not hold capacity"
+     ],
+     [
+      "RDS, ElastiCache or Redshift",
+      "Reserved nodes, or a Database Savings Plan where covered",
+      "EC2 and Compute plans do not apply"
+     ],
+     [
+      "Commitment no longer needed",
+      "Sell a Standard RI; return a plan within 7 days",
+      "No other exit exists"
+     ]
+    ]
+   },
+   "exam": "A discount and a capacity guarantee are different things. Savings Plans never reserve capacity."
+  },
+  {
+   "heading": "S3 storage classes: the cost summary",
+   "body": "All classes have **11 nines of durability** (lose one of 10 million objects about once in 10,000 years) and spread data across at least three AZs, except One Zone-IA. What differs is **availability, price, minimum duration, minimum size and retrieval fee**. The deep dive is module 62.",
+   "table": {
+    "head": [
+     "Class",
+     "Storage per GB-month (us-east-1, approx.)",
+     "Availability",
+     "Min duration",
+     "Min billable size",
+     "Retrieval"
+    ],
+    "rows": [
+     [
+      "Standard",
+      "$0.023",
+      "99.99%",
+      "None",
+      "None",
+      "Instant, no fee"
+     ],
+     [
+      "Intelligent-Tiering",
+      "$0.0025 to $0.023, plus monitoring fee",
+      "99.9%",
+      "None",
+      "None",
+      "Instant, no retrieval fee"
+     ],
+     [
+      "Standard-IA",
+      "$0.0125",
+      "99.9%",
+      "30 days",
+      "128 KB",
+      "Instant, per-GB fee"
+     ],
+     [
+      "One Zone-IA",
+      "$0.01",
+      "99.5% (one AZ)",
+      "30 days",
+      "128 KB",
+      "Instant, per-GB fee"
+     ],
+     [
+      "Glacier Instant Retrieval",
+      "$0.004",
+      "99.9%",
+      "90 days",
+      "128 KB",
+      "Milliseconds, per-GB fee"
+     ],
+     [
+      "Glacier Flexible Retrieval",
+      "$0.0036",
+      "99.99%",
+      "90 days",
+      "40 KB",
+      "Expedited 1-5 min, Standard 3-5 h, Bulk 5-12 h (free)"
+     ],
+     [
+      "Glacier Deep Archive",
+      "$0.00099",
+      "99.99%",
+      "180 days",
+      "40 KB",
+      "Standard 12 h, Bulk 48 h"
+     ]
+    ]
+   },
+   "exam": "Archive read about once a quarter, still needs milliseconds: Glacier Instant Retrieval. Unknown or changing pattern: Intelligent-Tiering."
+  },
+  {
+   "heading": "Intelligent-Tiering and other S3 savings",
+   "points": [
+    "**Intelligent-Tiering** moves each object between access tiers for you, charges a small monthly **monitoring and automation fee** per object, and has **no retrieval charges**.",
+    "Tiers: **Frequent Access** (default), **Infrequent Access** after 30 days without access, **Archive Instant Access** after 90 days. Two optional tiers: **Archive Access** (from 90 days up to 700 or more) and **Deep Archive Access** (from 180 days up to 700 or more).",
+    "**Lifecycle rules** transition or expire objects on a schedule; objects can also be moved by hand. Transition from Standard to an IA class needs the object to be at least 30 days old.",
+    "**Compress** objects before storing them: fewer bytes stored and transferred.",
+    "**S3 Select** and Glacier Select reduced network and CPU cost by returning only the needed rows; S3 Select is now closed to new customers, so reach for Athena or filter in the application.",
+    "**Requester Pays**: the requester, not the owner, pays for requests and the data download; the owner still pays for storage. Useful for sharing large datasets; requesters must be authenticated, and if a role is assumed, the role's own account pays."
+   ],
+   "exam": "Share a huge dataset with other accounts without paying their download bill: Requester Pays."
+  },
+  {
+   "heading": "AWS Budgets and budget actions",
+   "body": "AWS Budgets lets you set a spend or usage target and alerts you when **actual or forecasted** values cross a threshold. A budget by itself only alerts; **budget actions** make it act.",
+   "table": {
+    "head": [
+     "Budget type",
+     "Tracks",
+     "Typical use"
+    ],
+    "rows": [
+     [
+      "Cost",
+      "Dollar spend",
+      "Monthly account or team cap"
+     ],
+     [
+      "Usage",
+      "Units of use (hours, GB)",
+      "Cap on data transfer or instance hours"
+     ],
+     [
+      "Reservation",
+      "RI utilisation and coverage (EC2, ElastiCache, RDS, Redshift)",
+      "Catch unused reservations"
+     ],
+     [
+      "Savings Plans",
+      "Plan utilisation and coverage",
+      "Catch wasted commitments"
+     ]
+    ]
+   },
+   "points": [
+    "Filter by service, linked account, tag, purchase option, instance type, Region, AZ, API operation and more: the same dimensions as Cost Explorer.",
+    "Up to **5 notifications** per budget, delivered to email, **SNS** or chat. The first two budgets are free, then a small daily fee per budget.",
+    "**Budget actions** run for you when a threshold is crossed. Three kinds: **attach an IAM policy** to a user, group or role; **attach an SCP** to an OU or account; **stop EC2 or RDS instances**.",
+    "An action can run **automatically** or wait for **manual approval**, and it needs an execution role that Budgets can assume."
+   ],
+   "diagram": {
+    "caption": "A threshold breach can apply a restrictive SCP to an OU with no human in the loop.",
+    "nodes": [
+     {
+      "icon": "AWS-Budgets",
+      "label": "Budget",
+      "sub": "threshold breached",
+      "edge": "triggers"
+     },
+     {
+      "icon": "AWS-Budgets",
+      "label": "Budget action",
+      "sub": "auto or approval",
+      "edge": "applies"
+     },
+     {
+      "icon": "AWS-Organizations",
+      "label": "SCP on OU",
+      "sub": "deny new launches",
+      "edge": "protects"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "Member accounts",
+      "sub": "stop overspending"
+     }
+    ]
+   },
+   "exam": "Stop overspending automatically when a limit is crossed: Budgets with a budget action, not just an email alert."
+  },
+  {
+   "heading": "Centralized or decentralized budget management",
+   "table": {
+    "head": [
+     "",
+     "Centralized",
+     "Decentralized"
+    ],
+    "rows": [
+     [
+      "Who owns budgets",
+      "The management account creates one budget per member account, using an account filter",
+      "Each member account owns its budget, deployed by the management account"
+     ],
+     [
+      "How rollout works",
+      "Created once, in one place",
+      "A CloudFormation StackSet pushes the budget configuration to accounts or OUs"
+     ],
+     [
+      "Enforcement",
+      "Breach sends SNS, which triggers a Lambda function that moves the account to a restrictive OU with an SCP and emails the owner",
+      "Warning and critical SNS notifications go to the account's own team; actions such as stopping an instance can run locally"
+     ],
+     [
+      "Strength",
+      "One control plane; strong, uniform guardrails",
+      "Teams see and manage their own budgets; scales without a central bottleneck"
+     ],
+     [
+      "Trade-off",
+      "Account owners cannot tune it; central team does the work",
+      "Needs StackSets and consistent configuration to avoid drift"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "Centralized enforcement: a breach moves the account into a restrictive OU.",
+    "nodes": [
+     {
+      "icon": "AWS-Budgets",
+      "label": "Budget",
+      "sub": "per-account filter",
+      "edge": "breach"
+     },
+     {
+      "icon": "Amazon-Simple-Notification-Service",
+      "label": "SNS topic",
+      "sub": "alert",
+      "edge": "invokes"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Lambda",
+      "sub": "move account, email",
+      "edge": "moves"
+     },
+     {
+      "icon": "AWS-Organizations",
+      "label": "Restrictive OU",
+      "sub": "deny SCP applies"
+     }
+    ]
+   },
+   "exam": "One team controls and enforces limits for all accounts: centralized. Each team manages its own limits: StackSet-deployed, decentralized."
+  },
+  {
+   "heading": "Cost Explorer, including forecasts",
+   "points": [
+    "Interactive charts of cost and usage over time, from a high-level total across all accounts down to monthly, daily, hourly or **resource-level** detail; hourly and resource-level data cover roughly the last 14 days and must be turned on.",
+    "Filter and group by service, linked account, Region, usage type, tag, cost category, purchase option and more; save and export custom reports.",
+    "**Forecasts** project usage and cost **up to 12 months** ahead from your previous usage, with a prediction interval rather than a single guess.",
+    "Shows **Savings Plans and RI recommendations** from your history, by plan type, term and payment option, plus utilisation and coverage reports.",
+    "Rightsizing recommendations for EC2 sit alongside Compute Optimizer's.",
+    "Started in the management account, it gives every account in the organization its own view and the management account the combined one.",
+    "Use it to explore and plan; use **Budgets** to alert, and **Cost Anomaly Detection** to catch unexpected spikes (see module 30)."
+   ],
+   "exam": "Forecast next year's spend or pick the best Savings Plan: Cost Explorer. Alert on a threshold: Budgets."
+  },
+  {
+   "heading": "Compute Optimizer: rightsizing from metrics",
+   "body": "**AWS Compute Optimizer** uses machine learning on the configuration and CloudWatch utilisation metrics of your resources, then labels each as under-provisioned, over-provisioned or optimized, and proposes better sizes. AWS cites savings of up to about 25%.",
+   "points": [
+    "Covers **EC2 instances, Auto Scaling groups, EBS volumes and Lambda functions**, and also ECS services on Fargate, RDS and Aurora, commercial licences and idle resources.",
+    "Default look-back is **14 days** of metrics; paid **enhanced infrastructure metrics** extend it to three months to catch monthly peaks.",
+    "**Memory** is not visible to CloudWatch by default: install the **CloudWatch agent** to include memory utilisation. CPU, network and disk operations need nothing extra.",
+    "Opt in organization-wide from the management account; recommendations can be **exported to S3**.",
+    "See module 26 for how it fits into compute design."
+   ],
+   "diagram": {
+    "caption": "Install the CloudWatch agent so memory joins CPU and network in the analysis.",
+    "nodes": [
+     {
+      "icon": "Amazon-EC2",
+      "label": "EC2 with agent",
+      "sub": "reports memory too",
+      "edge": "metrics"
+     },
+     {
+      "icon": "Amazon-CloudWatch",
+      "label": "CloudWatch",
+      "sub": "stores utilisation",
+      "edge": "analyse"
+     },
+     {
+      "icon": "AWS-Compute-Optimizer",
+      "label": "Compute Optimizer",
+      "sub": "ML findings",
+      "edge": "export"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "S3 bucket",
+      "sub": "recommendation files"
+     }
+    ]
+   },
+   "exam": "Rightsizing needs memory: CloudWatch agent. Rightsize across the org from one place: opt in at the management account."
+  },
+  {
+   "heading": "Reading the scenario",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Tags set, but not in billing reports",
+      "Activate cost allocation tags in the management account"
+     ],
+     [
+      "Tag many resources or find untagged ones in every Region",
+      "Tag Editor"
+     ],
+     [
+      "Alert before a quota is hit, no support plan",
+      "Service Quotas with a CloudWatch alarm"
+     ],
+     [
+      "Full Trusted Advisor, under-1-hour production response",
+      "Business support or higher"
+     ],
+     [
+      "EC2, Fargate and Lambda commitment, may change Region",
+      "Compute Savings Plan"
+     ],
+     [
+      "Reserve capacity in an AZ and discount it",
+      "Zonal RI, or Capacity Reservation plus a plan"
+     ],
+     [
+      "Sold off a Standard RI no longer needed",
+      "Reserved Instance Marketplace"
+     ],
+     [
+      "Cap spend automatically for one OU",
+      "Budgets with an SCP budget action"
+     ],
+     [
+      "Next year's cost forecast",
+      "Cost Explorer forecast"
+     ],
+     [
+      "Include memory in rightsizing",
+      "CloudWatch agent plus Compute Optimizer"
+     ]
+    ]
+   },
+   "exam": "Label to see it, Budgets to limit it, commitments to discount it, Compute Optimizer to shrink it."
+  }
+ ],
+ "flow": {
+  "title": "From a tag to an enforced budget",
+  "steps": [
+   {
+    "title": "Tag",
+    "text": "Standardise tag keys, then find and fix untagged resources in every Region with Tag Editor.",
+    "icon": "AWS-Management-Console",
+    "zone": "Member account"
+   },
+   {
+    "title": "Activate",
+    "text": "Activate the tags as cost allocation tags in the management account; they appear in reports within about 24 hours.",
+    "icon": "AWS-Organizations",
+    "zone": "Management account"
+   },
+   {
+    "title": "Analyse",
+    "text": "Group by tag in Cost Explorer, read the 12-month forecast and review Savings Plan recommendations.",
+    "icon": "AWS-Cost-Explorer",
+    "zone": "Management account"
+   },
+   {
+    "title": "Budget",
+    "text": "Create a budget per account or tag with actual and forecast alerts; add a budget action to attach an SCP.",
+    "icon": "AWS-Budgets",
+    "zone": "Management account"
+   },
+   {
+    "title": "Optimise",
+    "text": "Right-size with Compute Optimizer, then commit the steady floor with Savings Plans or Reserved Instances.",
+    "icon": "AWS-Compute-Optimizer",
+    "zone": "Member account"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A company runs 30 member accounts in AWS Organizations. Development accounts regularly exceed their monthly allowance because engineers leave large instance fleets running. Finance wants each account's spend capped automatically: at 100% of the budget, new resource launches in the development OU must stop without waiting for anyone to read an email. Finance also wants per-project cost reports from a Project tag that engineers already apply.",
+  "answer": "Activate the Project tag as a cost allocation tag in the management account, and create an AWS Budgets cost budget for each development account with a budget action that attaches a restrictive SCP to the development OU at the threshold.",
+  "why": "Activation is what makes the existing tag usable for reports (up to 24 hours later). A budget action runs automatically when the threshold is breached and can apply an SCP, so the limit enforces itself. A CloudWatch billing alarm only notifies, and a Trusted Advisor check only reports. Cost Explorer forecasts help planning but cannot stop launches. Buying Savings Plans lowers price but does not cap total spend."
+ },
+ "traps": [
+  "A tag on a resource is not a cost allocation tag until it is activated in the Billing console of the management account, and it takes up to 24 hours to appear. It is not applied backwards unless the backfill option is used (see module 29).",
+  "Trusted Advisor reports service limits but cannot raise them. Use Service Quotas or a support case to change a quota, and a CloudWatch alarm from Service Quotas to be warned early.",
+  "Full Trusted Advisor checks and the Support API need Business support or higher. Developer support still has only the core checks.",
+  "Savings Plans and regional RIs give a discount, not capacity. Only a zonal RI or a Capacity Reservation holds capacity in an AZ.",
+  "Only Standard RIs can be sold on the Reserved Instance Marketplace. Convertible RIs can be exchanged but not sold, and Savings Plans can only be returned within 7 days.",
+  "Budgets alert unless a budget action is configured. Neither Budgets nor Cost Explorer changes anything on its own without that action."
+ ],
+ "flashcards": [
+  {
+   "q": "What must you do before a tag can appear in Cost Explorer?",
+   "a": "Activate it as a cost allocation tag in the Billing console, in the management account; it takes up to 24 hours to show."
+  },
+  {
+   "q": "What prefix do AWS-generated cost allocation tags carry?",
+   "a": "aws: (for example aws:createdBy). User-defined tags show as user: in cost reports."
+  },
+  {
+   "q": "What is Tag Editor for?",
+   "a": "Searching tagged and untagged resources across all Regions and adding, changing or deleting tags on many resources at once."
+  },
+  {
+   "q": "Which support plans give full Trusted Advisor checks and API access?",
+   "a": "Business, Enterprise On-Ramp and Enterprise. Basic and Developer have only the core checks."
+  },
+  {
+   "q": "Response time for a production system down on Business support? For a business-critical system down on Enterprise?",
+   "a": "Business: under 1 hour. Enterprise: under 15 minutes (On-Ramp: under 30 minutes)."
+  },
+  {
+   "q": "Can Trusted Advisor see whether S3 objects are public?",
+   "a": "No. It flags public buckets only; use Block Public Access, Config rules, Macie or EventBridge for objects."
+  },
+  {
+   "q": "How do you get warned before hitting a service quota?",
+   "a": "Create a CloudWatch alarm from the Service Quotas console on the usage metric (for example Lambda concurrent executions) and notify an SNS topic."
+  },
+  {
+   "q": "Compute Savings Plan versus EC2 Instance Savings Plan?",
+   "a": "Compute: up to 66%, any family, Region, OS, and covers Fargate and Lambda. EC2 Instance: up to 72%, locked to one family and Region."
+  },
+  {
+   "q": "Standard versus Convertible Reserved Instance?",
+   "a": "Standard: up to 72%, sellable on the RI Marketplace. Convertible: up to 66%, can be exchanged for other families, OS or tenancy, not sold."
+  },
+  {
+   "q": "Regional versus zonal Reserved Instances?",
+   "a": "Regional: any AZ in the Region, size flexibility on Linux, no capacity reservation. Zonal: one AZ, reserves capacity, no size flexibility."
+  },
+  {
+   "q": "Dedicated Instance versus Dedicated Host?",
+   "a": "Instance: your own hardware but no placement control. Host: a whole physical server with socket and core visibility, host affinity and per-socket or per-core licence use."
+  },
+  {
+   "q": "How do Savings Plans and RIs behave across an organization?",
+   "a": "Their discounts are shared among all accounts; the management account can turn sharing off per account."
+  },
+  {
+   "q": "Which S3 class for data read about once a quarter that still needs millisecond access?",
+   "a": "S3 Glacier Instant Retrieval (90-day minimum duration, 128 KB minimum billable size)."
+  },
+  {
+   "q": "What are the Intelligent-Tiering access tiers?",
+   "a": "Frequent, Infrequent (30 days), Archive Instant (90 days) automatically; optional Archive Access and Deep Archive Access. No retrieval charges, small monitoring fee."
+  },
+  {
+   "q": "What does S3 Requester Pays change?",
+   "a": "The requester pays for requests and downloads; the bucket owner still pays for storage."
+  },
+  {
+   "q": "What are the four budget types and the three budget action types?",
+   "a": "Cost, usage, reservation, Savings Plans. Actions: attach an IAM policy, attach an SCP to an OU, stop EC2 or RDS instances; automatic or after approval."
+  },
+  {
+   "q": "Centralized or decentralized budget management: how does each work?",
+   "a": "Centralized: management account budgets per account, SNS and Lambda move the account to a restrictive OU. Decentralized: a StackSet deploys budgets to accounts that alert their own teams."
+  },
+  {
+   "q": "How far ahead can Cost Explorer forecast, and what does Compute Optimizer need for memory?",
+   "a": "Up to 12 months. The CloudWatch agent, since memory is not a default CloudWatch metric."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A company tags every resource with a Project key. Finance now wants cost reports in Cost Explorer grouped by Project across 25 accounts, but the key does not appear as a grouping option. What should the solutions architect do?",
+   "options": [
+    "Create an AWS Budgets cost budget filtered on the Project tag in each member account",
+    "Enable Project as a user-defined cost allocation tag in the management account's Billing and Cost Management console",
+    "Run Tag Editor in each Region to re-apply the Project tag to every resource",
+    "Create a tag policy that requires the Project key in the organization"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A tag is invisible to cost reports until it is activated as a cost allocation tag, and activation is done in the management account. It then takes up to 24 hours to appear. Budgets would also depend on activation. Re-applying tags changes nothing, and a tag policy standardises tags but does not activate them."
+  },
+  {
+   "q": "An organization wants spend in the Sandbox OU to be limited automatically. When any sandbox account's monthly cost budget reaches 100%, the account must be prevented from launching new resources, with no manual step. What is the MOST operationally efficient approach?",
+   "options": [
+    "A CloudWatch billing alarm that sends an email to the account owner",
+    "A Trusted Advisor cost optimization check refreshed daily",
+    "A Cost Explorer saved report with a forecast",
+    "An AWS Budgets cost budget with an automatically executed budget action that attaches a restrictive SCP"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "Budget actions run automatically at a threshold and can attach an SCP to an OU or account, so enforcement needs no human. An alarm, a Trusted Advisor check and a Cost Explorer report only inform; none can change permissions."
+  },
+  {
+   "q": "A steady workload runs on m5 instances today. Next year the team will move half of it to Fargate and may shift some capacity to another Region. The company will commit for three years and wants the largest discount that still allows these changes. What should be purchased?",
+   "options": [
+    "A Compute Savings Plan",
+    "An EC2 Instance Savings Plan for the m5 family",
+    "Three-year Standard Reserved Instances for m5",
+    "Zonal Reserved Instances in one Availability Zone"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Only the Compute Savings Plan follows the spend to Fargate and across Regions and families. The EC2 Instance plan and Standard RIs are locked to one family (and Region), and RIs do not cover Fargate. Zonal RIs are the least flexible."
+  },
+  {
+   "q": "A company bought three-year Standard Reserved Instances for a project that was cancelled after eight months. It also holds a Compute Savings Plan for other workloads. The company wants to recover part of the cost of the unused reservations. What should it do?",
+   "options": [
+    "Return the Standard RIs to AWS within the same month",
+    "Exchange the Standard RIs for Convertible RIs and sell those",
+    "List the Standard Reserved Instances for sale on the Reserved Instance Marketplace",
+    "Sell the Compute Savings Plan on the Reserved Instance Marketplace"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Standard RIs can be sold on the Reserved Instance Marketplace. Standard RIs cannot be exchanged (only Convertible RIs can), and Convertible RIs cannot be sold. RIs are not returned to AWS, and Savings Plans cannot be sold; only a recent mistaken plan can be returned within 7 days."
+  },
+  {
+   "q": "Compute Optimizer is enabled across 40 accounts, but its EC2 recommendations ignore memory, and several instances are known to be memory-bound. The team wants memory-aware right-sizing recommendations. Which TWO actions should be taken?",
+   "options": [
+    "Install and configure the CloudWatch agent on the instances to publish memory utilisation",
+    "Enable Trusted Advisor full checks to replace Compute Optimizer",
+    "Opt in to Compute Optimizer from the management account so all member accounts are analysed",
+    "Replace Compute Optimizer with Cost Explorer rightsizing recommendations only",
+    "Create a Service Quotas alarm for instance memory"
+   ],
+   "answer": [
+    0,
+    2
+   ],
+   "explain": "Compute Optimizer cannot see memory unless the CloudWatch agent publishes it, and opting in from the management account covers every account in the organization. Trusted Advisor does not do ML rightsizing, Cost Explorer rightsizing is not memory-aware by default, and Service Quotas tracks quotas, not instance memory."
+  },
+  {
+   "q": "A platform team's accounts occasionally fail to deploy because the Lambda concurrent executions quota was reached. The company has only Basic support and wants an alert when usage passes 80% of the quota so that it can request an increase in time. What should the architect configure?",
+   "options": [
+    "A Trusted Advisor service limit check with CloudWatch alarms",
+    "A weekly Trusted Advisor email to the platform team",
+    "A CloudWatch alarm created from the Service Quotas console on the Lambda concurrency usage, notifying an SNS topic",
+    "An AWS Budgets usage budget for Lambda"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Service Quotas publishes usage metrics, and an alarm at 80% notifies SNS with no support plan needed. Trusted Advisor's full limit checks and CloudWatch alarms need Business support; the weekly email covers core checks only and would be too slow. A usage budget measures consumption units over a period, not the live quota level."
+  }
+ ]
+}

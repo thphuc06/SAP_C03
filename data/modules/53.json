@@ -1,0 +1,961 @@
+{
+ "id": "53",
+ "domain": 2,
+ "task": "2.1",
+ "title": "IAM Policies, STS and Identity Federation",
+ "titleVi": "",
+ "core": "Every request is allowed or denied by policies, and a role swaps your permissions for temporary ones issued by STS. Federation lets people and apps who live outside AWS obtain those temporary credentials, so you never create an IAM user for them.",
+ "services": [
+  "AWS-Identity-and-Access-Management",
+  "AWS-IAM-Identity-Center",
+  "Amazon-Cognito",
+  "AWS-Directory-Service",
+  "AWS-CloudTrail",
+  "Amazon-Simple-Storage-Service",
+  "AWS-Direct-Connect",
+  "AWS-Site-to-Site-VPN"
+ ],
+ "sections": [
+  {
+   "heading": "Identity building blocks and policy anatomy",
+   "body": "IAM gives you a handful of identity types and a handful of policy types. Knowing which is **long-lived** and which is **temporary** drives most security answers.",
+   "table": {
+    "head": [
+     "Building block",
+     "Credentials",
+     "Remember"
+    ],
+    "rows": [
+     [
+      "IAM user",
+      "Long-term (password, access keys)",
+      "Avoid for people and for workloads"
+     ],
+     [
+      "IAM group",
+      "None",
+      "A container for users; cannot be a principal and cannot carry a permissions boundary"
+     ],
+     [
+      "IAM role",
+      "Short-term, issued by STS",
+      "Assumed by users, services, other accounts or federated identities"
+     ],
+     [
+      "EC2 instance role",
+      "Delivered through the instance metadata service",
+      "One role at a time per instance (through an instance profile)"
+     ],
+     [
+      "Service role",
+      "Assumed by an AWS service",
+      "For example CodeDeploy or API Gateway acting for you"
+     ],
+     [
+      "Cross-account role",
+      "Assumed from another account",
+      "Trust policy names the outside principal"
+     ]
+    ]
+   },
+   "points": [
+    "**Policy types**: AWS managed (maintained by AWS), customer managed (yours, reusable, versioned) and inline (embedded in one identity, deleted with it); plus resource-based policies on S3 buckets, SQS queues and so on.",
+    "A policy is a JSON document: **Version**, then statements with **Effect, Action, Resource, Condition**; resource-based policies and trust policies also name a **Principal**.",
+    "An ==explicit Deny always wins== over any Allow; without either, the answer is an implicit deny.",
+    "**Least privilege** is the design rule. **IAM Access Advisor** shows which services a user or role was granted and when each was last accessed, so unused permissions can be trimmed.",
+    "**IAM Access Analyzer** reports which resources are shared with outside entities (see the Access Analyzer section)."
+   ],
+   "exam": "Temporary credentials from a role beat long-term access keys. If the question asks for something users cannot leak or forget to rotate, the answer is a role."
+  },
+  {
+   "heading": "AWS managed policies: AdministratorAccess and PowerUserAccess",
+   "body": "AWS managed policies are written and updated by AWS. Two of them show how a policy can be broad without being unlimited.",
+   "table": {
+    "head": [
+     "Policy",
+     "What it does",
+     "How it is built"
+    ],
+    "rows": [
+     [
+      "AdministratorAccess",
+      "Full access to every action on every resource",
+      "Single Allow statement with Action * and Resource *"
+     ],
+     [
+      "PowerUserAccess",
+      "Everything except managing IAM, Organizations and the Account service",
+      "Allow with **NotAction** for iam:*, organizations:* and account:*, plus a second Allow for a few read and service-linked-role actions"
+     ]
+    ]
+   },
+   "points": [
+    "**NotAction with Allow** means 'allow everything except these'. It does **not** deny the listed actions; some other policy could still grant them.",
+    "To actually forbid something, use an explicit **Deny** (or NotAction with Deny, a common pattern in SCPs).",
+    "PowerUserAccess still lets the user create service-linked roles and list roles, so common services keep working, but the user cannot create IAM users or change the organisation.",
+    "Customer managed policies are preferable when you need a tailored version; AWS managed policies can change when AWS adds new services."
+   ],
+   "exam": "'Developers can do everything except administer identities' is PowerUserAccess. NotAction plus Allow is not a deny."
+  },
+  {
+   "heading": "Condition operators and keys",
+   "body": "A condition has the shape operator, then key, then value. All operators in a statement must match (AND); several values for one key are an OR.",
+   "table": {
+    "head": [
+     "Operator family",
+     "Examples",
+     "Typical use"
+    ],
+    "rows": [
+     [
+      "String",
+      "StringEquals, StringNotEquals, StringLike (wildcards)",
+      "aws:PrincipalTag/job-category equals iamuser-admin; s3:prefix limited to a home folder"
+     ],
+     [
+      "Numeric",
+      "NumericEquals, NumericLessThan, NumericGreaterThan",
+      "Limit s3:max-keys, or a count"
+     ],
+     [
+      "Date",
+      "DateEquals, DateLessThan, DateGreaterThan",
+      "aws:CurrentTime windows, aws:TokenIssueTime for session revocation"
+     ],
+     [
+      "Boolean",
+      "Bool",
+      "aws:SecureTransport = true (HTTPS only); aws:MultiFactorAuthPresent = true"
+     ],
+     [
+      "IP address",
+      "IpAddress, NotIpAddress",
+      "aws:SourceIp in a corporate CIDR such as 203.0.113.0/24"
+     ],
+     [
+      "ARN",
+      "ArnEquals, ArnLike",
+      "Match the caller or source ARN"
+     ],
+     [
+      "Null",
+      "Null",
+      "Does the key exist at all? Null true means 'key absent'; e.g. aws:TokenIssueTime is absent for long-term access keys"
+     ]
+    ]
+   },
+   "points": [
+    "**IfExists** suffix (StringEqualsIfExists) makes a missing key pass instead of fail.",
+    "**ForAllValues** and **ForAnyValue** are set operators for multi-valued keys such as aws:TagKeys.",
+    "aws:SourceIp is the caller's public address; requests arriving over a VPC endpoint carry aws:SourceVpce or aws:VpcSourceIp instead, so an IP condition does not match them.",
+    "aws:MultiFactorAuthPresent is **absent** for requests signed with long-term keys; use BoolIfExists in a Deny when you need 'deny unless MFA'."
+   ],
+   "exam": "Force HTTPS: Deny where Bool aws:SecureTransport is false. Force MFA: Deny where aws:MultiFactorAuthPresent is not true."
+  },
+  {
+   "heading": "Policy variables and tag-based policies",
+   "body": "Variables let one policy serve many users. A variable is written ${key} and is resolved at request time; it works in the **Resource** element and in condition values, and the policy needs Version 2012-10-17.",
+   "table": {
+    "head": [
+     "Kind",
+     "Keys you should recognise",
+     "Example use"
+    ],
+    "rows": [
+     [
+      "AWS-wide",
+      "aws:username, aws:userid, aws:principaltype, aws:CurrentTime, aws:TokenIssueTime, aws:SecureTransport, aws:SourceIp, ec2:SourceInstanceARN",
+      "Resource arn:aws:s3:::mybucket/${aws:username}/* gives each user a private folder"
+     ],
+     [
+      "Service-specific",
+      "s3:prefix, s3:max-keys, s3:x-amz-acl, sns:Endpoint, sns:Protocol",
+      "List only the caller's own prefix; accept only HTTPS SNS subscriptions"
+     ],
+     [
+      "Tag-based",
+      "aws:PrincipalTag/key, aws:ResourceTag/key, iam:ResourceTag/key, aws:RequestTag/key, aws:TagKeys",
+      "Attribute-based access control (ABAC)"
+     ]
+    ]
+   },
+   "points": [
+    "**ABAC**: allow an action when the principal's tag equals the resource's tag, e.g. aws:ResourceTag/project equals ${aws:PrincipalTag/project}. New projects need new tags, not new policies.",
+    "**aws:RequestTag** checks the tags sent in a create or tag request; **aws:ResourceTag** checks tags already on the resource; **iam:ResourceTag** applies to IAM users and roles themselves.",
+    "Tags can come from the principal's IAM tags or, for federated users, from **session tags** (see the session tag section)."
+   ],
+   "exam": "'One policy for thousands of users, each limited to own folder' is a policy variable. 'Scale permissions without editing policies' is ABAC with tags."
+  },
+  {
+   "heading": "IAM roles or resource-based policies?",
+   "body": "To reach a resource in another account you can either **become** a role there, or be **named** in the resource's own policy. The difference is what happens to your original permissions.",
+   "table": {
+    "head": [
+     "",
+     "Assume a role",
+     "Resource-based policy"
+    ],
+    "rows": [
+     [
+      "Mechanism",
+      "The caller swaps identity: it uses the role's permissions only",
+      "The resource policy names the caller; the caller stays itself"
+     ],
+     [
+      "Caller's own permissions",
+      "Given up while the role is assumed",
+      "Kept"
+     ],
+     [
+      "Works for",
+      "Any AWS service that IAM covers",
+      "Only services that support resource policies"
+     ],
+     [
+      "Best when",
+      "You need to act inside the other account's services",
+      "You need to combine your own resources with the other account's, in one call"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "Two ways for an account A user to touch an S3 bucket in account B.",
+    "nodes": [
+     {
+      "icon": "AWS-Identity-and-Access-Management",
+      "label": "User, account A",
+      "sub": "starts with own rights",
+      "edge": "assume role"
+     },
+     {
+      "icon": "AWS-Identity-and-Access-Management",
+      "label": "Role, account B",
+      "sub": "only B's permissions",
+      "edge": "access"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "S3 bucket",
+      "sub": "account B"
+     }
+    ]
+   },
+   "points": [
+    "Example for the resource-policy route: a user in account A scans a DynamoDB table **in account A** and writes the result to an S3 bucket **in account B**. If the user assumed a role in B, the permission to read the table in A would be lost mid-task. A **bucket policy** in B naming the user avoids that.",
+    "Services that support resource-based policies include S3, SNS, SQS, Lambda, ECR, AWS Backup, EFS, Glacier vaults, Cloud9, AWS Artifact, Secrets Manager, ACM, KMS, CloudWatch Logs, API Gateway and EventBridge.",
+    "See module 16 for who must allow what in same-account and cross-account requests."
+   ],
+   "exam": "Needs both the caller's own resources and another account's in the same operation: resource-based policy, not a role switch."
+  },
+  {
+   "heading": "Permissions boundaries",
+   "body": "A permissions boundary is a **managed policy used as a ceiling** for one user or role. The identity can only do what both its own policies and the boundary allow, so the boundary on its own grants nothing.",
+   "points": [
+    "Supported on **users and roles**, not on groups.",
+    "Effective permissions = the **intersection** of the identity-based policy, the boundary, and any SCP or session policy.",
+    "A resource-based policy that names the user or role directly is not cut down by the boundary.",
+    "**Delegation pattern**: let developers create roles and attach policies, but only if the new role carries the boundary (condition **iam:PermissionsBoundary**), and deny them from deleting or detaching the boundary. They cannot escalate to administrator.",
+    "Use it to hand out IAM administration to non-administrators, to let developers self-manage their permissions safely, or to restrict **one specific principal**. To restrict a whole account (or many accounts) use an Organizations SCP instead.",
+    "Boundaries and SCPs combine: a request must pass every layer."
+   ],
+   "table": {
+    "head": [
+     "Identity policy allows",
+     "Boundary allows",
+     "Result"
+    ],
+    "rows": [
+     [
+      "S3 and EC2",
+      "S3 and DynamoDB",
+      "S3 only"
+     ],
+     [
+      "EC2",
+      "S3",
+      "Nothing (no overlap)"
+     ],
+     [
+      "Nothing",
+      "Everything",
+      "Nothing (a boundary never grants)"
+     ]
+    ]
+   },
+   "exam": "'Developers may create IAM roles but must not become administrators' is a required permissions boundary. Not 'a group policy', because groups cannot have boundaries."
+  },
+  {
+   "heading": "IAM Access Analyzer",
+   "body": "Access Analyzer works out **who outside your zone of trust can reach what**. The zone of trust is a single account or a whole AWS Organization; access from beyond it produces a **finding**.",
+   "points": [
+    "Resource types analysed include S3 buckets, IAM roles, KMS keys, Lambda functions and layers, SQS queues and Secrets Manager secrets (the list keeps growing: snapshots, ECR repositories and others).",
+    "Findings can be archived when the sharing is intended, and the analyser is regional.",
+    "**Policy validation**: checks a draft policy against IAM grammar and best practice. Output categories are errors, security warnings, general warnings and suggestions, each with a recommendation.",
+    "**Policy generation**: reviews **CloudTrail** activity (up to 90 days) for a user or role and drafts a policy containing only the actions and services actually used.",
+    "Run it before a third party is added, and again afterwards, to see what is exposed outside the zone."
+   ],
+   "table": {
+    "head": [
+     "Feature",
+     "Question it answers"
+    ],
+    "rows": [
+     [
+      "External access findings",
+      "Which of my resources are shared outside the zone of trust?"
+     ],
+     [
+      "Policy validation",
+      "Is this policy well formed and safe?"
+     ],
+     [
+      "Policy generation",
+      "What is the minimal policy for what this role actually did?"
+     ],
+     [
+      "Access Advisor (IAM console)",
+      "When was each granted service last used?"
+     ]
+    ]
+   },
+   "exam": "'Find resources shared outside the organisation' or 'build a policy from CloudTrail activity' both point to Access Analyzer. See module 16 for the internal and unused-access analysers."
+  },
+  {
+   "heading": "Assuming a role with STS",
+   "body": "A role has a **trust policy** (who may assume it) and **permission policies** (what it may do). The caller asks the **AWS Security Token Service** for credentials through the **AssumeRole** API and receives an access key, secret key and session token.",
+   "points": [
+    "Temporary credentials last from **15 minutes up to 12 hours**, within the role's configured maximum session duration (default 1 hour). Chaining one role into another caps the session at 1 hour.",
+    "While the role is assumed, the caller **gives up its original permissions** and has only the role's.",
+    "Common reasons to assume a role: reach another account you own, give access to a third party, let an AWS service act on your resources, and give externally authenticated users (federation) access.",
+    "The caller must be **explicitly allowed** to call sts:AssumeRole, and the role must trust the caller. Both sides, for cross-account.",
+    "You can require **MFA** in the trust policy (aws:MultiFactorAuthPresent) so only MFA-authenticated users can assume the role.",
+    "Every assumption appears in **CloudTrail**, which gives auditing and a clean least-privilege story.",
+    "**Revoking sessions**: the console action 'revoke active sessions' attaches the AWSRevokeOlderSessions policy, a Deny based on aws:TokenIssueTime, so credentials issued before that moment stop working; new assumptions still work."
+   ],
+   "exam": "Short-lived and revocable access: a role plus STS. Credentials leaked from a role: revoke active sessions."
+  },
+  {
+   "heading": "Cross-account access with a role",
+   "body": "The classic pattern: a role in the **resource account** trusts the **user account**, and the user account allows its people to assume it. Nothing needs to be created per user in the target account.",
+   "diagram": {
+    "caption": "Developers in a development account update a bucket in the production account.",
+    "nodes": [
+     {
+      "icon": "AWS-Identity-and-Access-Management",
+      "label": "Prod admin",
+      "sub": "creates UpdateApp role",
+      "edge": "trusts dev account"
+     },
+     {
+      "icon": "AWS-Identity-and-Access-Management",
+      "label": "Dev group",
+      "sub": "allowed to assume role",
+      "edge": "AssumeRole"
+     },
+     {
+      "icon": "AWS-Identity-and-Access-Management",
+      "label": "STS",
+      "sub": "returns role credentials",
+      "edge": "temp credentials"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "Prod bucket",
+      "sub": "read/write by role"
+     }
+    ]
+   },
+   "points": [
+    "**Step 1**: in the production account, create a role granting read/write on the bucket, with a trust policy naming the development account.",
+    "**Step 2**: in the development account, grant the Developers group permission to assume that role (sts:AssumeRole on the role ARN).",
+    "**Step 3**: a developer requests the role; STS returns temporary credentials; the developer uses them against the bucket.",
+    "The same mechanism covers roles in another account that **you own**, switching roles from the console, the CLI or the API.",
+    "Benefits: explicit grant, active switch, optional MFA, least privilege, CloudTrail audit."
+   ],
+   "exam": "Both accounts must agree: trust in the role, permission to assume in the caller's account."
+  },
+  {
+   "heading": "Third parties: external ID and the confused deputy",
+   "body": "Anything outside your organisation is outside your **zone of trust**. To give a third party (a SaaS vendor, say) access, you give a role trusting **their account ID** and add an **external ID**.",
+   "points": [
+    "The **external ID** is a secret shared between you and the third party. The vendor generates a unique value per customer; you put it in the role's trust policy as a condition on **sts:ExternalId**, and the vendor must supply it in the AssumeRole call.",
+    "**Confused deputy**: the vendor's account is trusted by many customers. Without an external ID, a malicious customer could give the vendor **another customer's role ARN** and the vendor's own trusted identity would open it. The unique ID, which only the real customer knows to attach, stops that.",
+    "The external ID is not a password for a person; it is a **correlation** value that ties a role to one specific customer relationship.",
+    "Use Access Analyzer to see which resources are reachable by outside principals."
+   ],
+   "diagram": {
+    "caption": "Why the external ID makes the vendor safe to trust.",
+    "nodes": [
+     {
+      "icon": "AWS-Identity-and-Access-Management",
+      "label": "Customer role",
+      "sub": "trusts vendor + ExternalId",
+      "edge": "trust"
+     },
+     {
+      "icon": "AWS-Identity-and-Access-Management",
+      "label": "Vendor account",
+      "sub": "one ID per customer",
+      "edge": "AssumeRole + ID"
+     },
+     {
+      "icon": "AWS-Identity-and-Access-Management",
+      "label": "STS",
+      "sub": "checks the ID matches",
+      "edge": "credentials"
+     },
+     {
+      "icon": "AWS-Identity-and-Access-Management",
+      "label": "Customer data",
+      "sub": "only that customer"
+     }
+    ]
+   },
+   "table": {
+    "head": [
+     "",
+     "Third party assumes your role",
+     "AWS service acts for you"
+    ],
+    "rows": [
+     [
+      "Defence",
+      "sts:ExternalId in the trust policy",
+      "aws:SourceArn and aws:SourceAccount in the resource policy"
+     ],
+     [
+      "Detail",
+      "See module 16",
+      "See module 16"
+     ]
+    ]
+   },
+   "exam": "Vendor needs access to many customers' accounts safely: IAM role with the vendor's account ID and a unique external ID."
+  },
+  {
+   "heading": "Session tags and the STS API family",
+   "body": "**Session tags** are key-value pairs passed **while** assuming a role or federating. They travel with the temporary credentials and can be tested with aws:PrincipalTag in policies, which is how federated identities join ABAC.",
+   "points": [
+    "Pass them with AssumeRole, AssumeRoleWithSAML, AssumeRoleWithWebIdentity or GetFederationToken; the role's trust policy must allow **sts:TagSession**.",
+    "Example: a user assumes a role passing Department=HR; the bucket policy lets the session read hr-docs only if aws:PrincipalTag/Department is HR.",
+    "A policy can also insist the caller **only passes certain tags** (for example, only if the caller itself carries matching tags), which prevents self-chosen tags from becoming privileges."
+   ],
+   "table": {
+    "head": [
+     "STS API",
+     "Purpose",
+     "Notes"
+    ],
+    "rows": [
+     [
+      "AssumeRole",
+      "Role in the same or another account",
+      "The workhorse; supports MFA, external ID, session tags"
+     ],
+     [
+      "AssumeRoleWithSAML",
+      "Credentials for users signed in through a SAML 2.0 IdP",
+      "Behind corporate federation"
+     ],
+     [
+      "AssumeRoleWithWebIdentity",
+      "Credentials for users signed in via OIDC IdPs (Amazon, Facebook, Google, any OIDC-compatible)",
+      "AWS recommends **Cognito** instead of calling it directly"
+     ],
+     [
+      "GetSessionToken",
+      "Temporary credentials for an IAM user or root user, typically to add MFA",
+      "Used when an API needs MFA"
+     ],
+     [
+      "GetFederationToken",
+      "Credentials for a federated user, requested by a trusted proxy or broker",
+      "Used by a custom identity broker"
+     ]
+    ]
+   },
+   "exam": "MFA for CLI calls with a user's own keys: GetSessionToken. A broker issuing credentials to federated users: GetFederationToken (or AssumeRole)."
+  },
+  {
+   "heading": "SAML 2.0 federation and AD FS",
+   "body": "With federation the corporate directory stays the source of truth: users sign in there, and AWS trusts the **assertion** the identity provider issues. No IAM user is created per employee. Flavours: SAML 2.0, custom identity broker, web identity (with or without Cognito), and single sign-on through IAM Identity Center.",
+   "points": [
+    "**SAML 2.0** is an open standard supported by most IdPs, including **Microsoft AD FS**. It gives the AWS console, CLI and API access with temporary credentials.",
+    "You set up a **two-way trust**: register the IdP's metadata in IAM as a SAML provider, and give AWS's metadata to the IdP.",
+    "Under the hood the STS API is **AssumeRoleWithSAML**. The role's trust policy names the SAML provider.",
+    "**API access**: the app asks the IdP, the user authenticates against the identity store, a SAML assertion returns, the app calls AssumeRoleWithSAML and receives temporary credentials.",
+    "**Console access**: the user logs into the corporate portal, receives the assertion, the browser posts it to the **AWS sign-in endpoint (signin.aws.amazon.com/saml)**, AWS gets credentials and redirects the browser to a console sign-in URL.",
+    "**AD FS** is the Active Directory component that offers single sign-on to third-party apps (AWS, Office 365, Dropbox) using SAML; the flow is the same as above.",
+    "SAML federation is the older, per-account way; **IAM Identity Center** is the newer managed and simpler route (module 14 and module 54)."
+   ],
+   "diagram": {
+    "caption": "SAML federation to the AWS console.",
+    "nodes": [
+     {
+      "label": "User",
+      "sub": "logs into corporate portal",
+      "edge": "authenticate"
+     },
+     {
+      "label": "IdP (AD FS)",
+      "sub": "checks the identity store",
+      "edge": "SAML assertion"
+     },
+     {
+      "icon": "AWS-Identity-and-Access-Management",
+      "label": "AWS sign-in",
+      "sub": "signin.aws.amazon.com/saml",
+      "edge": "credentials"
+     },
+     {
+      "icon": "AWS-Identity-and-Access-Management",
+      "label": "STS and role",
+      "sub": "AssumeRoleWithSAML",
+      "edge": "redirect"
+     },
+     {
+      "icon": "AWS-Identity-and-Access-Management",
+      "label": "Console",
+      "sub": "federated session"
+     }
+    ]
+   },
+   "exam": "Existing corporate IdP with SAML 2.0 and no new IAM users: SAML federation or IAM Identity Center. AssumeRoleWithSAML is the API."
+  },
+  {
+   "heading": "Custom identity broker and web identity federation",
+   "body": "Choose the federation flavour by what the identity provider can speak.",
+   "table": {
+    "head": [
+     "Flavour",
+     "Use when",
+     "How it gets credentials"
+    ],
+    "rows": [
+     [
+      "SAML 2.0",
+      "Corporate IdP supports SAML",
+      "AssumeRoleWithSAML"
+     ],
+     [
+      "Custom identity broker",
+      "IdP is **not** SAML-compatible",
+      "Your broker authenticates the user, picks the IAM role, and calls AssumeRole or GetFederationToken"
+     ],
+     [
+      "Web identity, without Cognito",
+      "App users sign in with a public OIDC provider",
+      "App calls AssumeRoleWithWebIdentity directly; **not recommended**"
+     ],
+     [
+      "Web identity, with Cognito",
+      "Web or mobile apps with social or OIDC sign-in",
+      "Cognito identity pool exchanges the token and returns STS credentials"
+     ],
+     [
+      "IAM Identity Center",
+      "Workforce access to many accounts and apps",
+      "Managed portal and permission sets"
+     ]
+    ]
+   },
+   "points": [
+    "**Custom broker**: the broker (your code, inside the corporate network) authenticates against the LDAP store, decides which role applies, requests credentials from STS and returns a token or a sign-in URL. The broker itself holds IAM permissions to call STS.",
+    "**Cognito** is preferred for web identity: least-privilege IAM roles for authenticated and guest users, **anonymous (unauthenticated) users**, MFA support, data synchronisation, and it replaces the old **token vending machine** pattern.",
+    "The Cognito flow: the user logs in with the third-party IdP, receives an ID token, hands it to Cognito, gets a Cognito token, and Cognito obtains STS credentials for the mapped role. See module 15 for user pools versus identity pools.",
+    "After web federation, the IAM policy can identify the caller with a variable: **cognito-identity.amazonaws.com:sub**, **www.amazon.com:user_id**, **graph.facebook.com:id**, **accounts.google.com:sub**."
+   ],
+   "diagram": {
+    "caption": "Web identity federation through Amazon Cognito.",
+    "nodes": [
+     {
+      "label": "App user",
+      "sub": "web or mobile client",
+      "edge": "login"
+     },
+     {
+      "label": "OIDC IdP",
+      "sub": "Google, Facebook, Amazon",
+      "edge": "ID token"
+     },
+     {
+      "icon": "Amazon-Cognito",
+      "label": "Cognito identity pool",
+      "sub": "validates, maps role",
+      "edge": "requests"
+     },
+     {
+      "icon": "AWS-Identity-and-Access-Management",
+      "label": "STS",
+      "sub": "issues temp credentials",
+      "edge": "access"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "AWS services",
+      "sub": "scoped by policy variable"
+     }
+    ]
+   },
+   "exam": "Non-SAML corporate IdP: custom identity broker with GetFederationToken or AssumeRole. Mobile app with social login: Cognito, not direct AssumeRoleWithWebIdentity."
+  },
+  {
+   "heading": "Active Directory and AWS Directory Service options",
+   "body": "**Microsoft Active Directory** (AD) is a database of users, computers, printers, file shares and security groups on Windows Server with AD Domain Services, run by **domain controllers**. Objects sit in trees, and a group of trees is a **forest**. AWS offers three managed ways to get AD-style directories.",
+   "table": {
+    "head": [
+     "",
+     "AWS Managed Microsoft AD",
+     "AD Connector",
+     "Simple AD"
+    ],
+    "rows": [
+     [
+      "What it is",
+      "A real Microsoft AD run by AWS",
+      "A directory gateway (proxy) to your on-premises AD",
+      "Inexpensive AD-compatible directory powered by Samba 4"
+     ],
+     [
+      "Where users live",
+      "Locally in AWS, or trusted with on-premises",
+      "Only on-premises",
+      "Locally in AWS"
+     ],
+     [
+      "MFA",
+      "Yes",
+      "Yes",
+      "No"
+     ],
+     [
+      "Trust with on-premises AD",
+      "Yes (one-way or two-way)",
+      "No (no trust)",
+      "No"
+     ],
+     [
+      "Scale",
+      "Standard and Enterprise editions; add domain controllers",
+      "Small or large size; no caching",
+      "Small: 500 users, large: 5,000 users"
+     ],
+     [
+      "Good for",
+      "SQL Server, SharePoint, .NET apps, RDS for SQL Server, WorkSpaces",
+      "Use the existing AD, no data stored in AWS",
+      "Basic, low cost, LDAP compatibility"
+     ],
+     [
+      "Status",
+      "Current",
+      "Current",
+      "**Closed to new customers (30 Jul 2026)**; use Managed Microsoft AD"
+     ]
+    ]
+   },
+   "points": [
+    "**AD Connector**: forwards sign-in requests to on-premises AD over VPN or Direct Connect; users are managed solely on-premises; it **caches nothing**, so if the link fails, authentication fails. It does not work with RDS for SQL Server and cannot be shared.",
+    "**Managed Microsoft AD** runs in your VPC across **two Availability Zones**, with more domain controllers for scale, **automated backups** and **multi-Region replication**. EC2 Windows instances from many accounts and VPCs can **domain-join seamlessly**.",
+    "Integrations: RDS for SQL Server, Amazon WorkSpaces, Amazon QuickSight, Amazon Connect and IAM Identity Center for third-party SAML apps. Older lists also name Amazon WorkDocs; check its current availability.",
+    "It can stand alone in AWS or be joined to your on-premises AD.",
+    "**Simple AD**: supports joining EC2 instances and managing users and groups, but no MFA, no trust, no RDS SQL Server and no IAM Identity Center."
+   ],
+   "exam": "Keep users on-premises with no data in AWS: AD Connector. Need trust, RDS SQL Server or domain-joined EC2 at scale: AWS Managed Microsoft AD. Cheap basic AD: Simple AD, which is now closed to new customers."
+  },
+  {
+   "heading": "Managed AD with on-premises AD: trust and replication",
+   "body": "To use on-premises identities with AWS workloads, link the directories. First a **Direct Connect or Site-to-Site VPN** connection must exist; then you create a **forest trust**.",
+   "points": [
+    "Trust types: **one-way, AWS trusts on-premises**; **one-way, on-premises trusts AWS**; **two-way forest trust** (both).",
+    "A **trust is not synchronisation**: no objects are copied. Users still authenticate against their home directory.",
+    "EC2 instances joined to the Managed AD domain (for example awsad.example.com) can then serve corporate users through the trust.",
+    "**Replica pattern**: if latency matters, or you must keep working when the Direct Connect or VPN is down, run a **self-managed AD replica on EC2** that replicates the on-premises domain, and establish a trust between it and AWS Managed Microsoft AD.",
+    "In the exam, AD Connector is the answer when nothing may live in AWS; Managed AD with trust is the answer when AWS apps need a real directory."
+   ],
+   "diagram": {
+    "caption": "AWS Managed Microsoft AD trusting the on-premises forest.",
+    "nodes": [
+     {
+      "label": "On-premises AD",
+      "sub": "corporate domain",
+      "edge": "VPN or DX"
+     },
+     {
+      "icon": "AWS-Direct-Connect",
+      "label": "Private link",
+      "sub": "required for trust",
+      "edge": "forest trust"
+     },
+     {
+      "icon": "AWS-Directory-Service",
+      "label": "Managed AD",
+      "sub": "2 AZs in the VPC",
+      "edge": "domain join"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "EC2 Windows",
+      "sub": "SQL Server, SharePoint"
+     }
+    ]
+   },
+   "exam": "Trust, not sync. A trust can be one-way or two-way; the direction decides who can access whom."
+  },
+  {
+   "heading": "Reading the scenario",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Credentials must be short-lived and revocable",
+      "Role and STS; revoke active sessions"
+     ],
+     [
+      "Developers may create roles but never exceed a ceiling",
+      "Permissions boundary with iam:PermissionsBoundary condition"
+     ],
+     [
+      "Use both own and another account's resources in one call",
+      "Resource-based policy, not a role"
+     ],
+     [
+      "Vendor accesses many customers' accounts",
+      "Role with the vendor's account ID and a unique external ID"
+     ],
+     [
+      "Employees sign in with existing SAML IdP",
+      "SAML federation, AssumeRoleWithSAML, or IAM Identity Center"
+     ],
+     [
+      "IdP is not SAML-compatible",
+      "Custom identity broker (GetFederationToken or AssumeRole)"
+     ],
+     [
+      "Mobile app with social login and guest mode",
+      "Cognito identity pool"
+     ],
+     [
+      "No directory data may be stored in AWS",
+      "AD Connector"
+     ],
+     [
+      "Build a policy from 90 days of activity",
+      "Access Analyzer policy generation"
+     ],
+     [
+      "Scale permissions with tags",
+      "ABAC with session tags or principal tags"
+     ]
+    ]
+   },
+   "exam": "Name who is calling, where they are authenticated, and what proves it. Then pick role, resource policy or federation flavour."
+  }
+ ],
+ "flow": {
+  "title": "Corporate user signs in to the console through SAML federation",
+  "steps": [
+   {
+    "title": "Portal login",
+    "text": "The employee signs in to the corporate IdP portal (for example AD FS), which checks the identity store.",
+    "icon": "AWS-Directory-Service",
+    "zone": "On-premises"
+   },
+   {
+    "title": "SAML assertion",
+    "text": "The IdP returns a signed assertion naming the user and the IAM role(s) allowed.",
+    "zone": "On-premises"
+   },
+   {
+    "title": "Post to AWS",
+    "text": "The browser posts the assertion to the AWS sign-in endpoint for SAML.",
+    "icon": "AWS-Identity-and-Access-Management",
+    "zone": "AWS Cloud"
+   },
+   {
+    "title": "Assume role",
+    "text": "AWS calls AssumeRoleWithSAML; STS checks the trust and returns temporary credentials.",
+    "icon": "AWS-Identity-and-Access-Management",
+    "zone": "AWS Cloud"
+   },
+   {
+    "title": "Console URL",
+    "text": "AWS builds a sign-in URL and redirects the browser to the console with a federated session.",
+    "icon": "AWS-Management-Console",
+    "zone": "AWS Cloud"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A SaaS monitoring vendor needs read-only access to 200 customer accounts. A security reviewer worries that one customer could trick the vendor into reading another customer's account. Separately, the customer's own developers must be able to create IAM roles for their applications, but must never be able to grant themselves administrator rights.",
+  "answer": "A cross-account IAM role in each customer account that trusts the vendor's account ID and requires a unique sts:ExternalId per customer; and a permissions boundary that every developer-created role must carry, enforced with an iam:PermissionsBoundary condition.",
+  "why": "The external ID defeats the confused deputy problem: the vendor holds one trusted identity for all customers, but only the real customer's ID will match its role. Sharing access keys would be long-lived and unrotated; trusting only the account ID leaves the deputy open. For the developers, a boundary caps the maximum permissions of any role they create, so even a role with AdministratorAccess attached would be limited. A group policy cannot work because groups do not support boundaries, and a plain 'deny iam:*' would stop them creating roles at all."
+ },
+ "traps": [
+  "NotAction with Allow does not deny anything; PowerUserAccess is not a deny of IAM, it simply does not grant it, and another policy could still grant IAM permissions.",
+  "A permissions boundary grants nothing and applies to users and roles, not groups.",
+  "The external ID is a unique per-customer value chosen by the vendor, not a shared secret you invent for every account. It goes in the trust policy condition, not in the permission policy.",
+  "GetFederationToken is for a broker issuing credentials; GetSessionToken is for MFA on an existing IAM user; AssumeRoleWithWebIdentity is not the recommended route (Cognito is).",
+  "AD Connector does not cache and does not support trusts; if the VPN or Direct Connect link fails, sign-in fails. Managed Microsoft AD stores the directory in AWS.",
+  "Simple AD appears in older material but is now closed to new customers; a trust between directories is not replication either, since no users are copied."
+ ],
+ "flashcards": [
+  {
+   "q": "What always wins in IAM policy evaluation?",
+   "a": "An explicit Deny. Without a Deny or an Allow, the result is an implicit deny."
+  },
+  {
+   "q": "Why does PowerUserAccess use NotAction rather than Deny?",
+   "a": "It allows everything except iam:*, organizations:* and account:*; NotAction with Allow just fails to grant those actions, it does not forbid them."
+  },
+  {
+   "q": "How can you give each user a private S3 folder with one policy?",
+   "a": "A policy variable: Resource arn:aws:s3:::mybucket/${aws:username}/*."
+  },
+  {
+   "q": "Which condition forces HTTPS?",
+   "a": "Bool aws:SecureTransport (Deny when false)."
+  },
+  {
+   "q": "What is the difference between assuming a role and using a resource-based policy?",
+   "a": "A role swaps your permissions for the role's; a resource-based policy names you and lets you keep your own permissions."
+  },
+  {
+   "q": "What does a permissions boundary do?",
+   "a": "Sets the maximum permissions of a user or role (intersection with identity policies); it never grants access and is not supported on groups."
+  },
+  {
+   "q": "How do you let developers create roles but not escalate?",
+   "a": "Allow iam:CreateRole and attach actions only when iam:PermissionsBoundary equals the approved boundary, and deny removing it."
+  },
+  {
+   "q": "What zone of trust does Access Analyzer use?",
+   "a": "A single AWS account or an entire AWS Organization; access from outside creates a finding."
+  },
+  {
+   "q": "How far back does Access Analyzer policy generation look?",
+   "a": "Up to 90 days of CloudTrail activity."
+  },
+  {
+   "q": "What is the session duration range of assumed-role credentials?",
+   "a": "15 minutes to 12 hours, limited by the role's maximum; role chaining caps at 1 hour."
+  },
+  {
+   "q": "How do you invalidate credentials already issued by a role?",
+   "a": "Revoke active sessions: AWSRevokeOlderSessions denies tokens issued before a timestamp (aws:TokenIssueTime)."
+  },
+  {
+   "q": "What protects against the confused deputy when a vendor assumes your role?",
+   "a": "A unique sts:ExternalId in the trust policy, supplied by the vendor in AssumeRole."
+  },
+  {
+   "q": "What are session tags used for?",
+   "a": "Pass attributes when assuming a role or federating; policies test them with aws:PrincipalTag for ABAC. Needs sts:TagSession."
+  },
+  {
+   "q": "Which STS API serves SAML federation, and which web identity?",
+   "a": "AssumeRoleWithSAML and AssumeRoleWithWebIdentity (Cognito is recommended for the latter)."
+  },
+  {
+   "q": "When do you build a custom identity broker?",
+   "a": "When the identity provider is not SAML 2.0 compatible; the broker uses AssumeRole or GetFederationToken."
+  },
+  {
+   "q": "What does Cognito add over raw web identity federation?",
+   "a": "Anonymous users, MFA, data synchronisation, and replaces the token vending machine."
+  },
+  {
+   "q": "AD Connector, Managed Microsoft AD or Simple AD for 'no data in AWS'?",
+   "a": "AD Connector; it proxies to on-premises AD, has no caching and no trust."
+  },
+  {
+   "q": "Trust versus synchronisation between AWS Managed AD and on-premises AD?",
+   "a": "A forest trust (one-way or two-way) lets each side authenticate the other's users; it does not copy objects. A DX or VPN link is required."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A monitoring vendor needs read access to many customers' AWS accounts through a cross-account role. The security team is concerned that one customer could supply another customer's role ARN to the vendor and cause the vendor to read that other customer's data. What should the role's trust policy include?",
+   "options": [
+    "A condition requiring MFA for the vendor's users",
+    "The vendor's account ID with a condition on a unique sts:ExternalId for each customer",
+    "The vendor's root user ARN only",
+    "An IP address condition for the vendor's offices"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "The external ID, unique per customer and supplied in the AssumeRole call, prevents the confused deputy problem: only the real customer's ID matches its own role. MFA does not help for a service-to-service call, the root ARN does not address the confusion, and IP conditions do not distinguish between customers."
+  },
+  {
+   "q": "A company wants developers to create IAM roles for their applications and attach policies, but must make sure no developer can create or modify a role to gain more access than the developers' own limit. What is the best approach?",
+   "options": [
+    "Put the developers in a group with a permissions boundary attached",
+    "Give developers iam:* and rely on CloudTrail alerts",
+    "Allow role creation only when the new role carries a specified permissions boundary (iam:PermissionsBoundary condition) and deny deleting the boundary",
+    "Attach AdministratorAccess to a single break-glass user instead"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Requiring the boundary through a condition means every created role is capped, so even an over-permissive attached policy cannot escalate. Boundaries cannot be attached to groups. Alerts are reactive, and the break-glass option does not meet the self-service requirement."
+  },
+  {
+   "q": "A job running as an IAM user in account A scans a DynamoDB table in account A and must write results to an S3 bucket in account B in a single run, keeping access to the table. What is the simplest solution?",
+   "options": [
+    "Have the job assume an administrator role in account B",
+    "Copy the table to account B first",
+    "Add a bucket policy in account B that allows the user from account A to put objects",
+    "Create an IAM user in account B and store its access keys in the job"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "A resource-based policy lets the user keep its own permissions while accessing the bucket. Assuming a role in B would drop the permissions to read the table in A. Copying adds work, and long-term keys are a poor practice."
+  },
+  {
+   "q": "A mobile game lets players sign in with Google or Facebook and also play as guests. Players store progress files in their own prefix of an S3 bucket. The team wants least privilege and no AWS credentials in the app. What should be used?",
+   "options": [
+    "IAM users created per player",
+    "A Cognito identity pool with authenticated and guest roles, and an S3 policy using the identity ${cognito-identity.amazonaws.com:sub} in the resource path",
+    "AssumeRoleWithWebIdentity called directly with a shared role",
+    "A custom identity broker running on EC2"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Cognito supports social sign-in and anonymous users, hands out temporary credentials through STS, and its identity variable scopes each player to their own prefix. Per-player IAM users do not scale, direct web identity calls are not recommended, and a broker is meant for non-SAML corporate IdPs."
+  },
+  {
+   "q": "A company with an on-premises Active Directory wants EC2 Windows servers and RDS for SQL Server in AWS to use corporate identities with Windows authentication. A Direct Connect link is in place. The AD team accepts creating a trust but will not copy user objects. What should the solutions architect deploy?",
+   "options": [
+    "AD Connector",
+    "Simple AD with a one-way trust",
+    "AWS Managed Microsoft AD with a forest trust to the on-premises AD",
+    "Cognito user pools federated to the AD"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "RDS for SQL Server integrates with Managed Microsoft AD, and a forest trust lets corporate users authenticate without copying objects. AD Connector does not support RDS for SQL Server or trusts. Simple AD supports no trust (and is closed to new customers). Cognito does not provide Windows domain services."
+  },
+  {
+   "q": "An operations team wants a least-privilege policy for an application role that has been running for two months with broad permissions. They want the policy to list only the actions that were actually used. Which TWO steps should they take?",
+   "options": [
+    "Enable CloudTrail logging of management events for the account if not already enabled",
+    "Use IAM Access Analyzer policy generation for the role over the activity period",
+    "Attach AdministratorAccess to simplify the policy",
+    "Use Access Advisor to delete the role",
+    "Add a permissions boundary to the role's group"
+   ],
+   "answer": [
+    0,
+    1
+   ],
+   "explain": "Policy generation reads CloudTrail activity (up to 90 days) to draft a policy containing only used actions, so CloudTrail must be recording. Administrator access does the opposite, deleting the role is not the goal, and groups cannot have boundaries."
+  }
+ ]
+}

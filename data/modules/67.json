@@ -1,0 +1,864 @@
+{
+ "id": "67",
+ "domain": 1,
+ "task": "1.5",
+ "title": "Streaming Data: Kinesis, Firehose, Flink and MSK",
+ "titleVi": "",
+ "core": "A stream is a durable, ordered log that many readers can replay; a delivery service is a pipe that empties it into a store. Pick the stream for custom, replayable, low-latency processing, the delivery service for managed loading, Flink for computation on the move, and Kafka when the applications already speak Kafka.",
+ "services": [
+  "Amazon-Kinesis-Data-Streams",
+  "Amazon-Data-Firehose",
+  "Amazon-Managed-Service-for-Apache-Flink",
+  "Amazon-Managed-Streaming-for-Apache-Kafka",
+  "AWS-Lambda",
+  "Amazon-Simple-Storage-Service",
+  "Amazon-OpenSearch-Service"
+ ],
+ "sections": [
+  {
+   "heading": "The streaming family and who does what",
+   "body": "Streaming services split into **ingest and store**, **compute** and **deliver**. Records are copied synchronously across **three Availability Zones** as soon as they are accepted, so a single AZ failure never loses accepted data.",
+   "table": {
+    "head": [
+     "Service",
+     "Role",
+     "You write",
+     "Typical job"
+    ],
+    "rows": [
+     [
+      "Kinesis Data Streams (KDS)",
+      "Durable, ordered, replayable log",
+      "Producers and consumers",
+      "Clickstreams, IoT, application logs, metrics"
+     ],
+     [
+      "Amazon Data Firehose",
+      "Managed delivery pipe",
+      "Nothing (optional Lambda)",
+      "Load streams into S3, Redshift, OpenSearch, Splunk, HTTP"
+     ],
+     [
+      "Managed Service for Apache Flink",
+      "Stateful stream computation",
+      "Flink application (Java, Scala, Python, SQL)",
+      "Windowed aggregates, streaming ETL, alerting"
+     ],
+     [
+      "Amazon MSK",
+      "Managed Apache Kafka",
+      "Kafka clients",
+      "Kafka workloads moved to AWS"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "The classic AWS streaming path: ingest, compute, deliver.",
+    "nodes": [
+     {
+      "icon": "AWS-IoT-Core",
+      "label": "Producers",
+      "sub": "devices, apps, logs",
+      "edge": "put records"
+     },
+     {
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "Data Streams",
+      "sub": "shards, replayable",
+      "edge": "read"
+     },
+     {
+      "icon": "Amazon-Managed-Service-for-Apache-Flink",
+      "label": "Flink",
+      "sub": "windows, joins",
+      "edge": "write"
+     },
+     {
+      "icon": "Amazon-Data-Firehose",
+      "label": "Firehose",
+      "sub": "buffer and deliver",
+      "edge": "load"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "S3 data lake",
+      "sub": "long-term storage"
+     }
+    ]
+   },
+   "exam": "Ingest at scale and replay: Data Streams. Load into a store with no code: Firehose. Compute on the stream: Flink."
+  },
+  {
+   "heading": "Data Streams: shards, partition keys, retention",
+   "body": "A stream is a set of **shards**; each shard is an ordered sequence of records. A record carries a **partition key**, which is hashed to pick the shard, so every record with the same key lands in the same shard and keeps its order. ==Ordering is guaranteed per shard only==, never across the whole stream.",
+   "points": [
+    "**Retention** is 24 hours by default and can be raised to **365 days**; beyond 24 hours is billed extra.",
+    "Records are **immutable**: nothing can be edited or deleted, they only expire.",
+    "**Replay** is built in: a consumer can re-read from any point still inside the retention window (an older timestamp, a sequence number, TRIM_HORIZON or LATEST).",
+    "**Many applications** can read the same stream independently, each at its own position.",
+    "A record is at most **1 MiB** (data blob plus key); PutRecords takes up to 500 records and 5 MiB per call.",
+    "Encryption in transit is TLS; server-side encryption at rest uses **KMS** (optional on the stream).",
+    "When a shard is split or merged, the parent shard still has to be read to the end before its children, to keep ordering."
+   ],
+   "exam": "Replay, many consumers, ordering by key and up to a year of retention: Data Streams, not Firehose, not SQS."
+  },
+  {
+   "heading": "Capacity modes: on-demand or provisioned?",
+   "table": {
+    "head": [
+     "",
+     "On-demand",
+     "Provisioned"
+    ],
+    "rows": [
+     [
+      "Capacity planning",
+      "None; Kinesis adds and removes shards itself",
+      "You choose the shard count and change it over time"
+     ],
+     [
+      "Fits",
+      "Spiky or unknown traffic, new workloads, small teams",
+      "Steady, predictable throughput where cost is tuned"
+     ],
+     [
+      "Scaling limit",
+      "Absorbs up to roughly double the previous peak, then adapts",
+      "UpdateShardCount, SplitShard, MergeShards (you or a scaler call them)"
+     ],
+     [
+      "Billing",
+      "Per stream-hour plus per GB written and read",
+      "Per shard-hour plus per million PUT payload units"
+     ],
+     [
+      "Switching",
+      "Can switch modes in place, a limited number of times per day",
+      "Same"
+     ]
+    ]
+   },
+   "points": [
+    "Records are written with a **batched call** (PutRecords) or one at a time (PutRecord); batching is cheaper and faster.",
+    "**Resharding** is how provisioned streams change size: split a hot shard, merge two cold ones.",
+    "Sizing rule: shards needed is the larger of (MB/s in) and (records/s in divided by 1,000)."
+   ],
+   "exam": "Unpredictable traffic with no capacity planning: on-demand. Predictable steady load at lowest cost: provisioned."
+  },
+  {
+   "heading": "Producers and consumers",
+   "table": {
+    "head": [
+     "Tool",
+     "Side",
+     "What it adds"
+    ],
+    "rows": [
+     [
+      "AWS SDK",
+      "Producer or consumer",
+      "Simple calls (PutRecord/PutRecords, GetRecords); you handle retries and batching"
+     ],
+     [
+      "Kinesis Producer Library (KPL)",
+      "Producer",
+      "Batching, aggregation, compression, retries; Java with a native C++ core"
+     ],
+     [
+      "Kinesis Agent",
+      "Producer",
+      "Tails log files on a server and ships them; can target Data Streams and Firehose"
+     ],
+     [
+      "Kinesis Client Library (KCL)",
+      "Consumer",
+      "Coordinated reads across workers, one lease per shard, checkpoints in DynamoDB"
+     ],
+     [
+      "Lambda event source mapping",
+      "Consumer",
+      "Polls shards for you; batch size, batch window, parallelization factor, bisect-on-error"
+     ],
+     [
+      "Firehose, Flink, Glue streaming",
+      "Consumer",
+      "Managed readers that land or transform data"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "A KCL application scales workers across shards and checkpoints progress.",
+    "nodes": [
+     {
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "Data Streams",
+      "sub": "one lease per shard",
+      "edge": "poll or push"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "KCL workers",
+      "sub": "share the shards",
+      "edge": "checkpoint"
+     },
+     {
+      "icon": "Amazon-DynamoDB",
+      "label": "Lease table",
+      "sub": "offset per shard"
+     }
+    ]
+   },
+   "exam": "Checkpointing and coordinated reads across many workers: KCL (state lives in a DynamoDB table). Simple event-driven reads: Lambda."
+  },
+  {
+   "heading": "Limits to know, and classic versus enhanced fan-out",
+   "table": {
+    "head": [
+     "Limit",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Write per shard",
+      "1 MB/s or 1,000 records/s, whichever is hit first"
+     ],
+     [
+      "Over the write limit",
+      "ProvisionedThroughputExceededException; retry with backoff"
+     ],
+     [
+      "Classic read per shard",
+      "2 MB/s shared by all consumers, 5 GetRecords calls/s shared"
+     ],
+     [
+      "Enhanced fan-out read",
+      "2 MB/s per shard per registered consumer, pushed over HTTP/2; no polling"
+     ],
+     [
+      "Registered enhanced consumers",
+      "20 per stream by default"
+     ],
+     [
+      "Retention",
+      "24 hours to 365 days"
+     ],
+     [
+      "Latency",
+      "Around 200 ms classic; about 70 ms with enhanced fan-out"
+     ]
+    ]
+   },
+   "points": [
+    "**Classic (shared)**: consumers pull, so adding readers divides the same 2 MB/s.",
+    "**Enhanced fan-out**: each consumer is registered and receives its own 2 MB/s per shard through SubscribeToShard.",
+    "KCL 2.x and Lambda can use enhanced fan-out; it costs extra per consumer-shard-hour and per GB."
+   ],
+   "diagram": {
+    "caption": "With enhanced fan-out each consumer gets a dedicated pipe per shard.",
+    "nodes": [
+     {
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "Shard",
+      "sub": "2 MB/s per consumer",
+      "edge": "push (HTTP/2)"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Consumer A",
+      "sub": "registered"
+     },
+     {
+      "icon": "Amazon-Managed-Service-for-Apache-Flink",
+      "label": "Consumer B",
+      "sub": "registered"
+     }
+    ]
+   },
+   "exam": "Several consumers each need full throughput and low latency: enhanced fan-out. Adding classic consumers never adds bandwidth."
+  },
+  {
+   "heading": "Hot shards, throttling and duplicates",
+   "points": [
+    "**Hot shard**: one partition key (or a few) takes a shard's full 1 MB/s while others sit idle. Adding shards does not help if the traffic is one key.",
+    "Fix with a **higher-cardinality partition key** (device ID instead of region), or add a random suffix for a very large tenant and merge downstream.",
+    "Producers should **batch (KPL aggregation), retry with exponential backoff and jitter** after ProvisionedThroughputExceeded.",
+    "Delivery is **at least once**: producer retries and consumer restarts can duplicate records, so consumers must be idempotent (see module 01).",
+    "**Lambda consumers**: a failing batch blocks its shard, so use bisect-on-error, a maximum record age and an on-failure destination; raise the **parallelization factor** (up to 10 per shard) for throughput.",
+    "A consumer that falls behind shows rising **GetRecords.IteratorAgeMilliseconds**; when it nears retention, data is lost to expiry."
+   ],
+   "exam": "ProvisionedThroughputExceeded on one shard with others idle: fix the partition key. On all shards: add capacity."
+  },
+  {
+   "heading": "Amazon Data Firehose: delivery without code",
+   "body": "**Amazon Data Firehose** (formerly Kinesis Data Firehose) is a fully managed, serverless delivery stream. It scales automatically, needs no shards and is billed on the data that passes through. Data is delivered in **near real time**, because records are buffered first.",
+   "table": {
+    "head": [
+     "Direction",
+     "Options"
+    ],
+    "rows": [
+     [
+      "Sources",
+      "Direct PUT (SDK, KPL, Kinesis Agent), Kinesis Data Streams, Amazon MSK, CloudWatch Logs and Events, EventBridge, AWS IoT"
+     ],
+     [
+      "AWS destinations",
+      "S3, Redshift (loaded through an S3 COPY), OpenSearch Service and OpenSearch Serverless, Apache Iceberg tables"
+     ],
+     [
+      "Partner destinations",
+      "Splunk, Snowflake, Datadog, New Relic, MongoDB, Dynatrace and others"
+     ],
+     [
+      "Custom",
+      "Any HTTP endpoint that follows the Firehose request format"
+     ],
+     [
+      "Backup",
+      "Optionally keep all source records, or only failed ones, in an S3 bucket"
+     ]
+    ]
+   },
+   "exam": "Land streaming data in S3, Redshift, OpenSearch or Splunk with no servers: Firehose. A record is at most about 1 MB."
+  },
+  {
+   "heading": "Buffering, transformation and format conversion",
+   "points": [
+    "Firehose collects records in a **buffer** and flushes when either the **size** or the **time** threshold is reached, whichever comes first.",
+    "Busy streams hit the size limit; quiet streams hit the time limit. For S3 the buffer size is 1 to 128 MiB and the interval 0 to 900 seconds (the default is 5 MiB or 300 s).",
+    "Historically the floor was about **60 seconds**, so the exam answer for Firehose is ==near real time==; very small intervals are now configurable but cost smaller files.",
+    "**Lambda transformation**: Firehose invokes your function with a batch; each record must come back as Ok, Dropped or ProcessingFailed with the same record ID. Blueprints exist for common cases.",
+    "**Format conversion**: JSON can be converted to **Parquet or ORC** using a schema from the Glue Data Catalog, which cuts Athena scan costs.",
+    "**Compression** (gzip, Snappy, ZIP) and **dynamic partitioning** (prefixes such as customer and date) shape the S3 layout.",
+    "Failed transformations and failed deliveries go to the **S3 backup or error prefix** so nothing is silently lost."
+   ],
+   "diagram": {
+    "caption": "Firehose buffers, optionally transforms with Lambda, then delivers; failures are kept.",
+    "nodes": [
+     {
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "Source",
+      "sub": "stream or direct PUT",
+      "edge": "buffer"
+     },
+     {
+      "icon": "Amazon-Data-Firehose",
+      "label": "Firehose",
+      "sub": "size or time flush",
+      "edge": "transform"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Lambda",
+      "sub": "enrich, filter, convert",
+      "edge": "deliver"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "S3 or other",
+      "sub": "plus error prefix"
+     }
+    ]
+   },
+   "exam": "Real-time flush from a stream to S3 means Lambda or a KCL app; Firehose always buffers."
+  },
+  {
+   "heading": "Data Streams or Firehose?",
+   "table": {
+    "head": [
+     "",
+     "Kinesis Data Streams",
+     "Amazon Data Firehose"
+    ],
+    "rows": [
+     [
+      "Purpose",
+      "Ingest at scale; custom producers and consumers",
+      "Load streaming data into stores"
+     ],
+     [
+      "Latency",
+      "Real time (about 200 ms, less with fan-out)",
+      "Near real time (buffered)"
+     ],
+     [
+      "Scaling",
+      "You manage shards, or choose on-demand",
+      "Automatic, serverless"
+     ],
+     [
+      "Storage and replay",
+      "1 to 365 days; replay supported",
+      "None; no replay"
+     ],
+     [
+      "Consumers",
+      "Many, each reading independently",
+      "One delivery path per destination"
+     ],
+     [
+      "Code",
+      "You write producers and consumers",
+      "Configuration, optional Lambda"
+     ],
+     [
+      "Typical pairing",
+      "Source for Firehose, Flink and Lambda",
+      "Reads from a stream and lands it in S3"
+     ]
+    ]
+   },
+   "exam": "Needs replay, ordering or several readers: Data Streams. Needs only to land data in S3 with the least effort: Firehose. Often both: Data Streams, then Firehose."
+  },
+  {
+   "heading": "Managed Service for Apache Flink (formerly Kinesis Data Analytics)",
+   "body": "**Amazon Managed Service for Apache Flink** runs Apache Flink applications without clusters to run. It reads from Data Streams, MSK, S3 or custom connectors, keeps **state** and **checkpoints**, and writes to Data Streams, Firehose, S3, OpenSearch, DynamoDB and other sinks. The older name was Kinesis Data Analytics.",
+   "points": [
+    "**Use cases**: streaming ETL (select columns, light transformation), continuous metrics (a live leaderboard), and responsive analytics (look for a pattern and raise an alert).",
+    "Write the logic in **Java, Scala, Python or SQL**; **Studio notebooks** (Apache Zeppelin) give an interactive way to explore and then deploy.",
+    "**Serverless and automatic scaling**; billed per **KPU** (one vCPU and 4 GB) hour, not cheap for always-on jobs.",
+    "Access to sources and sinks is controlled with an **IAM role**; Lambda can be used to pre-process input.",
+    "The **SQL-only Kinesis Data Analytics** product (input stream, reference table, error stream) is **discontinued**: no new applications since 15 Oct 2025, and applications deleted from 27 Jan 2026. Use Flink (Flink SQL or Studio) instead.",
+    "Flink supports event-time **windows** (tumbling, sliding, session) and exactly-once state, which Lambda cannot do natively."
+   ],
+   "diagram": {
+    "caption": "Flink sits between two streams and delivers the result.",
+    "nodes": [
+     {
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "Input stream",
+      "sub": "raw events",
+      "edge": "read"
+     },
+     {
+      "icon": "Amazon-Managed-Service-for-Apache-Flink",
+      "label": "Flink app",
+      "sub": "windows and state",
+      "edge": "write"
+     },
+     {
+      "icon": "Amazon-OpenSearch-Service",
+      "label": "Dashboard store",
+      "sub": "or S3, DynamoDB"
+     }
+    ]
+   },
+   "exam": "Continuous windowed aggregation or anomaly detection on a stream: Managed Service for Apache Flink. Simple per-record logic: Lambda."
+  },
+  {
+   "heading": "Streaming architecture patterns and sizing",
+   "body": "A common **real-time layer** feeds one stream, processes it, then forks the result: the raw stream is archived to S3 through Firehose, the aggregated stream feeds dashboards and alerts.",
+   "points": [
+    "**Ingest**: producers write to Data Streams; Lambda or Flink reads.",
+    "**Archive**: Firehose reads the stream (or the processed stream) and writes Parquet to S3 for Athena, EMR and Redshift Spectrum.",
+    "**Serve**: Flink or Lambda output goes to OpenSearch, DynamoDB or another stream for apps.",
+    "**Size by arithmetic**: 3,000 messages a second of 1 KB is 3 MB/s, so 3 shards (the 1,000 records/s limit gives the same answer).",
+    "**Compare costs**: sending the same load into DynamoDB means 3,000 write capacity units (one per KB) plus Streams, many times the price of three shards. Data Streams cannot write to S3 on its own, so add Firehose for the output."
+   ],
+   "exam": "Cheapest way to take a high-volume stream to S3: Data Streams with Firehose (or Firehose alone) rather than DynamoDB Streams."
+  },
+  {
+   "heading": "Comparing queues, topics, streams and stores",
+   "table": {
+    "head": [
+     "Service",
+     "Data",
+     "Retention",
+     "Ordering",
+     "Scaling",
+     "Readers"
+    ],
+    "rows": [
+     [
+      "SQS standard",
+      "Deleted once consumed",
+      "1 minute to 14 days",
+      "None (best effort)",
+      "Automatic, very high",
+      "EC2, Lambda; one consumer per message"
+     ],
+     [
+      "SQS FIFO",
+      "Deleted once consumed",
+      "1 minute to 14 days",
+      "Per message group ID",
+      "300 messages/s, 3,000 with batching (high-throughput mode raises it)",
+      "EC2, Lambda"
+     ],
+     [
+      "SNS",
+      "Pushed, not stored",
+      "None",
+      "None (FIFO topics exist)",
+      "Automatic",
+      "SQS, Lambda, HTTP, email, Firehose"
+     ],
+     [
+      "Kinesis Data Streams",
+      "Immutable log",
+      "24 hours to 365 days",
+      "Per shard",
+      "Shards or on-demand",
+      "Lambda, KCL, Firehose, Flink; many at once"
+     ],
+     [
+      "DynamoDB",
+      "Mutable table",
+      "Unlimited, or TTL",
+      "None",
+      "RCU/WCU or on-demand",
+      "DynamoDB Streams, Kinesis"
+     ],
+     [
+      "S3",
+      "Mutable objects",
+      "Unlimited, lifecycle rules",
+      "None",
+      "3,500 writes and 5,500 reads per second per prefix",
+      "SDK, event notifications"
+     ]
+    ]
+   },
+   "body": "SQS now accepts messages up to 1 MiB (it was 256 KB). For SQS and SNS delivery details see module 01.",
+   "exam": "Immutable, replayable and several independent readers: a stream. Work to be done once and removed: a queue."
+  },
+  {
+   "heading": "Amazon MSK and Kafka basics",
+   "body": "**Amazon Managed Streaming for Apache Kafka (MSK)** runs real Apache Kafka, so existing Kafka producers, consumers, tooling and connectors work unchanged. In Kafka, producers write to **topics**, which are split into **partitions** replicated across **brokers**; consumers poll from a topic in consumer groups.",
+   "points": [
+    "AWS creates, updates and deletes the cluster and runs the **brokers and the controller layer** (ZooKeeper nodes, or KRaft on newer versions) for you.",
+    "The cluster lives **in your VPC**, spread across **2 or 3 AZs**; use 3 for high availability.",
+    "**Automatic recovery** replaces failed brokers; data is kept on **EBS volumes** (with tiered storage available) for as long as you configure.",
+    "**MSK Serverless**: no capacity to size; MSK provisions and scales compute and storage, and clients authenticate with IAM.",
+    "**Express brokers** give higher throughput and faster scaling per broker than standard brokers (see module 13).",
+    "**Security**: TLS in transit (a plaintext option exists), KMS at rest, and authentication with IAM access control, SASL/SCRAM (Secrets Manager) or mutual TLS (ACM Private CA).",
+    "Brokers sit on **private IPs in your subnets**; cross-account and cross-VPC access uses multi-VPC private connectivity (PrivateLink) and the cluster policy.",
+    "**MSK Replicator** copies topics between clusters, including across Regions, for DR."
+   ],
+   "diagram": {
+    "caption": "Kafka data path: producers write to topics, brokers replicate, consumers poll.",
+    "nodes": [
+     {
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "Producers",
+      "sub": "your code or connectors",
+      "edge": "write to topic"
+     },
+     {
+      "icon": "Amazon-Managed-Streaming-for-Apache-Kafka",
+      "label": "MSK cluster",
+      "sub": "brokers across 3 AZs",
+      "edge": "poll"
+     },
+     {
+      "icon": "Amazon-Managed-Service-for-Apache-Flink",
+      "label": "Consumers",
+      "sub": "Flink, Lambda, Glue"
+     }
+    ]
+   },
+   "exam": "Existing Kafka applications, Kafka Connect or Kafka-specific clients: Amazon MSK."
+  },
+  {
+   "heading": "Data Streams or Amazon MSK?",
+   "table": {
+    "head": [
+     "",
+     "Kinesis Data Streams",
+     "Amazon MSK"
+    ],
+    "rows": [
+     [
+      "Unit of scale",
+      "Shards (split and merge)",
+      "Topics with partitions; partitions can only be added, never removed"
+     ],
+     [
+      "Message size",
+      "1 MiB hard limit",
+      "1 MB default, raised by configuration (for example to 10 MB)"
+     ],
+     [
+      "In-flight encryption",
+      "TLS",
+      "TLS or PLAINTEXT"
+     ],
+     [
+      "At-rest encryption",
+      "KMS",
+      "KMS"
+     ],
+     [
+      "API",
+      "AWS API, IAM, fully AWS-native",
+      "Open Kafka protocol; portable"
+     ],
+     [
+      "Operations",
+      "Serverless-like, nothing to patch",
+      "Cluster sizing and broker settings (less with Serverless)"
+     ],
+     [
+      "Integration",
+      "Lambda, Firehose, Flink natively",
+      "Kafka ecosystem; Lambda, Flink, Glue and Firehose also read it"
+     ]
+    ]
+   },
+   "exam": "Messages larger than 1 MiB, or reusing Kafka code and connectors: MSK. AWS-native with the least operations: Data Streams."
+  },
+  {
+   "heading": "MSK consumers, Connect and Serverless",
+   "points": [
+    "**Consumers** of an MSK topic include **Managed Service for Apache Flink**, **AWS Glue streaming ETL** (Spark Structured Streaming), **Lambda** (event source mapping, also for self-managed Kafka), Amazon Data Firehose, and your own apps on **EC2, ECS and EKS**.",
+    "**MSK Connect** runs managed **Kafka Connect** workers: source connectors (for example Debezium change data capture from a database) and sink connectors (for example to S3 or OpenSearch). It scales workers automatically and loads plugins from S3.",
+    "**MSK Serverless** suits spiky or unknown Kafka demand with no capacity planning; it requires IAM authentication, so clients must support it.",
+    "**Provisioned MSK** suits steady heavy throughput, custom broker configuration and cost tuning with instance sizes and storage.",
+    "Producers can be Kinesis, IoT, DMS, RDS change streams or your applications; MSK is also a source for the data lake pipelines in module 13."
+   ],
+   "exam": "Kafka sink to S3 or a database with no code: MSK Connect. Unknown Kafka load, no capacity planning: MSK Serverless."
+  },
+  {
+   "heading": "Reading the scenario",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Replay the last days after a consumer bug",
+      "Data Streams retention (Firehose cannot replay)"
+     ],
+     [
+      "Several apps each need full read throughput",
+      "Enhanced fan-out"
+     ],
+     [
+      "Load into S3, Redshift or Splunk with no code",
+      "Amazon Data Firehose"
+     ],
+     [
+      "Convert JSON to Parquet in flight",
+      "Firehose format conversion with the Glue Data Catalog"
+     ],
+     [
+      "Sliding-window aggregate or anomaly on a stream",
+      "Managed Service for Apache Flink"
+     ],
+     [
+      "Existing Kafka clients, 8 MB messages",
+      "Amazon MSK"
+     ],
+     [
+      "One shard throttles while others are idle",
+      "Partition key design, not more shards"
+     ],
+     [
+      "Unpredictable stream traffic",
+      "On-demand capacity mode"
+     ]
+    ]
+   },
+   "exam": "Name the pipe (stream, delivery, compute or Kafka), then name its limit (replay, buffer, state or message size)."
+  }
+ ],
+ "flow": {
+  "title": "A real-time analytics pipeline from devices to dashboards",
+  "steps": [
+   {
+    "title": "Produce",
+    "text": "Devices and applications put records with the SDK, the KPL or the Kinesis Agent; the partition key (device ID) spreads load and keeps per-device order.",
+    "icon": "AWS-IoT-Core",
+    "zone": "Sources"
+   },
+   {
+    "title": "Ingest",
+    "text": "Data Streams holds the records in shards, copied across three AZs, with enough retention to replay after a failure.",
+    "icon": "Amazon-Kinesis-Data-Streams",
+    "zone": "Ingest"
+   },
+   {
+    "title": "Compute",
+    "text": "Managed Service for Apache Flink reads through enhanced fan-out, keeps windowed state and writes aggregates to a second stream.",
+    "icon": "Amazon-Managed-Service-for-Apache-Flink",
+    "zone": "Process"
+   },
+   {
+    "title": "Deliver",
+    "text": "Firehose buffers the raw and the aggregated data, converts it to Parquet and writes to S3 and OpenSearch.",
+    "icon": "Amazon-Data-Firehose",
+    "zone": "Deliver"
+   },
+   {
+    "title": "Analyse",
+    "text": "Athena and dashboards read the S3 lake; OpenSearch serves live views and alerts.",
+    "icon": "Amazon-OpenSearch-Service",
+    "zone": "Analyse"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A logistics company has 40,000 trucks sending GPS and engine telemetry every second, about 8 MB/s in total. Per-truck order must be kept. A routing service and a fraud service each need to read the whole feed with sub-second latency, and an engineer must be able to replay the last 7 days after a bug. All data must also be archived in S3 as Parquet for Athena, with as little code as possible.",
+  "answer": "Kinesis Data Streams (at least 8 shards, truck ID as partition key, 7-day retention) with enhanced fan-out for the two consumers, and Amazon Data Firehose reading the stream to write Parquet to S3.",
+  "why": "Order per truck and replay need a stream; 8 MB/s needs at least 8 shards at 1 MB/s each. Two consumers that both need low latency and full throughput share 2 MB/s per shard in classic mode, so each is registered for enhanced fan-out. Firehose gives a no-code archive with Glue-based Parquet conversion. Firehose alone cannot replay or serve two readers, SQS has no replay and no per-key order at this scale, and MSK would add cluster operations with no Kafka requirement."
+ },
+ "traps": [
+  "Firehose is near real time and has no replay or storage of its own, so it never answers 'replay the last week' or 'sub-second delivery'. Data Streams cannot write to S3 by itself.",
+  "Adding classic consumers does not add read throughput: they share 2 MB/s per shard. Only enhanced fan-out gives each consumer its own 2 MB/s per shard.",
+  "Ordering holds per partition key within a shard, not across the stream. A hot partition key throttles one shard, and adding shards does not fix it.",
+  "Kinesis records cannot be deleted or edited; they expire. Retention up to 365 days is a Data Streams feature, not a Firehose one.",
+  "Kinesis Data Analytics is now Managed Service for Apache Flink; the old SQL-only application type was discontinued in January 2026. Kinesis Data Firehose is now Amazon Data Firehose, and Elasticsearch is now OpenSearch Service.",
+  "A Kinesis record is capped at 1 MiB; MSK topics can be configured for larger messages. MSK partitions can only be increased, not decreased."
+ ],
+ "flashcards": [
+  {
+   "q": "Write limits of one Kinesis Data Streams shard?",
+   "a": "1 MB/s or 1,000 records/s, whichever comes first; beyond that ProvisionedThroughputExceededException."
+  },
+  {
+   "q": "Classic read limits per shard?",
+   "a": "2 MB/s and 5 GetRecords calls per second, shared across all consumers."
+  },
+  {
+   "q": "What does enhanced fan-out change?",
+   "a": "Each registered consumer gets its own 2 MB/s per shard, pushed over HTTP/2 (no polling, about 70 ms); 20 consumers by default."
+  },
+  {
+   "q": "Retention of Data Streams, and what is guaranteed about order?",
+   "a": "24 hours by default up to 365 days; records are immutable; order is guaranteed per shard (per partition key) only."
+  },
+  {
+   "q": "On-demand or provisioned capacity mode?",
+   "a": "On-demand: no planning, spiky or unknown traffic. Provisioned: you set and reshard shards for steady, cost-tuned load."
+  },
+  {
+   "q": "KPL, Kinesis Agent or SDK for producers?",
+   "a": "KPL batches, aggregates, compresses and retries; the Agent ships log files (to Streams or Firehose); the SDK is the simple direct call."
+  },
+  {
+   "q": "Where does KCL keep its checkpoints?",
+   "a": "In a DynamoDB lease table, one lease per shard, so workers can share and resume shards."
+  },
+  {
+   "q": "How do you fix a hot shard caused by one partition key?",
+   "a": "Use a higher-cardinality key or add a random suffix for the large key; more shards alone will not help."
+  },
+  {
+   "q": "Firehose destinations?",
+   "a": "S3, Redshift (via S3 COPY), OpenSearch Service/Serverless, Splunk, Iceberg tables, HTTP endpoints, and partners such as Datadog, New Relic, MongoDB and Snowflake."
+  },
+  {
+   "q": "How does Firehose buffering work?",
+   "a": "It flushes when buffer size or buffer time is reached, whichever comes first (S3: 1 to 128 MiB, 0 to 900 s); that makes it near real time."
+  },
+  {
+   "q": "What can Firehose do to the data on the way?",
+   "a": "Lambda transformation, JSON to Parquet/ORC conversion using the Glue Data Catalog, compression and dynamic partitioning; failures go to an S3 prefix."
+  },
+  {
+   "q": "Streams or Firehose for replay and several consumers?",
+   "a": "Data Streams. Firehose has no storage, no replay and is fully managed, with automatic scaling."
+  },
+  {
+   "q": "What replaced Kinesis Data Analytics?",
+   "a": "Amazon Managed Service for Apache Flink (Java, Scala, Python, SQL; KPU billing); the SQL-only application type was discontinued in January 2026."
+  },
+  {
+   "q": "Three use cases of Flink on a stream?",
+   "a": "Streaming ETL, continuous metric generation (leaderboards), and responsive analytics with alerting."
+  },
+  {
+   "q": "Data Streams versus MSK on message size?",
+   "a": "Streams: 1 MiB hard limit. MSK: 1 MB default, configurable higher (for example 10 MB)."
+  },
+  {
+   "q": "What are MSK Serverless and MSK Connect?",
+   "a": "Serverless: Kafka with no capacity to manage (IAM auth). Connect: managed Kafka Connect for source and sink connectors such as Debezium and S3 sink."
+  },
+  {
+   "q": "Who can consume from MSK?",
+   "a": "Managed Service for Apache Flink, Glue streaming ETL, Lambda, Firehose, and apps on EC2, ECS and EKS."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "An advertising platform ingests 10 MB/s of clickstream records into Kinesis Data Streams. Three independent applications (bidding, fraud scoring and reporting) must each read the entire feed with latency under a second. With classic consumers the applications are repeatedly delayed and fall behind. What should the solutions architect do?",
+   "options": [
+    "Add more classic consumers to each application",
+    "Provision at least 10 shards and register each application as an enhanced fan-out consumer",
+    "Replace the stream with a Firehose delivery stream per application",
+    "Raise the retention period to 7 days"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Classic consumers share 2 MB/s per shard, so three readers of a 10 MB/s feed cannot all keep up. Enhanced fan-out gives each registered consumer its own 2 MB/s per shard, and 10 MB/s of writes needs at least 10 shards. More classic consumers divide the same bandwidth, Firehose is buffered near real time with no replay, and retention does not change read throughput."
+  },
+  {
+   "q": "A company wants application logs from several thousand instances in S3 as Parquet, with sensitive fields masked on the way. The team has no appetite to run servers or manage scaling, and a delay of a few minutes is acceptable. Which solution has the least operational effort?",
+   "options": [
+    "Kinesis Data Streams with a KCL application on EC2 writing Parquet files to S3",
+    "Amazon Data Firehose with a Lambda transformation for masking and record format conversion to Parquet using the Glue Data Catalog",
+    "A Lambda function triggered by each log line that appends to an S3 object",
+    "Managed Service for Apache Flink writing to S3 with a custom sink"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Firehose is serverless, buffers for near-real-time delivery, supports Lambda transformation and converts JSON to Parquet with a Glue schema. The KCL application on EC2 and the custom Flink job both add code or clusters to manage, and appending to S3 objects from Lambda cannot be done (objects are immutable) and would be expensive per line."
+  },
+  {
+   "q": "A retailer runs an on-premises Kafka cluster with Kafka Connect sinks and producers that send messages of up to 8 MB. The company wants to move to AWS with the minimum of application changes and less cluster administration. What should the solutions architect recommend?",
+   "options": [
+    "Kinesis Data Streams with a larger shard count",
+    "Amazon SQS standard queues",
+    "Amazon MSK, with the broker message size setting raised and MSK Connect for the sinks",
+    "Amazon Data Firehose with direct PUT"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Existing Kafka clients and connectors point to MSK, and its message size is configurable beyond the 1 MB default, while MSK Connect replaces self-run Kafka Connect. Kinesis Data Streams has a 1 MiB hard limit and a different API, SQS cannot take 8 MB messages and Firehose caps records at about 1 MB."
+  },
+  {
+   "q": "A stream keyed by customer ID has 8 shards. Throttling errors appear on just one shard while the others run below 20 percent. One large customer produces most of the traffic. What is the best fix?",
+   "options": [
+    "Double the shard count with UpdateShardCount",
+    "Switch the consumers to enhanced fan-out",
+    "Add a random suffix to the partition key for the large customer so its records spread over several shards, and merge them downstream",
+    "Enable KMS server-side encryption"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "One key maps to one hash value and so one shard, so more shards cannot help. Spreading the large customer across derived keys distributes the write load. Fan-out concerns reading, and encryption does not change throughput."
+  },
+  {
+   "q": "A game studio needs a live leaderboard and a trigger that raises an alert when a player's score rises by more than 500 percent within a five-minute sliding window. Events arrive in a Kinesis data stream. The old design used a Kinesis Data Analytics SQL application. Which approach should be used for the new design?",
+   "options": [
+    "A Lambda function per record that stores state in memory",
+    "Amazon Data Firehose with a one-minute buffer",
+    "A Managed Service for Apache Flink application with sliding windows, writing to a stream or OpenSearch",
+    "Amazon SQS with a worker fleet"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Windowed, stateful, continuous computation on a stream is the job of Flink. The SQL-only application type was discontinued in January 2026, so a new design should use Managed Service for Apache Flink. Lambda keeps no durable state between invocations, Firehose only delivers, and a queue offers no windowing."
+  },
+  {
+   "q": "An application produces 3,000 messages per second of 1 KB each. They must be processed by Lambda and the raw messages archived in S3, at the lowest cost. A proposal writes them into DynamoDB and processes the table's stream. Which design is cheaper and meets the need?",
+   "options": [
+    "Kinesis Data Streams with 3 shards, a Lambda consumer, and Amazon Data Firehose delivering to S3",
+    "DynamoDB with 3,000 write capacity units and DynamoDB Streams, as proposed",
+    "A 10-shard Kinesis stream with enhanced fan-out",
+    "SNS topic with an SQS queue and a Lambda writing each message to S3"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "3,000 messages of 1 KB is 3 MB/s, which three shards carry at far lower cost than 3,000 WCU of DynamoDB. Data Streams cannot write to S3 itself, so Firehose handles the archive. A 10-shard stream is over-provisioned and fan-out is not needed for one consumer, and the SNS and SQS path would call S3 once per message."
+  }
+ ]
+}

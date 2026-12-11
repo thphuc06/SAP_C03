@@ -1,0 +1,835 @@
+{
+ "id": "68",
+ "domain": 1,
+ "task": "1.5",
+ "title": "Batch and Analytics: Batch, EMR, Glue, Redshift, Athena, QuickSight",
+ "titleVi": "",
+ "core": "Analytics questions are about matching the engine to the shape of the work: containers that run to completion, big-data frameworks on clusters, serverless ETL, a provisioned warehouse, or SQL straight over S3. Know what each one costs you in operations, and what it does when the load changes.",
+ "services": [
+  "AWS-Batch",
+  "Amazon-EMR",
+  "AWS-Glue",
+  "Amazon-Redshift",
+  "Amazon-Athena",
+  "Amazon-DocumentDB",
+  "Amazon-Timestream",
+  "Amazon-Quick"
+ ],
+ "sections": [
+  {
+   "heading": "AWS Batch: containers that run to completion",
+   "body": "**AWS Batch** runs batch jobs packaged as **container images**. It decides how many instances of which type to start, places the jobs, and removes capacity when the queue is empty. There is no extra charge for Batch; you pay for the compute it uses.",
+   "points": [
+    "Two compute styles: **AWS Fargate** (serverless, per-job sizing) or **EC2 and Spot** instances launched in your VPC.",
+    "Batch picks the best **quantity and instance type** for the volume and the resource needs of the queued jobs.",
+    "Jobs are described by a **job definition**, submitted to a **job queue**, and run on a **compute environment**; queues have priorities and can use fair-share scheduling.",
+    "**Array jobs** run thousands of copies of one job; **job dependencies** order stages.",
+    "**Schedule** with Amazon EventBridge; **orchestrate** multi-step flows with AWS Step Functions.",
+    "Good fits: image or video processing, financial simulation, genomics, anything with thousands of concurrent jobs."
+   ],
+   "diagram": {
+    "caption": "A file upload triggers a containerised job that writes results to S3 and metadata to DynamoDB.",
+    "nodes": [
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "Upload to S3",
+      "sub": "object created",
+      "edge": "event"
+     },
+     {
+      "icon": "Amazon-EventBridge",
+      "label": "EventBridge",
+      "sub": "rule matches",
+      "edge": "submit job"
+     },
+     {
+      "icon": "AWS-Batch",
+      "label": "Batch",
+      "sub": "Fargate or EC2/Spot",
+      "edge": "write"
+     },
+     {
+      "icon": "Amazon-DynamoDB",
+      "label": "DynamoDB + S3",
+      "sub": "metadata, output"
+     }
+    ]
+   },
+   "exam": "Containerised jobs, thousands of them, no fixed run time limit, least operations: AWS Batch."
+  },
+  {
+   "heading": "Batch compute environments",
+   "table": {
+    "head": [
+     "Type",
+     "Who manages capacity",
+     "Notes"
+    ],
+    "rows": [
+     [
+      "Managed, EC2 On-Demand",
+      "Batch",
+      "Choose instance families or let Batch choose; set minimum and maximum vCPUs"
+     ],
+     [
+      "Managed, EC2 Spot",
+      "Batch",
+      "Up to the cost of a chosen percentage of On-Demand; use capacity-optimised allocation to reduce interruptions"
+     ],
+     [
+      "Managed, Fargate / Fargate Spot",
+      "AWS (serverless)",
+      "No instances to see; each job gets its own vCPU and memory"
+     ],
+     [
+      "Unmanaged",
+      "You",
+      "You provide, configure and scale the ECS container instances"
+     ]
+    ]
+   },
+   "points": [
+    "Managed environments launch **in your VPC**. In a private subnet, workers still need a route to ECS, ECR, S3 and CloudWatch Logs: a **NAT gateway** or **VPC endpoints**.",
+    "Allocation strategies for EC2: best fit (progressive) for On-Demand, **SPOT_CAPACITY_OPTIMIZED** or price-capacity-optimised for Spot.",
+    "Spot can be reclaimed; keep jobs idempotent and set job **retry attempts**."
+   ],
+   "exam": "Cheapest Batch compute for fault-tolerant jobs: a managed Spot compute environment (or Fargate Spot) with retries."
+  },
+  {
+   "heading": "Multi-node parallel jobs and Batch versus Lambda",
+   "body": "A **multi-node parallel job** is one job spread over several EC2 instances at once, for **tightly coupled** work such as HPC and distributed training: one **main node** and many **child nodes**. It does not run on Spot and is not available on Fargate; put the instances in a **cluster placement group** so they share a rack and AZ for low latency.",
+   "table": {
+    "head": [
+     "",
+     "AWS Lambda",
+     "AWS Batch"
+    ],
+    "rows": [
+     [
+      "Run time",
+      "Maximum 15 minutes",
+      "No time limit"
+     ],
+     [
+      "Runtime",
+      "Built-in runtimes or Lambda-compatible images",
+      "Anything packaged as a container image"
+     ],
+     [
+      "Disk",
+      "Limited temporary space (up to 10 GB)",
+      "EBS or instance store; sized by the instance"
+     ],
+     [
+      "Model",
+      "Event-driven, fully serverless",
+      "Queue-driven; runs on EC2 or Fargate that Batch manages"
+     ],
+     [
+      "Best for",
+      "Short, spiky, event-reaction work",
+      "Long, heavy, large-scale or HPC jobs"
+     ]
+    ]
+   },
+   "exam": "A job that runs for hours or needs a custom runtime or a lot of disk: Batch. Tightly coupled HPC across nodes: Batch multi-node mode in a cluster placement group."
+  },
+  {
+   "heading": "Six ways to run a job on AWS",
+   "table": {
+    "head": [
+     "Strategy",
+     "Trigger",
+     "Choose it when"
+    ],
+    "rows": [
+     [
+      "EC2 instance with cron",
+      "Cron on a long-running server",
+      "You must keep an existing server; you manage patching and availability"
+     ],
+     [
+      "EventBridge schedule + Lambda",
+      "Schedule",
+      "Short task (under 15 minutes), no servers"
+     ],
+     [
+      "Reactive workflow",
+      "S3 events, API Gateway, SQS, SNS to Lambda",
+      "Run work as data arrives"
+     ],
+     [
+      "AWS Batch",
+      "EventBridge, API, Step Functions",
+      "Long or heavy container jobs, many at once"
+     ],
+     [
+      "AWS Fargate (ECS task)",
+      "EventBridge schedule or event",
+      "One containerised task with no servers and no queue scheduling"
+     ],
+     [
+      "Amazon EMR",
+      "Step execution or a cluster",
+      "Big-data frameworks such as Spark or Hive over large datasets"
+     ]
+    ]
+   },
+   "exam": "Short and event-driven: Lambda. Long container jobs at scale: Batch. Hadoop or Spark over big data: EMR."
+  },
+  {
+   "heading": "Amazon EMR: Hadoop and Spark clusters",
+   "body": "**Amazon EMR** (Elastic MapReduce) creates clusters of EC2 instances (up to hundreds) for big-data frameworks: Hadoop, **Spark**, Hive, HBase, Presto or Trino, Flink and more. EMR does the provisioning and configuration; it scales with managed scaling and CloudWatch. Typical jobs are data processing, machine learning, web indexing and log analysis. EMR can also run on **EKS** and as **EMR Serverless** when you do not want to size clusters.",
+   "table": {
+    "head": [
+     "Node type",
+     "Does",
+     "Lifetime",
+     "Good purchase option"
+    ],
+    "rows": [
+     [
+      "Primary (master)",
+      "Coordinates the cluster, tracks health",
+      "Long-running",
+      "On-Demand (a Spot loss ends the cluster)"
+     ],
+     [
+      "Core",
+      "Runs tasks and stores HDFS data",
+      "Long-running",
+      "On-Demand or reserved capacity"
+     ],
+     [
+      "Task (optional)",
+      "Runs tasks only, holds no HDFS data",
+      "As needed",
+      "Spot, because nothing is lost when it goes"
+     ]
+    ]
+   },
+   "points": [
+    "**Storage**: HDFS on EBS or instance store is **scratch** and disappears with the cluster; **EMRFS** reads and writes **S3** for permanent data, with S3 server-side encryption. EMR can also read DynamoDB.",
+    "A cluster runs inside a **VPC in a single AZ**; core data is replicated within it.",
+    "**Transient cluster**: starts, runs its steps, terminates. **Long-running cluster**: stays up for many jobs or services such as HBase.",
+    "Use S3 for input and output so a transient cluster loses nothing."
+   ],
+   "exam": "Spark, Hive or HBase on petabytes: EMR. Persistent data belongs in S3 through EMRFS, not HDFS."
+  },
+  {
+   "heading": "EMR purchasing and instance configuration",
+   "table": {
+    "head": [
+     "",
+     "Uniform instance groups",
+     "Instance fleets"
+    ],
+    "rows": [
+     [
+      "Instance types",
+      "One type and one purchase option per node group",
+      "Several types (up to five, more with an allocation strategy) with On-Demand and Spot mixed"
+     ],
+     [
+      "Capacity target",
+      "Instance count per group",
+      "A target capacity in units for On-Demand and Spot"
+     ],
+     [
+      "Scaling",
+      "Custom auto scaling rules or EMR managed scaling",
+      "EMR managed scaling"
+     ],
+     [
+      "Best for",
+      "Simple, predictable clusters",
+      "Spot-heavy clusters that must survive capacity shortages"
+     ]
+    ]
+   },
+   "points": [
+    "**On-Demand**: predictable, will not be reclaimed. **Reserved Instances or Savings Plans**: discounts that apply automatically to matching EMR instances. **Spot**: cheapest, can be terminated.",
+    "Fleets let you set a **timeout action** when Spot capacity is not found (switch to On-Demand or end the cluster).",
+    "Cost pattern: On-Demand primary and core, **Spot task nodes**, transient clusters, data in S3."
+   ],
+   "exam": "Diversify instance types and mix Spot with On-Demand to cut cost safely: instance fleets with Spot task nodes."
+  },
+  {
+   "heading": "AWS Glue and the Data Catalog",
+   "body": "**AWS Glue** is a **serverless ETL** service that prepares and transforms data for analytics. **Glue jobs** run Apache Spark, Python shell, Ray or streaming code (billed in DPU-time), and **crawlers** discover schemas and write them to the **Glue Data Catalog**.",
+   "points": [
+    "The **Data Catalog** is a central, Apache Hive metastore-compatible catalogue of databases and tables (metadata only; the data stays in S3, RDS, DynamoDB or JDBC sources).",
+    "**Athena, Redshift Spectrum and EMR** read the same catalog, and **Lake Formation** adds permissions on top (see module 13).",
+    "**Typical job**: read CSV or JSON from S3, convert to **Parquet or ORC**, partition by date, write back, which makes Athena cheaper and faster.",
+    "Also: **Glue Studio** (visual jobs), **DataBrew** (no-code data prep), **job bookmarks** (process only new data), triggers and workflows, **Schema Registry** and streaming ETL from Kinesis and Kafka.",
+    "JDBC sources in a VPC are reached through a Glue connection that places network interfaces in your subnets."
+   ],
+   "diagram": {
+    "caption": "A crawler fills the catalog; every engine reads the same table definitions.",
+    "nodes": [
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "Data sources",
+      "sub": "S3, RDS, DynamoDB",
+      "edge": "crawl"
+     },
+     {
+      "icon": "AWS-Glue",
+      "label": "Glue Data Catalog",
+      "sub": "tables and schemas",
+      "edge": "shared by"
+     },
+     {
+      "icon": "Amazon-Athena",
+      "label": "Athena, Spectrum",
+      "sub": "EMR, Glue ETL"
+     }
+    ]
+   },
+   "exam": "Serverless ETL, schema discovery and a shared metadata catalog: AWS Glue. Convert to Parquet before querying with Athena."
+  },
+  {
+   "heading": "Redshift: the warehouse",
+   "body": "**Amazon Redshift** is a petabyte-scale **OLAP** data warehouse based on PostgreSQL. It is **not for OLTP**. It stores data in columns, runs queries with **massively parallel processing (MPP)**, and speaks SQL, so BI tools such as QuickSight or Tableau connect with JDBC or ODBC.",
+   "points": [
+    "**Leader node**: plans queries and aggregates results. **Compute nodes**: run the work in parallel and return partial results.",
+    "**RA3 nodes** separate compute from managed storage (S3-backed); older **DC2** nodes keep data on local SSD. **Redshift Serverless** removes cluster sizing (billed in RPU-seconds).",
+    "**Loading**: COPY from S3, DynamoDB or EMR; ingest from Firehose, Kinesis, MSK or DMS; **UNLOAD** exports to S3. Many files in parallel load fastest.",
+    "**Enhanced VPC routing** forces COPY and UNLOAD traffic through your VPC (security groups, endpoints, flow logs) instead of the public internet.",
+    "Security: VPC, IAM, KMS encryption, audit logging, CloudWatch monitoring.",
+    "A classic provisioned cluster lives in **one AZ**; RA3 clusters can be deployed Multi-AZ, otherwise DR is by snapshots.",
+    "Provisioned means you pay while it runs, so it pays off for **sustained use**; sporadic queries over S3 fit **Athena** better."
+   ],
+   "exam": "Complex SQL joins, many users and sustained dashboards: Redshift. Occasional queries on S3: Athena."
+  },
+  {
+   "heading": "Redshift snapshots and cross-Region copy for KMS-encrypted clusters",
+   "points": [
+    "**Snapshots** are point-in-time backups kept internally in S3. They are **incremental**, and you restore one into a **new cluster**.",
+    "**Automated snapshots**: about every 8 hours or every 5 GB of changes per node, or on a schedule; you set the retention (default 1 day, up to 35).",
+    "**Manual snapshots**: kept until you delete them.",
+    "Redshift can **copy snapshots (automated or manual) to another Region** automatically, giving a cheap DR path.",
+    "If the cluster is **KMS-encrypted**, the destination Region needs a **different KMS key** (keys are Regional). Create a **snapshot copy grant** in the destination Region for that key, then enable cross-Region copy on the source cluster using the grant.",
+    "The grant authorises Redshift to perform the encryption operations on the snapshot copy in the destination Region."
+   ],
+   "diagram": {
+    "caption": "Copying an encrypted snapshot: the grant lets Redshift use the destination key.",
+    "nodes": [
+     {
+      "icon": "Amazon-Redshift",
+      "label": "Source cluster",
+      "sub": "KMS key A, Region 1",
+      "edge": "copy snapshot"
+     },
+     {
+      "icon": "AWS-Key-Management-Service",
+      "label": "Copy grant",
+      "sub": "key B, Region 2",
+      "edge": "re-encrypt"
+     },
+     {
+      "icon": "Amazon-Redshift",
+      "label": "Snapshot copy",
+      "sub": "restore in Region 2"
+     }
+    ]
+   },
+   "exam": "KMS-encrypted Redshift to another Region: snapshot copy grant for a key in the destination Region."
+  },
+  {
+   "heading": "Spectrum, workload management and concurrency scaling",
+   "table": {
+    "head": [
+     "Feature",
+     "What it does",
+     "Remember"
+    ],
+    "rows": [
+     [
+      "Redshift Spectrum",
+      "Queries S3 data through external tables without loading it",
+      "A Redshift cluster must exist to start the query; the scan runs on a fleet of Spectrum nodes; the S3 data is in the same Region; tables come from the Glue Data Catalog"
+     ],
+     [
+      "Workload management (WLM)",
+      "Queues that prioritise and isolate queries so short ones are not stuck behind long ones",
+      "Automatic WLM lets Redshift manage queues and memory; manual WLM lets you define queues; a superuser queue exists; short query acceleration helps tiny queries"
+     ],
+     [
+      "Concurrency scaling",
+      "Adds transient clusters when many users or queries arrive",
+      "WLM decides which queues use it; billed per second beyond a daily free allowance"
+     ]
+    ]
+   },
+   "points": [
+    "Related features: **data sharing** (live access across clusters without copying), **materialised views**, **federated queries** to RDS and Aurora, and **Redshift ML**.",
+    "Elastic resize changes node count quickly; it does not fix a concurrency problem by itself."
+   ],
+   "exam": "Query exabytes in S3 from the warehouse: Spectrum. Many concurrent dashboard users: concurrency scaling. Short queries blocked by long ones: WLM."
+  },
+  {
+   "heading": "DocumentDB and Timestream",
+   "table": {
+    "head": [
+     "",
+     "Amazon DocumentDB",
+     "Amazon Timestream"
+    ],
+    "rows": [
+     [
+      "Model",
+      "Document database, MongoDB-compatible (JSON)",
+      "Time-series database, SQL-compatible"
+     ],
+     [
+      "Analogy",
+      "To MongoDB what Aurora is to MySQL and PostgreSQL",
+      "Purpose-built for timestamped events"
+     ],
+     [
+      "Availability",
+      "Six copies of data across 3 AZs; up to 15 replicas; fast failover",
+      "Serverless, scales automatically"
+     ],
+     [
+      "Storage",
+      "Grows automatically in 10 GB steps (up to 128 TiB)",
+      "Memory store for recent data, cost-optimised magnetic store for history"
+     ],
+     [
+      "Billing",
+      "On-demand instances (per second, 10-minute minimum), I/O, storage, backup storage",
+      "Per write, query and storage"
+     ],
+     [
+      "Use it for",
+      "Existing MongoDB applications, content and catalogues",
+      "IoT telemetry, operations metrics, near-real-time analytics"
+     ]
+    ]
+   },
+   "points": [
+    "DocumentDB scales to millions of requests per second with replicas; **elastic clusters** shard for larger scale.",
+    "**Flag**: Timestream for LiveAnalytics is **closed to new customers** (since 20 June 2025). New accounts use **Timestream for InfluxDB** (see module 51).",
+    "Timestream ingests from IoT, Kinesis, MSK, Flink and Lambda, and feeds QuickSight and SageMaker through JDBC."
+   ],
+   "exam": "MongoDB workloads: DocumentDB. Time-series, new account: Timestream for InfluxDB."
+  },
+  {
+   "heading": "Athena: serverless SQL on S3",
+   "body": "**Amazon Athena** queries data in S3 with standard SQL, with nothing to provision. It is built on Trino/Presto, reads CSV, JSON, ORC, Avro and Parquet, uses the Glue Data Catalog for table definitions and stores results in an S3 bucket. Pricing is about **5 dollars per TB scanned**, so every byte you avoid scanning is money saved.",
+   "table": {
+    "head": [
+     "Lever",
+     "How it saves"
+    ],
+    "rows": [
+     [
+      "Columnar formats (Parquet, ORC)",
+      "Read only the needed columns; large speed and cost gains; convert with Glue or CTAS"
+     ],
+     [
+      "Compression (gzip, Snappy, zstd, ...)",
+      "Smaller data to read"
+     ],
+     [
+      "Partitioning by key=value folders",
+      "Queries skip whole prefixes, for example year=1991/month=1/day=1"
+     ],
+     [
+      "Larger files (over about 128 MB)",
+      "Less overhead than many tiny files"
+     ],
+     [
+      "Workgroups",
+      "Per-query and per-workgroup scan limits, separate result locations and encryption, cost tracking"
+     ]
+    ]
+   },
+   "points": [
+    "**Federated query**: data source connectors that run on **Lambda** let one SQL statement span DynamoDB, RDS, Redshift, ElastiCache, DocumentDB, HBase on EMR, CloudWatch Logs and on-premises databases; results can be written back to S3.",
+    "Common uses: BI and reporting, and ad hoc analysis of **VPC flow logs, ELB logs and CloudTrail**.",
+    "Queries are logged in CloudTrail for audit; Iceberg tables add updates and time travel (see module 13)."
+   ],
+   "diagram": {
+    "caption": "Federated queries reach other stores through Lambda connectors.",
+    "nodes": [
+     {
+      "icon": "Amazon-Athena",
+      "label": "Athena",
+      "sub": "one SQL statement",
+      "edge": "invoke"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Data source connector",
+      "sub": "per source",
+      "edge": "read"
+     },
+     {
+      "icon": "Amazon-DynamoDB",
+      "label": "Other stores",
+      "sub": "RDS, on-premises"
+     }
+    ]
+   },
+   "exam": "Serverless SQL over files in S3, pay per data scanned: Athena. Cut the bill with Parquet, compression and partitions."
+  },
+  {
+   "heading": "Amazon QuickSight and its integrations",
+   "body": "**Amazon QuickSight** (now part of Amazon Quick Suite) is a serverless, ML-assisted BI service for interactive dashboards. It scales automatically, can be embedded in applications, and charges readers **per session**. It is used for business analytics, ad hoc analysis and visualisation.",
+   "points": [
+    "**Data sources**: RDS, Aurora, Redshift, Athena, S3, OpenSearch, Timestream, SaaS applications, uploaded files and on-premises databases through JDBC.",
+    "**SPICE** is the in-memory engine used when data is imported; direct query reads the source live.",
+    "Access to a **private VPC data source** uses a QuickSight VPC connection (network interfaces in your subnets); QuickSight must also be granted access to the S3 buckets it reads.",
+    "**Enterprise edition** adds groups, **row-level and column-level security**, encryption at rest with KMS and VPC connectivity.",
+    "**Users and groups are QuickSight identities**, not IAM users, unless you federate with IAM or IAM Identity Center.",
+    "An **analysis** is the author's working copy; a **dashboard** is a published, **read-only snapshot** that keeps filters, parameters, controls and sort; publish first, then share with users or groups.",
+    "People who can see a dashboard can see the underlying data unless row-level or column-level security restricts it."
+   ],
+   "exam": "Interactive dashboards on Athena, Redshift or RDS with per-session pricing: QuickSight. Restrict who sees which rows or columns: row-level or column-level security."
+  },
+  {
+   "heading": "A big data ingestion and analytics pipeline",
+   "body": "The serverless reporting pattern chains the earlier services: real-time ingest, landing in S3, event-driven preparation, and a query layer. The analytics layer can be **EMR** (Hadoop, Spark, Hive), **Redshift plus Spectrum** (warehouse) or **Athena** (serverless), with **QuickSight** on top.",
+   "points": [
+    "IoT devices write to Kinesis Data Streams; Firehose lands the data in an **ingestion bucket** in S3.",
+    "An **S3 event notification** triggers a Lambda function that puts work on an **SQS queue**.",
+    "A second Lambda function, running about every minute, pulls from the queue and runs **Athena** queries or CTAS jobs that write curated results to a **reporting bucket**.",
+    "**QuickSight** reads the reporting bucket through Athena; **Redshift** is the alternative target when usage is sustained (it is not serverless)."
+   ],
+   "diagram": {
+    "caption": "Serverless reporting: stream in, query on S3, visualise.",
+    "nodes": [
+     {
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "Stream + Firehose",
+      "sub": "land in S3",
+      "edge": "event"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Lambda + SQS",
+      "sub": "trigger and batch",
+      "edge": "query"
+     },
+     {
+      "icon": "Amazon-Athena",
+      "label": "Athena",
+      "sub": "results to S3",
+      "edge": "visualise"
+     },
+     {
+      "icon": "Amazon-Quick",
+      "label": "QuickSight",
+      "sub": "dashboards"
+     }
+    ]
+   },
+   "exam": "A fully serverless reporting path ends in Athena and QuickSight; adding Redshift makes it provisioned."
+  },
+  {
+   "heading": "EMR, Athena or Redshift?",
+   "table": {
+    "head": [
+     "",
+     "Amazon EMR",
+     "Amazon Athena",
+     "Amazon Redshift"
+    ],
+    "rows": [
+     [
+      "Model",
+      "Cluster of EC2 (or EKS, Serverless) running big-data tools",
+      "Serverless SQL",
+      "Provisioned or serverless warehouse"
+     ],
+     [
+      "Query style",
+      "Hive, Spark and other frameworks; custom code",
+      "Simple queries and aggregations; SQL only",
+      "Advanced SQL, joins, many concurrent users"
+     ],
+     [
+      "Data lives in",
+      "S3 through EMRFS (long term), HDFS on EBS (scratch), DynamoDB",
+      "Must be in S3 (or federated)",
+      "Loaded into the warehouse, plus S3 through Spectrum"
+     ],
+     [
+      "Cost shape",
+      "Instance hours; Spot, On-Demand, Reserved; transient or long-running",
+      "Per TB scanned",
+      "Per node-hour or RPU"
+     ],
+     [
+      "Ops effort",
+      "Highest",
+      "None",
+      "Moderate (low with Serverless)"
+     ],
+     [
+      "Audit",
+      "CloudTrail and cluster logs",
+      "CloudTrail records queries; out-of-the-box queries for services such as cost and billing reports",
+      "Audit logs and CloudTrail"
+     ]
+    ]
+   },
+   "exam": "Sporadic SQL on S3: Athena. Sustained complex SQL: Redshift. Open-source frameworks and custom jobs: EMR."
+  },
+  {
+   "heading": "Reading the scenario",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Containerised jobs, thousands, hours long",
+      "AWS Batch, with Spot or Fargate"
+     ],
+     [
+      "Tightly coupled HPC nodes",
+      "Batch multi-node job, cluster placement group, no Spot"
+     ],
+     [
+      "Spark or Hive over S3 data at lowest cost",
+      "Transient EMR with Spot task nodes and instance fleets"
+     ],
+     [
+      "Discover schemas, convert to Parquet",
+      "Glue crawler, Glue job and Data Catalog"
+     ],
+     [
+      "KMS-encrypted warehouse needs DR in another Region",
+      "Redshift cross-Region snapshot copy with a copy grant"
+     ],
+     [
+      "Short queries stuck behind long ones",
+      "Redshift WLM"
+     ],
+     [
+      "Query S3 from the warehouse without loading",
+      "Redshift Spectrum"
+     ],
+     [
+      "Reduce Athena scan cost",
+      "Parquet, compression, partitions, larger files"
+     ],
+     [
+      "Existing MongoDB",
+      "DocumentDB"
+     ]
+    ]
+   },
+   "exam": "Say how often the workload runs and who runs it: batch containers, frameworks, ETL, warehouse or ad hoc SQL."
+  }
+ ],
+ "flow": {
+  "title": "Serverless reporting pipeline from devices to dashboards",
+  "steps": [
+   {
+    "title": "Ingest",
+    "text": "Devices send readings to Kinesis Data Streams, which holds and orders them by device.",
+    "icon": "Amazon-Kinesis-Data-Streams",
+    "zone": "Ingest"
+   },
+   {
+    "title": "Land",
+    "text": "Firehose buffers the stream and writes the records to an S3 ingestion bucket.",
+    "icon": "Amazon-Data-Firehose",
+    "zone": "Data lake"
+   },
+   {
+    "title": "Trigger",
+    "text": "An S3 event notification starts Lambda, which queues the work in SQS so bursts are smoothed.",
+    "icon": "AWS-Lambda",
+    "zone": "Data lake"
+   },
+   {
+    "title": "Query",
+    "text": "A scheduled Lambda drains the queue and runs Athena, writing curated results to a reporting bucket.",
+    "icon": "Amazon-Athena",
+    "zone": "Analytics"
+   },
+   {
+    "title": "Visualise",
+    "text": "QuickSight dashboards read the reporting data; Redshift is added only if usage becomes sustained.",
+    "icon": "Amazon-Quick",
+    "zone": "Analytics"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A genomics company runs a nightly pipeline of about 20,000 independent jobs, each a containerised tool taking 1 to 4 hours. The jobs can be restarted if interrupted. Results must be converted to Parquet and queried a few times a week by analysts using SQL, with the lowest cost and the least operational work.",
+  "answer": "AWS Batch with a managed Spot (or Fargate Spot) compute environment and retries for the jobs; a Glue job to convert output to partitioned Parquet in S3; Athena for the SQL queries.",
+  "why": "Lambda stops at 15 minutes, so hour-long container jobs belong to Batch, and restartable jobs are ideal for Spot. Glue is the serverless way to convert to Parquet and register the schema. Athena fits a few queries a week on S3 and charges only for data scanned. An EMR cluster would need sizing and operating for jobs that are not Spark, and a Redshift cluster would sit idle between queries."
+ },
+ "traps": [
+  "Lambda cannot run for hours or hold a large disk; AWS Batch (no time limit) is the answer for long container jobs, and a multi-node parallel job does not work with Spot.",
+  "EMR task nodes hold no HDFS data, so Spot belongs there; Spot on the primary or core nodes risks losing the cluster or its data. HDFS is scratch space; long-term data goes to S3 through EMRFS.",
+  "Redshift snapshots are incremental and restore into a new cluster; copying an encrypted snapshot to another Region needs a snapshot copy grant for a KMS key in the destination Region.",
+  "Spectrum still needs a running Redshift cluster. For occasional S3 queries with no cluster at all, Athena is cheaper.",
+  "QuickSight users and groups exist inside QuickSight (not IAM), and a shared dashboard exposes the underlying data unless row-level or column-level security is set.",
+  "Timestream for LiveAnalytics is closed to new customers; new accounts need Timestream for InfluxDB. Athena queries can be cheap only if data is columnar, compressed and partitioned."
+ ],
+ "flashcards": [
+  {
+   "q": "Batch or Lambda for hour-long jobs in custom containers?",
+   "a": "AWS Batch: no time limit, any runtime in a container, disk from EBS or instance store. Lambda stops at 15 minutes."
+  },
+  {
+   "q": "What are the Batch compute environment choices?",
+   "a": "Managed (EC2 On-Demand or Spot, Fargate or Fargate Spot) where Batch manages capacity, or unmanaged where you run the instances."
+  },
+  {
+   "q": "How does a private-subnet Batch environment reach ECS and ECR?",
+   "a": "Through a NAT gateway or VPC endpoints for ECS, ECR, S3 and CloudWatch Logs."
+  },
+  {
+   "q": "What is a Batch multi-node parallel job?",
+   "a": "One job across many EC2 instances for tightly coupled HPC: one main node plus child nodes; no Spot; best in a cluster placement group."
+  },
+  {
+   "q": "EMR node types and what suits Spot?",
+   "a": "Primary (coordinates), core (tasks plus HDFS storage), task (tasks only). Spot fits task nodes."
+  },
+  {
+   "q": "Where should EMR keep permanent data?",
+   "a": "In S3 via EMRFS. HDFS on EBS or instance store is scratch space that ends with the cluster."
+  },
+  {
+   "q": "Uniform instance groups or instance fleets?",
+   "a": "Groups: one instance type and purchase option per node group. Fleets: target capacity with multiple instance types and On-Demand/Spot mixed, with a timeout action."
+  },
+  {
+   "q": "What does the Glue Data Catalog hold, and who reads it?",
+   "a": "Metadata for databases and tables (Hive metastore compatible), filled by crawlers; read by Athena, Redshift Spectrum, EMR and Glue jobs."
+  },
+  {
+   "q": "Redshift in one line?",
+   "a": "Columnar, MPP, PostgreSQL-based OLAP warehouse with a leader node and compute nodes; not for OLTP."
+  },
+  {
+   "q": "What does Redshift enhanced VPC routing do?",
+   "a": "Forces COPY and UNLOAD traffic through your VPC so security groups, endpoints and flow logs apply."
+  },
+  {
+   "q": "Redshift snapshot behaviour and schedule?",
+   "a": "Incremental, stored in S3, restored into a new cluster; automatic about every 8 hours or 5 GB of changes with chosen retention; manual ones stay until deleted."
+  },
+  {
+   "q": "How to copy a KMS-encrypted Redshift snapshot to another Region?",
+   "a": "Enable cross-Region snapshot copy and create a snapshot copy grant for a KMS key in the destination Region."
+  },
+  {
+   "q": "Redshift Spectrum, WLM, concurrency scaling: one line each?",
+   "a": "Spectrum queries S3 without loading; WLM queues and prioritises queries; concurrency scaling adds clusters for bursts of concurrent queries."
+  },
+  {
+   "q": "When DocumentDB?",
+   "a": "MongoDB-compatible JSON documents, managed with six copies over 3 AZs, up to 15 replicas and storage that grows in 10 GB steps."
+  },
+  {
+   "q": "What is the status of Timestream for LiveAnalytics?",
+   "a": "Closed to new customers since 20 June 2025; use Timestream for InfluxDB."
+  },
+  {
+   "q": "How do you lower Athena cost?",
+   "a": "Use Parquet or ORC, compress, partition (key=value folders), use files above about 128 MB; it costs about 5 dollars per TB scanned."
+  },
+  {
+   "q": "How does Athena federated query work?",
+   "a": "Lambda-based data source connectors let one query span DynamoDB, RDS, Redshift, on-premises and other sources; results go to S3."
+  },
+  {
+   "q": "QuickSight dashboard versus analysis, and users?",
+   "a": "An analysis is the author's workspace; a dashboard is a published read-only snapshot. Users and groups live in QuickSight, not IAM; Enterprise adds row and column security; SPICE is the in-memory engine."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A media company must transcode 30,000 video files each night. Each transcode runs 30 to 90 minutes in a custom container, can be restarted if interrupted, and should cost as little as possible with no cluster to administer. What should the solutions architect choose?",
+   "options": [
+    "Lambda functions triggered by S3 uploads",
+    "AWS Batch with a managed compute environment using Spot Instances, with job retries",
+    "An Amazon EMR cluster running Spark with On-Demand core nodes",
+    "A fleet of EC2 instances running cron jobs in an Auto Scaling group"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Batch runs containers with no time limit, sizes and removes capacity itself, and Spot with retries suits restartable jobs. Lambda stops at 15 minutes. EMR is for big-data frameworks and needs cluster management, and cron on an Auto Scaling group means you build the scheduling and scaling yourself."
+  },
+  {
+   "q": "An engineering firm runs a computational fluid dynamics simulation that needs 64 instances exchanging messages constantly and finishing as one job. Network latency between nodes is critical. Which configuration is correct?",
+   "options": [
+    "An AWS Batch array job on Spot Instances spread across three AZs",
+    "An AWS Batch multi-node parallel job on On-Demand EC2 in a cluster placement group",
+    "Lambda functions invoked in parallel from Step Functions",
+    "A Batch job on Fargate Spot with 64 tasks"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Tightly coupled work is the multi-node mode: one job with a main node and children, which does not work with Spot and is best in a cluster placement group for low latency. Array jobs are independent copies, Lambda is neither long-running nor tightly coupled, and Fargate Spot is not used for multi-node jobs."
+  },
+  {
+   "q": "A company's Amazon Redshift cluster is encrypted with a KMS key in eu-west-1. For disaster recovery, snapshots must be copied automatically to us-east-1, where a separate KMS key will encrypt them. What must the solutions architect do?",
+   "options": [
+    "Enable cross-Region snapshot copy; Redshift reuses the eu-west-1 key automatically in us-east-1",
+    "Create a snapshot copy grant for a KMS key in us-east-1 and enable cross-Region snapshot copy on the cluster using the grant",
+    "Make the eu-west-1 key a multi-Region key and attach it to the cluster",
+    "Export the snapshots to S3 with UNLOAD and replicate the bucket"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "KMS keys are Regional. For an encrypted cluster, Redshift needs a snapshot copy grant for a key in the destination Region to perform the encryption operations there, and cross-Region copy is configured with that grant. The source key is not usable in the destination, a multi-Region key is not how Redshift snapshot copy is set up, and UNLOAD exports data rather than a snapshot."
+  },
+  {
+   "q": "A retail company's Redshift cluster serves executive dashboards that run in seconds, but at 9 a.m. hundreds of analysts arrive and long ETL queries delay the short dashboard queries. Which TWO actions address this with the least change?",
+   "options": [
+    "Configure workload management queues so short dashboard queries run in their own queue ahead of long-running queries",
+    "Enable concurrency scaling on the dashboard queue to add transient clusters during bursts",
+    "Move the data to Amazon Athena",
+    "Permanently double the number of nodes with a classic resize",
+    "Turn on enhanced VPC routing"
+   ],
+   "answer": [
+    0,
+    1
+   ],
+   "explain": "WLM separates short queries from long ones, and concurrency scaling adds capacity just for bursts of concurrent queries (billed per second beyond the free allowance). Athena does not suit hundreds of sustained dashboard users, doubling the nodes pays for peak capacity all day and does not isolate short queries, and enhanced VPC routing only changes the network path for COPY and UNLOAD."
+  },
+  {
+   "q": "A company queries 4 TB of uncompressed CSV logs in S3 with Amazon Athena every day, and the cost is high. Queries usually filter by date and read only a few columns. What is the most effective way to cut cost?",
+   "options": [
+    "Move the data to Amazon Redshift",
+    "Use Athena federated queries",
+    "Convert the data to partitioned, compressed Parquet with an AWS Glue job and register it in the Data Catalog",
+    "Increase the number of small files to parallelise reads"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Athena charges per data scanned. Columnar Parquet with compression reads only the needed columns, and partitioning by date skips unrelated prefixes. Redshift adds a cluster for a pattern Athena handles, federated queries are for other data sources, and many small files increase overhead rather than lower it."
+  },
+  {
+   "q": "A data team runs a Spark job once a night over 20 TB in S3. The job tolerates lost nodes. The team wants the lowest cost and wants to avoid Spot shortages in a single instance type. Which EMR design fits best?",
+   "options": [
+    "A long-running cluster of On-Demand instances storing the data in HDFS",
+    "A transient cluster using instance fleets with several instance types, On-Demand primary and core nodes, Spot task nodes, reading and writing S3 through EMRFS",
+    "A cluster with all nodes on Spot Instances of one instance type",
+    "An always-on Redshift cluster"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A nightly job suits a transient cluster that ends after the steps; S3 holds the data, so nothing is lost when it terminates. Fleets let EMR diversify across types for Spot supply, and Spot task nodes hold no HDFS data. A long-running On-Demand cluster pays for idle hours, an all-Spot single-type cluster can lose the primary or find no capacity, and Redshift does not run Spark jobs."
+  }
+ ]
+}

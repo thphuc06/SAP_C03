@@ -1,0 +1,885 @@
+{
+ "id": "55",
+ "domain": 2,
+ "task": "2.2",
+ "title": "CloudTrail, KMS, Secrets and Certificates",
+ "titleVi": "",
+ "core": "Know who did what (CloudTrail), then protect the data and the credentials: choose the right KMS key and key origin, the right place for secrets and parameters, and the right way to hold and terminate TLS certificates. Most questions are a pick between two close services, so learn the dividing line of each pair.",
+ "services": [
+  "AWS-CloudTrail",
+  "AWS-Key-Management-Service",
+  "AWS-Secrets-Manager",
+  "AWS-Systems-Manager",
+  "AWS-Certificate-Manager",
+  "AWS-CloudHSM",
+  "Amazon-RDS",
+  "Amazon-Simple-Storage-Service"
+ ],
+ "sections": [
+  {
+   "heading": "What CloudTrail records",
+   "body": "**AWS CloudTrail** gives governance, compliance and audit for an account. It records API calls made from the console, SDKs, the CLI and other AWS services. The last 90 days of management events are visible in **event history** with no setup, but a **trail** is what keeps a record beyond that. A trail covers all Regions by default, or a single Region if you choose.",
+   "table": {
+    "head": [
+     "Event type",
+     "What it records",
+     "Default"
+    ],
+    "rows": [
+     [
+      "Management events",
+      "Control-plane actions on resources: IAM AttachRolePolicy, EC2 CreateSubnet, CloudTrail CreateTrail. Can be split into Read and Write.",
+      "Logged by every trail"
+     ],
+     [
+      "Data events",
+      "Resource-level activity: S3 object calls (GetObject, PutObject, DeleteObject), Lambda Invoke, and other high-volume APIs. Can be split into Read and Write.",
+      "Off, because of the volume and cost"
+     ],
+     [
+      "Insights events",
+      "Unusual patterns in write management activity compared with a learned baseline.",
+      "Off; extra charge"
+     ]
+    ]
+   },
+   "exam": "A resource was deleted or a setting changed, and nobody knows who did it: look in CloudTrail first."
+  },
+  {
+   "heading": "Insights and retention",
+   "body": "**CloudTrail Insights** builds a baseline from normal management events, then continuously analyses write events to find anomalies. Typical findings are over-provisioning of resources, service limits being hit, bursts of IAM actions and gaps in periodic maintenance activity. The two insight types are API call rate and API error rate.",
+   "points": [
+    "Insights events appear in the CloudTrail console, are written to the trail's S3 bucket, and raise an **EventBridge** event so you can automate a response.",
+    "Event history keeps only **90 days**. To keep anything longer, deliver the trail to S3 and query it with **Athena** (apply lifecycle rules for cost).",
+    "**CloudTrail Lake** (a managed SQL store for events) is **closed to new customers since 31 May 2026**. For a new design use trails to S3 with Athena or CloudWatch. Trails and Insights are unaffected. See module 51.",
+    "Organisation-wide logging and Security Lake are covered in module 21."
+   ],
+   "exam": "More than 90 days of history or SQL over old API calls means a trail to S3 plus Athena."
+  },
+  {
+   "heading": "Delivering the trail to S3 safely",
+   "body": "The S3 bucket holding the logs is itself evidence, so harden it. A trail delivers log files roughly **every 5 minutes**, and delivery can occasionally take up to 15 minutes.",
+   "table": {
+    "head": [
+     "Control",
+     "What it adds"
+    ],
+    "rows": [
+     [
+      "Bucket policy for the CloudTrail service",
+      "Required for delivery, and for cross-account delivery"
+     ],
+     [
+      "SSE-S3 (default) or SSE-KMS",
+      "Encryption at rest; SSE-KMS adds a key policy and key-use audit"
+     ],
+     [
+      "Versioning and MFA Delete",
+      "Protects against overwrite and delete"
+     ],
+     [
+      "S3 Object Lock",
+      "WORM retention so logs cannot be altered or deleted"
+     ],
+     [
+      "Lifecycle policy",
+      "Move to S3 Infrequent Access or Glacier for cheap long retention"
+     ],
+     [
+      "Log file integrity validation",
+      "Hourly digest files, signed (SHA-256 hash, RSA signature), prove no file was modified or removed"
+     ],
+     [
+      "SNS notification",
+      "Message for each log file delivered; S3 events can also feed SQS, SNS or Lambda"
+     ]
+    ]
+   },
+   "exam": "Prove the logs were not tampered with: log file integrity validation. Prevent deletion: Object Lock and MFA Delete."
+  },
+  {
+   "heading": "Multi-account and organization trails",
+   "body": "Send every account's logs to one place, owned by a security account. The bucket policy is what allows other accounts to write. An **organization trail** is created in the management account (or a delegated administrator) and automatically logs every current and future member account into one bucket, with a prefix per organization ID and account ID.",
+   "points": [
+    "Member accounts can see the organization trail but cannot change or delete it.",
+    "Without an organization trail, each account creates its own trail pointing at the central bucket; the bucket policy must name each writer.",
+    "If Account A needs to read its own files in the central bucket, use either a **cross-account role** that it assumes, or an edit to the **bucket policy**.",
+    "Keep the central bucket in a dedicated log archive or security account that workload admins cannot touch."
+   ],
+   "diagram": {
+    "caption": "One organization trail feeds one bucket in the security account.",
+    "nodes": [
+     {
+      "icon": "AWS-Organizations",
+      "label": "Member accounts",
+      "sub": "Prod and Dev OUs",
+      "edge": "logged by"
+     },
+     {
+      "icon": "AWS-CloudTrail",
+      "label": "Organization trail",
+      "sub": "created in management account",
+      "edge": "delivers"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "Central bucket",
+      "sub": "prefix per account ID",
+      "edge": "query"
+     },
+     {
+      "icon": "Amazon-Athena",
+      "label": "Athena",
+      "sub": "investigation"
+     }
+    ]
+   },
+   "exam": "One trail for all current and future accounts: an organization trail from the management account."
+  },
+  {
+   "heading": "How fast can you react to an API call?",
+   "body": "CloudTrail itself can take up to about 15 minutes to deliver an event. Given that, the three delivery paths differ in speed and in what they are good at.",
+   "table": {
+    "head": [
+     "Path",
+     "Speed",
+     "Best for"
+    ],
+    "rows": [
+     [
+      "EventBridge",
+      "Fastest and most reactive; a rule can match any API call recorded by CloudTrail",
+      "Automatic reaction: Lambda, SNS, Step Functions, remediation"
+     ],
+     [
+      "CloudWatch Logs",
+      "Streamed; metric filters count occurrences",
+      "Counting and anomaly alarms, such as spikes of denied calls"
+     ],
+     [
+      "S3",
+      "A file about every 5 minutes",
+      "Cross-account delivery, integrity validation, long-term storage, Athena"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "A metric filter turns a pattern in CloudTrail logs into an alert.",
+    "nodes": [
+     {
+      "icon": "AWS-CloudTrail",
+      "label": "CloudTrail",
+      "sub": "streams to CloudWatch Logs",
+      "edge": "log stream"
+     },
+     {
+      "icon": "Amazon-CloudWatch",
+      "label": "Metric filter",
+      "sub": "count TerminateInstances",
+      "edge": "threshold"
+     },
+     {
+      "icon": "Amazon-CloudWatch",
+      "label": "CloudWatch alarm",
+      "sub": "fires when breached",
+      "edge": "notify"
+     },
+     {
+      "icon": "Amazon-Simple-Notification-Service",
+      "label": "SNS topic",
+      "sub": "email or chat"
+     }
+    ]
+   },
+   "exam": "React to a specific API call as fast as possible: EventBridge. Alert on counts or rates of calls: metric filter plus alarm."
+  },
+  {
+   "heading": "KMS key types and who owns them",
+   "body": "**AWS KMS** is the default answer whenever a question says 'encryption' for an AWS service: it is integrated with IAM, and with EBS, S3, RDS, Redshift, Parameter Store and many more. Keys are Regional, you never see a KMS key in plaintext (you call the KMS API), and deleting a key has a **7 to 30 day** waiting period, so disable first if unsure. A key policy is mandatory; IAM policies only work when the key policy allows them.",
+   "table": {
+    "head": [
+     "",
+     "Customer managed",
+     "AWS managed",
+     "AWS owned"
+    ],
+    "rows": [
+     [
+      "Who creates it",
+      "You",
+      "AWS, on first use by a service (alias aws/s3, aws/ebs)",
+      "AWS, shared across many accounts"
+     ],
+     [
+      "Visible to you",
+      "Yes; full control, can enable or disable",
+      "Metadata and key policy only",
+      "No; cannot view, use, track or audit"
+     ],
+     [
+      "Key policy and grants",
+      "You edit them",
+      "Fixed; you cannot change",
+      "Not applicable"
+     ],
+     [
+      "Rotation",
+      "Optional; 90 to 2,560 days, default 365",
+      "Automatic, about yearly; cannot change",
+      "Varies; managed by AWS"
+     ],
+     [
+      "CloudTrail audit",
+      "Yes",
+      "Yes",
+      "No"
+     ],
+     [
+      "Cross-account use",
+      "Yes, with key policy plus IAM",
+      "No",
+      "No"
+     ]
+    ]
+   },
+   "points": [
+    "**Symmetric (AES-256)**: one key encrypts and decrypts. This is what integrated AWS services use and what **envelope encryption** needs. The Encrypt API takes at most 4 KB directly, so larger data is encrypted with a data key from GenerateDataKey.",
+    "**Asymmetric (RSA and ECC key pairs)**: a public key to encrypt or verify and a private key to decrypt or sign. The public key can be downloaded; the private key never leaves KMS unencrypted.",
+    "Use asymmetric keys when people **outside AWS** must encrypt data but cannot call the KMS API, or for digital signing and verification.",
+    "**HMAC keys** generate and verify message authentication codes.",
+    "Asymmetric and HMAC keys are not rotated automatically, and most AWS service integrations only accept symmetric keys.",
+    "Rotation details are in module 18."
+   ],
+   "exam": "Cross-account sharing, custom rotation or a key policy you control: customer managed key. Encrypt outside AWS with no KMS access: asymmetric key."
+  },
+  {
+   "heading": "Where the key material comes from",
+   "body": "The **key material origin** is chosen at creation and **cannot be changed**. It decides who generates the material, whether automatic rotation is possible and how much of the lifecycle you carry.",
+   "table": {
+    "head": [
+     "Origin",
+     "Who generates the material",
+     "Good to know"
+    ],
+    "rows": [
+     [
+      "AWS_KMS (default)",
+      "KMS, in its own HSM-backed key store",
+      "Automatic rotation supported; least effort"
+     ],
+     [
+      "EXTERNAL (import, BYOK)",
+      "You, outside AWS",
+      "You own security, availability and durability of the original. No automatic rotation, so rotate by hand. Not usable in a custom key store."
+     ],
+     [
+      "AWS_CLOUDHSM (custom key store)",
+      "KMS, inside your CloudHSM cluster",
+      "Operations run in your HSMs; needs at least two active HSMs in different AZs; for dedicated, single-tenant HSMs"
+     ],
+     [
+      "External key store (XKS)",
+      "Your own HSM outside AWS",
+      "Material never enters AWS; for strict sovereignty rules; adds latency and a dependency on your HSM"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "Importing your own key material into a symmetric KMS key.",
+    "nodes": [
+     {
+      "icon": "AWS-Key-Management-Service",
+      "label": "Create key",
+      "sub": "EXTERNAL origin",
+      "edge": "download"
+     },
+     {
+      "icon": "AWS-Key-Management-Service",
+      "label": "Wrapping key",
+      "sub": "public key and import token",
+      "edge": "encrypt with"
+     },
+     {
+      "icon": "AWS-CloudHSM",
+      "label": "Your material",
+      "sub": "wrapped before leaving you",
+      "edge": "import"
+     },
+     {
+      "icon": "AWS-Key-Management-Service",
+      "label": "Usable KMS key",
+      "sub": "material loaded"
+     }
+    ]
+   },
+   "exam": "Bring your own key means EXTERNAL origin, manual rotation. A dedicated HSM that KMS still manages means a CloudHSM custom key store."
+  },
+  {
+   "heading": "Multi-Region keys",
+   "body": "A **multi-Region key** is a set of related KMS keys in different Regions that share the same **key ID** (it starts with mrk-) and the same **key material**, so they are interchangeable. You can encrypt in one Region and decrypt in another with no re-encryption and no cross-Region API call.",
+   "points": [
+    "They are **not global**: one primary and several replicas, each an independent resource with its own key policy, grants, alias and tags.",
+    "Only one primary at a time; you can **promote a replica** to primary (useful in a disaster).",
+    "Rotation of the primary is carried to its replicas.",
+    "You decide at creation: an existing single-Region key cannot be converted.",
+    "Use cases: disaster recovery, client-side encryption of **DynamoDB global tables** data, active-active applications across Regions, distributed signing.",
+    "Not needed when a service re-encrypts for you on replication, such as S3 cross-Region replication with a per-Region key. See module 18."
+   ],
+   "diagram": {
+    "caption": "One primary and its replicas decrypt each other's ciphertext.",
+    "nodes": [
+     {
+      "icon": "AWS-Key-Management-Service",
+      "label": "Primary key",
+      "sub": "us-east-1, mrk- key ID",
+      "edge": "replicate"
+     },
+     {
+      "icon": "AWS-Key-Management-Service",
+      "label": "Replica",
+      "sub": "eu-west-1, same material",
+      "edge": "replicate"
+     },
+     {
+      "icon": "AWS-Key-Management-Service",
+      "label": "Replica",
+      "sub": "ap-southeast-2, same material"
+     }
+    ]
+   },
+   "exam": "Decrypt in a second Region without cross-Region KMS calls: a multi-Region key with a replica there."
+  },
+  {
+   "heading": "SSM Parameter Store",
+   "body": "**Parameter Store** is serverless, durable secure storage for configuration and secrets. Values can be plaintext or **SecureString** (encrypted with KMS), versioned, controlled by IAM, announced through EventBridge and referenced from CloudFormation. Paths form a **hierarchy**, so one IAM policy can cover a whole branch and one call can fetch it.",
+   "table": {
+    "head": [
+     "",
+     "Standard",
+     "Advanced"
+    ],
+    "rows": [
+     [
+      "Parameters per account and Region",
+      "10,000",
+      "100,000"
+     ],
+     [
+      "Maximum value size",
+      "4 KB",
+      "8 KB"
+     ],
+     [
+      "Parameter policies",
+      "No",
+      "Yes"
+     ],
+     [
+      "Cost",
+      "No additional charge; storage free",
+      "Charged: about $0.05 per advanced parameter per month"
+     ]
+    ]
+   },
+   "points": [
+    "Hierarchy example: /my-department/my-app/dev/db-url and /my-department/my-app/prod/db-password. A dev Lambda function reads only /dev with GetParametersByPath; the prod function reads /prod.",
+    "**Public parameters** live under /aws/service, such as the latest Amazon Linux AMI ID. The path /aws/reference/secretsmanager/<secret name> lets you read a Secrets Manager secret through the Parameter Store API.",
+    "**Parameter policies** (advanced only) give a parameter a lifetime: Expiration (delete at a time), ExpirationNotification and NoChangeNotification (both raise EventBridge events). You can attach several at once."
+   ],
+   "exam": "More than 10,000 parameters, values over 4 KB, or an expiration policy: advanced tier."
+  },
+  {
+   "heading": "AWS Secrets Manager",
+   "body": "**Secrets Manager** is built for secrets such as database passwords and API keys. Its signature feature is **automatic rotation every N days** using a Lambda function that generates the new secret and updates the target. It supports RDS (all engines), Aurora, Redshift and DocumentDB natively; other targets use a custom Lambda function.",
+   "points": [
+    "Values are always encrypted with KMS, and a secret can hold up to about 64 KB. A secret has versions with staging labels (current, previous, pending).",
+    "**Resource-based policy** controls access, including cross-account.",
+    "**Multi-Region secrets** replicate a secret to other Regions for DR.",
+    "Native consumers: ECS and Fargate inject a secret as an environment variable when the task starts, plus EKS, CodeBuild, EMR, Lambda and CloudFormation. CloudFormation can generate a random secret, attach it to an RDS instance and reference it through a dynamic reference.",
+    "**Cross-account sharing** needs two grants: a resource policy on the secret allowing secretsmanager:GetSecretValue, and a key policy on a **customer managed** KMS key allowing kms:Decrypt (optionally with the kms:ViaService condition for Secrets Manager). The default aws/secretsmanager key cannot be shared.",
+    "RDS can create and rotate the master user password for you in Secrets Manager (managed master user password)."
+   ],
+   "diagram": {
+    "caption": "Scheduled rotation changes the password in both places.",
+    "nodes": [
+     {
+      "icon": "AWS-Secrets-Manager",
+      "label": "Secret",
+      "sub": "rotate every 30 days",
+      "edge": "invoke"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Rotation function",
+      "sub": "AWS-provided for RDS",
+      "edge": "change password"
+     },
+     {
+      "icon": "Amazon-RDS",
+      "label": "RDS database",
+      "sub": "new credentials live"
+     }
+    ]
+   },
+   "exam": "Rotate database credentials automatically with the least effort: Secrets Manager. Cross-account secret: resource policy plus customer managed KMS key."
+  },
+  {
+   "heading": "Parameter Store or Secrets Manager?",
+   "table": {
+    "head": [
+     "",
+     "Secrets Manager",
+     "Parameter Store"
+    ],
+    "rows": [
+     [
+      "Cost",
+      "Higher: per secret per month plus API calls",
+      "Standard tier is free; advanced is cheap"
+     ],
+     [
+      "Rotation",
+      "Built in, with Lambda; AWS provides it for RDS, Redshift, DocumentDB",
+      "None built in; can be built with EventBridge schedule plus Lambda"
+     ],
+     [
+      "KMS encryption",
+      "Mandatory",
+      "Optional (SecureString)"
+     ],
+     [
+      "Best for",
+      "Passwords, API keys, anything that must rotate",
+      "Configuration, feature flags, AMI IDs, cheap secrets"
+     ],
+     [
+      "Cross-account",
+      "Resource policy plus CMK",
+      "Advanced parameters can be shared with AWS RAM"
+     ],
+     [
+      "CloudFormation",
+      "Yes (dynamic reference)",
+      "Yes (parameter types and dynamic reference)"
+     ],
+     [
+      "Link",
+      "Readable through the Parameter Store API",
+      "-"
+     ]
+    ]
+   },
+   "exam": "'Automatic rotation' is the Secrets Manager keyword. 'Lowest cost' for plain configuration is Parameter Store."
+  },
+  {
+   "heading": "RDS: encryption, SSL and secrets",
+   "body": "RDS protection is a stack of separate layers. Remember what each layer covers and what it does not.",
+   "table": {
+    "head": [
+     "Need",
+     "How"
+    ],
+    "rows": [
+     [
+      "Encryption at rest",
+      "KMS encryption of the underlying EBS volumes, automated backups, read replicas and snapshots. Chosen at creation."
+     ],
+     [
+      "Encrypt an existing database",
+      "Take a snapshot, copy it with encryption enabled and a KMS key, then restore from the copy"
+     ],
+     [
+      "Oracle and SQL Server",
+      "Transparent Data Encryption (TDE) as an extra layer"
+     ],
+     [
+      "Encryption in flight",
+      "SSL/TLS works for every engine; force it with a parameter group setting (for example rds.force_ssl on PostgreSQL)"
+     ],
+     [
+      "Login without a password",
+      "IAM database authentication for MySQL and PostgreSQL: a short-lived token replaces the password; authorization still happens inside the database"
+     ],
+     [
+      "Credentials",
+      "Secrets Manager rotation, or the managed master user password"
+     ],
+     [
+      "Audit of queries",
+      "Not in CloudTrail (it logs RDS API calls only); use database audit logs or Database Activity Streams"
+     ]
+    ]
+   },
+   "exam": "CloudTrail cannot show the SQL queries run inside RDS. IAM database authentication still needs DB-level permissions."
+  },
+  {
+   "heading": "SSL/TLS, SNI and man-in-the-middle attacks",
+   "body": "**TLS** is the modern successor to SSL, although people still say 'SSL certificate'. A public certificate is issued by a **certificate authority** and has an expiry date. The handshake uses asymmetric cryptography only to agree a per-client **symmetric** key, because asymmetric encryption is expensive and symmetric is cheap: the client verifies the server certificate, sends a secret encrypted with the server's public key, and both sides then talk symmetrically. A client can also present its own certificate (**mutual TLS**).",
+   "points": [
+    "**SNI (Server Name Indication)**: the client names the host it wants in the first handshake message, so one server can hold many certificates and return the right one (or a default).",
+    "SNI works on **ALB, NLB and CloudFront**. It does **not** work on the older **Classic Load Balancer**, which takes a single certificate.",
+    "**Man-in-the-middle**: a rogue server intercepts traffic, ideally by spoofing DNS, and re-encrypts it. Defences: never serve public HTTP, use HTTPS with valid certificates, and secure DNS with **DNSSEC**.",
+    "**Route 53** supports DNSSEC for domain registration and, since December 2020, for hosted-zone signing, which uses an asymmetric KMS key in us-east-1."
+   ],
+   "exam": "Many HTTPS domains on one load balancer: ALB or NLB with SNI and several certificates. A Classic Load Balancer cannot."
+  },
+  {
+   "heading": "AWS Certificate Manager (ACM)",
+   "body": "**ACM** provisions, renews and deploys certificates so you do not manage them by hand. It installs them on **load balancers** (including those Elastic Beanstalk creates), **CloudFront** and **API Gateway**. ELB then does the TLS work, which keeps CPU use off your EC2 instances.",
+   "table": {
+    "head": [
+     "Certificate",
+     "Issued by",
+     "Renewal"
+    ],
+    "rows": [
+     [
+      "ACM public certificate",
+      "ACM, from a trusted public CA; you prove domain ownership (DNS CNAME is easiest, email is possible); free; validity is now 198 days",
+      "Automatic while in use and validation remains"
+     ],
+     [
+      "Imported certificate (bought elsewhere)",
+      "Your own CA or vendor, uploaded to ACM",
+      "Manual: renew and re-upload yourself. Watch the expiry events"
+     ],
+     [
+      "Private certificate",
+      "Your own AWS Private CA; clients must trust that CA; for internal apps",
+      "ACM renews; the private CA has a monthly charge"
+     ]
+    ]
+   },
+   "points": [
+    "**ACM is Regional.** A global application with load balancers in several Regions needs a certificate in each Region, and certificates cannot be copied between Regions.",
+    "**CloudFront** and edge-optimised API Gateway endpoints need the certificate in **us-east-1**.",
+    "Public ACM certificates cannot be exported to install on your own server, except the exportable public certificate option (see module 18); use an ALB or CloudFront for termination.",
+    "A Config rule and EventBridge expiry events can warn you about imported certificates."
+   ],
+   "exam": "Free, auto-renewed public TLS for ALB, CloudFront or API Gateway: ACM. Wrong Region for CloudFront is a classic trap."
+  },
+  {
+   "heading": "CloudHSM, and CloudHSM versus KMS",
+   "body": "**KMS** means AWS manages the encryption software and the key service. **CloudHSM** means AWS provisions **dedicated, tamper-resistant hardware** (an HSM) in your VPC and you manage the keys and users yourself; AWS cannot see or recover them. IAM only controls the cluster (create, delete); the HSM users and keys are managed with the CloudHSM client software. A cluster is **multi-AZ**; add HSMs in several AZs for availability, with at least two for a production cluster. It has no free tier and supports symmetric and asymmetric keys. It is a good fit for **SSE-C** style requirements, Redshift encryption, and TLS offload.",
+   "table": {
+    "head": [
+     "",
+     "AWS KMS",
+     "AWS CloudHSM"
+    ],
+    "rows": [
+     [
+      "Tenancy",
+      "Multi-tenant",
+      "Single-tenant, dedicated"
+     ],
+     [
+      "Standard",
+      "FIPS 140-3 Level 3 HSMs today (older material says Level 2)",
+      "FIPS 140-2 or 140-3 Level 3"
+     ],
+     [
+      "Keys",
+      "AWS owned, AWS managed, customer managed",
+      "Customer managed only"
+     ],
+     [
+      "Key types",
+      "Symmetric, asymmetric, HMAC, signing",
+      "Symmetric, asymmetric, signing, hashing"
+     ],
+     [
+      "Access and authentication",
+      "IAM and key policies",
+      "You create HSM users and set their permissions"
+     ],
+     [
+      "Key location",
+      "Regional; multi-Region keys available",
+      "In your VPC; can be shared across VPCs by peering"
+     ],
+     [
+      "Acceleration",
+      "None",
+      "TLS offload and Oracle TDE acceleration"
+     ],
+     [
+      "High availability",
+      "AWS managed",
+      "You add HSMs in different AZs"
+     ],
+     [
+      "Audit",
+      "CloudTrail, CloudWatch",
+      "CloudTrail, CloudWatch; supports MFA for admins"
+     ],
+     [
+      "Free tier",
+      "Yes",
+      "No"
+     ]
+    ]
+   },
+   "exam": "Single-tenant HSM you control, or SSL offload with the private key held in hardware: CloudHSM. Anything else with 'encryption': KMS."
+  },
+  {
+   "heading": "Where to terminate TLS",
+   "body": "Terminating TLS costs CPU and requires the private key to be somewhere. Three common designs trade simplicity against how far the encryption goes.",
+   "table": {
+    "head": [
+     "Design",
+     "Where TLS ends",
+     "Private key",
+     "Trade-off"
+    ],
+    "rows": [
+     [
+      "ALB with an ACM certificate",
+      "At the ALB; HTTP to instances in the private subnets",
+      "Managed by ACM",
+      "Simplest, least CPU on EC2; traffic is clear inside the VPC unless you re-encrypt"
+     ],
+     [
+      "NLB (TCP) to EC2 web servers",
+      "At each instance",
+      "Fetched from Parameter Store at boot using the instance role and installed",
+      "End-to-end encryption; instances spend CPU and you handle the key"
+     ],
+     [
+      "NLB (TCP) to EC2 plus CloudHSM",
+      "At each instance, offloaded to the HSM",
+      "Never leaves the HSM; needs a crypto user on the HSM; NGINX, Apache and IIS supported",
+      "Strongest key protection; higher cost and effort"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "The ALB holds the ACM certificate and sends plain HTTP inward.",
+    "nodes": [
+     {
+      "icon": "Amazon-Route-53",
+      "label": "Users",
+      "sub": "HTTPS request",
+      "edge": "HTTPS"
+     },
+     {
+      "icon": "Elastic-Load-Balancing",
+      "label": "ALB",
+      "sub": "ACM certificate terminates TLS",
+      "edge": "HTTP"
+     },
+     {
+      "icon": "Amazon-EC2-Auto-Scaling",
+      "label": "Auto Scaling group",
+      "sub": "private subnets, no TLS CPU"
+     }
+    ]
+   },
+   "exam": "Lowest overhead: terminate at ALB with ACM. Key must stay in hardware: instances plus CloudHSM offload."
+  }
+ ],
+ "flow": {
+  "title": "Tamper-evident audit trail with alerting",
+  "steps": [
+   {
+    "title": "API call",
+    "text": "A user or service makes an API call in any member account; CloudTrail records it as a management event.",
+    "icon": "AWS-Organizations",
+    "zone": "Member accounts"
+   },
+   {
+    "title": "Org trail",
+    "text": "One organization trail from the management account logs every account in every Region.",
+    "icon": "AWS-CloudTrail",
+    "zone": "Management account"
+   },
+   {
+    "title": "Archive",
+    "text": "Logs land in a central bucket in the security account with SSE-KMS, Object Lock and integrity validation.",
+    "icon": "Amazon-Simple-Storage-Service",
+    "zone": "Security account"
+   },
+   {
+    "title": "React",
+    "text": "EventBridge reacts to dangerous calls at once; a CloudWatch Logs metric filter alarms on rates of calls.",
+    "icon": "Amazon-EventBridge",
+    "zone": "Security account"
+   },
+   {
+    "title": "Investigate",
+    "text": "Athena queries years of logs from S3; Insights flags unusual write activity.",
+    "icon": "Amazon-Athena",
+    "zone": "Security account"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A payments company runs an NGINX web fleet behind a Network Load Balancer (TCP). Auditors require that the TLS private key is held in a FIPS 140-2 Level 3 single-tenant device that the company administers, and that the key never exists in plaintext on an instance. The database password must also be rotated every 30 days with the least effort.",
+  "answer": "CloudHSM cluster in two AZs with SSL offload on the NGINX servers, and Secrets Manager rotation for the database credentials.",
+  "why": "A dedicated, customer-administered HSM with the key never leaving it is CloudHSM; NGINX supports offload. ACM on an ALB would be simplest but the key is then AWS-managed and traffic terminates at the ALB. A KMS key cannot hold a TLS private key for NGINX. For the password, Secrets Manager provides scheduled rotation with an AWS-supplied Lambda for RDS; Parameter Store has no built-in rotation."
+ },
+ "traps": [
+  "CloudTrail event history shows 90 days of management events only. Data events and anything older need a trail, and data events must be switched on.",
+  "CloudTrail Lake is closed to new customers (31 May 2026); a design that needs SQL over old events should use a trail to S3 with Athena.",
+  "KMS asymmetric keys, HMAC keys, imported key material and custom key stores are not automatically rotated. The 'enable automatic rotation' answer is wrong for them.",
+  "A multi-Region key is not a global key: replicas are separate resources, one primary at a time, and you cannot convert an existing key.",
+  "Sharing a secret across accounts fails with the default aws/secretsmanager key. Use a customer managed key plus a resource policy on the secret.",
+  "ACM is Regional and certificates cannot be copied; CloudFront wants the certificate in us-east-1. Imported certificates are never renewed for you."
+ ],
+ "flashcards": [
+  {
+   "q": "Which CloudTrail events are logged by default?",
+   "a": "Management events. Data events (S3 object level, Lambda invoke) and Insights events are off by default."
+  },
+  {
+   "q": "How long does CloudTrail event history last, and how do you keep events longer?",
+   "a": "90 days. Create a trail that delivers to S3 (and CloudWatch Logs), then query with Athena."
+  },
+  {
+   "q": "What does CloudTrail Insights detect?",
+   "a": "Unusual write management activity versus a baseline (API call rate or error rate); results go to the console, S3 and EventBridge."
+  },
+  {
+   "q": "How do you prove CloudTrail log files were not altered?",
+   "a": "Enable log file integrity validation: hourly digest files with a SHA-256 hash and a signature."
+  },
+  {
+   "q": "How often does a trail deliver to S3, and what is the fastest way to react to a call?",
+   "a": "About every 5 minutes (up to about 15). EventBridge is the fastest, most reactive path."
+  },
+  {
+   "q": "Where is an organization trail created, and what does it cover?",
+   "a": "In the management account; it logs all current and future member accounts into one bucket."
+  },
+  {
+   "q": "Customer managed, AWS managed and AWS owned KMS keys: what rotates?",
+   "a": "Customer managed: optional (90 to 2,560 days, default 365). AWS managed: automatic, about yearly. AWS owned: varies, invisible to you."
+  },
+  {
+   "q": "When do you use an asymmetric KMS key?",
+   "a": "When users outside AWS must encrypt without calling KMS, or for signing and verification; the public key is downloadable."
+  },
+  {
+   "q": "Which key material origins exist, and can you change one later?",
+   "a": "AWS_KMS, EXTERNAL (imported), AWS_CLOUDHSM (custom key store), plus an external key store. No, the origin is fixed at creation."
+  },
+  {
+   "q": "What are the limits of imported key material?",
+   "a": "You secure and keep the original; no automatic rotation (rotate manually); cannot be used in a custom key store."
+  },
+  {
+   "q": "Why use a multi-Region KMS key?",
+   "a": "Same key ID and material in several Regions: encrypt in one, decrypt in another without cross-Region calls. For DR, global tables and active-active."
+  },
+  {
+   "q": "Parameter Store standard versus advanced tier?",
+   "a": "Standard: 10,000 parameters, 4 KB, no policies, free. Advanced: 100,000, 8 KB, parameter policies (expiration, notifications), paid."
+  },
+  {
+   "q": "Which Parameter Store path reads a Secrets Manager secret?",
+   "a": "/aws/reference/secretsmanager/<secret name>. Public AMI parameters live under /aws/service."
+  },
+  {
+   "q": "Secrets Manager or Parameter Store for automatic password rotation?",
+   "a": "Secrets Manager (Lambda rotation, AWS-provided for RDS, Redshift, DocumentDB). Parameter Store needs you to build it."
+  },
+  {
+   "q": "What does cross-account secret sharing need?",
+   "a": "A resource policy on the secret (GetSecretValue) and a customer managed KMS key whose key policy allows kms:Decrypt."
+  },
+  {
+   "q": "Which RDS authentication option avoids stored passwords?",
+   "a": "IAM database authentication (MySQL, PostgreSQL): a short-lived token; authorization is still inside the database."
+  },
+  {
+   "q": "Which load balancers and CDN support SNI?",
+   "a": "ALB, NLB and CloudFront. The Classic Load Balancer does not."
+  },
+  {
+   "q": "ACM Region rules?",
+   "a": "ACM is Regional and certificates cannot be copied. Use us-east-1 for CloudFront; imported certificates must be renewed manually."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A security team needs an automatic reaction within moments whenever any user in any account attaches the AdministratorAccess policy to an IAM principal: the policy must be detached and the team notified. The company already runs an organization trail. What is the best way to build this?",
+   "options": [
+    "Query the S3 trail bucket with Athena every hour and run a Lambda function for new rows",
+    "Create an EventBridge rule that matches the IAM attach-policy API calls recorded by CloudTrail and invokes a remediation Lambda function plus an SNS topic",
+    "Create a CloudWatch Logs metric filter and an alarm that emails the team",
+    "Turn on CloudTrail Insights and wait for an anomaly"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "EventBridge is the fastest and most reactive way to respond to a specific API call, and it can invoke Lambda for remediation. Hourly Athena queries are too slow. A metric filter and alarm can count and alert but is built for rates and anomalies, not a single call with automated remediation. Insights detects unusual patterns, not a specific known action."
+  },
+  {
+   "q": "A bank must keep API activity from 80 accounts for seven years, show that logs were not modified, and let auditors query them with SQL. It is a new AWS customer and wants the least administration. What should the architect design?",
+   "options": [
+    "Per-account event history, exported monthly by hand",
+    "CloudTrail Lake event data stores in every account",
+    "A CloudWatch Logs group in each account with a seven-year retention setting",
+    "An organization trail delivering to a central S3 bucket in a log archive account with SSE-KMS, Object Lock, log file validation and lifecycle to Glacier, queried with Athena"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "An organization trail covers all accounts automatically; Object Lock and integrity validation give tamper evidence; lifecycle controls cost; Athena provides SQL. Event history lasts 90 days. CloudTrail Lake is closed to new customers. Per-account log groups are scattered, not tamper-proof, and not SQL-friendly."
+  },
+  {
+   "q": "A regulation requires that the key material for an encryption key is generated by the company's own HSM and imported into AWS, and that the key is replaced once a year. Which approach meets this with AWS KMS?",
+   "options": [
+    "Create a KMS key with EXTERNAL origin, import the key material, and each year create a new key, import new material and repoint the alias",
+    "Create a KMS key with EXTERNAL origin and turn on automatic rotation",
+    "Use an AWS managed key, which rotates every year",
+    "Create a CloudHSM custom key store key and import material into it"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Imported (EXTERNAL) material cannot be rotated automatically, so rotation is a manual replacement behind an alias. Option B is not supported. AWS managed keys use AWS-generated material. Imported material cannot be used in a custom key store."
+  },
+  {
+   "q": "An application runs in us-east-1 and eu-west-1 and encrypts records client-side before writing them to a DynamoDB global table. A record written in one Region must be decrypted in the other, without cross-Region KMS calls and without re-encrypting. What should be used?",
+   "options": [
+    "A separate customer managed key in each Region, re-encrypting on replication",
+    "The AWS managed key aws/dynamodb in both Regions",
+    "A multi-Region KMS key with a replica in eu-west-1",
+    "A single KMS key in us-east-1 called from both Regions"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "A multi-Region key shares key ID and key material across Regions, so ciphertext made in one Region decrypts in another locally. Separate keys cannot decrypt each other's data. AWS managed keys are per Region and cannot be shared. Calling one Region's key from the other adds latency, cost and a cross-Region dependency."
+  },
+  {
+   "q": "A production account stores database credentials that must be rotated every 30 days. A Lambda function in a development account must read the current value. Which design is correct?",
+   "options": [
+    "Parameter Store standard SecureString with the aws/ssm key, shared with the dev account",
+    "Secrets Manager with rotation, encrypted with a customer managed KMS key; a resource policy on the secret and the key policy both allow the dev role",
+    "Secrets Manager using the default aws/secretsmanager key, with a resource policy for the dev role",
+    "Copy the secret value to the dev account every 30 days with a script"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Secrets Manager gives built-in rotation, and cross-account access needs both the secret's resource policy and a customer managed KMS key that allows the other account to decrypt. The default managed key cannot be shared, so option C fails. Parameter Store has no built-in rotation and standard parameters cannot be shared. A copying script is unnecessary operational work."
+  },
+  {
+   "q": "A SaaS provider serves HTTPS for 20 customer domains from one Application Load Balancer. Certificates must renew automatically with minimal operations. Which TWO actions should the architect take?",
+   "options": [
+    "Request an ACM public certificate for each domain and validate with DNS records",
+    "Add all the certificates to the HTTPS listener so SNI selects the right one",
+    "Replace the ALB with a Classic Load Balancer with one listener per domain",
+    "Buy certificates from a vendor and import them into ACM, relying on automatic renewal",
+    "Deploy 20 Application Load Balancers, one per domain"
+   ],
+   "answer": [
+    0,
+    1
+   ],
+   "explain": "ACM public certificates with DNS validation renew automatically, and an ALB listener can hold many certificates with SNI choosing the match. Imported certificates are not renewed by ACM. A Classic Load Balancer does not support SNI. Twenty load balancers add cost and management for no benefit."
+  }
+ ]
+}

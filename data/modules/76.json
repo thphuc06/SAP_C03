@@ -1,0 +1,994 @@
+{
+ "id": "76",
+ "domain": 1,
+ "task": "1.2",
+ "title": "AWS AI Services: Vision, Language, Speech and Search",
+ "titleVi": "",
+ "core": "Before building or fine-tuning a model, check whether a pre-trained AI service already does the job through a single API call. Match the input (image, audio, text, document, user behaviour) to the service, then chain services with Lambda, S3 and Step Functions.",
+ "services": [
+  "Amazon-Rekognition",
+  "Amazon-Transcribe",
+  "Amazon-Comprehend",
+  "Amazon-Textract",
+  "Amazon-Kendra",
+  "Amazon-Lex",
+  "Amazon-Personalize",
+  "Amazon-SageMaker-AI"
+ ],
+ "sections": [
+  {
+   "heading": "Which layer: AI services, SageMaker AI or Bedrock?",
+   "body": "AWS offers machine learning at three altitudes. The **AI services** are pre-trained and called through an API: no data science needed. **Amazon SageMaker AI** is for teams that build, train and host their own models. **Amazon Bedrock** gives access to foundation models for generative workloads (see modules 06 and 07). Pick the highest layer that solves the problem; it is cheaper, quicker and needs less operational effort.",
+   "table": {
+    "head": [
+     "Layer",
+     "You supply",
+     "Examples",
+     "Choose when"
+    ],
+    "rows": [
+     [
+      "AI services (pre-trained)",
+      "Your image, audio, text or document",
+      "Rekognition, Transcribe, Polly, Translate, Comprehend, Textract, Lex, Kendra, Personalize",
+      "A standard task such as OCR, sentiment, face search or translation"
+     ],
+     [
+      "SageMaker AI (build your own)",
+      "Training data, algorithm or framework, tuning",
+      "Training jobs, endpoints, Pipelines, Canvas",
+      "The task is unique, you own labelled data, or you need full control of the model"
+     ],
+     [
+      "Amazon Bedrock (foundation models)",
+      "A prompt, optionally your documents for RAG",
+      "Text generation, summarisation, agents",
+      "Open-ended generation or reasoning over language"
+     ]
+    ]
+   },
+   "points": [
+    "Most AI services process data you send per request; none of them requires you to manage servers.",
+    "Several have a **custom** layer (Rekognition Custom Labels, Comprehend custom classification, Translate custom terminology) so you can adapt a service without leaving it.",
+    "Naming: SageMaker is now called **Amazon SageMaker AI**."
+   ],
+   "exam": "A common task with 'least operational overhead' and no ML team: ==a pre-trained AI service==. Unique data and need for a custom algorithm: ==SageMaker AI==."
+  },
+  {
+   "heading": "Amazon Rekognition: images and video",
+   "body": "**Rekognition** finds objects, people, text, scenes and activities in images and video, using ML you never see. Images come from S3 or as bytes in the API call; stored video is analysed asynchronously from S3, and live video arrives through **Kinesis Video Streams**.",
+   "table": {
+    "head": [
+     "Capability",
+     "What it returns",
+     "Typical use"
+    ],
+    "rows": [
+     [
+      "Label detection",
+      "Objects, scenes, activities with confidence scores",
+      "Tag and index a photo library"
+     ],
+     [
+      "Text in image",
+      "Words and lines found in a picture (street signs, plates)",
+      "Read text in the wild (not forms; see Textract)"
+     ],
+     [
+      "Face detection and analysis",
+      "Bounding boxes and attributes such as age range, emotions, glasses",
+      "Count people, analyse audience"
+     ],
+     [
+      "Face comparison, search and verification",
+      "Match a face against another image or a **face collection** you build",
+      "Identity verification, attendance"
+     ],
+     [
+      "Celebrity recognition",
+      "Known public figures in the frame",
+      "Media indexing"
+     ],
+     [
+      "Content moderation",
+      "Labels for unsafe or inappropriate content",
+      "Safer user-generated content"
+     ],
+     [
+      "PPE detection",
+      "Whether people wear helmets, masks, gloves",
+      "Safety compliance"
+     ],
+     [
+      "Custom Labels",
+      "Your own object classes, trained on your labelled images",
+      "Detect your products or defects"
+     ],
+     [
+      "Pathing in video",
+      "The movement path of people through a scene",
+      "Sports analysis"
+     ]
+    ]
+   },
+   "points": [
+    "Face data is stored as feature vectors in a **collection**, not as images; use IndexFaces to add and SearchFacesByImage to look up.",
+    "Face Liveness checks that a real person, not a photo, is present during verification.",
+    "Pair with **Lambda triggered by S3 uploads** for an automatic image pipeline."
+   ],
+   "exam": "Faces, objects, scenes, celebrities, unsafe content in images or video: ==Rekognition==. Structured text from forms and tables: Textract."
+  },
+  {
+   "heading": "Rekognition content moderation with human review",
+   "body": "Moderation returns labels with a **confidence score**. You choose a **minimum confidence threshold**: anything above is flagged automatically, and borderline results can be sent to people through **Amazon Augmented AI (A2I)** for manual review. This helps platforms such as social networks, broadcasters, advertisers and marketplaces keep content safe and comply with regulation.",
+   "diagram": {
+    "caption": "Confidence decides who judges the image.",
+    "nodes": [
+     {
+      "label": "User image",
+      "sub": "uploaded to S3",
+      "edge": "analyse"
+     },
+     {
+      "icon": "Amazon-Rekognition",
+      "label": "Rekognition",
+      "sub": "moderation labels",
+      "edge": "score"
+     },
+     {
+      "label": "Threshold",
+      "sub": "high, low, borderline",
+      "edge": "borderline"
+     },
+     {
+      "icon": "Amazon-Augmented-AI-A2I",
+      "label": "A2I review",
+      "sub": "human decision"
+     }
+    ]
+   },
+   "points": [
+    "Set a high threshold for auto-block, a lower one for human review, and below that for auto-allow.",
+    "A2I provides review workflows without building your own tooling; it also works with Textract and custom models.",
+    "Stored video moderation runs as an asynchronous job and notifies through SNS."
+   ],
+   "exam": "Flag inappropriate images but let people review uncertain ones: ==Rekognition moderation + A2I==."
+  },
+  {
+   "heading": "Amazon Transcribe: speech to text",
+   "body": "**Transcribe** turns speech into text with **automatic speech recognition (ASR)**. It handles recorded audio from S3 (batch) and live audio (streaming over HTTP/2 or WebSocket), and its output can feed search, captions and analytics.",
+   "table": {
+    "head": [
+     "Feature",
+     "What it does"
+    ],
+    "rows": [
+     [
+      "Redaction",
+      "Detects and masks **PII** such as names, card numbers and addresses in the transcript, and can redact the audio as well"
+     ],
+     [
+      "Automatic language identification",
+      "Detects the language, including multilingual audio, so you do not need to know it up front"
+     ],
+     [
+      "Custom vocabulary and language models",
+      "Teach product names, jargon and acronyms for better accuracy"
+     ],
+     [
+      "Vocabulary filters",
+      "Mask or remove unwanted words"
+     ],
+     [
+      "Speaker and channel identification",
+      "Labels who spoke when (diarisation) and separates stereo call channels"
+     ],
+     [
+      "Call Analytics",
+      "Sentiment, talk time, interruptions, issue categories and summaries for contact-centre calls"
+     ],
+     [
+      "Subtitles",
+      "Outputs closed captions in SRT or WebVTT formats"
+     ],
+     [
+      "Medical",
+      "Medical vocabularies for dictation and clinician-patient conversations (see also AWS HealthScribe)"
+     ]
+    ]
+   },
+   "points": [
+    "Use cases: transcribe customer service calls, automate captions and subtitles, build a **searchable archive** of media assets.",
+    "Transcripts in S3 can be indexed by Kendra or OpenSearch, or passed to Comprehend for sentiment and entities."
+   ],
+   "exam": "Audio to text, with sensitive data removed: ==Transcribe with PII redaction==."
+  },
+  {
+   "heading": "Amazon Polly and Amazon Translate",
+   "body": "**Polly** turns text into lifelike speech; **Translate** converts text between languages. Both are single API calls and often sit together in multilingual voice applications.",
+   "table": {
+    "head": [
+     "",
+     "Amazon Polly",
+     "Amazon Translate"
+    ],
+    "rows": [
+     [
+      "Does",
+      "Text to speech with deep learning voices",
+      "Neural machine translation of text and documents"
+     ],
+     [
+      "Quality tiers",
+      "Standard, Neural, Long-form and Generative engines",
+      "Real-time translation, and batch jobs for large volumes in S3"
+     ],
+     [
+      "Customisation",
+      "**Pronunciation lexicons** (acronyms, stylised words) and **SSML** markup (emphasis, phonetics, whispering, breathing, newscaster style)",
+      "**Custom terminology** to force brand and product names; formality setting; Active Custom Translation with your parallel data"
+     ],
+     [
+      "Key calls",
+      "SynthesizeSpeech (synchronous); asynchronous speech synthesis tasks write audio to S3; speech marks for word timing",
+      "TranslateText in real time; batch translation from S3; source language can be auto-detected"
+     ],
+     [
+      "Typical use",
+      "Apps and devices that talk, accessibility audio, IVR prompts",
+      "Localise websites and apps for international users, translate support chats, translate big content volumes"
+     ]
+    ]
+   },
+   "points": [
+    "Lexicons are uploaded to the Region and referenced when calling SynthesizeSpeech: 'AWS' can be spoken as 'Amazon Web Services'.",
+    "A multilingual voice chain is Transcribe -> Translate -> Polly."
+   ],
+   "exam": "Make an application speak: ==Polly==. Customise how an acronym is spoken: ==lexicon==. Localise content: ==Translate==."
+  },
+  {
+   "heading": "Amazon Lex and Amazon Connect: bots and a cloud contact centre",
+   "body": "**Lex** builds conversational interfaces using the technology behind Alexa. It combines **ASR** (speech to text) and **natural language understanding** (NLU) to work out the user's **intent** and fill the **slots** (details such as date or city) it needs. A **fulfilment Lambda** function then does the work. **Amazon Connect** is a cloud contact centre: it takes calls and chats, runs **contact flows**, routes to agents or bots, and needs no upfront payment.",
+   "diagram": {
+    "caption": "A caller books an appointment through Connect, Lex and Lambda.",
+    "nodes": [
+     {
+      "icon": "Amazon-Connect",
+      "label": "Amazon Connect",
+      "sub": "answers the call",
+      "edge": "stream audio"
+     },
+     {
+      "icon": "Amazon-Lex",
+      "label": "Amazon Lex",
+      "sub": "intent: schedule",
+      "edge": "invoke"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Lambda",
+      "sub": "fulfilment logic",
+      "edge": "update"
+     },
+     {
+      "label": "CRM",
+      "sub": "appointment recorded"
+     }
+    ]
+   },
+   "table": {
+    "head": [
+     "",
+     "Amazon Lex",
+     "Amazon Connect"
+    ],
+    "rows": [
+     [
+      "What it is",
+      "Chatbot and voice-bot builder (ASR + NLU)",
+      "Omnichannel contact centre in the cloud"
+     ],
+     [
+      "Key concepts",
+      "Intents, utterances, slots, fulfilment",
+      "Contact flows, queues, routing profiles, agents"
+     ],
+     [
+      "Integrations",
+      "Lambda for business logic; text and voice channels",
+      "Lex bots, Lambda, CRM systems, Contact Lens analytics, call recordings in S3, Amazon Q in Connect for agent assistance"
+     ],
+     [
+      "Pricing",
+      "Pay per request",
+      "Pay for what you use, no upfront cost; AWS positions it as much cheaper than traditional contact-centre platforms"
+     ]
+    ]
+   },
+   "exam": "Build a chatbot or voice bot: ==Lex==. Cloud call centre with IVR, agents and routing: ==Connect==. The two are combined: Connect answers, Lex understands."
+  },
+  {
+   "heading": "Amazon Comprehend: natural language processing",
+   "body": "**Comprehend** is a fully managed, serverless **NLP** service that finds insights and relationships in text. No models to train for the built-in features, and results arrive as JSON from an API call or an asynchronous batch job over S3.",
+   "table": {
+    "head": [
+     "Capability",
+     "What you get"
+    ],
+    "rows": [
+     [
+      "Language detection",
+      "Dominant language of a document"
+     ],
+     [
+      "Entities",
+      "People, places, brands, dates, organisations, events"
+     ],
+     [
+      "Key phrases",
+      "The main talking points of the text"
+     ],
+     [
+      "Sentiment",
+      "Positive, negative, neutral or mixed; targeted sentiment per entity"
+     ],
+     [
+      "Syntax",
+      "Tokenisation and parts of speech"
+     ],
+     [
+      "PII detection and redaction",
+      "Finds personal data in text and can redact it"
+     ],
+     [
+      "Topic modelling",
+      "Groups a large collection of documents by discovered topics (asynchronous)"
+     ],
+     [
+      "Custom classification and custom entities",
+      "Train on your labelled data to sort documents into your categories or find your own entity types"
+     ]
+    ]
+   },
+   "points": [
+    "Use cases: analyse customer emails or reviews for what drives good and bad experiences; group articles by topic; route support tickets.",
+    "Real-time analysis for single documents; **batch jobs** for big sets in S3.",
+    "Typical chain: Transcribe or Textract produces text, Comprehend analyses it."
+   ],
+   "exam": "Sentiment, entities, key phrases or topics from text: ==Comprehend==. Healthcare text with PHI: Comprehend Medical."
+  },
+  {
+   "heading": "Amazon Comprehend Medical",
+   "body": "**Comprehend Medical** reads unstructured clinical text such as physician notes, discharge summaries, test results and case notes, and returns structured, medical-aware information. It is HIPAA eligible.",
+   "table": {
+    "head": [
+     "API or feature",
+     "Returns"
+    ],
+    "rows": [
+     [
+      "DetectEntitiesV2",
+      "Medical conditions, medications, tests, treatments, procedures, anatomy, with attributes and negation"
+     ],
+     [
+      "DetectPHI",
+      "**Protected health information** (names, ages, dates, addresses, identifiers)"
+     ],
+     [
+      "InferICD10CM",
+      "Medical condition ontology codes"
+     ],
+     [
+      "InferRxNorm",
+      "Medication codes"
+     ],
+     [
+      "InferSNOMEDCT",
+      "Clinical concept codes"
+     ]
+    ]
+   },
+   "points": [
+    "Input sources: documents in S3, real-time data via **Amazon Data Firehose**, or audio from patient narratives converted by **Transcribe**.",
+    "Use DetectPHI to find and then mask identifiers before sharing a record for research.",
+    "Plain Comprehend finds general PII; Comprehend Medical understands clinical language and PHI."
+   ],
+   "exam": "PHI or medical codes from clinical notes: ==Comprehend Medical (DetectPHI)==, not plain Comprehend."
+  },
+  {
+   "heading": "Amazon SageMaker AI: build, train and deploy your own models",
+   "body": "**Amazon SageMaker AI** (formerly SageMaker) is a fully managed service for developers and data scientists to build, train and deploy ML models in one place, without provisioning servers yourself. The simplified ML loop: collect labelled historical data, train and tune a model, then apply it to new data to get predictions.",
+   "table": {
+    "head": [
+     "Stage",
+     "SageMaker AI feature"
+    ],
+    "rows": [
+     [
+      "Label data",
+      "Ground Truth (human and automated labelling)"
+     ],
+     [
+      "Prepare and explore",
+      "Studio notebooks, Data Wrangler, Feature Store"
+     ],
+     [
+      "Train and tune",
+      "Managed training jobs (including Spot), hyperparameter tuning, built-in algorithms, JumpStart models"
+     ],
+     [
+      "No-code and low-code",
+      "Canvas and Autopilot for AutoML"
+     ],
+     [
+      "Deploy",
+      "Real-time, serverless, asynchronous endpoints and batch transform (see module 07)"
+     ],
+     [
+      "Govern and operate",
+      "Model Registry, Pipelines, Clarify (bias, explainability), Model Monitor (see module 47)"
+     ]
+    ]
+   },
+   "points": [
+    "Reach for SageMaker AI when no pre-trained service fits or you must tune the model on your own data.",
+    "Canvas also covers time-series forecasting for business analysts, which matters since Amazon Forecast is closed to new customers."
+   ],
+   "exam": "Custom model, own algorithm, full ML lifecycle: ==SageMaker AI==. A standard task a pre-trained service already solves: use that service."
+  },
+  {
+   "heading": "Amazon Forecast: time-series forecasting (closed to new customers)",
+   "body": "**Amazon Forecast** used ML to produce forecasts from historical time-series data, for example the demand for a product next quarter. Upload data to S3, train a predictor, then generate a forecast. AWS reports it as more accurate than naive statistical methods and cuts forecasting time from months to hours. **Amazon Forecast is no longer available to new customers**; existing customers can continue to use it, and new projects should use SageMaker AI (for example Canvas time-series forecasting).",
+   "table": {
+    "head": [
+     "Concept",
+     "Meaning"
+    ],
+    "rows": [
+     [
+      "Target time series",
+      "The history you forecast (sales per item per day)"
+     ],
+     [
+      "Related time series",
+      "Drivers such as price, discounts and website traffic"
+     ],
+     [
+      "Item metadata",
+      "Static attributes such as category or store location"
+     ],
+     [
+      "Predictor",
+      "The trained model; AutoML picks among several algorithms"
+     ],
+     [
+      "Forecast",
+      "Predictions at several quantiles (for example P10, P50, P90) so you can plan for risk"
+     ]
+    ]
+   },
+   "points": [
+    "Use cases: product demand planning, financial planning, resource planning.",
+    "The status above comes from the AWS documentation, which carries a notice that it is closed to new customers; it is not part of the staleness list in module 51.",
+    "On an exam, a question for a brand-new AWS account that names Forecast should lead you to SageMaker AI."
+   ],
+   "exam": "Time-series demand forecasting for a new project: ==SageMaker AI== (Forecast is closed to new customers). Existing Forecast users can keep running."
+  },
+  {
+   "heading": "Amazon Kendra: intelligent enterprise search",
+   "body": "**Kendra** is a fully managed, ML-powered search service. Instead of keyword matches, users ask natural-language questions and Kendra returns **an answer extracted from inside documents** (text, PDF, HTML, Word, PowerPoint, FAQs).",
+   "diagram": {
+    "caption": "Connectors feed an ML-built index that answers questions.",
+    "nodes": [
+     {
+      "label": "Data sources",
+      "sub": "S3, RDS, SharePoint, Drive",
+      "edge": "connectors"
+     },
+     {
+      "icon": "Amazon-Kendra",
+      "label": "Kendra index",
+      "sub": "ML knowledge index",
+      "edge": "query"
+     },
+     {
+      "label": "User question",
+      "sub": "Where is the IT desk?",
+      "edge": "answer"
+     },
+     {
+      "label": "Answer",
+      "sub": "1st floor, with source"
+     }
+    ]
+   },
+   "table": {
+    "head": [
+     "Feature",
+     "Detail"
+    ],
+    "rows": [
+     [
+      "Data connectors",
+      "S3, RDS, SharePoint, OneDrive, Google Drive, Salesforce, Confluence, ServiceNow, partner and custom sources"
+     ],
+     [
+      "Incremental learning",
+      "Learns from user feedback and clicks to promote preferred results"
+     ],
+     [
+      "Relevance tuning",
+      "Manually boost fields, data sources, freshness or custom attributes"
+     ],
+     [
+      "Access control",
+      "Honours document ACLs so users only see what they may read"
+     ],
+     [
+      "Retrieve API",
+      "Returns passages to feed a RAG application (Bedrock knowledge bases can also use Kendra; see module 07)"
+     ],
+     [
+      "Synonyms and FAQs",
+      "Add business terms and curated question-answer pairs"
+     ]
+    ]
+   },
+   "exam": "Employees ask natural-language questions across wiki, file shares and databases: ==Kendra==. Vector store for your own RAG design: OpenSearch or S3 Vectors."
+  },
+  {
+   "heading": "Amazon Personalize: real-time recommendations",
+   "body": "**Personalize** lets you add personalised recommendations to an application without building the ML. It uses the same technology as Amazon.com, and you integrate it with websites, mobile apps, SMS and email marketing systems. Typical results: product recommendations, re-ranking a list per user, similar items, trending items, personalised marketing.",
+   "diagram": {
+    "caption": "History plus live events produce personal recommendations.",
+    "nodes": [
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "Training data",
+      "sub": "users, items, interactions",
+      "edge": "import"
+     },
+     {
+      "icon": "Amazon-Personalize",
+      "label": "Personalize",
+      "sub": "recipe trains a model",
+      "edge": "campaign API"
+     },
+     {
+      "label": "App or website",
+      "sub": "live events sent back",
+      "edge": "recommend"
+     },
+     {
+      "label": "Customer",
+      "sub": "personal list"
+     }
+    ]
+   },
+   "table": {
+    "head": [
+     "Concept",
+     "Meaning"
+    ],
+    "rows": [
+     [
+      "Dataset group",
+      "Container for users, items and interactions datasets"
+     ],
+     [
+      "Recipe",
+      "The algorithm: user personalisation, personalised ranking, similar items, trending now, popularity"
+     ],
+     [
+      "Campaign",
+      "Hosted endpoint that returns recommendations in real time"
+     ],
+     [
+      "Batch inference job",
+      "Generate recommendations for many users into S3"
+     ],
+     [
+      "Event tracker",
+      "Stream live clicks and purchases so recommendations update in real time"
+     ],
+     [
+      "Filters",
+      "Exclude items already bought or out of stock"
+     ]
+    ]
+   },
+   "exam": "Customers who bought X also want Y, real-time personalised rankings: ==Personalize==. Demand forecasting is a different service."
+  },
+  {
+   "heading": "Amazon Textract: documents to data",
+   "body": "**Textract** goes beyond plain OCR: it extracts printed text, **handwriting** and structured data such as **forms** (key-value pairs) and **tables** from scanned documents in PDF, TIFF, JPEG or PNG. Output is JSON of blocks with confidence scores and positions.",
+   "diagram": {
+    "caption": "A scanned form becomes structured JSON.",
+    "nodes": [
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "Scanned form",
+      "sub": "PDF or image in S3",
+      "edge": "analyse"
+     },
+     {
+      "icon": "Amazon-Textract",
+      "label": "Textract",
+      "sub": "forms, tables, ID",
+      "edge": "JSON"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Lambda",
+      "sub": "validate and map",
+      "edge": "store"
+     },
+     {
+      "icon": "Amazon-DynamoDB",
+      "label": "Database",
+      "sub": "structured record"
+     }
+    ]
+   },
+   "table": {
+    "head": [
+     "API",
+     "Returns",
+     "Use case"
+    ],
+    "rows": [
+     [
+      "DetectDocumentText",
+      "Raw text: pages, lines, words",
+      "Plain OCR"
+     ],
+     [
+      "AnalyzeDocument (Forms, Tables, Queries, Signatures, Layout)",
+      "Key-value pairs, table cells, answers to natural-language queries",
+      "Applications, claims, financial reports"
+     ],
+     [
+      "AnalyzeExpense",
+      "Vendor, line items, totals",
+      "Invoices and receipts"
+     ],
+     [
+      "AnalyzeID",
+      "Name, date of birth, document number",
+      "Passports and driving licences"
+     ],
+     [
+      "Lending analysis",
+      "Classifies and extracts mortgage packages",
+      "Loan processing"
+     ]
+    ]
+   },
+   "points": [
+    "**Synchronous** calls handle single-page documents; **asynchronous** jobs read multi-page PDFs from S3 and publish completion to SNS.",
+    "Industries: financial services (invoices, reports), healthcare (records, insurance claims), public sector (tax forms, IDs, passports).",
+    "Low-confidence fields can be sent to **A2I** for human review."
+   ],
+   "exam": "Forms, tables, handwriting or ID documents to structured data: ==Textract==. A photo of a street sign: Rekognition."
+  },
+  {
+   "heading": "Patterns: chaining AI services",
+   "body": "Real solutions chain services. S3 events, **EventBridge**, **SNS** or **Step Functions** orchestrate them, and **Lambda** is the glue that formats and stores results.",
+   "table": {
+    "head": [
+     "Goal",
+     "Chain"
+    ],
+    "rows": [
+     [
+      "Searchable call archive with PII removed",
+      "Call audio in S3 -> Transcribe (redaction) -> Comprehend (sentiment, key phrases) -> OpenSearch or Kendra index"
+     ],
+     [
+      "Voice self-service",
+      "Connect -> Lex (intent) -> Lambda -> backend; Polly speaks the reply"
+     ],
+     [
+      "Paper claims to data",
+      "Scan -> S3 -> Textract -> Comprehend or Comprehend Medical -> A2I for low confidence -> database"
+     ],
+     [
+      "Multilingual content",
+      "Transcribe -> Translate -> Polly for audio; Translate -> Comprehend for text analytics"
+     ],
+     [
+      "Safe user uploads",
+      "S3 upload -> Lambda -> Rekognition moderation -> A2I for borderline -> publish or quarantine"
+     ],
+     [
+      "Personalised storefront",
+      "Clickstream -> Personalize event tracker -> campaign -> web and email"
+     ]
+    ]
+   },
+   "points": [
+    "Choose **asynchronous** patterns (S3 + SNS or Step Functions) for large or multi-page inputs.",
+    "Keep sensitive data in the Region and encrypt S3 and results with KMS; use VPC endpoints where the service supports them."
+   ],
+   "exam": "A scenario with several steps usually names each service by its input and output: audio, document, text, image."
+  },
+  {
+   "heading": "Summary: keyword to service",
+   "table": {
+    "head": [
+     "Service",
+     "Does",
+     "Keyword in the question"
+    ],
+    "rows": [
+     [
+      "Rekognition",
+      "Face detection, labels, celebrities, moderation in images and video",
+      "faces, objects, unsafe content, celebrities"
+     ],
+     [
+      "Transcribe",
+      "Audio to text",
+      "subtitles, call transcripts, PII redaction in audio"
+     ],
+     [
+      "Polly",
+      "Text to audio",
+      "make the application speak, lexicon, SSML"
+     ],
+     [
+      "Translate",
+      "Language translation",
+      "localise, multilingual"
+     ],
+     [
+      "Lex",
+      "Chatbots, voice bots",
+      "intents, slots, conversational interface"
+     ],
+     [
+      "Connect",
+      "Cloud contact centre",
+      "call centre, IVR, agents"
+     ],
+     [
+      "Comprehend",
+      "NLP on text",
+      "sentiment, entities, key phrases, topics"
+     ],
+     [
+      "Comprehend Medical",
+      "Clinical NLP",
+      "PHI, medical notes, ICD-10"
+     ],
+     [
+      "SageMaker AI",
+      "Build, train, deploy custom ML",
+      "own model, custom algorithm"
+     ],
+     [
+      "Forecast (closed to new customers)",
+      "Time-series forecasts",
+      "demand, future sales; use SageMaker AI for new work"
+     ],
+     [
+      "Kendra",
+      "ML-powered enterprise search",
+      "natural-language questions over documents"
+     ],
+     [
+      "Personalize",
+      "Real-time recommendations",
+      "personalised recommendations, similar items"
+     ],
+     [
+      "Textract",
+      "Text and data from documents",
+      "forms, tables, invoices, IDs, handwriting"
+     ]
+    ]
+   },
+   "exam": "Say the input and output out loud: image to labels, audio to text, text to speech, document to fields, text to sentiment, history to recommendations."
+  }
+ ],
+ "flow": {
+  "title": "Insurance claim intake with AI services",
+  "steps": [
+   {
+    "title": "Upload",
+    "text": "A scanned claim form and a recorded call arrive in an S3 bucket; an event starts the workflow.",
+    "icon": "Amazon-Simple-Storage-Service",
+    "zone": "Ingest"
+   },
+   {
+    "title": "Extract",
+    "text": "Textract pulls key-value pairs and tables from the form; Transcribe turns the call into text with PII redacted.",
+    "icon": "Amazon-Textract",
+    "zone": "AI services"
+   },
+   {
+    "title": "Understand",
+    "text": "Comprehend (or Comprehend Medical for clinical text) finds entities, sentiment and PHI in the extracted text.",
+    "icon": "Amazon-Comprehend",
+    "zone": "AI services"
+   },
+   {
+    "title": "Review",
+    "text": "Low-confidence fields go to Amazon Augmented AI so a person confirms them before they are trusted.",
+    "icon": "Amazon-Augmented-AI-A2I",
+    "zone": "Human review"
+   },
+   {
+    "title": "Search",
+    "text": "Clean text lands in a Kendra index so adjusters can ask natural-language questions across all claims.",
+    "icon": "Amazon-Kendra",
+    "zone": "Search"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A health insurer receives thousands of scanned claim forms and recorded customer calls each day. It wants fields extracted from the forms, PHI identified and masked, call recordings transcribed with personal data removed, and staff to ask natural-language questions across everything. The team has no data scientists and wants the least operational overhead.",
+  "answer": "Textract for the forms, Transcribe with PII redaction for the calls, Comprehend Medical (DetectPHI) for clinical text, A2I for low-confidence fields, and Kendra for search, orchestrated by Step Functions and Lambda.",
+  "why": "Every step has a pre-trained service, so no model building is needed. Textract handles forms and tables (Rekognition reads only free text in images), Transcribe redacts PII in audio, Comprehend Medical understands PHI in clinical language (plain Comprehend finds general PII only), and Kendra answers natural-language questions. Building each in SageMaker AI means labelled data, training and endpoints to run, and Amazon Forecast or Personalize do not apply."
+ },
+ "traps": [
+  "Rekognition detects text in photos; **Textract** extracts structured forms, tables and handwriting from documents.",
+  "Comprehend finds general PII; **Comprehend Medical** is the one for PHI and medical codes.",
+  "Lex is the bot brain; **Connect** is the call centre. A voice self-service answer usually uses both.",
+  "Amazon Forecast is closed to new customers; for a new project, forecasting points to SageMaker AI.",
+  "Kendra answers questions over your documents; it is not a data lake query engine or a vector database you manage.",
+  "Transcribe produces text; sentiment and entities then come from Comprehend (or Call Analytics for contact-centre calls)."
+ ],
+ "flashcards": [
+  {
+   "q": "Which service finds faces, labels, celebrities and unsafe content in images and video?",
+   "a": "Amazon Rekognition."
+  },
+  {
+   "q": "How do you add human review for uncertain moderation results?",
+   "a": "Set a confidence threshold and send borderline results to Amazon Augmented AI (A2I)."
+  },
+  {
+   "q": "Which service converts audio to text and can redact PII?",
+   "a": "Amazon Transcribe (ASR, with redaction and language identification)."
+  },
+  {
+   "q": "How do you make Polly pronounce an acronym a certain way?",
+   "a": "Upload a pronunciation lexicon; use SSML for emphasis, phonetics and style."
+  },
+  {
+   "q": "Which service localises websites and apps into other languages?",
+   "a": "Amazon Translate (custom terminology for brand names)."
+  },
+  {
+   "q": "What is the difference between Lex and Connect?",
+   "a": "Lex builds the conversational bot (ASR + NLU); Connect is the cloud contact centre that runs calls and flows."
+  },
+  {
+   "q": "What does Comprehend extract from text?",
+   "a": "Language, entities, key phrases, sentiment, syntax, PII and topics; custom classification too."
+  },
+  {
+   "q": "Which API of Comprehend Medical finds protected health information?",
+   "a": "DetectPHI."
+  },
+  {
+   "q": "When do you choose SageMaker AI over a pre-trained AI service?",
+   "a": "When the task is unique, you own labelled data, or you need your own algorithm and full ML lifecycle control."
+  },
+  {
+   "q": "Is Amazon Forecast available to new customers?",
+   "a": "No. It is closed to new customers; new forecasting projects use SageMaker AI (for example Canvas)."
+  },
+  {
+   "q": "What does Kendra offer beyond keyword search?",
+   "a": "Natural-language answers extracted from documents, connectors, incremental learning and relevance tuning."
+  },
+  {
+   "q": "Which service gives real-time personalised recommendations like Amazon.com?",
+   "a": "Amazon Personalize."
+  },
+  {
+   "q": "Which service extracts forms, tables and handwriting from scanned documents?",
+   "a": "Amazon Textract."
+  },
+  {
+   "q": "Which Textract API handles invoices and receipts?",
+   "a": "AnalyzeExpense."
+  },
+  {
+   "q": "Sync or async Textract for multi-page PDFs?",
+   "a": "Asynchronous: read from S3 and be notified through SNS."
+  },
+  {
+   "q": "What are Lex intents and slots?",
+   "a": "An intent is what the user wants to do; slots are the details needed to fulfil it, then Lambda fulfils."
+  },
+  {
+   "q": "Which services chain for a multilingual voice reply?",
+   "a": "Transcribe (speech to text), Translate, then Polly (text to speech)."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A retailer wants an automated voice assistant for its call centre. Callers should be able to say what they need, and the system must understand intent, book appointments with the help of a Lambda function, and hand over to a human agent when needed. Which two services should the architect use together?",
+   "options": [
+    "Amazon Connect",
+    "Amazon Lex",
+    "Amazon Polly only",
+    "Amazon Comprehend",
+    "Amazon Kendra"
+   ],
+   "answer": [
+    0,
+    1
+   ],
+   "explain": "Connect is the cloud contact centre (calls, flows, agents) and Lex provides the speech recognition and natural-language understanding with Lambda fulfilment. Polly only speaks text, Comprehend analyses text after the fact and does not run a conversation, and Kendra is search."
+  },
+  {
+   "q": "A bank stores thousands of scanned loan application forms in S3. It must extract the key-value fields and the table of income entries into a database with the least operational overhead and no ML team. What should the architect use?",
+   "options": [
+    "Amazon Textract AnalyzeDocument with forms and tables, triggered by S3 events and Lambda",
+    "Amazon Rekognition text detection",
+    "Amazon Comprehend entity detection on the raw images",
+    "A custom OCR model trained in Amazon SageMaker AI"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Textract is built to extract structured forms and tables from documents. Rekognition reads text in photos but does not return key-value or table structure; Comprehend analyses text, not images; a custom model brings training and hosting effort for a solved problem."
+  },
+  {
+   "q": "Employees at a company cannot find answers in documents spread across SharePoint, S3 and a relational database. The company wants natural-language questions to return direct answers extracted from the content, respecting each user's document permissions. What is the best choice?",
+   "options": [
+    "Amazon Kendra with connectors and access control",
+    "Amazon Athena queries over the S3 bucket",
+    "Amazon Comprehend topic modelling",
+    "Amazon Rekognition Custom Labels"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Kendra is the managed ML search service with connectors to those sources, natural-language question answering and ACL filtering. Athena runs SQL on structured data, Comprehend groups documents by topic but does not answer questions, and Rekognition is for images."
+  },
+  {
+   "q": "A social platform lets users upload photos. It needs to block explicit content automatically, but send photos the model is unsure about to human moderators. What is the best architecture?",
+   "options": [
+    "S3 upload triggers Lambda to call Rekognition content moderation with a confidence threshold, and borderline results go to Amazon Augmented AI for review",
+    "Use Comprehend to classify image captions only",
+    "Train an image classifier in SageMaker AI and have moderators check every image",
+    "Use Textract to read text in the images and review all of it manually"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Rekognition moderation returns labels with confidence, and A2I provides managed human review for borderline scores. Comprehend does not see the pixels, a custom model adds undifferentiated work and Textract is for documents."
+  },
+  {
+   "q": "A hospital stores physician notes as free text in S3. A compliance team must detect protected health information such as patient names and dates of birth, and map conditions to ICD-10 codes. What should the architect use?",
+   "options": [
+    "Amazon Comprehend Medical",
+    "Amazon Comprehend PII detection only",
+    "Amazon Textract",
+    "Amazon Lex"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Comprehend Medical detects PHI (DetectPHI) and infers medical codes such as ICD-10-CM. Plain Comprehend PII detection is general, without medical coding; Textract extracts text from documents but does not interpret clinical content; Lex builds bots."
+  },
+  {
+   "q": "A start-up that opened its AWS account last month needs to forecast weekly product demand from three years of sales history plus price and promotion data. A blog post suggests Amazon Forecast. What should the architect recommend?",
+   "options": [
+    "Use SageMaker AI (for example Canvas time-series forecasting) because Amazon Forecast is closed to new customers",
+    "Use Amazon Forecast, which is available to every account",
+    "Use Amazon Personalize to produce demand numbers",
+    "Use Amazon Comprehend to analyse the sales history"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "AWS documentation shows Forecast is no longer available to new customers; SageMaker AI covers time-series forecasting, including a no-code option. Personalize recommends items to users rather than forecasting demand, and Comprehend analyses text."
+  }
+ ]
+}

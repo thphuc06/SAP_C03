@@ -1,0 +1,1002 @@
+{
+ "id": "63",
+ "domain": 1,
+ "task": "1.5",
+ "title": "CloudFront and ElastiCache",
+ "titleVi": "",
+ "core": "The fastest, cheapest request is one that never reaches your origin. CloudFront caches at the edge and ElastiCache caches in front of the database. Know how to lock origins down, control who can fetch content, run code at the edge, and which layer of the stack breaks first at extreme request rates.",
+ "services": [
+  "Amazon-CloudFront",
+  "Amazon-ElastiCache",
+  "Amazon-Simple-Storage-Service",
+  "Elastic-Load-Balancing",
+  "AWS-Lambda",
+  "AWS-WAF",
+  "Amazon-Kinesis-Data-Streams",
+  "Amazon-Route-53"
+ ],
+ "sections": [
+  {
+   "heading": "What CloudFront gives you",
+   "body": "**CloudFront** is a content delivery network. Hundreds of **edge locations** sit close to viewers, and a smaller set of larger **Regional Edge Caches** sit between the edge and your origin. A request that hits a cache never reaches the origin, so reads get faster and the origin gets quieter.",
+   "points": [
+    "**Caches at the edge**: static files, and dynamic responses too when they are cacheable.",
+    "**Security built in**: integrates with **AWS Shield** (DDoS), **AWS WAF** and Route 53; blocks many network and application-layer attacks before they reach your VPC.",
+    "**HTTPS everywhere**: terminates viewer HTTPS, talks HTTP or HTTPS to the origin; the viewer protocol policy can redirect HTTP to HTTPS.",
+    "**Certificates**: an ACM certificate used by CloudFront must be requested in **us-east-1**.",
+    "Supports **WebSocket** connections and can also accept uploads (PUT and POST) and forward them to the origin.",
+    "Answers a ==global audience for read-heavy content== question; for static IPs or non-HTTP protocols use Global Accelerator instead (see module 11)."
+   ],
+   "exam": "Read-heavy content for users worldwide, with DDoS protection and the lowest origin load: CloudFront."
+  },
+  {
+   "heading": "Origins: where CloudFront fetches from",
+   "table": {
+    "head": [
+     "Origin type",
+     "Typical use",
+     "Locking it down"
+    ],
+    "rows": [
+     [
+      "S3 bucket (REST endpoint)",
+      "Static files, downloads, media; can also receive uploads through CloudFront",
+      "Origin Access Control (OAC) plus a bucket policy"
+     ],
+     [
+      "S3 bucket configured as a website",
+      "Static site with index and error documents, redirects",
+      "Treated as a custom HTTP origin: OAC does not apply, so use a secret header or Referer check"
+     ],
+     [
+      "Application Load Balancer or Network Load Balancer",
+      "Dynamic web or API tier",
+      "Custom header, managed prefix list, or a private VPC origin"
+     ],
+     [
+      "EC2 instance",
+      "Single web server or custom software",
+      "Security group limited to CloudFront, or a private VPC origin"
+     ],
+     [
+      "API Gateway (Regional)",
+      "More control than an edge-optimised API; your own WAF and caching rules",
+      "Custom header checked by the API"
+     ],
+     [
+      "Lambda function URL",
+      "Serverless HTTP endpoint",
+      "OAC for Lambda function URLs, with IAM auth on the URL"
+     ],
+     [
+      "AWS Elemental MediaPackage",
+      "Live and on-demand video origin",
+      "Managed through the media service"
+     ],
+     [
+      "Any public HTTP server",
+      "On-premises or another cloud",
+      "Secret header, source allow lists, TLS"
+     ]
+    ]
+   },
+   "body": "AWS Elemental MediaStore used to be a video origin here. **MediaStore was discontinued on 13 November 2025**; use S3 or MediaPackage as the video origin today.",
+   "exam": "S3 REST endpoint means OAC. An S3 website endpoint or an ALB is a custom origin and needs a different lock."
+  },
+  {
+   "heading": "S3 as an origin: Origin Access Control",
+   "table": {
+    "head": [
+     "",
+     "Origin Access Control (OAC)",
+     "Origin Access Identity (OAI)"
+    ],
+    "rows": [
+     [
+      "Status",
+      "Current approach, replaces OAI",
+      "Legacy; still works but gets no new features"
+     ],
+     [
+      "SSE-KMS encrypted objects",
+      "Supported",
+      "Not supported"
+     ],
+     [
+      "Methods",
+      "GET plus PUT, POST, PATCH and DELETE for uploads",
+      "Mainly GET; limited for writes"
+     ],
+     [
+      "Authentication",
+      "CloudFront signs requests with SigV4 as a service principal",
+      "A virtual identity named in the bucket policy"
+     ],
+     [
+      "Regions",
+      "All Regions, including opt-in Regions",
+      "Not all Regions"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "The bucket stays private; only this distribution is allowed in through the bucket policy.",
+    "nodes": [
+     {
+      "label": "Viewers",
+      "sub": "Public internet",
+      "edge": "HTTPS"
+     },
+     {
+      "icon": "Amazon-CloudFront",
+      "label": "Edge location",
+      "sub": "OAC signs the request",
+      "edge": "SigV4"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "Private bucket",
+      "sub": "Policy trusts the distribution"
+     }
+    ]
+   },
+   "exam": "Make a bucket reachable only through CloudFront, with SSE-KMS: OAC, not OAI and not a public bucket."
+  },
+  {
+   "heading": "Locking down ALB, EC2 and custom origins",
+   "body": "A custom origin is reachable from the internet on its own address, so people can bypass CloudFront, its WAF rules and its caching. Close that door with one or more of these.",
+   "table": {
+    "head": [
+     "Method",
+     "How it works",
+     "Notes"
+    ],
+    "rows": [
+     [
+      "Secret custom header",
+      "CloudFront adds a header (name and value you invent) to every origin request; the ALB listener rule forwards only requests that carry it",
+      "Keep name and value secret; rotate with Secrets Manager; works for any HTTP origin"
+     ],
+     [
+      "CloudFront managed prefix list",
+      "The ALB or EC2 security group allows inbound only from the AWS-managed prefix list of CloudFront origin-facing addresses",
+      "Replaces maintaining the published edge IP list by hand; blocks at layer 3 and 4"
+     ],
+     [
+      "VPC origin",
+      "CloudFront reaches an ALB, NLB or EC2 instance in a private subnet through a managed connection",
+      "No public IP or internet gateway path needed for the origin"
+     ],
+     [
+      "AWS WAF on CloudFront",
+      "Attach the web ACL to the distribution, not to the origin",
+      "Rules then apply once, at the edge"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "The ALB trusts only requests that carry the secret header CloudFront injected.",
+    "nodes": [
+     {
+      "label": "Users",
+      "sub": "No custom header",
+      "edge": "GET"
+     },
+     {
+      "icon": "Amazon-CloudFront",
+      "label": "CloudFront",
+      "sub": "Adds secret header",
+      "edge": "Header added"
+     },
+     {
+      "icon": "Elastic-Load-Balancing",
+      "label": "ALB",
+      "sub": "Rule matches header",
+      "edge": "Forward"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "EC2 targets",
+      "sub": "Private subnets OK"
+     }
+    ]
+   },
+   "points": [
+    "A **public** ALB or EC2 origin must allow inbound traffic from CloudFront. An EC2 behind an ALB can stay in a private subnet.",
+    "Without a lock, anyone who finds the ALB DNS name skips your WAF, caching and geo rules."
+   ],
+   "exam": "Only CloudFront may reach the ALB: secret header plus listener rule, or the managed prefix list. No internet exposure at all: a VPC origin."
+  },
+  {
+   "heading": "How caching is decided",
+   "body": "Three policy types shape what CloudFront stores and what it sends to the origin. Getting these right is how you raise the cache hit ratio.",
+   "table": {
+    "head": [
+     "Control",
+     "What it does",
+     "Why it matters"
+    ],
+    "rows": [
+     [
+      "Cache policy",
+      "Sets minimum, default and maximum TTL and which headers, cookies and query strings form the cache key",
+      "More values in the key means more separate cached copies and a lower hit ratio"
+     ],
+     [
+      "Origin request policy",
+      "Forwards extra headers, cookies or query strings to the origin without adding them to the cache key",
+      "Origin gets the context it needs; the cache stays efficient"
+     ],
+     [
+      "Cache-Control and Expires from the origin",
+      "Origin tells CloudFront how long an object is fresh, within the policy TTL limits",
+      "Default TTL is 24 hours if the origin sends nothing"
+     ],
+     [
+      "Invalidation",
+      "Removes objects before the TTL ends, by path or wildcard",
+      "Charged per path past a monthly free allowance; versioned file names avoid the need"
+     ],
+     [
+      "Origin Shield",
+      "An extra central caching layer in one Region close to the origin",
+      "Collapses duplicate misses from many edges, reducing origin load"
+     ],
+     [
+      "Custom error pages",
+      "Return a friendly object when the origin answers 4xx or 5xx",
+      "Error Caching Minimum TTL sets how long the error response is cached (10 seconds by default)"
+     ]
+    ]
+   },
+   "exam": "Low cache hit ratio: shrink the cache key, normalise at the edge, lengthen the TTL, add Origin Shield."
+  },
+  {
+   "heading": "CloudFront or S3 Cross-Region Replication?",
+   "table": {
+    "head": [
+     "",
+     "CloudFront",
+     "S3 Cross-Region Replication"
+    ],
+    "rows": [
+     [
+      "Reach",
+      "Global edge network, nothing to set up per Region",
+      "A bucket in each Region you want, configured one by one"
+     ],
+     [
+      "Freshness",
+      "Cached until the TTL ends (may be a day); stale until then",
+      "Objects replicate in near real time"
+     ],
+     [
+      "Access",
+      "Cached read content, plus uploads through the edge",
+      "Replicas are read-only copies"
+     ],
+     [
+      "Best for",
+      "Static content that must be available everywhere",
+      "Dynamic or frequently changing content that needs low latency in a few Regions"
+     ]
+    ]
+   },
+   "exam": "Static content for the whole world: CloudFront. Fresh data close to users in two or three Regions: CRR."
+  },
+  {
+   "heading": "Origin groups and failover",
+   "body": "An **origin group** pairs a primary and a secondary origin. When the primary returns a configured failure status code (such as 500, 502, 503, 504, 403 or 404) or times out, CloudFront retries the same request on the secondary. The two origins can sit in **different Regions**.",
+   "points": [
+    "Applies to **GET, HEAD and OPTIONS** requests only; it is not a write failover.",
+    "Failover is per request and automatic: no DNS change, no TTL wait.",
+    "Classic pattern: two S3 buckets in different Regions linked by **Cross-Region Replication**, set as primary and secondary, for Regional-level resilience of static content.",
+    "Dynamic pattern: primary ALB in one Region, secondary ALB in another."
+   ],
+   "diagram": {
+    "caption": "A failing primary triggers a retry of the same request against the secondary.",
+    "nodes": [
+     {
+      "label": "Viewer",
+      "sub": "One request",
+      "edge": "GET"
+     },
+     {
+      "icon": "Amazon-CloudFront",
+      "label": "Origin group",
+      "sub": "Fails over on 5xx",
+      "edge": "Primary"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "Bucket A",
+      "sub": "Region 1, errors",
+      "edge": "Retry"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "Bucket B",
+      "sub": "Region 2, replica"
+     }
+    ]
+   },
+   "exam": "Static site must survive a Regional S3 or origin failure with no DNS change: origin group plus CRR."
+  },
+  {
+   "heading": "Geo restriction and price classes",
+   "body": "Two settings that decide who is served and where the bill goes.",
+   "points": [
+    "**Geo restriction**: an allow list or a block list of countries; blocked viewers get a 403. The country comes from a third-party geo-IP database. Typical need: copyright and licensing.",
+    "Need finer control than country (for example a state or a region)? Use an **AWS WAF geo match** rule, or pass the viewer country to the origin with a header such as CloudFront-Viewer-Country.",
+    "Price per GB differs by edge location. **Price classes** let you give up the dearest locations to save money; viewers elsewhere are still served, just from a farther edge, so latency rises."
+   ],
+   "table": {
+    "head": [
+     "Price class",
+     "Edge locations used",
+     "Pick it when"
+    ],
+    "rows": [
+     [
+      "Price Class All",
+      "Every Region",
+      "Best performance for a global audience"
+     ],
+     [
+      "Price Class 200",
+      "Most Regions, leaving out the most expensive",
+      "Good performance with a lower bill"
+     ],
+     [
+      "Price Class 100",
+      "Only the lowest-cost Regions (North America and Europe)",
+      "Cost matters most and users are mostly in those areas"
+     ]
+    ]
+   },
+   "exam": "Restrict content by country: geo restriction. Cut the CloudFront bill and accept higher latency for remote users: a lower price class."
+  },
+  {
+   "heading": "Signed URLs, signed cookies and S3 pre-signed URLs",
+   "table": {
+    "head": [
+     "",
+     "CloudFront signed URL",
+     "CloudFront signed cookie",
+     "S3 pre-signed URL"
+    ],
+    "rows": [
+     [
+      "Grants access to",
+      "One file per URL",
+      "Many files (a path or a whole set of segments) with one cookie",
+      "One S3 object"
+     ],
+     [
+      "Use it for",
+      "Individual downloads, clients that cannot use cookies",
+      "Streaming with many segment files, a members-only site, no URL changes",
+      "Direct S3 access without CloudFront"
+     ],
+     [
+      "Signed with",
+      "A private key of a trusted key group (public key uploaded to CloudFront)",
+      "Same trusted key group",
+      "The credentials of the IAM principal that created it"
+     ],
+     [
+      "Works with",
+      "Any origin; uses CloudFront caching",
+      "Any origin; uses CloudFront caching",
+      "S3 only; bypasses CloudFront"
+     ],
+     [
+      "Controls",
+      "Expiry, optional start time, source IP range, path pattern (custom policy)",
+      "Same",
+      "Expiry only; request runs with the signer's permissions"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "The app authenticates the user, then issues a signed URL that CloudFront verifies.",
+    "nodes": [
+     {
+      "label": "Client",
+      "sub": "Logs in to the app",
+      "edge": "Auth"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "App server",
+      "sub": "Signs URL with private key",
+      "edge": "Signed URL"
+     },
+     {
+      "icon": "Amazon-CloudFront",
+      "label": "Edge location",
+      "sub": "Validates signature, expiry",
+      "edge": "OAC"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "Private bucket",
+      "sub": "Origin stays private"
+     }
+    ]
+   },
+   "exam": "One file: signed URL. Many files without changing URLs: signed cookies. Bypassing CloudFront straight to S3: pre-signed URL. Use trusted key groups, not root-account key pairs."
+  },
+  {
+   "heading": "Field-level encryption",
+   "body": "**Field-level encryption** protects chosen form fields (for example a card number) end to end. CloudFront encrypts them **at the edge** with an RSA public key, and every system in between sees only ciphertext. Only the backend that holds the matching private key can decrypt.",
+   "points": [
+    "Encrypts up to **10 specific fields** in a POST body, per cache behaviour.",
+    "Works in addition to HTTPS: HTTPS protects the pipe, field-level encryption protects the data after TLS ends, such as in logs, the ALB or the web tier.",
+    "Needs HTTPS between viewer and CloudFront, and to the origin.",
+    "Use it when ==only one downstream service may read a sensitive field==, and the web servers in the middle must not see it."
+   ],
+   "exam": "A sensitive form field must stay unreadable to the web tier and be decryptable only by one service: field-level encryption, not just HTTPS."
+  },
+  {
+   "heading": "Logging: standard logs and real-time logs",
+   "table": {
+    "head": [
+     "",
+     "Standard logs",
+     "Real-time logs"
+    ],
+    "rows": [
+     [
+      "Delivery",
+      "Files delivered to S3 (or CloudWatch Logs, Data Firehose) in batches, with a delay",
+      "Records sent to a Kinesis data stream within seconds"
+     ],
+     [
+      "Control",
+      "All requests, fixed fields",
+      "Choose the fields and a sampling rate from 1 to 100 percent, per cache behaviour"
+     ],
+     [
+      "Typical use",
+      "Audit, cost analysis, Athena queries",
+      "Live monitoring, alerting, near-instant dashboards"
+     ],
+     [
+      "Pipeline",
+      "S3, then Athena or Glue",
+      "Kinesis Data Streams, then Firehose, Lambda or Managed Service for Apache Flink, then S3 or OpenSearch"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "Real-time logs stream request data to analytics within seconds.",
+    "nodes": [
+     {
+      "icon": "Amazon-CloudFront",
+      "label": "CloudFront",
+      "sub": "Sampled request records",
+      "edge": "Real-time log"
+     },
+     {
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "Data stream",
+      "sub": "Seconds of latency",
+      "edge": "Consume"
+     },
+     {
+      "icon": "Amazon-Data-Firehose",
+      "label": "Firehose",
+      "sub": "Buffer and deliver",
+      "edge": "Index"
+     },
+     {
+      "icon": "Amazon-OpenSearch-Service",
+      "label": "OpenSearch",
+      "sub": "Live dashboards"
+     }
+    ]
+   },
+   "exam": "Analyse CloudFront requests within seconds: real-time logs to Kinesis. Audit trail and cost reports: standard logs to S3."
+  },
+  {
+   "heading": "CloudFront Functions or Lambda@Edge?",
+   "body": "Both run your code on CloudFront events without servers to manage. They cache nothing themselves: they only change requests and responses. There are four event points: **viewer request, origin request, origin response, viewer response**.",
+   "table": {
+    "head": [
+     "",
+     "CloudFront Functions",
+     "Lambda@Edge"
+    ],
+    "rows": [
+     [
+      "Language",
+      "JavaScript",
+      "Node.js or Python"
+     ],
+     [
+      "Runs at",
+      "Edge locations",
+      "Regional Edge Caches"
+     ],
+     [
+      "Events",
+      "Viewer request and response only",
+      "Viewer and origin request and response"
+     ],
+     [
+      "Duration",
+      "Under 1 ms",
+      "5 seconds on viewer events, 30 seconds on origin events"
+     ],
+     [
+      "Memory and package",
+      "2 MB memory, 10 KB package",
+      "128 MB and 1 MB for viewer events; up to 10 GB and 50 MB for origin events"
+     ],
+     [
+      "Network and file system",
+      "No",
+      "Yes"
+     ],
+     [
+      "Request body",
+      "No access",
+      "Access"
+     ],
+     [
+      "Scale and isolation",
+      "Millions of requests per second; process-based isolation",
+      "Thousands per second; VM-based isolation"
+     ],
+     [
+      "Authoring and cost",
+      "Managed inside CloudFront; free tier, about one sixth of Lambda@Edge price",
+      "Written in us-east-1 and replicated; no free tier, billed per request and duration"
+     ]
+    ]
+   },
+   "points": [
+    "You can use both on one distribution, but ==not both on the same viewer event==: a viewer request or response uses one or the other.",
+    "Origin events run only on a cache miss; viewer events run on every request."
+   ],
+   "exam": "Cheap, sub-millisecond header or URL tweaks: CloudFront Functions. Network calls, SDK, body access or long run time: Lambda@Edge."
+  },
+  {
+   "heading": "Edge function use cases",
+   "table": {
+    "head": [
+     "Use case",
+     "Choose",
+     "Why"
+    ],
+    "rows": [
+     [
+      "Cache key normalisation (sort query strings, drop unneeded cookies)",
+      "CloudFront Functions",
+      "Pure string work, runs on every request, raises the hit ratio"
+     ],
+     [
+      "Insert, modify or delete headers on request or response",
+      "CloudFront Functions",
+      "Tiny, fast, cheap"
+     ],
+     [
+      "URL rewrite or redirect, such as adding index.html",
+      "CloudFront Functions",
+      "No external call required"
+     ],
+     [
+      "Validate a JWT in the request header",
+      "CloudFront Functions",
+      "Signature check with a bundled key; no network"
+     ],
+     [
+      "Authenticate against Cognito or a third-party OIDC provider",
+      "Lambda@Edge",
+      "Needs network calls and libraries"
+     ],
+     [
+      "Choose the image size by device (inspect User-Agent)",
+      "Either; Lambda@Edge for origin logic",
+      "Rewrite the path on request"
+     ],
+     [
+      "Route to a different origin by region or cookie",
+      "Lambda@Edge (origin request)",
+      "Changes the origin per request"
+     ],
+     [
+      "Query DynamoDB or call another AWS service at the edge",
+      "Lambda@Edge",
+      "SDK and network access"
+     ],
+     [
+      "A/B testing, bot mitigation, generate a response at the edge",
+      "Either, by complexity",
+      "Choose by whether network or body is needed"
+     ]
+    ]
+   },
+   "exam": "Does the code need the network, a library or the request body? Yes means Lambda@Edge. No means CloudFront Functions."
+  },
+  {
+   "heading": "ElastiCache: Valkey, Redis OSS or Memcached",
+   "body": "**ElastiCache** is a managed in-memory data store. AWS handles OS patching, setup, monitoring, failure recovery and backups. It cuts load on databases for read-heavy workloads and lets the app stay **stateless**. The catch: ==the application must be changed== to use it. Engines are Valkey, Redis OSS and Memcached; Valkey is the lower-cost, Redis-compatible choice, and ElastiCache Serverless removes node sizing.",
+   "table": {
+    "head": [
+     "",
+     "Redis OSS / Valkey",
+     "Memcached"
+    ],
+    "rows": [
+     [
+      "High availability",
+      "Multi-AZ with automatic failover; replicas",
+      "None: a failed node loses its slice of data"
+     ],
+     [
+      "Scaling reads",
+      "Read replicas per shard",
+      "Add nodes; no replicas"
+     ],
+     [
+      "Scaling data size",
+      "Cluster mode: shard across many nodes, each with replicas",
+      "Multi-node sharding of the key space"
+     ],
+     [
+      "Durability",
+      "Snapshots and restore; Global Datastore replicates across Regions",
+      "Not persistent; no backup or restore"
+     ],
+     [
+      "Data types",
+      "Strings, hashes, lists, sets, sorted sets (leaderboards), geospatial, pub/sub",
+      "Simple key and value strings"
+     ],
+     [
+      "Threading",
+      "Single-threaded command execution",
+      "Multi-threaded, uses many cores per node"
+     ],
+     [
+      "Security",
+      "AUTH and IAM authentication, TLS, KMS at rest",
+      "VPC and security-group isolation, TLS; no AUTH token or IAM user login"
+     ]
+    ]
+   },
+   "exam": "Persistence, replicas, failover, sorted sets or backups: Redis OSS or Valkey. Simplest multi-threaded cache, no durability needed: Memcached. Needs to be the system of record: MemoryDB (see module 12)."
+  },
+  {
+   "heading": "Caching patterns and session stores",
+   "body": "Caching is only safe with a plan for stale data. The cache needs an **invalidation strategy** so that old values do not linger.",
+   "points": [
+    "**Lazy loading (cache-aside)**: read the cache; on a miss, read the database and write the result to the cache. Only requested data is cached, but a miss costs three trips and data can go stale.",
+    "**Write-through**: write the database and the cache together. Data is never stale, but every write pays double and unread data fills the cache.",
+    "**TTL** on every key bounds staleness in both patterns; add jitter so many keys do not expire at the same moment.",
+    "**Session store**: sessions go into ElastiCache so any instance can serve a user who logged in on another. This keeps the app tier stateless (see module 02).",
+    "Cache hit goes straight back to the user; a miss reads RDS and writes the cache."
+   ],
+   "diagram": {
+    "caption": "Lazy loading: the app tries the cache first and fills it from the database on a miss.",
+    "nodes": [
+     {
+      "icon": "Amazon-EC2",
+      "label": "Application",
+      "sub": "Reads cache first",
+      "edge": "Hit or miss"
+     },
+     {
+      "icon": "Amazon-ElastiCache",
+      "label": "ElastiCache",
+      "sub": "In-memory, microseconds",
+      "edge": "Miss: read"
+     },
+     {
+      "icon": "Amazon-RDS",
+      "label": "RDS",
+      "sub": "Source of truth",
+      "edge": "Write back"
+     }
+    ]
+   },
+   "exam": "Relieve a read-heavy RDS: lazy loading with a TTL. Never stale, tolerate extra write cost: write-through."
+  },
+  {
+   "heading": "Handling extreme request rates across the stack",
+   "body": "When traffic jumps by orders of magnitude, ask what breaks first at each layer and what the remedy is. The usual answer is to cache, buffer and scale horizontally; the dearest layers are always the stateful ones. Figures below are defaults and are mostly adjustable.",
+   "table": {
+    "head": [
+     "Layer",
+     "Behaviour at scale",
+     "Remedy"
+    ],
+    "rows": [
+     [
+      "Route 53, CloudFront",
+      "Global DNS and edge; CloudFront absorbs very high request rates",
+      "Cache, long TTLs, edge functions; request a quota increase if needed"
+     ],
+     [
+      "API Gateway",
+      "About 10,000 requests per second per Region per account by default",
+      "Raise the quota, cache stage responses, throttle per client"
+     ],
+     [
+      "ALB",
+      "Scales automatically but needs a ramp",
+      "Warm up for sudden spikes; add CloudFront in front"
+     ],
+     [
+      "EC2 Auto Scaling, ECS on EC2",
+      "Slow: boot and bootstrap time",
+      "Scale early, warm pools, pre-baked images"
+     ],
+     [
+      "Fargate",
+      "Faster than instances",
+      "No hosts to add; still limited by task launch rate"
+     ],
+     [
+      "Lambda",
+      "1,000 concurrent executions per Region by default, quick burst scaling",
+      "Raise the quota, reserved concurrency to protect downstream"
+     ],
+     [
+      "RDS, Aurora, OpenSearch (provisioned)",
+      "Fixed capacity; scaling means resizing or adding replicas",
+      "Cache reads, replicas, or a service that scales on demand"
+     ],
+     [
+      "DynamoDB",
+      "Scales with auto scaling or on-demand",
+      "On-demand for spikes; DAX for hot keys"
+     ],
+     [
+      "ElastiCache and DAX",
+      "Redis clusters reach hundreds of nodes; Memcached tens of nodes; DAX up to 10 nodes",
+      "Add shards and replicas; use cluster mode"
+     ],
+     [
+      "EBS and instance store",
+      "gp2 about 16,000 IOPS, io1 about 64,000, gp3 up to 80,000; instance store reaches millions",
+      "Pick volume type to the IOPS; stripe; instance store for scratch data"
+     ],
+     [
+      "S3",
+      "3,500 write and 5,500 read requests per second per prefix",
+      "Spread keys over many prefixes; with SSE-KMS watch the KMS request quota and use bucket keys"
+     ],
+     [
+      "SQS, SNS",
+      "Standard queues and topics scale almost without limit",
+      "Buffer spikes here to protect databases"
+     ],
+     [
+      "SQS FIFO",
+      "300 messages per second per action, 3,000 with batching; high-throughput mode raises it",
+      "Use message group IDs for parallelism"
+     ],
+     [
+      "Kinesis Data Streams",
+      "Each shard takes 1 MB per second or 1,000 records in and gives 2 MB per second out",
+      "Add shards; enhanced fan-out for many consumers"
+     ]
+    ]
+   },
+   "exam": "Order of defence: cache at the edge, buffer with a queue, scale compute out, protect the database last."
+  }
+ ],
+ "flow": {
+  "title": "Serving a dynamic web app at extreme request rates",
+  "steps": [
+   {
+    "title": "DNS",
+    "text": "Route 53 maps the application name to the CloudFront distribution.",
+    "icon": "Amazon-Route-53",
+    "zone": "Global"
+   },
+   {
+    "title": "Edge cache",
+    "text": "AWS WAF filters, an edge function normalises the cache key, and cache hits return from the edge without touching the origin.",
+    "icon": "Amazon-CloudFront",
+    "zone": "Edge"
+   },
+   {
+    "title": "Origin lock",
+    "text": "On a miss, CloudFront adds a secret header to the origin request so that the ALB accepts only CloudFront traffic.",
+    "icon": "Elastic-Load-Balancing",
+    "zone": "VPC"
+   },
+   {
+    "title": "Compute",
+    "text": "Stateless instances behind the ALB scale out; user sessions live in the cache, not on the instance.",
+    "icon": "Amazon-EC2",
+    "zone": "VPC"
+   },
+   {
+    "title": "Data cache",
+    "text": "The app reads ElastiCache first (lazy loading with a TTL) and goes to the database only on a miss.",
+    "icon": "Amazon-ElastiCache",
+    "zone": "VPC"
+   },
+   {
+    "title": "Database",
+    "text": "Only cache misses reach the relational database, which is sized for that residual load.",
+    "icon": "Amazon-RDS",
+    "zone": "VPC"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A news site serves images and articles from an S3 bucket in us-east-1 to readers around the world. Paid members download PDF issues, and the publisher must stop non-members from fetching the bucket directly. The site must keep serving static content if the us-east-1 bucket becomes unavailable, without any DNS change, and the bill should stay low for a mostly European and North American audience.",
+  "answer": "CloudFront with the bucket as an OAC-protected origin, an origin group whose secondary is a replica bucket in another Region (via S3 Cross-Region Replication), signed cookies for members, and Price Class 100.",
+  "why": "OAC keeps both buckets private so that all access passes through CloudFront. An origin group with CRR fails over per request with no DNS change. Signed cookies authorise access to many member files without rewriting URLs. Price Class 100 trims the dearest locations for a European and North American audience. A public bucket with S3 pre-signed URLs bypasses CloudFront and its caching; Route 53 failover depends on DNS caching and health checks; geo restriction limits by country only, not by membership."
+ },
+ "traps": [
+  "An S3 bucket configured as a website is a custom origin, so OAC does not apply: you cannot make it private to CloudFront with OAC. Use the S3 REST endpoint when you need OAC.",
+  "OAI does not support SSE-KMS and is legacy. If the question says encrypted with KMS, the answer is OAC.",
+  "A CloudFront signed URL covers one file; it does not cover a directory of HLS segments. Signed cookies do. An S3 pre-signed URL bypasses CloudFront entirely.",
+  "Geo restriction works by country only. A custom header or WAF geo rule is needed for finer rules, and Route 53 geolocation routing does not stop anybody from fetching content.",
+  "CloudFront Functions and Lambda@Edge cannot both run on the same viewer event. Lambda@Edge origin events run only on cache misses, so they cannot be used for per-request logic that must run on every hit.",
+  "Memcached has no replication, persistence or backup; if the question asks for failover or a backup, it is not Memcached. ElastiCache always needs application changes, while DAX needs only a client swap."
+ ],
+ "flashcards": [
+  {
+   "q": "How do you make an S3 bucket reachable only through CloudFront, including SSE-KMS objects?",
+   "a": "Origin Access Control (OAC) plus a bucket policy that trusts the distribution. OAI is legacy and has no SSE-KMS support."
+  },
+  {
+   "q": "Can OAC protect an S3 bucket configured as a static website?",
+   "a": "No. A website endpoint is a custom HTTP origin; use the S3 REST endpoint with OAC, or a secret header or Referer check."
+  },
+  {
+   "q": "Two ways to make an ALB accept only CloudFront traffic?",
+   "a": "A secret custom header added by CloudFront and checked by an ALB listener rule, or a security group allowing only the CloudFront managed prefix list. A VPC origin keeps the ALB private."
+  },
+  {
+   "q": "CloudFront or S3 Cross-Region Replication for global static content?",
+   "a": "CloudFront: edge cache, TTL-based freshness. CRR is for fresh, read-only copies in a few specific Regions."
+  },
+  {
+   "q": "What does an origin group do and for which methods?",
+   "a": "Primary plus secondary origin; fails over on configured error codes or timeouts, per request. Only GET, HEAD and OPTIONS."
+  },
+  {
+   "q": "What are the three price classes?",
+   "a": "All (every Region), 200 (most Regions, without the dearest), 100 (lowest-cost: North America and Europe)."
+  },
+  {
+   "q": "What does CloudFront geo restriction support?",
+   "a": "Country allow list or block list using a third-party geo-IP database; blocked users get 403. Use WAF for finer granularity."
+  },
+  {
+   "q": "Signed URL or signed cookie for a video split into hundreds of HLS segments?",
+   "a": "Signed cookies: one authorisation covers many files and URLs stay unchanged. A signed URL covers one file."
+  },
+  {
+   "q": "CloudFront signed URL versus S3 pre-signed URL?",
+   "a": "Signed URL: any origin, uses the cache, signed with a trusted key group private key, can limit IP and path. Pre-signed: S3 only, runs with the signer's IAM permissions, expiry only."
+  },
+  {
+   "q": "What is field-level encryption?",
+   "a": "CloudFront encrypts up to 10 chosen POST fields at the edge with an RSA public key; only the service with the private key can decrypt them."
+  },
+  {
+   "q": "CloudFront standard logs versus real-time logs?",
+   "a": "Standard: files to S3 in batches. Real-time: records in seconds to Kinesis Data Streams, with chosen fields and a 1 to 100 percent sampling rate."
+  },
+  {
+   "q": "CloudFront Functions: language, limits and events?",
+   "a": "JavaScript, under 1 ms, 2 MB memory, 10 KB package, viewer request and response only, no network or body access, runs at the edge."
+  },
+  {
+   "q": "Lambda@Edge: language, limits and events?",
+   "a": "Node.js or Python, 5 s (viewer) or 30 s (origin), up to 10 GB and 50 MB for origin events, all four events, network and body access, authored in us-east-1."
+  },
+  {
+   "q": "Which edge function for JWT validation, and which for calling Cognito or DynamoDB?",
+   "a": "JWT check with no network: CloudFront Functions. Calling Cognito, an OIDC provider or DynamoDB: Lambda@Edge."
+  },
+  {
+   "q": "Redis or Memcached when you need failover, backups or leaderboards?",
+   "a": "Redis OSS or Valkey (Multi-AZ failover, replicas, snapshots, sorted sets). Memcached has none of these but is multi-threaded."
+  },
+  {
+   "q": "Lazy loading or write-through?",
+   "a": "Lazy loading: cache only what is read, can be stale, miss costs extra trips. Write-through: always fresh, double the write cost, may cache unread data. Use a TTL with both."
+  },
+  {
+   "q": "Which S3 request rate per prefix, and what extra limit with SSE-KMS?",
+   "a": "3,500 writes and 5,500 reads per second per prefix. KMS request quotas also apply; use bucket keys."
+  },
+  {
+   "q": "Kinesis shard limits and SQS FIFO throughput?",
+   "a": "Shard: 1 MB per second in, 2 MB per second out. FIFO: 300 messages per second per action, 3,000 with batching."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A company serves software installers from a private S3 bucket encrypted with SSE-KMS. Downloads must go only through CloudFront, and the bucket must not be public. The distribution currently uses an origin access identity and users receive 403 errors on encrypted objects. What should be changed?",
+   "options": [
+    "Make the bucket public and rely on signed URLs",
+    "Replace the OAI with an origin access control, update the bucket policy to trust the distribution, and allow the KMS key to be used by CloudFront",
+    "Add a custom header and use the S3 website endpoint as the origin",
+    "Enable S3 Transfer Acceleration for the bucket"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "OAC supports SSE-KMS, signs requests with SigV4 and keeps the bucket private; the OAI is legacy and cannot read KMS-encrypted objects. A public bucket lets people bypass CloudFront. A website endpoint is a custom origin where OAC does not apply. Transfer Acceleration speeds uploads and does not control access."
+  },
+  {
+   "q": "An application runs behind an internet-facing ALB in public subnets and is fronted by CloudFront with AWS WAF. Penetration testers reach the ALB DNS name directly and bypass the WAF rules. The team wants the least change while keeping the ALB public. Which solution works?",
+   "options": [
+    "Have CloudFront add a secret custom header, and add an ALB listener rule that forwards only requests with that header",
+    "Add a network ACL that allows the published CloudFront IP ranges and review them each month",
+    "Move the WAF web ACL from CloudFront to the ALB",
+    "Enable Shield Advanced on the ALB"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "A secret origin header, optionally combined with the managed prefix list in the security group, makes the ALB accept only requests that went through CloudFront. Hand-maintained IP lists in network ACLs go stale and need constant care. Moving the WAF does not stop direct hits on the CloudFront path. Shield protects from DDoS and does not restrict who can call the origin."
+  },
+  {
+   "q": "A streaming company hosts a members-only video library. Each video is split into hundreds of HLS segment files that the player requests one after another. Only paying members must be able to fetch them, and the segment URLs in the manifest must not change per user. What should be used?",
+   "options": [
+    "A CloudFront signed URL generated for every segment",
+    "S3 pre-signed URLs for each segment",
+    "CloudFront signed cookies issued after the member logs in",
+    "CloudFront geo restriction with an allow list"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Signed cookies authorise a path or a set of files with a single credential, so the manifest URLs stay constant. Signed URLs would mean one URL per segment, and S3 pre-signed URLs bypass CloudFront and its cache. Geo restriction filters by country, not by who has paid."
+  },
+  {
+   "q": "A payment page posts a credit card number through CloudFront to a web tier on EC2, which forwards the order to a separate payment service. Security requires that the web servers and their logs never see the card number in clear text, and only the payment service can read it. What should be configured?",
+   "options": [
+    "Require HTTPS between viewers and CloudFront",
+    "CloudFront field-level encryption on the card number field, with the private key held by the payment service",
+    "An AWS WAF rule that masks the field",
+    "Server-side encryption with KMS on the web tier EBS volumes"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Field-level encryption encrypts the field at the edge with a public key, so everything between the edge and the payment service sees ciphertext. HTTPS ends at CloudFront or the ALB, after which the web tier sees clear text. WAF does not rewrite request bodies. EBS encryption protects data at rest on disks, not in the application path."
+  },
+  {
+   "q": "A site needs these edge behaviours: normalise query strings to improve the cache hit ratio on every viewer request, and authenticate users by calling a Cognito token endpoint on origin request. Which design fits? (Choose 2.)",
+   "options": [
+    "CloudFront Functions on the viewer request to normalise the cache key",
+    "Lambda@Edge on the origin request to call the token endpoint",
+    "CloudFront Functions on the origin request to call the token endpoint",
+    "Lambda@Edge on the viewer request for the cache key, with CloudFront Functions on the same viewer request event",
+    "Lambda@Edge on the viewer response to normalise the cache key"
+   ],
+   "answer": [
+    0,
+    1
+   ],
+   "explain": "Cache key work is cheap string handling that must run on every request: CloudFront Functions on the viewer request. Calling an external endpoint needs network access, which CloudFront Functions lack, so use Lambda@Edge. CloudFront Functions have no origin events, and you cannot attach both function types to the same viewer event. A viewer response runs after the cache lookup, too late for the cache key."
+  },
+  {
+   "q": "A gaming company needs a cache in front of its relational database for a global leaderboard. The cache must survive the loss of a node and an Availability Zone without losing the data set, support sorted rankings, and take snapshots for recovery. Which choice meets this?",
+   "options": [
+    "ElastiCache for Memcached with several nodes",
+    "ElastiCache for Redis OSS or Valkey with replicas, Multi-AZ automatic failover and snapshots",
+    "DynamoDB Accelerator in front of the database",
+    "CloudFront with a long TTL"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Redis OSS and Valkey offer sorted sets, replicas, Multi-AZ failover and snapshots. Memcached has no replication or backup, so a node loss loses its slice of data. DAX only caches DynamoDB, not a relational database. CloudFront caches HTTP content and cannot compute rankings."
+  }
+ ]
+}

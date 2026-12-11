@@ -1,0 +1,896 @@
+{
+ "id": "77",
+ "domain": 5,
+ "task": "5.2",
+ "title": "CI/CD Stack and Other Services Worth Knowing",
+ "titleVi": "",
+ "core": "A CI/CD pipeline is a chain of automated stages (source, build, test, deploy), each with a native AWS service, and a pipeline service that orchestrates them. Around it sit a set of single-purpose services that exam stems mention in passing; recognise each by its keyword, and know which ones are retired, renamed or closed to new customers.",
+ "services": [
+  "AWS-CodePipeline",
+  "AWS-CodeCommit",
+  "AWS-CodeBuild",
+  "AWS-CodeDeploy",
+  "Amazon-EC2-Image-Builder",
+  "Amazon-WorkSpaces",
+  "Amazon-Kinesis-Video-Streams",
+  "AWS-IoT-Core"
+ ],
+ "sections": [
+  {
+   "heading": "Continuous integration, delivery and the stack that does it",
+   "body": "**Continuous integration** means developers merge small changes into a shared repository often, and a build server compiles and tests every push, so a failure is reported within minutes. **Continuous delivery** means every build that passes is automatically packaged and deployed to an environment, so a release is a routine event rather than a quarterly project. Adding an automatic push to production, with no human click, is **continuous deployment**. Each stage has a native AWS service, and **CodePipeline** orchestrates them.",
+   "table": {
+    "head": [
+     "Stage",
+     "AWS service",
+     "Third-party or self-managed alternative"
+    ],
+    "rows": [
+     [
+      "Code",
+      "CodeCommit",
+      "GitHub, Bitbucket, GitLab"
+     ],
+     [
+      "Build and test",
+      "CodeBuild (managed, runs for far longer than a 15-minute Lambda)",
+      "Jenkins or another CI server"
+     ],
+     [
+      "Deploy",
+      "CodeDeploy, CloudFormation, Elastic Beanstalk, ECS",
+      "Jenkins CD, Spinnaker"
+     ],
+     [
+      "Provision the target",
+      "CloudFormation, Elastic Beanstalk, an EC2 fleet you manage",
+      "Terraform"
+     ],
+     [
+      "Orchestrate the stages",
+      "CodePipeline",
+      "Jenkins pipelines"
+     ]
+    ]
+   },
+   "points": [
+    "Fast feedback is the point: bugs are found while the change is small, and developers are not blocked waiting for a release.",
+    "CodeBuild is serverless and pay-per-minute: you do not run a build fleet, and builds are not subject to Lambda's 15-minute ceiling.",
+    "For pipeline design in depth (cross-account artifacts, V2 triggers, rollback), see module 42."
+   ],
+   "exam": "Managed build server with no fleet to run: CodeBuild. Orchestrates source, build, approval and deploy: CodePipeline."
+  },
+  {
+   "heading": "Branch-per-environment pipelines",
+   "body": "A common layout gives each environment its own branch and its own pipeline. Developers work on a **dev** branch whose pipeline builds, tests and deploys to a development environment on every merge. A reviewed **pull request** from dev into the **prod** branch then triggers the second pipeline, which rebuilds, runs CodeDeploy and updates the production environment.",
+   "points": [
+    "Two pipelines, two branches, two environments: the merge is the promotion gate.",
+    "Elastic Beanstalk is a typical target because it provisions and updates the whole environment for you.",
+    "The pull request is where reviewers, CodeGuru Reviewer (where still available) and branch protections apply.",
+    "Add a **manual approval** action in front of production if a human must sign off; the pipeline pauses and notifies an SNS topic."
+   ],
+   "exam": "Different release cadence per environment, promoted by merge: branch-per-environment with one pipeline each."
+  },
+  {
+   "heading": "CodeCommit triggers and the leaked-credentials guard",
+   "body": "A CodeCommit repository can invoke a Lambda function on every push (or on branch and tag events). A classic use is a **credential scanner**: the function reads the pushed files, searches for AWS access keys, and when it finds one it calls IAM to disable the key and publishes to SNS so an administrator is told, optionally locking the repository too.",
+   "diagram": {
+    "caption": "Every push runs a scanner that disables a leaked key automatically.",
+    "nodes": [
+     {
+      "icon": "AWS-CodeCommit",
+      "label": "CodeCommit",
+      "sub": "developer pushes code",
+      "edge": "trigger"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Scanner",
+      "sub": "looks for access keys",
+      "edge": "disable key"
+     },
+     {
+      "icon": "AWS-Identity-and-Access-Management",
+      "label": "IAM",
+      "sub": "key set inactive",
+      "edge": "notify"
+     },
+     {
+      "icon": "Amazon-Simple-Notification-Service",
+      "label": "SNS topic",
+      "sub": "administrator alerted"
+     }
+    ]
+   },
+   "points": [
+    "CodeCommit was closed to new customers in July 2024 and returned to full general availability in November 2025 (see module 51). A stem that says it is unavailable is dated.",
+    "Other event routes: CodeCommit emits EventBridge events (for example pull request created) and can notify through SNS.",
+    "Trigger plus Lambda is event-driven remediation: no server polls the repository."
+   ],
+   "exam": "React to every push automatically, for example scan for secrets: CodeCommit trigger to Lambda."
+  },
+  {
+   "heading": "CodePipeline patterns worth recognising",
+   "body": "A pipeline is a set of stages, each with actions. The same few shapes recur in stems.",
+   "diagram": {
+    "caption": "Test and build a container image, then store it in the registry.",
+    "nodes": [
+     {
+      "icon": "AWS-CodeCommit",
+      "label": "Source",
+      "sub": "repository change",
+      "edge": "start"
+     },
+     {
+      "icon": "AWS-CodeBuild",
+      "label": "Run tests",
+      "sub": "unit tests",
+      "edge": "pass"
+     },
+     {
+      "icon": "AWS-CodeBuild",
+      "label": "Build image",
+      "sub": "docker build",
+      "edge": "push"
+     },
+     {
+      "icon": "Amazon-Elastic-Container-Registry",
+      "label": "ECR",
+      "sub": "image stored"
+     }
+    ]
+   },
+   "table": {
+    "head": [
+     "Need",
+     "Pattern"
+    ],
+    "rows": [
+     [
+      "Human sign-off before production",
+      "Manual approval action in a stage; notifies SNS and waits"
+     ],
+     [
+      "Run unit tests on each change",
+      "CodeCommit source, CodeBuild test action, pipeline stops on failure"
+     ],
+     [
+      "Build and store Docker images",
+      "CodeBuild builds, then pushes to Amazon ECR"
+     ],
+     [
+      "Deploy infrastructure automatically",
+      "CodePipeline CloudFormation action (create or update a stack, or a change set)"
+     ],
+     [
+      "Test on real phones before release",
+      "Device Farm test action"
+     ]
+    ]
+   },
+   "exam": "A pipeline that must wait for a person: manual approval action. Infrastructure changes through the pipeline: CloudFormation deploy action."
+  },
+  {
+   "heading": "GitHub as the pipeline source: version 1 or version 2?",
+   "body": "CodePipeline can start from a GitHub repository in two ways. The older action authenticates with an OAuth token and relies on repository webhooks or periodic polling. The newer action uses a **connection** (a GitHub App installed on your account), managed by **AWS CodeConnections**, which was previously named CodeStar Connections.",
+   "table": {
+    "head": [
+     "",
+     "GitHub version 1",
+     "GitHub version 2 (connection)"
+    ],
+    "rows": [
+     [
+      "Authentication",
+      "Personal OAuth token",
+      "GitHub App, revocable per installation"
+     ],
+     [
+      "How a change is noticed",
+      "Webhooks or regular polling",
+      "Event-driven through the connection"
+     ],
+     [
+      "Also works with",
+      "GitHub only",
+      "Bitbucket, GitLab and others through connections"
+     ],
+     [
+      "Recommended today",
+      "No (legacy)",
+      "Yes"
+     ]
+    ]
+   },
+   "exam": "Least privilege and not tied to one person's token: a connection (GitHub App), not an OAuth token."
+  },
+  {
+   "heading": "Code quality and testing: CodeGuru and Device Farm",
+   "body": "**Amazon CodeGuru** uses machine learning to improve code, in two separate halves that act at different moments.",
+   "table": {
+    "head": [
+     "",
+     "CodeGuru Reviewer",
+     "CodeGuru Profiler"
+    ],
+    "rows": [
+     [
+      "When",
+      "Before merge, during development",
+      "At runtime, in production or pre-production"
+     ],
+     [
+      "What it does",
+      "Static analysis on pull requests: resource leaks, input validation, security issues, concurrency bugs",
+      "Samples the running application to find the expensive lines of code"
+     ],
+     [
+      "Typical finding",
+      "A connection that is never closed",
+      "A logging routine that burns most of the CPU"
+     ],
+     [
+      "Languages",
+      "Java and Python",
+      "Applications on AWS or on premises; heap summary and anomaly detection"
+     ],
+     [
+      "Overhead",
+      "None on the app",
+      "Minimal"
+     ],
+     [
+      "Status",
+      "No new repository associations since 7 Nov 2025",
+      "Available"
+     ]
+    ]
+   },
+   "points": [
+    "Reviewer integrates with CodeCommit, GitHub and Bitbucket; existing associations keep working.",
+    "AWS lists other code-analysis services as alternatives on the Reviewer availability-change page; in a new account do not choose Reviewer.",
+    "Profiler's goal is cost: cut CPU and memory waste, then shrink the fleet.",
+    "**AWS Device Farm** runs automated tests (Appium, Espresso, XCTest, Selenium) or manual sessions on real phones, tablets and browsers, so you need no device lab.",
+    "Device Farm records **videos, screenshots and logs** per device, allows remote login for debugging, and plugs into CodePipeline as a test action."
+   ],
+   "exam": "Hot code path burning CPU in production: Profiler. Pull request review: Reviewer, where associations exist. Test on many real devices: Device Farm."
+  },
+  {
+   "heading": "Amazon Lex and Amazon Connect",
+   "body": "**Amazon Lex** builds conversational bots using the same speech-recognition and language-understanding technology as Alexa: automatic speech recognition turns speech into text, and natural language understanding finds the user's **intent** and fills its **slots** (the details, such as a date). **Amazon Connect** is a cloud contact centre: it receives phone calls and chats, runs **contact flows** you design visually, and integrates with CRM systems and other AWS services.",
+   "diagram": {
+    "caption": "A phone call is understood by a bot, and Lambda books the appointment.",
+    "nodes": [
+     {
+      "icon": "Amazon-Connect",
+      "label": "Connect",
+      "sub": "contact flow answers call",
+      "edge": "caller speech"
+     },
+     {
+      "icon": "Amazon-Lex",
+      "label": "Lex bot",
+      "sub": "intent: book appointment",
+      "edge": "fulfil"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Lambda",
+      "sub": "business logic",
+      "edge": "update"
+     },
+     {
+      "label": "CRM system",
+      "sub": "appointment recorded"
+     }
+    ]
+   },
+   "points": [
+    "Lex alone has no phone number; Connect supplies the telephony and hands the conversation to Lex.",
+    "Lambda is the fulfilment hook: validate slots and call back-end systems.",
+    "**Alexa for Business** (managing Alexa devices in meeting rooms and at desks) has been discontinued by AWS; treat it as gone and never pick it."
+   ],
+   "exam": "Cloud call centre, no hardware: Connect. Chatbot or IVR with intent recognition: Lex. Both together for a voice self-service line."
+  },
+  {
+   "heading": "Kinesis Video Streams and video analysis",
+   "body": "**Kinesis Video Streams** ingests live or recorded video (and other time-serialised media) from cameras, body-worn devices and phones. You create **one stream per device** (producer); a producer library helps devices push video.",
+   "diagram": {
+    "caption": "Camera video flows in; analysis results flow out as data.",
+    "nodes": [
+     {
+      "label": "Cameras",
+      "sub": "one video stream each",
+      "edge": "producer SDK"
+     },
+     {
+      "icon": "Amazon-Kinesis-Video-Streams",
+      "label": "Video stream",
+      "sub": "stores fragments",
+      "edge": "frames"
+     },
+     {
+      "icon": "Amazon-Rekognition",
+      "label": "Rekognition",
+      "sub": "face search (legacy)",
+      "edge": "results"
+     },
+     {
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "Data stream",
+      "sub": "metadata records",
+      "edge": "consume"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "Consumers",
+      "sub": "KCL app, Lambda"
+     }
+    ]
+   },
+   "points": [
+    "The data is stored durably behind the service (in S3 under the hood), but you **cannot reach that bucket and cannot export a stream to S3** with a built-in feature; export needs a custom consumer.",
+    "Consumers read in real time or in batch, typically on EC2 or containers, using the **Parser Library** to decode fragments.",
+    "Classic pattern: the video stream feeds a **Rekognition Video stream processor** that performs face search against a collection and writes JSON results to a **Kinesis data stream**, read by a Kinesis Client Library (KCL) application, Lambda, Amazon Data Firehose or Managed Service for Apache Flink.",
+    "Rekognition streaming video analysis is **no longer available to new customers**. For a new account, read frames from the video stream and run Rekognition image operations or your own model on SageMaker AI.",
+    "AWS DeepLens, the camera the older diagrams use as a producer, has been retired."
+   ],
+   "exam": "Live video from many devices, analysed in real time: Kinesis Video Streams. Kinesis Data Streams carries records, not video."
+  },
+  {
+   "heading": "Amazon WorkSpaces: managed desktops",
+   "body": "**Amazon WorkSpaces** is Desktop as a Service: a managed, persistent Windows or Linux desktop for each user, reached from a client app or browser. It removes the on-premises VDI estate (hardware, hypervisors, licences, patching), is billed per use (monthly or hourly), keeps data in AWS rather than on the endpoint, encrypts volumes with KMS, and joins an **Active Directory** (AWS Managed Microsoft AD or AD Connector) for sign-in.",
+   "table": {
+    "head": [
+     "Running mode",
+     "Behaviour",
+     "Update window"
+    ],
+    "rows": [
+     [
+      "AlwaysOn",
+      "Runs continuously, instant connect, monthly fixed price",
+      "Default weekly window Sunday 00:00 to 04:00; you can change it"
+     ],
+     [
+      "AutoStop",
+      "Stops after inactivity, hourly billing, resumes in a minute or two",
+      "Starts itself about once a month to install updates"
+     ],
+     [
+      "Manual maintenance",
+      "You choose the windows and run updates yourself",
+      "Your own schedule"
+     ]
+    ]
+   },
+   "points": [
+    "Windows Update is on by default; you control its frequency, and updates install in the maintenance window.",
+    "**WorkSpaces Application Manager (WAM)**, once used to deliver virtualised application packages, was retired on 1 September 2023. Do not choose it for application delivery.",
+    "Pick a bundle (CPU, memory, storage, GPU graphics) per user type; roots and user volumes are encrypted on request.",
+    "Persistent desktops suit knowledge workers; for a single application streamed to a browser see the AppStream comparison."
+   ],
+   "exam": "Replace on-premises VDI with managed, AD-integrated, pay-per-use desktops: WorkSpaces."
+  },
+  {
+   "heading": "WorkSpaces resilience and access control",
+   "body": "Two features turn up in Pro stems. **Cross-Region redirection** gives users one stable connection string that fails over to a desktop directory in a second Region. **IP access control groups** work like security groups for the sign-in path: only listed public IP ranges can reach WorkSpaces.",
+   "diagram": {
+    "caption": "A Route 53 failover record steers the client to the standby Region.",
+    "nodes": [
+     {
+      "label": "User client",
+      "sub": "types the connection alias",
+      "edge": "DNS lookup"
+     },
+     {
+      "icon": "Amazon-Route-53",
+      "label": "Route 53",
+      "sub": "failover record plus health alarm",
+      "edge": "healthy?"
+     },
+     {
+      "icon": "Amazon-WorkSpaces",
+      "label": "Primary Region",
+      "sub": "directory plus desktops",
+      "edge": "else"
+     },
+     {
+      "icon": "Amazon-WorkSpaces",
+      "label": "Failover Region",
+      "sub": "paired directory, standby desktops"
+     }
+    ]
+   },
+   "table": {
+    "head": [
+     "Feature",
+     "What you set up",
+     "Watch for"
+    ],
+    "rows": [
+     [
+      "Cross-Region redirection",
+      "A connection alias (a fully qualified name such as desktop.example.com) associated with a directory in each Region; a Route 53 failover record with a health check or alarm",
+      "Standby desktops must already exist; user data must live somewhere both Regions can reach, not on the local volumes"
+     ],
+     [
+      "IP access control groups",
+      "A group of allowed IPs or CIDR ranges attached to a directory",
+      "If users arrive through a VPN or NAT, authorise the public address of that device, not the user's private address"
+     ]
+    ]
+   },
+   "points": [
+    "Older designs required **AD Connector** in each Region because Managed Microsoft AD was not multi-Region; current documentation also covers replicated Managed Microsoft AD, so read what the stem offers. Either way, both Regions need a directory holding the same users.",
+    "Older diagrams used Amazon WorkDocs for user data persistence; WorkDocs has reached end of support, so use a file share such as FSx or S3-backed storage instead.",
+    "Backups of the desktops themselves are not a failover plan; redirection needs the standby desktops to exist."
+   ],
+   "exam": "Users must keep one address and land in another Region on outage: connection alias plus Route 53 failover. Restrict sign-in by office address: IP access control group."
+  },
+  {
+   "heading": "AppStream 2.0 or WorkSpaces?",
+   "body": "**Amazon AppStream 2.0** streams individual desktop applications to a web browser using an HTML5 client; there is no full desktop to manage. AWS has since renamed it **Amazon WorkSpaces Applications**, so the same service may appear under either name.",
+   "table": {
+    "head": [
+     "",
+     "WorkSpaces",
+     "AppStream 2.0 (WorkSpaces Applications)"
+    ],
+    "rows": [
+     [
+      "What the user gets",
+      "A full persistent desktop (VDI)",
+      "One or a few applications, streamed"
+     ],
+     [
+      "Client",
+      "WorkSpaces client or browser, then open apps inside the desktop",
+      "Any device with a modern browser"
+     ],
+     [
+      "Sizing",
+      "Bundle per user",
+      "Instance family (CPU, memory, GPU) chosen per application fleet"
+     ],
+     [
+      "State",
+      "Persistent per user",
+      "Session based; user data via home folders, usually S3-backed"
+     ],
+     [
+      "Good for",
+      "Knowledge workers, developers, daily desktop",
+      "Contractors, training labs, CAD or heavy GPU apps on thin or unmanaged devices"
+     ]
+    ]
+   },
+   "exam": "Give unmanaged devices access to one application with no desktop and no install: AppStream 2.0. A full day-to-day desktop: WorkSpaces."
+  },
+  {
+   "heading": "Amazon Macie: sensitive data in S3",
+   "body": "**Amazon Macie** uses machine learning and pattern matching to discover **sensitive data**, such as personally identifiable information, financial data and credentials, in **S3 buckets**, and to flag buckets that are public, unencrypted or shared outside the organisation. It scans objects (including many text, document and archive formats) and writes findings.",
+   "points": [
+    "Two kinds of finding: **policy findings** (a bucket's security posture changed) and **sensitive data findings** (what the scan found in an object).",
+    "Findings go to **EventBridge** and Security Hub, so you can notify, tag the object or start a remediation Lambda; Macie keeps findings for 90 days, so export or forward for longer retention.",
+    "Run it across an organisation with a **delegated administrator**; scope discovery jobs by bucket tags or accounts.",
+    "Managed data identifiers cover common types; add **custom data identifiers** (regex plus keywords) for your own patterns, such as an internal customer ID.",
+    "S3 only. PII inside RDS or DynamoDB needs another approach, for example exporting to S3 first.",
+    "Macie is on the list of services that left the C03 in-scope list (module 50); it still exists, but do not expect it as the intended answer."
+   ],
+   "exam": "Find PII in S3 buckets and alert: Macie plus EventBridge. Threat detection: GuardDuty, not Macie."
+  },
+  {
+   "heading": "Amazon SES and configuration sets",
+   "body": "**Amazon Simple Email Service** sends and receives email at scale: transactional messages, marketing campaigns and bulk mail. Applications send through the console, the API or plain **SMTP**. It signs mail with **DKIM**, supports **SPF** alignment, offers a reputation dashboard and deliverability insights, and lets you choose **shared IPs, dedicated IPs or your own IPs**. New accounts start in a sandbox, limited to verified identities, until you request production access.",
+   "diagram": {
+    "caption": "A configuration set routes send events to analytics and alerts.",
+    "nodes": [
+     {
+      "icon": "Amazon-Simple-Email-Service",
+      "label": "SES",
+      "sub": "send with config set",
+      "edge": "send, open, click"
+     },
+     {
+      "icon": "Amazon-Data-Firehose",
+      "label": "Firehose",
+      "sub": "event stream",
+      "edge": "deliver"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "S3",
+      "sub": "event archive",
+      "edge": "query"
+     },
+     {
+      "icon": "Amazon-Athena",
+      "label": "Athena",
+      "sub": "campaign analysis"
+     }
+    ]
+   },
+   "points": [
+    "A **configuration set** is a named bundle of rules applied to messages you send. Its **event destinations** receive sends, deliveries, opens, clicks, bounces and complaints.",
+    "Destinations: **Amazon Data Firehose** (for analytics and archive, also reaching Amazon Managed Service for Apache Flink), **SNS** (immediate bounce and complaint handling), plus CloudWatch and EventBridge.",
+    "The configuration set also selects a **dedicated IP pool**, so marketing and transactional mail do not share a reputation.",
+    "Inbound mail uses receipt rules that deliver to S3, SNS or Lambda."
+   ],
+   "exam": "Per-message delivery, open and click metrics: configuration set with a Firehose destination. React instantly to bounces: SNS destination."
+  },
+  {
+   "heading": "EC2 Image Builder and the AMI pipeline",
+   "body": "**EC2 Image Builder** automates building, testing and distributing virtual machine images (AMIs) and container images. An **image pipeline** launches a build instance, applies **build components** (install and configure software, harden), snapshots a new AMI, launches a test instance to run **test components**, and then distributes the result. The service itself is free; you pay for the instances, storage and other resources it uses.",
+   "diagram": {
+    "caption": "A code change builds an AMI, which then rolls out to the fleet.",
+    "nodes": [
+     {
+      "icon": "AWS-CodeCommit",
+      "label": "Code",
+      "sub": "stage 1: build code",
+      "edge": "artifact"
+     },
+     {
+      "icon": "Amazon-EC2-Image-Builder",
+      "label": "Image Builder",
+      "sub": "stage 2: build and test AMI",
+      "edge": "AMI ID"
+     },
+     {
+      "icon": "AWS-CloudFormation",
+      "label": "CloudFormation",
+      "sub": "stage 3: update template",
+      "edge": "rolling"
+     },
+     {
+      "icon": "Amazon-EC2-Auto-Scaling",
+      "label": "Auto Scaling",
+      "sub": "new instances replace old"
+     }
+    ]
+   },
+   "points": [
+    "Run it on a **schedule** (for example weekly) or when a base image or package is updated, so the golden image never goes stale.",
+    "Distribution settings **copy the AMI to several Regions and share it with several accounts**, and can apply launch permissions and tags.",
+    "A pipeline stage in CodePipeline can start an Image Builder pipeline, then a CloudFormation action updates the launch template or Auto Scaling group to roll the new AMI out gradually.",
+    "Alternative to patching in place: replace instances with a freshly built, tested image (see module 22).",
+    "Image Builder is not on the C03 in-scope list (module 50); learn the pattern, but expect Systems Manager or CodePipeline answers."
+   ],
+   "exam": "Automated, tested, scheduled golden AMIs shared with many accounts and Regions: EC2 Image Builder."
+  },
+  {
+   "heading": "AWS IoT Core",
+   "body": "**AWS IoT Core** connects devices to the cloud over MQTT (and HTTPS and WebSockets), is serverless, and scales to billions of devices and trillions of messages. Devices authenticate with X.509 certificates and publish and subscribe to **topics**. The **rules engine** evaluates a SQL-like statement against each message and sends the result to an action.",
+   "diagram": {
+    "caption": "Device telemetry is filtered by a rule and delivered to storage.",
+    "nodes": [
+     {
+      "icon": "AWS-IoT-Core",
+      "label": "IoT Core topic",
+      "sub": "devices publish MQTT",
+      "edge": "SQL rule"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Lambda",
+      "sub": "optional transform",
+      "edge": "records"
+     },
+     {
+      "icon": "Amazon-Data-Firehose",
+      "label": "Firehose",
+      "sub": "batch and buffer",
+      "edge": "load"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "S3, Redshift",
+      "sub": "or OpenSearch"
+     }
+    ]
+   },
+   "table": {
+    "head": [
+     "Rule action target",
+     "Use"
+    ],
+    "rows": [
+     [
+      "Kinesis Data Streams or Amazon Data Firehose",
+      "Stream into analytics, S3, Redshift, OpenSearch"
+     ],
+     [
+      "DynamoDB",
+      "Latest state or time-keyed readings"
+     ],
+     [
+      "SQS or SNS",
+      "Buffer work, or alert people"
+     ],
+     [
+      "S3",
+      "Archive raw messages"
+     ],
+     [
+      "Lambda",
+      "Custom logic, enrichment"
+     ],
+     [
+      "Amazon MSK or Kafka",
+      "Hand over to a Kafka pipeline"
+     ]
+    ]
+   },
+   "exam": "Millions of devices publishing small messages with no servers: IoT Core with rule actions."
+  },
+  {
+   "heading": "Retired, renamed or restricted: a quick check",
+   "body": "Older diagrams of these services use names or components that have since changed. The module 51 catalogue is the main source on closures; additional items below come from the service documentation.",
+   "table": {
+    "head": [
+     "Item",
+     "Status today",
+     "What to choose"
+    ],
+    "rows": [
+     [
+      "Alexa for Business",
+      "Discontinued",
+      "Do not choose"
+     ],
+     [
+      "WorkSpaces Application Manager",
+      "Retired 1 Sep 2023",
+      "Other application delivery, or AppStream 2.0"
+     ],
+     [
+      "AWS DeepLens",
+      "Retired",
+      "Any current camera or edge device feeding Kinesis Video Streams"
+     ],
+     [
+      "CodeGuru Reviewer",
+      "No new repository associations since 7 Nov 2025",
+      "Other code-analysis services"
+     ],
+     [
+      "Rekognition streaming video analysis",
+      "Closed to new customers",
+      "Frame analysis with Rekognition image APIs or SageMaker AI"
+     ],
+     [
+      "CodeCommit",
+      "Closed July 2024, back to full GA Nov 2025",
+      "Usable again"
+     ],
+     [
+      "AppStream 2.0",
+      "Renamed Amazon WorkSpaces Applications",
+      "Same service"
+     ],
+     [
+      "CodeStar Connections",
+      "Renamed AWS CodeConnections",
+      "Same feature"
+     ],
+     [
+      "Kinesis Data Firehose, Kinesis Data Analytics",
+      "Now Amazon Data Firehose and Amazon Managed Service for Apache Flink",
+      "Same services"
+     ],
+     [
+      "Macie, Image Builder",
+      "Not retired; off the C03 in-scope list",
+      "Know the pattern, expect other answers"
+     ]
+    ]
+   },
+   "exam": "A retired name is a distractor; a renamed name is the same service. Check the date of the material."
+  }
+ ],
+ "flow": {
+  "title": "From a code push to a tested, rolled-out AMI",
+  "steps": [
+   {
+    "title": "Push code",
+    "text": "A developer merges to the branch. The change lands in the repository and triggers the pipeline; a Lambda trigger can scan the push for leaked keys.",
+    "icon": "AWS-CodeCommit",
+    "zone": "Source"
+   },
+   {
+    "title": "Build and test",
+    "text": "CodeBuild compiles, runs unit tests and produces the artifact. A failure stops the pipeline and reports back to the developer.",
+    "icon": "AWS-CodeBuild",
+    "zone": "Build"
+   },
+   {
+    "title": "Bake the AMI",
+    "text": "Image Builder applies build components to a base image, launches a test instance to run the test suite, then distributes the AMI to other Regions and accounts.",
+    "icon": "Amazon-EC2-Image-Builder",
+    "zone": "Image"
+   },
+   {
+    "title": "Approve",
+    "text": "A manual approval action pauses the pipeline for production, notifying reviewers through SNS.",
+    "icon": "AWS-CodePipeline",
+    "zone": "Release gate"
+   },
+   {
+    "title": "Roll out",
+    "text": "CloudFormation updates the launch template, and the Auto Scaling group replaces instances in a rolling update.",
+    "icon": "AWS-CloudFormation",
+    "zone": "Rollout"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A bank keeps customer statements as PDF and CSV files in several hundred S3 buckets spread across 60 accounts. Compliance wants to know which buckets contain card numbers or national ID numbers, to be alerted when a new one appears, and to retain findings for two years. The team will run it from the security account and does not want to run servers. Some internal reference numbers must be detected too.",
+  "answer": "Enable Amazon Macie with the security account as delegated administrator for the organization, create scheduled discovery jobs scoped to the buckets, add a custom data identifier for the internal reference format, send findings through EventBridge to SNS and a long-term store, and also configure Macie to write discovery results to an S3 bucket.",
+  "why": "Macie finds sensitive data in S3 by machine learning and pattern matching, supports delegated administration across an organization, and publishes findings to EventBridge. A custom data identifier handles the proprietary format. Macie keeps findings for only 90 days, so retention of two years needs the EventBridge or S3 export. GuardDuty detects threats, not stored PII; a Lambda that parses every object is custom code; Athena over the buckets cannot recognise patterns such as card numbers by itself."
+ },
+ "traps": [
+  "A CodeCommit trigger and a CodePipeline source are different things: the trigger invokes Lambda or SNS on repository events, while the pipeline source starts a pipeline.",
+  "Kinesis Video Streams cannot export to S3 on its own and does not give you the underlying bucket; Kinesis Data Streams carries records, not video.",
+  "Rekognition and Kinesis Video Streams used together is a legacy pattern: streaming video analysis is closed to new customers, so read the account-age wording.",
+  "AppStream 2.0 streams applications to a browser; WorkSpaces provides a full persistent desktop. Do not swap them, and remember the new name Amazon WorkSpaces Applications.",
+  "Macie only looks at S3 and only finds sensitive data; threats are GuardDuty, vulnerabilities are Inspector, and Macie findings are kept for 90 days.",
+  "Retired names (Alexa for Business, WAM, DeepLens) are distractors; renamed names (CodeConnections, WorkSpaces Applications) are the same service."
+ ],
+ "flashcards": [
+  {
+   "q": "Continuous integration versus continuous delivery?",
+   "a": "CI: merge often and build and test every push. CD: every passing build is packaged and deployed automatically, so releases are routine."
+  },
+  {
+   "q": "Which services map to code, build, deploy and orchestrate?",
+   "a": "CodeCommit (or GitHub), CodeBuild, CodeDeploy/CloudFormation/Beanstalk, CodePipeline."
+  },
+  {
+   "q": "How do you make a pipeline wait for a human before production?",
+   "a": "Add a manual approval action; it pauses the stage and can notify an SNS topic."
+  },
+  {
+   "q": "How do you scan every pushed commit for leaked AWS keys?",
+   "a": "CodeCommit trigger invokes Lambda, which calls IAM to disable the keys and SNS to alert an administrator."
+  },
+  {
+   "q": "GitHub source: version 1 or version 2 in CodePipeline?",
+   "a": "Version 2 uses a connection (GitHub App) through CodeConnections; version 1 uses an OAuth token with webhooks or polling."
+  },
+  {
+   "q": "CodeGuru Reviewer or Profiler?",
+   "a": "Reviewer: static analysis of pull requests before merge (no new repository associations since 7 Nov 2025). Profiler: runtime performance and cost recommendations."
+  },
+  {
+   "q": "What does Device Farm give you?",
+   "a": "Automated and manual tests on real mobile devices and browsers, with videos and logs, plus remote access to devices."
+  },
+  {
+   "q": "Lex versus Connect?",
+   "a": "Lex is the speech and intent bot; Connect is the cloud contact centre that takes calls and can hand the conversation to Lex, then Lambda."
+  },
+  {
+   "q": "How many Kinesis Video Streams per device, and can you export to S3?",
+   "a": "One stream per device; there is no built-in export to S3 and you cannot access the underlying storage."
+  },
+  {
+   "q": "Classic video plus Rekognition pattern?",
+   "a": "Video stream, Rekognition stream processor (face search), results into a Kinesis data stream, read by KCL, Lambda or Firehose. Streaming analysis is closed to new customers."
+  },
+  {
+   "q": "WorkSpaces update window defaults?",
+   "a": "AlwaysOn installs updates Sunday 00:00 to 04:00 by default; AutoStop wakes about monthly to update; manual maintenance is yours to schedule."
+  },
+  {
+   "q": "What makes WorkSpaces cross-Region redirection work?",
+   "a": "A connection alias associated with a directory in each Region, plus a Route 53 failover record with a health check; standby desktops and shared user data must exist."
+  },
+  {
+   "q": "What does an IP access control group do, and what does a VPN change?",
+   "a": "It allows only listed public IPs or CIDRs to sign in; behind a VPN or NAT, list the public address of that device."
+  },
+  {
+   "q": "AppStream 2.0 or WorkSpaces?",
+   "a": "AppStream streams applications to any browser, sized per app; WorkSpaces is a full persistent desktop. AppStream is now called WorkSpaces Applications."
+  },
+  {
+   "q": "What does Macie scan and where do findings go?",
+   "a": "S3 objects for sensitive data and bucket posture; findings go to EventBridge and Security Hub, and are kept 90 days."
+  },
+  {
+   "q": "SES configuration set event destinations?",
+   "a": "Firehose for metrics and analytics, SNS for immediate bounce and complaint feedback, plus CloudWatch and EventBridge; it also picks the IP pool."
+  },
+  {
+   "q": "What does EC2 Image Builder cost, and where can it distribute?",
+   "a": "The service is free (you pay for resources). It distributes AMIs to multiple Regions and accounts, on a schedule."
+  },
+  {
+   "q": "How does IoT Core move telemetry into storage?",
+   "a": "Devices publish MQTT to topics; a SQL rule runs actions to S3, DynamoDB, SQS, SNS, Kinesis, Firehose, Lambda or MSK."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A company wants every push to its CodeCommit repository checked for hard-coded AWS access keys. When a key is found it must be made unusable within a minute, and the security team must be told. The solution should have no servers to manage. Which design meets this?",
+   "options": [
+    "A nightly CodeBuild project that scans the repository and emails the security team",
+    "A CodeCommit trigger that invokes a Lambda function, which disables the key through the IAM API and publishes to an SNS topic",
+    "Amazon Macie scanning the repository, with findings sent to EventBridge",
+    "A pull-request approval rule that requires two reviewers"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A repository trigger runs on every push and Lambda can call IAM to deactivate the key, with SNS notifying the team. A nightly job leaves a day of exposure, Macie scans S3 rather than repositories, and human review does not disable a key."
+  },
+  {
+   "q": "A newly created AWS account must ingest live video from 2,000 cameras, retain the video for later playback, and let a custom machine-learning application running on containers analyse frames in real time. What should the architect use?",
+   "options": [
+    "Kinesis Data Streams with one shard per camera, storing video in the records",
+    "Amazon Data Firehose delivering video to S3, with the containers reading the objects",
+    "Kinesis Video Streams with a stream per camera, and a consumer application that reads the fragments or frames",
+    "AWS IoT Core topics carrying video frames, with a rule sending them to Lambda"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Kinesis Video Streams is built for video ingestion, durable retention and playback, with consumers reading in real time. Data Streams and Firehose carry records, not video; IoT Core suits small messages. Rekognition streaming analysis is closed to new customers, so the analysis runs in the custom consumer."
+  },
+  {
+   "q": "A company runs Amazon WorkSpaces in us-west-2 for 4,000 users who sign in with a fixed address, desktop.example.com. The company needs users to reach a desktop in us-east-2 if us-west-2 fails, without changing the address they type. Which combination is required?",
+   "options": [
+    "AWS Backup copies of each WorkSpace and a manual restore in the second Region",
+    "A connection alias associated with a directory in each Region, standby WorkSpaces in the second Region, and a Route 53 failover record with a health check",
+    "An Application Load Balancer in front of the WorkSpaces in each Region",
+    "AWS Global Accelerator with endpoints in both Regions"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Cross-Region redirection uses a connection alias paired across directories, with Route 53 failover steering users, and requires standby desktops to exist. A restore is manual and slow, and neither a load balancer nor Global Accelerator can front the WorkSpaces connection."
+  },
+  {
+   "q": "300 external contractors on unmanaged laptops need to run one GPU-heavy CAD application. Security policy forbids installing software or storing files on the laptops, and the company does not want to provision a full desktop per contractor. Which solution fits best?",
+   "options": [
+    "Amazon WorkSpaces with a graphics bundle for each contractor",
+    "Amazon AppStream 2.0 (WorkSpaces Applications) with a GPU instance type, streaming to a browser",
+    "AWS Device Farm with the CAD application uploaded",
+    "EC2 instances with the CAD application and RDP exposed to the contractors"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "AppStream 2.0 streams a single application to any browser, with an instance type chosen per application, and nothing is stored locally. WorkSpaces gives a whole persistent desktop, Device Farm is a test service, and exposing RDP is both insecure and unmanaged."
+  },
+  {
+   "q": "A platform team patches a golden AMI monthly. It must be rebuilt on a schedule, validated with a test suite before use, and made available to 12 accounts in 3 Regions, with the least operational effort. What should they use?",
+   "options": [
+    "A cron job on a build instance that runs create-image and copies the AMI",
+    "An EC2 Image Builder pipeline with a schedule, test components and distribution settings for the accounts and Regions",
+    "CodeDeploy with an AppSpec file that replaces the AMI",
+    "AWS Backup to copy the AMI snapshots between Regions"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Image Builder automates building, testing and distributing AMIs on a schedule across Regions and accounts, and costs nothing beyond the resources used. A cron job is custom code, CodeDeploy deploys applications not images, and Backup does not test or build."
+  },
+  {
+   "q": "A marketing platform sends bulk email through Amazon SES. The team must (1) analyse sends, opens and clicks per campaign in SQL, and (2) react to bounces and complaints within seconds to stop mailing those addresses. Which two steps satisfy this? (Select TWO.)",
+   "options": [
+    "Add a configuration set to each campaign, with an Amazon Data Firehose event destination that delivers to S3 for querying with Athena",
+    "Add an SNS event destination to the configuration set for bounce and complaint events, with a subscriber that suppresses the addresses",
+    "Move the sending to dedicated IP addresses so bounces stop",
+    "Enable Amazon Macie on the SES identity to detect bad addresses",
+    "Switch from SMTP to the API so that event data is returned in the response"
+   ],
+   "answer": [
+    0,
+    1
+   ],
+   "explain": "Firehose to S3 delivers per-message event metrics for SQL analysis, and SNS gives immediate bounce and complaint feedback. Dedicated IPs affect reputation, not event delivery; Macie scans S3 data; the send API response does not include open and click events."
+  }
+ ]
+}

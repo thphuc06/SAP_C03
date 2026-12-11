@@ -1,0 +1,862 @@
+{
+ "id": "59",
+ "domain": 1,
+ "task": "1.4",
+ "title": "Load Balancers, API Gateway and AppSync",
+ "titleVi": "",
+ "core": "Pick a load balancer by layer and by whether clients need fixed addresses, then decide how requests are spread and how the front end behaves across AZs. For APIs, know the hard limits, the endpoint types and which door fits: REST and WebSocket through API Gateway, GraphQL through AppSync.",
+ "services": [
+  "Elastic-Load-Balancing",
+  "Amazon-API-Gateway",
+  "AWS-AppSync",
+  "AWS-Lambda",
+  "Amazon-Cognito",
+  "AWS-WAF",
+  "Amazon-Simple-Storage-Service",
+  "Amazon-DynamoDB"
+ ],
+ "sections": [
+  {
+   "heading": "Four load balancers, four jobs",
+   "body": "Elastic Load Balancing offers four managed load balancers. Choose by the **layer** you need to act on and by whether clients need **fixed addresses**. Prefer the newer generations: they carry the features and receive the investment.",
+   "points": [
+    "ALB, NLB and CLB can be **internet-facing** (public IPs) or **internal** (private IPs only, reachable from the VPC, peered VPCs and on-premises over VPN or Direct Connect).",
+    "A GWLB sits in the routing path of a VPC; traffic reaches it through GWLB endpoints, not through a DNS name used by clients.",
+    "None of the load balancers is free: you pay per hour plus capacity units (LCUs, NLCUs, GLCUs)."
+   ],
+   "table": {
+    "head": [
+     "Type",
+     "Layer and protocols",
+     "Addresses",
+     "Pick it for"
+    ],
+    "rows": [
+     [
+      "Classic (CLB), 2009",
+      "Layer 4 and 7: HTTP, HTTPS, TCP, SSL",
+      "DNS name only",
+      "Legacy fleets only; migrate to ALB or NLB"
+     ],
+     [
+      "Application (ALB), 2016",
+      "Layer 7: HTTP, HTTPS, gRPC, WebSocket",
+      "IPs change; use the DNS name",
+      "Content-based routing, containers, Lambda targets"
+     ],
+     [
+      "Network (NLB), 2017",
+      "Layer 4: TCP, UDP, TLS",
+      "One static IP per AZ; Elastic IPs optional",
+      "Extreme performance, fixed IPs, non-HTTP, PrivateLink"
+     ],
+     [
+      "Gateway (GWLB), 2020",
+      "Layer 3: IP packets over GENEVE",
+      "Reached through GWLB endpoints",
+      "Fleets of third-party network appliances"
+     ]
+    ]
+   },
+   "exam": "Path or host routing means ALB. Static IP, UDP or millions of connections means NLB. Inline firewall or IDS fleet means GWLB."
+  },
+  {
+   "heading": "Classic Load Balancer: what still matters",
+   "body": "The CLB is the previous generation. You will meet it in legacy scenarios, where the answer is usually to migrate; a few of its properties still decide questions.",
+   "points": [
+    "Listeners for **HTTP, HTTPS, TCP and SSL (secure TCP)**; health checks can be Layer 7 (HTTP) or Layer 4 (TCP, including over SSL).",
+    "Holds **one SSL certificate** per listener. A certificate with many SANs works, but the certificate must be replaced every time a name is added, changed or removed.",
+    "An ALB (or NLB) with **SNI** serves many certificates from one load balancer, so it is the better answer for multiple domains. The old workaround was one CLB per certificate.",
+    "A **TCP listener passes the traffic through untouched** to the instance, which is the way to perform **two-way (mutual) SSL authentication** end to end on the older generation. the ALB has its own mutual TLS option today.",
+    "No path routing, no target groups: every instance is registered directly."
+   ],
+   "exam": "Several domains on one balancer: ALB with SNI, not one CLB per certificate."
+  },
+  {
+   "heading": "Application Load Balancer",
+   "body": "The ALB works at Layer 7: it terminates the connection, reads the request and picks a target group by rules. Many applications can share one load balancer, even many containers on the same host.",
+   "points": [
+    "**Rule conditions**: path, host name, HTTP header, HTTP method, query string and source IP. Rules run in priority order; the default rule catches the rest.",
+    "**Rule actions**: forward (optionally to weighted target groups), redirect (for example HTTP to HTTPS), fixed response, and authenticate with OIDC or Cognito.",
+    "Supports **HTTP/2, gRPC and WebSocket**. It terminates TLS and passes the client address in the `X-Forwarded-For` header, because the target sees the ALB as the source.",
+    "**Dynamic port mapping** lets several tasks of one service on the same instance register on different ports. This is why ALB fits ECS so well.",
+    "AWS WAF can be attached to the ALB; it is also the standard front for Lambda functions that serve HTTP.",
+    "Health checks and routing are **per target group**, so each microservice scales and fails independently."
+   ],
+   "diagram": {
+    "caption": "The ALB picks a target group by rule, then only healthy targets get requests.",
+    "nodes": [
+     {
+      "label": "Client",
+      "sub": "HTTPS request",
+      "edge": "listener"
+     },
+     {
+      "label": "ALB",
+      "sub": "rules: path, host, header",
+      "edge": "match rule",
+      "icon": "Elastic-Load-Balancing"
+     },
+     {
+      "label": "Target group",
+      "sub": "own health check",
+      "edge": "healthy only"
+     },
+     {
+      "label": "Targets",
+      "sub": "EC2, ECS tasks, Lambda",
+      "icon": "Amazon-EC2"
+     }
+    ]
+   },
+   "exam": "One load balancer for /user and /search going to different services: ALB with path-based rules and two target groups."
+  },
+  {
+   "heading": "Target groups by load balancer",
+   "body": "A target group is the set of back ends a rule forwards to, with its own protocol, port and health check. What it may contain depends on the load balancer.",
+   "points": [
+    "**IP targets** may be addresses in peered VPCs or on premises (over VPN or Direct Connect), not public internet addresses.",
+    "With a **Lambda target** the ALB turns the HTTP request into a JSON event and the response back into HTTP.",
+    "An Auto Scaling group or an ECS service registers and deregisters its own targets; a rule can forward to several groups at once for blue/green or canary weights."
+   ],
+   "table": {
+    "head": [
+     "",
+     "ALB",
+     "NLB",
+     "GWLB"
+    ],
+    "rows": [
+     [
+      "Target types",
+      "Instances, IP addresses, Lambda functions",
+      "Instances, IP addresses, an ALB",
+      "Instances, IP addresses"
+     ],
+     [
+      "Protocol to targets",
+      "HTTP, HTTPS, gRPC",
+      "TCP, UDP, TLS, TCP_UDP",
+      "GENEVE (UDP 6081)"
+     ],
+     [
+      "Health checks",
+      "HTTP(S) or gRPC, per target group",
+      "TCP, HTTP or HTTPS",
+      "TCP, HTTP or HTTPS"
+     ],
+     [
+      "Typical targets",
+      "Auto Scaling groups, ECS tasks, functions",
+      "Servers needing TCP or UDP, a front ALB",
+      "Firewall and inspection appliances"
+     ]
+    ]
+   },
+   "exam": "IP target type is how an ALB or NLB reaches on-premises servers or containers in another VPC."
+  },
+  {
+   "heading": "Network Load Balancer",
+   "body": "The NLB is the Layer 4 option built for speed, volume and fixed addresses. It forwards connections without reading the payload.",
+   "points": [
+    "Handles **millions of requests per second** with very low latency, and absorbs sudden spikes without warm-up.",
+    "**One static IP per enabled AZ**, and you may assign your own **Elastic IP** per AZ. This is how a partner firewall can allow-list you.",
+    "Preserves the **client source IP** towards instance and IP targets, and can attach **security groups**.",
+    "Fronts a **PrivateLink** endpoint service, exposing a service to other VPCs and accounts.",
+    "Can have an **ALB as a target**: static IPs in front, Layer 7 routing behind. Global Accelerator is the other route to static IPs.",
+    "**Zonal DNS names**: the Regional name returns the address of every node; a name such as `us-east-1a.<nlb-name>...` returns one AZ's node. Use it to keep calls inside an AZ and save latency and data transfer charges. The application must implement the logic."
+   ],
+   "diagram": {
+    "caption": "An NLB gives an ALB fixed addresses while keeping Layer 7 routing.",
+    "nodes": [
+     {
+      "label": "Partner",
+      "sub": "allow-lists two IPs",
+      "edge": "TCP 443"
+     },
+     {
+      "label": "NLB",
+      "sub": "Elastic IP per AZ",
+      "edge": "ALB target",
+      "icon": "Elastic-Load-Balancing"
+     },
+     {
+      "label": "ALB",
+      "sub": "path and host rules",
+      "edge": "forward",
+      "icon": "Elastic-Load-Balancing"
+     },
+     {
+      "label": "Targets",
+      "sub": "services in the VPC",
+      "icon": "Amazon-EC2"
+     }
+    ]
+   },
+   "exam": "Fixed IPs plus HTTP routing: NLB with an ALB target group. Fixed IPs worldwide with failover: Global Accelerator."
+  },
+  {
+   "heading": "Gateway Load Balancer",
+   "body": "The GWLB lets you drop a whole fleet of third-party virtual appliances into a traffic path and treat them as one scalable, transparent bump in the wire. See module 11 for the security view and Transit Gateway designs.",
+   "points": [
+    "Appliance types: **firewalls, intrusion detection and prevention, deep packet inspection**, payload manipulation.",
+    "Combines a **transparent network gateway** (single entry and exit for traffic) with a **load balancer** that spreads flows across the appliances.",
+    "Works at **Layer 3**, on IP packets, and wraps them in **GENEVE on port 6081** so the appliance sees the original packet.",
+    "You steer traffic with **route tables** pointing at a GWLB endpoint; the appliances send it back through the same path.",
+    "Target group: instances or IP addresses. It scales, health-checks and replaces appliances for you."
+   ],
+   "diagram": {
+    "caption": "Route tables send traffic through the appliance fleet and onward.",
+    "nodes": [
+     {
+      "label": "Users",
+      "sub": "source of traffic",
+      "edge": "route table"
+     },
+     {
+      "label": "GWLB endpoint",
+      "sub": "in the traffic path",
+      "edge": "GENEVE",
+      "icon": "AWS-PrivateLink"
+     },
+     {
+      "label": "GWLB",
+      "sub": "spreads flows",
+      "edge": "6081",
+      "icon": "Elastic-Load-Balancing"
+     },
+     {
+      "label": "Appliances",
+      "sub": "firewall or IPS fleet",
+      "edge": "back",
+      "icon": "Amazon-EC2"
+     },
+     {
+      "label": "Application",
+      "sub": "destination"
+     }
+    ]
+   },
+   "exam": "Third-party inspection fleet, scalable and transparent: GWLB. Not NLB, which terminates traffic at its own address."
+  },
+  {
+   "heading": "Cross-zone load balancing",
+   "body": "Each load balancer node sends traffic only to targets in its own AZ unless cross-zone is on. Suppose AZ A has 2 instances and AZ B has 8, and DNS splits clients 50/50 between the two nodes. **Off**: each A instance gets 25% and each B instance 6.25%. **On**: every node spreads over all 10 targets, so each gets 10%.",
+   "points": [
+    "Turn it on when the number of targets per AZ is **uneven** or small.",
+    "Leaving it off on an NLB or GWLB keeps data in one AZ: cheaper, but the load is only as even as the targets per AZ."
+   ],
+   "table": {
+    "head": [
+     "Load balancer",
+     "Default",
+     "Inter-AZ data charge when on"
+    ],
+    "rows": [
+     [
+      "Classic",
+      "Off (when created through the API)",
+      "None"
+     ],
+     [
+      "Application",
+      "On at the load balancer; can be turned off per target group",
+      "None"
+     ],
+     [
+      "Network",
+      "Off",
+      "Yes, you pay"
+     ],
+     [
+      "Gateway",
+      "Off",
+      "Yes, you pay"
+     ]
+    ]
+   },
+   "exam": "Uneven instances per AZ and an NLB: enable cross-zone, and accept the inter-AZ charge. ALB has no such charge."
+  },
+  {
+   "heading": "Sticky sessions and routing algorithms",
+   "body": "**Stickiness** pins a client to one target for a period you control, so session data held on the instance is not lost. It works on **CLB and ALB** (a load-balancer cookie, or an application cookie you name, with an expiry) and the NLB can pin by **source IP**. The cost is **uneven load**, and the session is still lost when that target goes away; externalising state is the durable answer (see module 02). The algorithm decides how new requests are spread.",
+   "points": [
+    "Least outstanding requests suits **requests of very different duration**, or new targets that join mid-flight, because slow targets receive less.",
+    "Flow hash keeps every packet of one TCP or UDP connection on the same target for the life of the connection."
+   ],
+   "table": {
+    "head": [
+     "Algorithm",
+     "Picks the target",
+     "Works with"
+    ],
+    "rows": [
+     [
+      "Round robin",
+      "Targets in turn, equally",
+      "ALB (the default); CLB with TCP listeners"
+     ],
+     [
+      "Least outstanding requests",
+      "The one with the fewest pending requests",
+      "ALB and CLB with HTTP or HTTPS listeners"
+     ],
+     [
+      "Weighted random",
+      "Random, with weights; supports anomaly mitigation",
+      "ALB"
+     ],
+     [
+      "Flow hash",
+      "Hash of protocol, source and destination IP and port, TCP sequence; one target per connection",
+      "NLB"
+     ]
+    ]
+   },
+   "exam": "Uneven request durations: least outstanding requests. A TCP or UDP connection pinned to one target: NLB flow hash."
+  },
+  {
+   "heading": "API Gateway: the front door for APIs",
+   "body": "Amazon API Gateway publishes Lambda functions, HTTP back ends and AWS service APIs as managed APIs. It is serverless, scales on its own and handles versioning, authorisation, throttling, API keys, request and response transformation, OpenAPI import and CORS. Module 04 compares REST and HTTP APIs; WebSocket APIs are covered later in this module.",
+   "points": [
+    "**Hard limits to remember**: integration timeout **29 seconds** (a Regional or private REST API can ask for more, at the cost of account throttle capacity) and **10 MB payload**.",
+    "**Stages** (dev, test, prod, as many as you like) hold deployments; a history of deployments allows **rollback**, and a stage can take a **canary** share of traffic, for example 5% to the new version.",
+    "**Stage variables** point one API definition at different back ends, such as a Lambda alias per stage."
+   ],
+   "table": {
+    "head": [
+     "Integration",
+     "Backend",
+     "Why put API Gateway in front"
+    ],
+    "rows": [
+     [
+      "Lambda function",
+      "Function invoked synchronously",
+      "Simplest serverless REST API"
+     ],
+     [
+      "HTTP",
+      "On-premises API, ALB, third-party service",
+      "Add keys, throttling, caching and authentication"
+     ],
+     [
+      "AWS service",
+      "SQS, SNS, Step Functions, Kinesis, DynamoDB...",
+      "Expose an AWS API with authentication and rate control, no code"
+     ],
+     [
+      "VPC link",
+      "Private NLB or ALB in a VPC",
+      "Reach back ends with no public address"
+     ],
+     [
+      "Mock",
+      "None; fixed response",
+      "Test clients before the back end exists"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "Large uploads skip API Gateway: it only hands out a pre-signed URL.",
+    "nodes": [
+     {
+      "label": "Client",
+      "sub": "asks to upload",
+      "edge": "invoke"
+     },
+     {
+      "label": "API Gateway",
+      "sub": "10 MB payload limit",
+      "edge": "run",
+      "icon": "Amazon-API-Gateway"
+     },
+     {
+      "label": "Lambda",
+      "sub": "generates pre-signed URL",
+      "edge": "return URL",
+      "icon": "AWS-Lambda"
+     },
+     {
+      "label": "Client",
+      "sub": "uploads the file",
+      "edge": "PUT"
+     },
+     {
+      "label": "S3 bucket",
+      "sub": "no size cap issue",
+      "icon": "Amazon-Simple-Storage-Service"
+     }
+    ]
+   },
+   "exam": "Uploading big files through API Gateway fails at 10 MB. The pattern is a pre-signed S3 URL, then upload straight to S3."
+  },
+  {
+   "heading": "API endpoint types and private APIs",
+   "points": [
+    "**Private APIs**: one interface endpoint can reach several private APIs.",
+    "The **resource policy** allows or denies selected VPCs and VPC endpoints, including from other accounts, with the condition keys `aws:SourceVpc` and `aws:SourceVpce`. The endpoint itself can also carry an endpoint policy.",
+    "For on-premises callers, reach the interface endpoint over Direct Connect or VPN."
+   ],
+   "table": {
+    "head": [
+     "Type",
+     "Reached from",
+     "Notes"
+    ],
+    "rows": [
+     [
+      "Edge-optimized (default)",
+      "Global clients",
+      "Requests enter at CloudFront edge locations; the API still lives in one Region. A custom domain needs its ACM certificate in us-east-1"
+     ],
+     [
+      "Regional",
+      "Clients in the same Region",
+      "Can be paired with your own CloudFront distribution for caching and WAF control. Certificate in the API's Region"
+     ],
+     [
+      "Private",
+      "Inside your VPC only",
+      "Reached through an interface VPC endpoint; access controlled by a resource policy"
+     ]
+    ]
+   },
+   "exam": "API callable only from inside a VPC: Private endpoint type, interface VPC endpoint, resource policy with aws:SourceVpce."
+  },
+  {
+   "heading": "Caching API responses",
+   "points": [
+    "Caching lowers load on the back end and the latency seen by clients; a hit never reaches the integration.",
+    "**Defined per stage**; settings can be overridden **per method**.",
+    "Default **TTL 300 seconds**, range **0 to 3,600**. A TTL of 0 disables caching.",
+    "Cache sizes from **0.5 GB to 237 GB**, with an option to **encrypt** cached data.",
+    "A client sends `Cache-Control: max-age=0` to fetch a fresh copy, but only if it is authorised to invalidate; otherwise the header can be ignored or rejected as configured. You can also **flush** the whole cache at any time.",
+    "Metrics `CacheHitCount` and `CacheMissCount` show whether the cache earns its (hourly) cost."
+   ],
+   "exam": "Cache is per stage, TTL 300 s by default, up to an hour."
+  },
+  {
+   "heading": "Throttling, usage plans and errors",
+   "body": "Throttling is hierarchical: the **account** has a per-Region request rate (10,000 requests per second with a 5,000 burst, both adjustable), and stage, method and per-client limits sit under it. Beyond them, API Gateway answers **429**, and clients must retry with backoff. To sell or meter access, use a **usage plan** with **API keys**.",
+   "points": [
+    "A **usage plan** says which API stages and methods a client may call, how fast (throttle rate and burst) and how much (a **quota** per day, week or month).",
+    "**API keys** are strings you give to customers; they identify and meter clients, they do **not** authenticate them.",
+    "Lambda's own concurrency (default 1,000 per Region, soft) is a second limit behind the gateway."
+   ],
+   "table": {
+    "head": [
+     "Code",
+     "Meaning",
+     "Usual cause"
+    ],
+    "rows": [
+     [
+      "400",
+      "Bad request",
+      "Malformed request or failed validation"
+     ],
+     [
+      "403",
+      "Access denied",
+      "Authoriser denies, resource policy, or WAF blocks"
+     ],
+     [
+      "429",
+      "Too many requests",
+      "Throttle or quota exceeded"
+     ],
+     [
+      "502",
+      "Bad gateway",
+      "Incompatible output from a Lambda proxy integration; occasionally out-of-order invocations under heavy load"
+     ],
+     [
+      "503",
+      "Service unavailable",
+      "Back end or service not available"
+     ],
+     [
+      "504",
+      "Integration timeout",
+      "Back end took longer than 29 seconds"
+     ]
+    ]
+   },
+   "exam": "4xx is the caller, 5xx is the back end. 504 on a slow function means the 29-second limit, so make the work asynchronous."
+  },
+  {
+   "heading": "Securing, authenticating and observing an API",
+   "points": [
+    "Load a certificate for the custom domain (ACM) and point a Route 53 record at it; use an alias record.",
+    "**Execution roles** at the API level let the gateway invoke Lambda or call an AWS service.",
+    "**CORS** controls which browser origins may call the API. **WAF** attaches to REST APIs.",
+    "**CloudWatch Logs** per stage (ERROR or INFO, optionally full request and response) and customisable **access logs**, also deliverable to Amazon Data Firehose.",
+    "**Metrics** by stage: `Latency`, `IntegrationLatency`, `4XXError`, `5XXError`, `CacheHitCount`, `CacheMissCount`; detailed metrics are optional.",
+    "**X-Ray** tracing, together with Lambda, shows the whole request path."
+   ],
+   "table": {
+    "head": [
+     "Mechanism",
+     "How it works",
+     "Best fit"
+    ],
+    "rows": [
+     [
+      "IAM (AWS_IAM)",
+      "Caller signs with Signature V4; IAM policy decides",
+      "Callers inside your AWS estate"
+     ],
+     [
+      "Cognito user pool authoriser",
+      "Client signs in to Cognito, sends the token; API Gateway validates it natively",
+      "End users of web and mobile apps"
+     ],
+     [
+      "Lambda authoriser",
+      "Your function checks a token or request headers and returns a policy",
+      "Custom OAuth, SAML or third-party identity"
+     ],
+     [
+      "Resource policy",
+      "JSON policy on the API: accounts, IP or CIDR ranges, VPCs and endpoints",
+      "Network-level and cross-account control"
+     ],
+     [
+      "Mutual TLS",
+      "Client certificates verified on the custom domain",
+      "Business-to-business and device clients"
+     ]
+    ]
+   },
+   "exam": "Existing OAuth or SAML identity: Lambda authoriser. Users in Cognito: user pool authoriser. Internal AWS callers: IAM."
+  },
+  {
+   "heading": "Server-to-client messaging with WebSocket APIs",
+   "body": "A WebSocket API keeps a persistent two-way connection, so the server can push data instead of the client polling. It is used for chat, collaboration, games and trading screens. Routes (`$connect`, `$disconnect`, `$default`, or your own) go to Lambda, other AWS services or HTTP endpoints. See module 02 for the connection limits.",
+   "points": [
+    "API Gateway issues a **connectionId** per client; the back end stores it, typically in DynamoDB.",
+    "To send to a client, the back end makes an **HTTP POST, signed with IAM (Signature V4)**, to the **@connections** URL ending in that connectionId.",
+    "The same URL also supports getting connection status and deleting a connection.",
+    "Any back end that holds the IDs can push, so the Lambda that handles an event need not be the one that accepted the connection."
+   ],
+   "diagram": {
+    "caption": "Back ends push to a client by POSTing to its @connections URL.",
+    "nodes": [
+     {
+      "label": "Client",
+      "sub": "wss connection",
+      "edge": "$connect"
+     },
+     {
+      "label": "WebSocket API",
+      "sub": "holds the socket",
+      "edge": "invoke",
+      "icon": "Amazon-API-Gateway"
+     },
+     {
+      "label": "Lambda",
+      "sub": "sendMessage route",
+      "edge": "read IDs",
+      "icon": "AWS-Lambda"
+     },
+     {
+      "label": "DynamoDB",
+      "sub": "connectionId table",
+      "edge": "POST",
+      "icon": "Amazon-DynamoDB"
+     },
+     {
+      "label": "@connections",
+      "sub": "callback to client"
+     }
+    ]
+   },
+   "exam": "Server must push to a browser: WebSocket API and POST to @connections, not client polling."
+  },
+  {
+   "heading": "AWS AppSync",
+   "body": "AppSync is a managed **GraphQL** service. Clients ask for exactly the fields they need, and AppSync can combine data from several sources in one call. Everything starts from one uploaded **GraphQL schema**; **resolvers** connect each field to a data source.",
+   "points": [
+    "Data sources: **DynamoDB, Aurora (through the Data API), OpenSearch Service, Lambda** for anything custom, **HTTP endpoints**, and more.",
+    "**Real-time subscriptions** over WebSocket (and MQTT over WebSocket in older clients) push changes to web and mobile apps and dashboards.",
+    "**Offline and sync** support for mobile clients through client libraries that keep data locally and synchronise later.",
+    "**Authorisation modes**: API key, IAM, Cognito user pools, OIDC and Lambda. With Cognito, the schema can restrict fields by **user group**; the JWT carries the groups.",
+    "AWS WAF can be attached; CloudWatch holds metrics and logs.",
+    "AppSync Events offers pub/sub over WebSocket when you only need real-time channels, not GraphQL."
+   ],
+   "diagram": {
+    "caption": "One GraphQL endpoint fronts many data sources, with live updates.",
+    "nodes": [
+     {
+      "label": "Web and mobile",
+      "sub": "query, mutate, subscribe",
+      "edge": "GraphQL"
+     },
+     {
+      "label": "AppSync",
+      "sub": "schema and resolvers",
+      "edge": "resolve",
+      "icon": "AWS-AppSync"
+     },
+     {
+      "label": "Data sources",
+      "sub": "DynamoDB, Aurora, Lambda, HTTP",
+      "icon": "Amazon-DynamoDB"
+     }
+    ]
+   },
+   "exam": "Combine several data sources in one request, real-time and offline mobile sync, GraphQL: AppSync."
+  },
+  {
+   "heading": "Reading the scenario",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Partner allow-lists our addresses",
+      "NLB with Elastic IPs (ALB target for HTTP rules)"
+     ],
+     [
+      "Route /user and /search to different services",
+      "ALB path rules, one target group each"
+     ],
+     [
+      "Third-party firewall fleet inline",
+      "Gateway Load Balancer, GENEVE"
+     ],
+     [
+      "Uneven instances per AZ",
+      "Cross-zone load balancing; NLB charges for it"
+     ],
+     [
+      "Upload 200 MB through an API",
+      "Pre-signed S3 URL, not the gateway"
+     ],
+     [
+      "Function runs 2 minutes, client gets 504",
+      "29-second limit; asynchronous pattern"
+     ],
+     [
+      "API reachable only inside a VPC",
+      "Private endpoint, interface endpoint, resource policy"
+     ],
+     [
+      "Server pushes to browsers",
+      "WebSocket API and @connections"
+     ],
+     [
+      "One query, many data sources, offline sync",
+      "AppSync (GraphQL)"
+     ]
+    ]
+   },
+   "exam": "Name the layer, then the address need, then the API feature."
+  }
+ ],
+ "flow": {
+  "title": "Upload a large file, then push the result to the user",
+  "steps": [
+   {
+    "title": "Ask",
+    "text": "The browser calls an API Gateway route asking to upload a file; the request carries only metadata.",
+    "icon": "Amazon-API-Gateway",
+    "zone": "API tier"
+   },
+   {
+    "title": "Sign",
+    "text": "A Lambda function creates a pre-signed S3 URL and returns it through the API.",
+    "icon": "AWS-Lambda",
+    "zone": "API tier"
+   },
+   {
+    "title": "Upload",
+    "text": "The client PUTs the file straight to S3, bypassing the 10 MB payload limit.",
+    "icon": "Amazon-Simple-Storage-Service",
+    "zone": "Storage"
+   },
+   {
+    "title": "Process",
+    "text": "An S3 event starts processing; the result is saved and the user's connectionId is looked up.",
+    "icon": "Amazon-DynamoDB",
+    "zone": "Back end"
+   },
+   {
+    "title": "Push",
+    "text": "Lambda POSTs to the @connections URL of the WebSocket API and the browser gets the result.",
+    "icon": "Amazon-API-Gateway",
+    "zone": "API tier"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A payments partner will only accept traffic from two fixed IP addresses that it can allow-list. The partner calls an HTTPS service that must route /orders and /refunds to different container services, and the company wants as little managed infrastructure as possible. An ALB currently serves the paths, but its addresses change.",
+  "answer": "Put a Network Load Balancer with one Elastic IP per AZ in front, with the existing ALB registered as its target.",
+  "why": "An ALB cannot have static or Elastic IPs, but an NLB can, and an NLB can forward to an ALB target group, so the path rules stay where they are. Replacing the ALB with an NLB loses Layer 7 routing. A CLB has neither static IPs nor path rules. A Route 53 alias to the ALB still returns changing addresses. Global Accelerator would also work, but it is needed only when fixed addresses are required across several Regions."
+ },
+ "traps": [
+  "An ALB has no static or Elastic IPs. Fixed addresses mean an NLB (optionally in front of the ALB) or Global Accelerator.",
+  "Cross-zone is on and free for an ALB, but off and **charged** for an NLB or GWLB. 'Even load, lowest cost' needs a second look at the AZ spread.",
+  "Sticky sessions do not remove the state problem: a scale-in, a deployment or a failed instance still destroys the session, and the load drifts out of balance.",
+  "The API Gateway integration timeout is 29 seconds and the payload is 10 MB. Neither is fixed by caching or a bigger Lambda; use asynchronous patterns and pre-signed URLs.",
+  "API keys meter usage, they do not authenticate. A request with a valid key and no authoriser is still unauthenticated.",
+  "An edge-optimized API is not multi-Region: the API lives in one Region and CloudFront only shortens the first hop; its custom domain certificate must be in us-east-1."
+ ],
+ "flashcards": [
+  {
+   "q": "Which four load balancers exist, and at which layer does each work?",
+   "a": "CLB (layers 4 and 7, legacy), ALB (layer 7), NLB (layer 4), GWLB (layer 3, packets over GENEVE)."
+  },
+  {
+   "q": "Which load balancer gives a static IP per AZ and supports Elastic IPs?",
+   "a": "The NLB. The ALB has no static addresses."
+  },
+  {
+   "q": "How do you get fixed IPs and Layer 7 path routing together?",
+   "a": "An NLB with an ALB as its target (or Global Accelerator in front of the ALB)."
+  },
+  {
+   "q": "What can sit in an ALB target group?",
+   "a": "EC2 instances, ECS tasks, private IP addresses (peered or on-premises) and Lambda functions."
+  },
+  {
+   "q": "What protocol and port does a GWLB use to reach appliances?",
+   "a": "GENEVE on UDP port 6081; it works at layer 3 as a transparent gateway and load balancer."
+  },
+  {
+   "q": "What are the cross-zone defaults?",
+   "a": "ALB on and free; CLB off and free when enabled; NLB and GWLB off, and you pay inter-AZ data charges when enabled."
+  },
+  {
+   "q": "Which routing algorithm does each balancer use?",
+   "a": "ALB: round robin (default) or least outstanding requests; CLB: round robin for TCP, least outstanding for HTTP; NLB: flow hash."
+  },
+  {
+   "q": "What does a CLB do that is worth remembering?",
+   "a": "Only one SSL certificate per listener, and TCP passthrough that allows two-way SSL; ALB with SNI replaces multiple CLBs."
+  },
+  {
+   "q": "What drawback comes with sticky sessions?",
+   "a": "Uneven load across targets, and the session still disappears if the target is removed; store sessions externally instead."
+  },
+  {
+   "q": "What are the API Gateway limits that appear in questions?",
+   "a": "29-second integration timeout (default) and 10 MB payload."
+  },
+  {
+   "q": "How do you let clients upload large files through an API?",
+   "a": "Have a Lambda return a pre-signed S3 URL, then the client uploads directly to S3."
+  },
+  {
+   "q": "Name the three endpoint types.",
+   "a": "Edge-optimized (default, via CloudFront edges), Regional, and Private (interface VPC endpoint plus resource policy)."
+  },
+  {
+   "q": "What are the caching defaults in API Gateway?",
+   "a": "Per stage; TTL 300 s (0 to 3,600); 0.5 to 237 GB; overridable per method; flushable and optionally encrypted."
+  },
+  {
+   "q": "What do 429, 502 and 504 mean from API Gateway?",
+   "a": "429 throttle or quota exceeded; 502 bad or incompatible Lambda proxy output; 504 integration timeout (29 s)."
+  },
+  {
+   "q": "Which authentication options does API Gateway offer?",
+   "a": "IAM (Sig V4), Cognito user pool authoriser, Lambda authoriser, plus resource policies and mutual TLS."
+  },
+  {
+   "q": "What is the difference between usage plans and API keys?",
+   "a": "A usage plan sets stages, throttle and quota per client; API keys identify and meter the client but do not authenticate."
+  },
+  {
+   "q": "How does a back end send a message to a WebSocket client?",
+   "a": "An IAM-signed HTTP POST to the @connections URL with the client's connectionId."
+  },
+  {
+   "q": "When do you choose AppSync?",
+   "a": "GraphQL, one query across several data sources, real-time subscriptions and offline sync for web and mobile apps."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A partner will only allow connections from two fixed IP addresses to an HTTPS service. The service uses an ALB with path-based rules routing /orders and /refunds to separate ECS services. The company wants to keep the path rules and avoid operating proxies. What should the solutions architect do?",
+   "options": [
+    "Assign Elastic IP addresses to the ALB",
+    "Create an NLB with an Elastic IP in each AZ and register the ALB as its target",
+    "Replace the ALB with a CLB and use Elastic IPs",
+    "Create a Route 53 alias record to the ALB and give the partner its resolved addresses"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "An ALB cannot have Elastic IPs, but an NLB can and can forward to an ALB target group, so path rules are unchanged. The CLB has no static addresses or path rules. ALB addresses change, so the resolved IPs on an alias record would break."
+  },
+  {
+   "q": "A UDP-based game backend runs on instances: 2 in one AZ and 8 in another, behind an NLB. Monitoring shows the 2 instances are overloaded while the 8 are almost idle. The team wants the load evenly spread. What is the best change?",
+   "options": [
+    "Enable cross-zone load balancing on the NLB and accept inter-AZ data charges",
+    "Replace the NLB with an ALB",
+    "Enable sticky sessions on the NLB",
+    "Switch the target group to IP targets"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Cross-zone is off by default on an NLB, so each AZ node sends half of the traffic to its own AZ. Enabling it spreads connections over all 10 targets, at an inter-AZ data cost. An ALB does not carry UDP. Stickiness makes imbalance worse. IP targets do not change zonal distribution."
+  },
+  {
+   "q": "Mobile clients upload videos of up to 500 MB to an API that is implemented with Amazon API Gateway and Lambda. Uploads fail for any file above 10 MB. How should the architect fix this with the least change?",
+   "options": [
+    "Increase the API Gateway payload limit through a support case and set the Lambda memory to 10 GB",
+    "Enable API Gateway caching",
+    "Have the API return a pre-signed S3 URL and let the client upload straight to the bucket",
+    "Move the API to a Regional endpoint"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "The 10 MB payload is a hard limit, and caching or endpoint type does not change it. A pre-signed URL moves the large transfer to S3 and keeps the API for control calls only."
+  },
+  {
+   "q": "A REST API on API Gateway invokes a Lambda function that generates reports and takes about 90 seconds. Clients receive 504 errors although the function succeeds. What should be changed?",
+   "options": [
+    "Increase the Lambda timeout to 15 minutes",
+    "Enable the API Gateway cache with a 1-hour TTL",
+    "Raise the account throttling limit",
+    "Accept the request, return 202, run the report asynchronously and notify the client (for example over a WebSocket API)"
+   ],
+   "answer": [
+    3
+   ],
+   "explain": "API Gateway stops waiting after 29 seconds by default, so a longer Lambda timeout does not help; the function finishes but the client has already gotten a 504. Caching does not make a first call faster, and throttling is unrelated. An asynchronous pattern with push or polling for the result fits."
+  },
+  {
+   "q": "Internal microservices in several accounts must call a private API Gateway REST API. Internet access must be impossible, and only requests from the company's VPC endpoints may succeed. Which configuration meets this?",
+   "options": [
+    "An edge-optimized API with a WAF IP rule",
+    "A Regional API with API keys",
+    "A private API reached through an interface VPC endpoint, with a resource policy that allows only the approved aws:SourceVpce values",
+    "A Regional API behind CloudFront with origin access control"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Private APIs are reachable only through an interface endpoint, and the resource policy limits which endpoints or VPCs (including other accounts) may call. Edge and Regional APIs have public endpoints. API keys do not authenticate. CloudFront in front would again be internet-facing."
+  },
+  {
+   "q": "A mobile and web application must show data that comes from DynamoDB, an Aurora database and a third-party HTTP API in one screen. The client should fetch only the fields it needs, receive live updates and keep working offline with later sync. Which service fits?",
+   "options": [
+    "Amazon API Gateway REST API with three Lambda integrations",
+    "AWS AppSync with a GraphQL schema and resolvers per data source",
+    "Application Load Balancer with Lambda targets",
+    "Amazon API Gateway WebSocket API with polling Lambda functions"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "GraphQL with resolvers over several data sources, real-time subscriptions and offline sync is what AppSync provides. REST over Lambdas returns fixed responses and needs custom sync logic. An ALB has no data-source model or sync. A WebSocket API would need custom code for each source."
+  }
+ ]
+}

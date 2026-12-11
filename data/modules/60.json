@@ -1,0 +1,923 @@
+{
+ "id": "60",
+ "domain": 1,
+ "task": "1.4",
+ "title": "Route 53, Global Accelerator and Compute Architecture Patterns",
+ "titleVi": "",
+ "core": "DNS chooses the answer, so match the record and routing policy to the goal and make health checks see what matters, even private resources. Global Accelerator replaces DNS tricks when you need static IPs or fast failover. Then match the web tier pattern to what you do not want to manage, from a single instance to API Gateway, and place AWS at the edge only when location demands it.",
+ "services": [
+  "Amazon-Route-53",
+  "AWS-Global-Accelerator",
+  "Elastic-Load-Balancing",
+  "Amazon-API-Gateway",
+  "AWS-Outposts-rack",
+  "AWS-Local-Zones",
+  "AWS-Wavelength",
+  "Amazon-CloudFront"
+ ],
+ "sections": [
+  {
+   "heading": "Route 53 record types",
+   "body": "A hosted zone is a container of records. The record type says what a name maps to.",
+   "table": {
+    "head": [
+     "Type",
+     "Maps a name to",
+     "Notes"
+    ],
+    "rows": [
+     [
+      "A",
+      "An IPv4 address",
+      "The basic record for a web host"
+     ],
+     [
+      "AAAA",
+      "An IPv6 address",
+      "Pair it with A for dual-stack"
+     ],
+     [
+      "CNAME",
+      "Another host name",
+      "The target must itself resolve. **Not allowed at the zone apex**: example.com cannot be a CNAME, www.example.com can"
+     ],
+     [
+      "NS",
+      "The name servers of the hosted zone",
+      "Controls how the domain's traffic is routed; delegates sub-domains"
+     ],
+     [
+      "Others",
+      "MX, TXT, SRV, CAA, PTR, SOA, DS",
+      "Mail, verification, service location, certificate authority rules"
+     ]
+    ]
+   },
+   "exam": "Apex name pointing at a load balancer or CloudFront: alias record, because a CNAME cannot sit at the apex."
+  },
+  {
+   "heading": "CNAME or alias?",
+   "body": "An AWS resource gives you a long host name such as `lb1-1234.us-east-2.elb.amazonaws.com`. You want `myapp.mydomain.com` or `mydomain.com` to point at it. Route 53 offers two ways.",
+   "points": [
+    "**Alias targets**: Elastic Load Balancers, CloudFront distributions, API Gateway APIs, Elastic Beanstalk environments, S3 static website endpoints, VPC interface endpoints, Global Accelerator accelerators, and another record in the same hosted zone.",
+    "**You cannot create an alias to an EC2 instance's DNS name.** Use an A record, or put a load balancer in front."
+   ],
+   "table": {
+    "head": [
+     "",
+     "CNAME",
+     "Alias"
+    ],
+    "rows": [
+     [
+      "Points to",
+      "Any other host name",
+      "A specific AWS resource"
+     ],
+     [
+      "Zone apex (mydomain.com)",
+      "No",
+      "Yes"
+     ],
+     [
+      "Query charge",
+      "Standard rate",
+      "Free when the target is an AWS resource"
+     ],
+     [
+      "Health",
+      "Needs a separate health check",
+      "Native: can evaluate the target's health"
+     ],
+     [
+      "TTL",
+      "You set it",
+      "None to set; Route 53 uses the target's"
+     ],
+     [
+      "Record type",
+      "CNAME",
+      "Appears as A or AAAA"
+     ]
+    ]
+   },
+   "exam": "Zone apex or free queries to an AWS resource: alias. Target outside AWS: CNAME."
+  },
+  {
+   "heading": "TTL, hosted zones and DNSSEC",
+   "body": "Clients cache an answer for the record's **TTL**. A high TTL (say 24 hours) means less Route 53 traffic and lower cost but changes spread slowly. A low TTL (say 60 seconds) means more queries and cost but quick changes. Every record needs a TTL **except alias records**.",
+   "points": [
+    "**Public hosted zone**: records for the internet, such as application1.mypublicdomain.com.",
+    "**Private hosted zone**: records answered only inside the VPCs you associate, such as db.company.internal. The VPC must have **enableDnsSupport** and **enableDnsHostnames** turned on.",
+    "The same name in both a public and a private zone gives **split-horizon DNS**: internal clients get private IPs, others get public ones.",
+    "**DNSSEC signing** protects against man-in-the-middle forgery by letting resolvers verify the origin and integrity of answers; it works only for **public hosted zones**. Route 53 also supports DNSSEC for domain registration.",
+    "A domain registered elsewhere can still use Route 53 for DNS: create the hosted zone and update the **NS records at the third-party registrar** to point to Route 53's name servers."
+   ],
+   "exam": "Private zone answers nothing: check enableDnsHostnames and enableDnsSupport, and that the VPC is associated."
+  },
+  {
+   "heading": "Routing policies",
+   "body": "A routing policy decides which record values Route 53 returns for a query. The same name can have several records with the same type, each with a policy.",
+   "table": {
+    "head": [
+     "Policy",
+     "How it chooses",
+     "Health checks",
+     "Typical use"
+    ],
+    "rows": [
+     [
+      "Simple",
+      "Returns the record; with several values, the client picks one at random",
+      "No",
+      "A single resource"
+     ],
+     [
+      "Weighted",
+      "Share of queries by weight; weight 0 stops traffic",
+      "Yes",
+      "Regional split, A/B tests, canary migration"
+     ],
+     [
+      "Latency",
+      "Region with the lowest measured latency between users and AWS Regions",
+      "Yes",
+      "Performance first; users may be sent abroad"
+     ],
+     [
+      "Failover",
+      "Primary unless unhealthy, then secondary",
+      "Required on the primary",
+      "Active-passive disaster recovery"
+     ],
+     [
+      "Geolocation",
+      "User's continent, country or US state; the most specific match wins",
+      "Yes",
+      "Localisation, licensing, restricting content"
+     ],
+     [
+      "Geoproximity",
+      "Distance between user and resource, shifted by a bias",
+      "Yes",
+      "Moving load between Regions or sites"
+     ],
+     [
+      "IP-based",
+      "The client's CIDR block, from CIDR collections you define",
+      "Yes",
+      "Known ISPs or networks go to a chosen endpoint"
+     ],
+     [
+      "Multivalue answer",
+      "Returns up to 8 healthy records at random",
+      "Yes",
+      "Simple client-side spread; not a load balancer"
+     ]
+    ]
+   },
+   "exam": "Compliance or locality is geolocation (with a default record). Speed is latency. Shifting load by distance with a bias is geoproximity."
+  },
+  {
+   "heading": "Geoproximity, bias and Traffic Flow",
+   "points": [
+    "Geolocation answers by **where the user is** (political boundaries). Latency answers by **measured network speed**. Geoproximity answers by **distance**, and lets you adjust it.",
+    "A **bias** grows or shrinks a resource's area: **1 to 99** expands it (more traffic), **-1 to -99** shrinks it (less traffic).",
+    "Resources can be **AWS Regions** or **non-AWS resources** given as latitude and longitude.",
+    "Geoproximity is built with **Route 53 Traffic Flow**.",
+    "**Traffic Flow** is a visual editor for complex decision trees (for example, geolocation, then weighted, then failover). Save it as a **traffic policy**, version it, and apply it to records in several hosted zones.",
+    "Geolocation needs a **default record** for locations that match no rule, or those users get no answer."
+   ],
+   "exam": "Gradually move load from one Region to another by distance: geoproximity with a bias, built in Traffic Flow."
+  },
+  {
+   "heading": "Route 53 health checks",
+   "body": "Health checks drive **automatic DNS failover**: when a record's check fails, Route 53 stops returning it. Three kinds exist.",
+   "points": [
+    "About **15 health checkers worldwide** probe an endpoint. It is healthy when it answers with **2xx or 3xx**, and a check can instead look for a string in the **first 5,120 bytes** of the response.",
+    "Checks run every **30 seconds** (10 seconds with the fast option), and a failure threshold decides how many misses make it unhealthy.",
+    "The endpoint must **accept the Route 53 health checker IP ranges** (published in ip-ranges.json), or every check fails.",
+    "A **calculated check** lets you say how many children must pass; taking one server down for maintenance does not fail the parent.",
+    "Health checks report to **CloudWatch metrics**, so you can alarm on them."
+   ],
+   "table": {
+    "head": [
+     "Kind",
+     "What it watches",
+     "Good for"
+    ],
+    "rows": [
+     [
+      "Endpoint",
+      "A public IP or domain name, over HTTP, HTTPS or TCP",
+      "Applications, servers and AWS resources on the internet"
+     ],
+     [
+      "Calculated",
+      "The results of other health checks, combined with AND, OR or NOT",
+      "Maintenance without failing everything; up to 256 children"
+     ],
+     [
+      "CloudWatch alarm",
+      "The state of a CloudWatch alarm",
+      "Private resources and anything you can express as a metric"
+     ]
+    ]
+   },
+   "exam": "HTTP health checks work only for public endpoints. Private resource: health check on a CloudWatch alarm."
+  },
+  {
+   "heading": "Failover for private resources and databases",
+   "body": "Route 53 health checkers sit outside your VPC, so they **cannot reach private endpoints**, whether in a VPC or on premises. The solution is to make the application's health visible as a CloudWatch metric, alarm on it, and point a health check at the alarm.",
+   "points": [
+    "Metrics can be standard (RDS, DynamoDB throttles, ALB) or custom (a script that tests a private service and publishes the result).",
+    "Decide how the health check treats an alarm with insufficient data.",
+    "**Cross-Region database failover**: option 1, a public `/health-db` route in the application tests the database and a normal endpoint health check calls it; option 2, a CloudWatch alarm on the database linked to a health check.",
+    "Failing the check moves DNS to the other Region. An **EventBridge** rule (or SNS) on the same alarm can start a Lambda that **promotes the read replica** and updates configuration.",
+    "Replication to the other Region is asynchronous, so some recent writes may be lost: that is the RPO."
+   ],
+   "diagram": {
+    "caption": "A CloudWatch alarm lets Route 53 see a private database and fail over.",
+    "nodes": [
+     {
+      "label": "Primary DB",
+      "sub": "private, Region A",
+      "edge": "metric",
+      "icon": "Amazon-RDS"
+     },
+     {
+      "label": "CloudWatch alarm",
+      "sub": "breaches threshold",
+      "edge": "watched by",
+      "icon": "Amazon-CloudWatch"
+     },
+     {
+      "label": "Health check",
+      "sub": "follows the alarm",
+      "edge": "unhealthy",
+      "icon": "Amazon-Route-53"
+     },
+     {
+      "label": "DNS failover",
+      "sub": "answers move to Region B",
+      "edge": "event",
+      "icon": "Amazon-Route-53"
+     },
+     {
+      "label": "Replica",
+      "sub": "promoted in Region B",
+      "icon": "Amazon-RDS"
+     }
+    ]
+   },
+   "exam": "Failover based on a private database or an on-premises server: CloudWatch alarm health check."
+  },
+  {
+   "heading": "Hybrid DNS: Resolver endpoints and rules",
+   "body": "By default the VPC resolver (now called **Route 53 VPC Resolver**; see module 09) answers for the instances' own names, records in private hosted zones and public names. Hybrid DNS joins that with your other DNS servers, over **Direct Connect or VPN**, so names resolve in both directions.",
+   "points": [
+    "Each endpoint IP handles about **10,000 queries per second**; add IPs to scale.",
+    "**Forwarding rules**: send queries for a domain and its sub-domains to target IPs. **System rules** override a forwarding rule for part of a domain (for example, do not forward acme.example.com). **Auto-defined system rules** cover AWS internal names and private hosted zones.",
+    "With several matches, the resolver chooses the **most specific** rule.",
+    "Peered VPCs and the VPC itself can also be part of the hybrid design."
+   ],
+   "table": {
+    "head": [
+     "",
+     "Inbound endpoint",
+     "Outbound endpoint"
+    ],
+    "rows": [
+     [
+      "Direction",
+      "On-premises resolvers send queries into AWS",
+      "Route 53 sends queries out to your resolvers"
+     ],
+     [
+      "What resolves",
+      "EC2 names and private hosted zone records",
+      "Names in your own network, such as corp.example.com"
+     ],
+     [
+      "Needs",
+      "Your DNS forwards the AWS domain to the endpoint IPs",
+      "A **forwarding rule** naming the domain and the target IPs"
+     ],
+     [
+      "Placement",
+      "Network interfaces in two or more AZs for availability",
+      "Same; associated with one or more VPCs in the Region"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "On-premises DNS reaches an AWS private zone through an inbound endpoint.",
+    "nodes": [
+     {
+      "label": "On-prem DNS",
+      "sub": "forwards aws.private",
+      "edge": "VPN or DX"
+     },
+     {
+      "label": "Inbound endpoint",
+      "sub": "ENIs in two AZs",
+      "edge": "query",
+      "icon": "Amazon-Route-53"
+     },
+     {
+      "label": "VPC Resolver",
+      "sub": "the .2 address",
+      "edge": "lookup",
+      "icon": "Amazon-Route-53"
+     },
+     {
+      "label": "Private zone",
+      "sub": "aws.private records",
+      "icon": "Amazon-Route-53"
+     }
+    ]
+   },
+   "exam": "On premises must resolve AWS names: inbound. AWS must resolve on-premises names: outbound with a rule."
+  },
+  {
+   "heading": "AWS Global Accelerator",
+   "body": "Global Accelerator gives your application **two static anycast IP addresses**. Users reach the nearest edge location over those addresses, and from there traffic rides the **AWS global network** to the best healthy endpoint instead of crossing the public internet.",
+   "points": [
+    "**Endpoints**: Elastic IPs, EC2 instances, **ALBs and NLBs**, public or internal. One **endpoint group per Region**, with a **traffic dial** to shift percentages between Regions and weights between endpoints.",
+    "**Listeners** accept TCP or UDP on the ports you name.",
+    "**Health checks** detect a failed endpoint and shift traffic, with **failover in under a minute**. No DNS cache is involved, because the IP addresses never change.",
+    "**Client IP preservation** is available for supported endpoint types (for example ALB and EC2); it is not available for Elastic IP endpoints.",
+    "Clients and firewalls need only **two addresses** in their allow lists. You can bring your own IP range.",
+    "**AWS Shield** protects the accelerator against DDoS.",
+    "A **custom routing accelerator** maps users to specific instances and ports in a VPC, useful for games and sessions that must reach one server."
+   ],
+   "diagram": {
+    "caption": "Users enter at the nearest edge and ride the AWS backbone to a healthy Region.",
+    "nodes": [
+     {
+      "label": "Users",
+      "sub": "worldwide",
+      "edge": "2 anycast IPs"
+     },
+     {
+      "label": "Edge location",
+      "sub": "nearest to user",
+      "edge": "AWS backbone",
+      "icon": "AWS-Global-Accelerator"
+     },
+     {
+      "label": "Endpoint group",
+      "sub": "per Region, traffic dial",
+      "edge": "health checks"
+     },
+     {
+      "label": "ALB or NLB",
+      "sub": "in the healthy Region",
+      "icon": "Elastic-Load-Balancing"
+     }
+    ]
+   },
+   "exam": "Static IPs, UDP or TCP, and fast failover independent of DNS caching: Global Accelerator."
+  },
+  {
+   "heading": "Global Accelerator or CloudFront?",
+   "body": "Both use the AWS global network and edge locations, both integrate with AWS Shield, and both speed up users' paths. They differ in what they carry.",
+   "table": {
+    "head": [
+     "",
+     "CloudFront",
+     "Global Accelerator"
+    ],
+    "rows": [
+     [
+      "Works on",
+      "HTTP and HTTPS",
+      "TCP and UDP, any protocol"
+     ],
+     [
+      "How",
+      "Serves content from the edge, with caching",
+      "Proxies packets to the application in a Region; no caching"
+     ],
+     [
+      "Content",
+      "Cacheable (images, video) and dynamic (API acceleration)",
+      "Applications, not content"
+     ],
+     [
+      "Addresses",
+      "Changing; use the DNS name",
+      "Two static anycast IPs"
+     ],
+     [
+      "Failover",
+      "Origin groups",
+      "Health-checked, deterministic, fast Regional failover"
+     ],
+     [
+      "Fits",
+      "Websites, downloads, streaming",
+      "Gaming (UDP), IoT (MQTT), voice over IP, HTTP needing static IPs"
+     ]
+    ]
+   },
+   "exam": "Cache it: CloudFront. Fixed IPs, non-HTTP or fast failover: Global Accelerator."
+  },
+  {
+   "heading": "Single instance and DNS-balanced web tier",
+   "body": "The simplest architectures show why load balancers exist.",
+   "points": [
+    "Instances here must be **stateless** so that any of them can answer any request; keep sessions and files elsewhere (see module 02).",
+    "Both patterns expose instance IPs to clients, which is why they are replaced by a load balancer and an alias record."
+   ],
+   "table": {
+    "head": [
+     "Pattern",
+     "How it works",
+     "Strength",
+     "Weakness"
+    ],
+    "rows": [
+     [
+      "EC2 with an Elastic IP",
+      "One public instance; a standby takes over by moving the Elastic IP",
+      "Quick failover, no visible change, clients may need a fixed public IP, cheap",
+      "Does not scale; one active instance"
+     ],
+     [
+      "Stateless instances with Route 53",
+      "Several public instances, each in an A record (TTL, for example 1 hour)",
+      "DNS-based load balancing, horizontal scale",
+      "Stale answers during TTL; clients must handle name failures; new instances do not get full traffic immediately"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "ALB-based patterns: ASG, ECS and Lambda",
+   "points": [
+    "Use a Route 53 **alias record** to the ALB.",
+    "The ALB scales but not instantly: for a known huge peak, ask AWS to pre-scale it or **reserve load balancer capacity units**.",
+    "Scaling is driven by **CloudWatch** metrics; an Auto Scaling group in three AZs plus cross-zone keeps traffic even."
+   ],
+   "table": {
+    "head": [
+     "Pattern",
+     "Strengths",
+     "Watch out for"
+    ],
+    "rows": [
+     [
+      "ALB + Auto Scaling group",
+      "Classic and scalable; health checks keep users off bad instances; new instances serve at once; cross-zone for even spread",
+      "Scale-out is slow (launch and bootstrap; a prepared AMI helps); losses are possible under overload; target a utilisation near 40 to 70 per cent"
+     ],
+     [
+      "ALB + ECS on EC2",
+      "Runs Docker; ALB dynamic port mapping packs several tasks per instance",
+      "Two scaling layers (service tasks and the instance ASG); use capacity providers to coordinate them"
+     ],
+     [
+      "ALB + ECS on Fargate",
+      "Serverless app tier; service auto scaling is easy; no instances to launch",
+      "Still bound by how fast the ALB grows for sudden peaks"
+     ],
+     [
+      "ALB + Lambda",
+      "Seamless scaling; HTTPS front end for functions without API Gateway; WAF; can mix ECS and Lambda behind one ALB",
+      "Limited to Lambda runtimes and its limits; fewer API features (no keys, no usage plans)"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "The classic web tier: alias to ALB, instances spread over three AZs.",
+    "nodes": [
+     {
+      "label": "Route 53",
+      "sub": "alias record to ALB",
+      "edge": "resolve",
+      "icon": "Amazon-Route-53"
+     },
+     {
+      "label": "ALB",
+      "sub": "multi-AZ, health checks",
+      "edge": "forward",
+      "icon": "Elastic-Load-Balancing"
+     },
+     {
+      "label": "Auto Scaling group",
+      "sub": "instances in 3 AZs",
+      "edge": "metrics",
+      "icon": "Amazon-EC2-Auto-Scaling"
+     },
+     {
+      "label": "CloudWatch",
+      "sub": "drives scaling policies",
+      "icon": "Amazon-CloudWatch"
+     }
+    ]
+   },
+   "exam": "ALB plus ASG for steady scale. Fargate when there are no instances to manage. Lambda behind ALB for a simple HTTP function, API Gateway when keys, throttling or caching are needed."
+  },
+  {
+   "heading": "API Gateway-based patterns",
+   "points": [
+    "Skipping Lambda for a direct service integration saves its concurrency and the cost of an extra hop; the mapping template does the translation.",
+    "For servers inside a VPC, use a **VPC link** to a load balancer."
+   ],
+   "table": {
+    "head": [
+     "Pattern",
+     "Strengths",
+     "Watch out for"
+    ],
+    "rows": [
+     [
+      "API Gateway + Lambda",
+      "Pay per request, fully serverless, authentication, rate limiting, caching, X-Ray",
+      "Soft limits (about 10,000 requests per second at the gateway, 1,000 concurrent Lambda executions); cold starts add latency"
+     ],
+     [
+      "API Gateway + AWS service (proxy)",
+      "No function, lower latency and cost; exposes SQS, SNS, Step Functions and others securely",
+      "10 MB payload limit makes an S3 proxy a poor choice; use pre-signed URLs"
+     ],
+     [
+      "API Gateway + HTTP backend",
+      "Adds keys, throttling, authentication and caching to an on-premises service, an ALB or a third-party API",
+      "Private back ends need a VPC link; you still run the back end"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "A direct integration puts a message on a queue with no function.",
+    "nodes": [
+     {
+      "label": "Client",
+      "sub": "POST an order",
+      "edge": "HTTPS"
+     },
+     {
+      "label": "API Gateway",
+      "sub": "auth, throttle, map request",
+      "edge": "SendMessage",
+      "icon": "Amazon-API-Gateway"
+     },
+     {
+      "label": "SQS queue",
+      "sub": "buffers for workers",
+      "icon": "Amazon-Simple-Queue-Service"
+     }
+    ]
+   },
+   "exam": "Send to SQS, SNS or Step Functions without custom code: API Gateway AWS service integration."
+  },
+  {
+   "heading": "AWS Outposts and S3 on Outposts",
+   "body": "Outposts brings AWS infrastructure, services, APIs and tools to your own premises, so one operating model covers both the cloud and the data centre. AWS delivers, installs and manages the rack; **you provide space, power, cooling and networking, and you are responsible for physical security**. It connects back to its parent Region over a service link. Module 09 compares Outposts racks, servers and Local Zones.",
+   "points": [
+    "**Benefits**: low latency to on-premises systems, local data processing, **data residency**, easier migration, fully managed.",
+    "Services that run on it: **EC2, EBS, S3, EKS, ECS, RDS and EMR**.",
+    "**S3 on Outposts** gives S3 APIs for data stored locally, close to on-premises applications, and reduces transfers to the Region. It has its own storage class, **S3 Outposts**, uses **access points** to reach buckets, and encrypts with **SSE-S3** by default.",
+    "Use **DataSync** to copy data between the Outpost and S3 in the Region."
+   ],
+   "diagram": {
+    "caption": "Local applications use S3 APIs on the rack, and DataSync copies to the Region.",
+    "nodes": [
+     {
+      "label": "EC2 on Outpost",
+      "sub": "local application",
+      "edge": "S3 API",
+      "icon": "AWS-Outposts-rack"
+     },
+     {
+      "label": "S3 access point",
+      "sub": "reaches the bucket",
+      "edge": "store",
+      "icon": "Amazon-S3-on-Outposts"
+     },
+     {
+      "label": "S3 on Outposts",
+      "sub": "data stays on premises",
+      "edge": "DataSync",
+      "icon": "Amazon-S3-on-Outposts"
+     },
+     {
+      "label": "Amazon S3",
+      "sub": "in the parent Region",
+      "icon": "Amazon-Simple-Storage-Service"
+     }
+    ]
+   },
+   "exam": "Run AWS services and S3 APIs inside the data centre for latency or data residency: Outposts and S3 on Outposts."
+  },
+  {
+   "heading": "Outposts, Local Zones or Wavelength?",
+   "body": "Three ways to move AWS closer to something. Pick by what it must be close to.",
+   "points": [
+    "A **Local Zone** extends your VPC: you enable the zone and create a subnet in it.",
+    "A **Wavelength Zone** connects to the 5G network through a **carrier gateway** and to its parent Region over a high-bandwidth, secure link; there is no extra fee or agreement beyond the resources you run.",
+    "Wavelength is not on the C03 in-scope list (see module 50), so Outposts and Local Zones are the ones to expect."
+   ],
+   "table": {
+    "head": [
+     "",
+     "Outposts",
+     "Local Zones",
+     "Wavelength Zones"
+    ],
+    "rows": [
+     [
+      "Close to",
+      "Your own facility",
+      "End users in a metro area",
+      "Mobile users on a 5G network"
+     ],
+     [
+      "Who owns the site",
+      "You host AWS racks",
+      "AWS",
+      "The telecom provider hosts AWS infrastructure"
+     ],
+     [
+      "What it is",
+      "AWS services on premises",
+      "An extension of a Region, with subnets in the zone",
+      "Zones inside carrier data centres at the edge of 5G"
+     ],
+     [
+      "Services",
+      "EC2, EBS, S3, EKS, ECS, RDS, EMR",
+      "EC2, EBS, ECS, RDS, ElastiCache, Direct Connect and more",
+      "EC2, EBS, VPC and related"
+     ],
+     [
+      "Key benefit",
+      "Local processing, data residency",
+      "Single-digit-millisecond latency to a city",
+      "Ultra-low latency; traffic stays in the carrier network"
+     ],
+     [
+      "Uses",
+      "Factories, hospitals, data residency",
+      "Media, gaming, live events; example: Boston and Dallas for us-east-1",
+      "Smart cities, connected vehicles, AR and VR, live video, real-time gaming"
+     ]
+    ]
+   },
+   "exam": "Near users in a city: Local Zones. Near 5G devices: Wavelength. Inside our own data centre: Outposts."
+  },
+  {
+   "heading": "Reading the scenario",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "example.com must point at a load balancer",
+      "Alias A record (no CNAME at the apex)"
+     ],
+     [
+      "Private database must trigger DNS failover",
+      "Health check on a CloudWatch alarm"
+     ],
+     [
+      "On-premises servers must resolve AWS private names",
+      "Resolver inbound endpoint"
+     ],
+     [
+      "AWS must resolve corp domain on premises",
+      "Resolver outbound endpoint and forwarding rule"
+     ],
+     [
+      "Content restricted by country",
+      "Geolocation plus a default record"
+     ],
+     [
+      "Shift more traffic to one Region by distance",
+      "Geoproximity with bias (Traffic Flow)"
+     ],
+     [
+      "Partner needs two IPs; UDP; failover in seconds",
+      "Global Accelerator"
+     ],
+     [
+      "Queue an order from the internet with no code",
+      "API Gateway AWS service integration to SQS"
+     ],
+     [
+      "AWS services and S3 APIs on our own floor",
+      "Outposts and S3 on Outposts"
+     ]
+    ]
+   },
+   "exam": "Name the policy by its goal; name the compute pattern by what it must not have to manage."
+  }
+ ],
+ "flow": {
+  "title": "DNS failover for a private database across two Regions",
+  "steps": [
+   {
+    "title": "Replicate",
+    "text": "The primary RDS database in Region A replicates asynchronously to a read replica in Region B.",
+    "icon": "Amazon-RDS",
+    "zone": "Region A to B"
+   },
+   {
+    "title": "Alarm",
+    "text": "A CloudWatch alarm watches a metric of the private database, for example connection failures.",
+    "icon": "Amazon-CloudWatch",
+    "zone": "Region A"
+   },
+   {
+    "title": "Health check",
+    "text": "A Route 53 health check follows the alarm, because its checkers cannot reach a private subnet.",
+    "icon": "Amazon-Route-53",
+    "zone": "Route 53"
+   },
+   {
+    "title": "DNS shifts",
+    "text": "The failover record stops returning Region A and answers with Region B.",
+    "icon": "Amazon-Route-53",
+    "zone": "Route 53"
+   },
+   {
+    "title": "Promote",
+    "text": "An EventBridge rule on the alarm runs Lambda, which promotes the replica in Region B.",
+    "icon": "AWS-Lambda",
+    "zone": "Region B"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A global multiplayer game sends UDP traffic to game servers behind Network Load Balancers in three Regions. Players behind corporate firewalls complain because the game's addresses keep changing, and failover through DNS takes minutes because ISPs cache answers. The studio wants fixed addresses to publish and failover in under a minute, with minimal changes to the servers.",
+  "answer": "AWS Global Accelerator with a listener for the game's UDP ports and an endpoint group per Region, each containing the NLB.",
+  "why": "Two static anycast IP addresses solve the firewall allow-listing, the AWS backbone improves the path, and health-checked endpoint groups shift traffic with no DNS caching. CloudFront does not carry UDP. Route 53 latency or failover routing still depends on DNS caches and returns changing addresses. Elastic IPs on each NLB give fixed addresses per Region but no automatic failover or single entry point."
+ },
+ "traps": [
+  "A CNAME cannot be created at the zone apex. 'example.com to a load balancer' needs an alias record, which also costs nothing to query.",
+  "An alias to an EC2 instance's DNS name is not possible; aliases cover load balancers, CloudFront, API Gateway, Beanstalk, S3 websites, interface endpoints, Global Accelerator and records in the same zone.",
+  "Route 53 health checkers are outside your VPC. A private subnet or on-premises server cannot be probed directly: use a CloudWatch alarm health check. A reachable public endpoint must also allow the checker IP ranges.",
+  "Geolocation is not latency. It sends users by where they are, so users in one country can be sent to a slower Region. Without a default record, unmatched users get no answer.",
+  "Multivalue answer is not a load balancer; it returns up to eight healthy values and the client chooses. Simple routing cannot use health checks.",
+  "An outbound Resolver endpoint does nothing without a forwarding rule, and inbound is for on premises asking AWS, not the other way round."
+ ],
+ "flashcards": [
+  {
+   "q": "Why can't you point example.com at a load balancer with a CNAME?",
+   "a": "A CNAME cannot exist at the zone apex. Use an alias A record: it works at the apex, queries to AWS resources are free, health is evaluated natively and there is no TTL to set."
+  },
+  {
+   "q": "Which resources cannot be an alias target?",
+   "a": "An EC2 instance's DNS name. Valid targets include ELB, CloudFront, API Gateway, Beanstalk, S3 websites, interface endpoints, Global Accelerator and records in the same zone."
+  },
+  {
+   "q": "Which routing policy requires a health check?",
+   "a": "Failover (on the primary). Simple does not support health checks; the others support them optionally. Multivalue returns up to 8 healthy records and is not a load balancer."
+  },
+  {
+   "q": "Geolocation or latency?",
+   "a": "Geolocation uses where the user is (continent, country, US state) and needs a default record; latency uses measured network latency to Regions."
+  },
+  {
+   "q": "What does geoproximity need and what does bias do?",
+   "a": "Traffic Flow (visual, versioned policies reusable across hosted zones); bias 1 to 99 expands a resource's area, -1 to -99 shrinks it; resources can be Regions or lat/long sites."
+  },
+  {
+   "q": "What are the three kinds of Route 53 health checks?",
+   "a": "Endpoint, calculated (AND, OR, NOT over up to 256 children) and CloudWatch alarm."
+  },
+  {
+   "q": "What makes an endpoint health check pass?",
+   "a": "2xx or 3xx response from about 15 global checkers, or a string found in the first 5,120 bytes; the endpoint must allow checker IPs."
+  },
+  {
+   "q": "How do you fail over on a private database?",
+   "a": "CloudWatch alarm on the database, a health check on the alarm, failover DNS record, and an event to promote the replica."
+  },
+  {
+   "q": "Which settings must a VPC have for private hosted zones?",
+   "a": "enableDnsSupport and enableDnsHostnames, plus an association with the zone."
+  },
+  {
+   "q": "Where does DNSSEC signing work?",
+   "a": "Only for public hosted zones; it protects against forged answers."
+  },
+  {
+   "q": "Inbound or outbound Resolver endpoint?",
+   "a": "Inbound: on-premises resolvers query AWS names. Outbound: Route 53 forwards queries to on-premises resolvers using forwarding rules. Use two AZs; about 10,000 queries per second per IP; most specific rule wins."
+  },
+  {
+   "q": "What does Global Accelerator provide?",
+   "a": "Two static anycast IPs, edge entry onto the AWS backbone, health-checked failover in under a minute, TCP and UDP, Shield protection."
+  },
+  {
+   "q": "Global Accelerator or CloudFront for MQTT, UDP gaming or VoIP?",
+   "a": "Global Accelerator. CloudFront serves HTTP and HTTPS and caches content."
+  },
+  {
+   "q": "Why can an ALB plus Auto Scaling group struggle with sudden peaks?",
+   "a": "Instances take time to launch and bootstrap, and the ALB itself scales gradually; use a prepared AMI, headroom or reserved capacity."
+  },
+  {
+   "q": "What two scaling layers do you manage with ECS on EC2?",
+   "a": "Service tasks and the instance Auto Scaling group; capacity providers coordinate them. Fargate removes the second layer."
+  },
+  {
+   "q": "Which pattern exposes SQS without Lambda?",
+   "a": "API Gateway AWS service integration with a mapping template; mind the 10 MB payload limit."
+  },
+  {
+   "q": "What is S3 on Outposts?",
+   "a": "S3 APIs and the S3 Outposts storage class on the rack; accessed via access points, SSE-S3 by default, and copied to the Region with DataSync."
+  },
+  {
+   "q": "Outposts, Local Zones or Wavelength?",
+   "a": "Outposts: AWS in your facility. Local Zones: AWS near city users, an extension of a Region. Wavelength: inside telecom 5G networks."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A company hosts its public site behind an Application Load Balancer. The marketing team wants customers to reach the site at the bare domain example.com, and finance wants to avoid DNS query charges where possible. Which should the architect create?",
+   "options": [
+    "A CNAME record for example.com pointing at the ALB's DNS name",
+    "An alias A record for example.com that targets the ALB",
+    "An A record for example.com with the ALB's current IP addresses and a 60-second TTL",
+    "An NS record for example.com delegated to the ALB"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A CNAME is not allowed at the apex. An alias A record targets the ALB at the apex, tracks its changing addresses and costs nothing for queries to AWS resources. Hard-coding ALB IPs breaks when they change. NS records delegate zones, they do not point to load balancers."
+  },
+  {
+   "q": "An application runs in two Regions. Each Region has a private RDS database in a VPC with no public access. The team wants Route 53 to fail the application over to the second Region when the primary database becomes unavailable. Route 53 health checks cannot reach the database. What should be done?",
+   "options": [
+    "Create an HTTP health check against the database's private IP address",
+    "Create a CloudWatch alarm on a database metric, create a Route 53 health check that monitors the alarm, and attach it to the failover record",
+    "Add the database to a Route 53 private hosted zone with weighted routing",
+    "Use a calculated health check with the database as a child"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Route 53 health checkers are outside the VPC, so a health check can follow a CloudWatch alarm instead. A calculated check only combines other checks, so it inherits the same blind spot. A private hosted zone with weighted routing does not detect failure."
+  },
+  {
+   "q": "A company has an on-premises DNS server and several VPCs connected through Direct Connect. On-premises servers must resolve names in a Route 53 private hosted zone, and EC2 instances must resolve names in corp.example.com, which is hosted on the on-premises DNS. Which TWO actions meet these requirements?",
+   "options": [
+    "Create a Route 53 Resolver inbound endpoint and configure the on-premises DNS to forward the private zone's domain to its IP addresses",
+    "Create a Route 53 Resolver outbound endpoint and a forwarding rule for corp.example.com targeting the on-premises DNS servers, associated with the VPCs",
+    "Copy the private hosted zone's records into the on-premises DNS server by hand",
+    "Create a public hosted zone for corp.example.com with the private addresses",
+    "Peer the VPCs with the on-premises network"
+   ],
+   "answer": [
+    0,
+    1
+   ],
+   "explain": "Inbound endpoints let on-premises resolvers query AWS names; outbound endpoints with forwarding rules send AWS-originated queries for corp.example.com on premises. Copying records is brittle and manual. A public zone exposes private addresses and does not make private names resolve. VPCs cannot peer with an on-premises network."
+  },
+  {
+   "q": "A global IoT platform receives MQTT over TCP from devices whose firmware contains two fixed IP addresses. The platform runs behind NLBs in two Regions. If a Region fails, devices must reach the other within a minute, and DNS cannot be used. What should be implemented?",
+   "options": [
+    "Amazon CloudFront with two origins",
+    "Route 53 failover records with a 30-second TTL",
+    "AWS Global Accelerator with an endpoint group for each Region's NLB",
+    "An ALB in each Region with Elastic IP addresses"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Global Accelerator provides two static anycast addresses, handles TCP and shifts to the healthy Region without DNS. CloudFront is HTTP only. DNS-based failover is ruled out and ISPs and clients may cache regardless of TTL. ALBs cannot have Elastic IPs."
+  },
+  {
+   "q": "A public order intake must accept JSON orders from partners over HTTPS, authenticate them with API keys, apply rate limits and place each order on an SQS queue for workers. The team wants the smallest operational footprint and no custom code. What should they build?",
+   "options": [
+    "An ALB with a Lambda target that calls SQS",
+    "API Gateway with an AWS service integration that sends the message to SQS, with usage plans and API keys",
+    "EC2 instances in an Auto Scaling group behind an ALB running a custom API",
+    "API Gateway proxying to an HTTP endpoint on Fargate"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A direct service integration puts the message on SQS with a mapping template, and usage plans give keys and throttling; no function or servers. An ALB has no keys or rate limits and the Lambda is code. EC2 and Fargate add servers to run."
+  },
+  {
+   "q": "A hospital must process imaging data on premises for latency and because the data cannot leave the building, but wants to use the same S3 API and tooling as in the Region, and keep a copy of processed results in the Region. Which design fits?",
+   "options": [
+    "AWS Local Zones with S3 buckets in the zone",
+    "AWS Wavelength Zone with EC2 and EBS",
+    "AWS Outposts with S3 on Outposts, and DataSync to copy results to S3 in the Region",
+    "An S3 bucket in the Region with Transfer Acceleration"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Outposts places AWS infrastructure in the hospital; S3 on Outposts keeps the data local and presents S3 APIs, with DataSync to replicate results. Local Zones are AWS-operated sites in a city, not the customer's building. Wavelength is for 5G networks. Transfer Acceleration sends data to the Region, which the residency rule forbids."
+  }
+ ]
+}

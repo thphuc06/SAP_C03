@@ -1,0 +1,865 @@
+{
+ "id": "69",
+ "domain": 5,
+ "task": "5.3",
+ "title": "CloudWatch, EventBridge, X-Ray and AWS Health",
+ "titleVi": "",
+ "core": "Operations starts with signals and ends with reactions. CloudWatch collects metrics and logs and raises alarms, canaries test from the customer's side, X-Ray follows one request across services, AWS Health tells you what AWS itself is doing to your resources, and EventBridge routes any of these events to the thing that reacts.",
+ "services": [
+  "Amazon-CloudWatch",
+  "Amazon-EventBridge",
+  "AWS-X-Ray",
+  "AWS-Health-Dashboard",
+  "AWS-Systems-Manager",
+  "Amazon-Data-Firehose",
+  "Amazon-Kinesis-Data-Streams",
+  "Amazon-Simple-Notification-Service"
+ ],
+ "sections": [
+  {
+   "heading": "CloudWatch metrics: what you get and how fine",
+   "body": "A **metric** is a time-ordered set of data points, identified by a namespace, a name and dimensions. Most AWS services publish metrics for free. What the hypervisor can see is published automatically; what is inside the guest operating system is not.",
+   "table": {
+    "head": [
+     "Source",
+     "Default resolution",
+     "Finer option"
+    ],
+    "rows": [
+     [
+      "EC2 built-in metrics",
+      "5 minutes (basic monitoring)",
+      "1 minute with detailed monitoring (extra charge)"
+     ],
+     [
+      "Custom metrics, standard",
+      "1 minute",
+      "-"
+     ],
+     [
+      "Custom metrics, high resolution",
+      "1 second",
+      "Set when publishing with PutMetricData"
+     ],
+     [
+      "Alarm on a standard metric",
+      "Period in multiples of 60 seconds",
+      "-"
+     ],
+     [
+      "Alarm on a high-resolution metric",
+      "10 or 30 seconds",
+      "Plus the usual 60-second multiples"
+     ]
+    ]
+   },
+   "points": [
+    "**EC2 memory, disk space and swap are not built in.** They live inside the guest OS, so you must publish them as custom metrics, usually with the CloudWatch agent.",
+    "Data is rolled up as it ages: 1-second points are kept for 3 hours, 1-minute for 15 days, 5-minute for 63 days and 1-hour for 455 days (15 months).",
+    "**Dashboards** display metrics and alarms, are global, and a single dashboard can mix metrics from several Regions (and linked accounts)."
+   ],
+   "exam": "RAM or disk utilisation on EC2 means a custom metric from the CloudWatch agent, never a built-in one."
+  },
+  {
+   "heading": "Alarms: states, evaluation and composites",
+   "body": "An alarm watches one metric (or a metric-math expression) and moves between three states: **OK**, **ALARM** and **INSUFFICIENT_DATA**. It only acts when the state changes (and optionally while it stays in ALARM, for Auto Scaling style actions).",
+   "points": [
+    "**Period, evaluation periods and datapoints to alarm** define the rule: for example 3 out of 5 one-minute periods above a threshold. Use M-of-N to avoid flapping.",
+    "**Treat missing data** as missing, not breaching, breaching or ignore; choose it deliberately for sparse metrics.",
+    "**Composite alarms** combine other alarms with AND, OR and NOT so a page fires only when several symptoms agree, which cuts alert noise.",
+    "**Anomaly detection alarms** compare a metric to a learned band instead of a fixed threshold.",
+    "EC2 alarm actions: **stop, terminate, reboot, recover**. Recover (for a failed system status check) moves the instance to new hardware and keeps its instance ID, private IP, Elastic IP and metadata.",
+    "Other direct actions: **EC2 Auto Scaling policy** and **SNS topic**. Alarms can also create a Systems Manager OpsItem."
+   ],
+   "exam": "An alarm cannot call Lambda, SQS or Step Functions directly. Go through SNS, or let EventBridge intercept the alarm state-change event."
+  },
+  {
+   "heading": "Alarm integrations",
+   "body": "Three direct actions, plus one indirection that opens everything else.",
+   "table": {
+    "head": [
+     "Path",
+     "What it does",
+     "Typical use"
+    ],
+    "rows": [
+     [
+      "Alarm -> EC2 action",
+      "Stop, terminate, reboot or recover the instance",
+      "Self-healing a single instance"
+     ],
+     [
+      "Alarm -> Auto Scaling",
+      "Runs a scaling policy",
+      "Step or simple scaling out and in"
+     ],
+     [
+      "Alarm -> SNS",
+      "Fans out to email, SMS, HTTP, Lambda, SQS",
+      "Human notification, chat tools"
+     ],
+     [
+      "Alarm -> EventBridge",
+      "State-change event matched by a rule",
+      "Lambda, Step Functions, SQS, Kinesis, SSM Automation, any target"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "An alarm acts directly on EC2, scaling and SNS, and reaches every other target through EventBridge.",
+    "nodes": [
+     {
+      "icon": "Amazon-CloudWatch",
+      "label": "CloudWatch alarm",
+      "sub": "state change",
+      "edge": "event"
+     },
+     {
+      "icon": "Amazon-EventBridge",
+      "label": "EventBridge rule",
+      "sub": "matches alarm state",
+      "edge": "target"
+     },
+     {
+      "icon": "AWS-Step-Functions",
+      "label": "Step Functions",
+      "sub": "remediation workflow",
+      "edge": "or"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Lambda",
+      "sub": "custom action"
+     }
+    ]
+   },
+   "exam": "The alarm is the detector. EventBridge is the router. SNS is the notifier."
+  },
+  {
+   "heading": "Synthetics canaries",
+   "body": "A **canary** is a script that runs on a schedule and does what a customer does: load a page, call an API, click through a login. It finds problems before customers report them, and it works even when there is no traffic.",
+   "points": [
+    "Scripts are written in **Node.js (Puppeteer)** or **Python (Selenium)** and drive a **headless Chrome**; they run on Lambda behind the scenes.",
+    "Run once or on a schedule, as often as every minute, in a VPC if the endpoint is private.",
+    "Records **availability and latency**, and can store load times, **screenshots** and HTTP archive (HAR) files in S3.",
+    "Publishes metrics (success percentage, duration) so a **CloudWatch alarm** can react.",
+    "Use it to watch your own endpoints from the outside, including other Regions, where real-user traffic would not reveal an outage.",
+    "See module 46 for the choice between Synthetics (scripted, synthetic) and RUM (real users)."
+   ],
+   "diagram": {
+    "caption": "A canary watches the primary Region; its alarm triggers a Lambda that repoints DNS.",
+    "nodes": [
+     {
+      "icon": "Amazon-CloudWatch",
+      "label": "Synthetics canary",
+      "sub": "tests the endpoint",
+      "edge": "fails"
+     },
+     {
+      "icon": "Amazon-CloudWatch",
+      "label": "Alarm",
+      "sub": "success % low",
+      "edge": "invoke"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Lambda",
+      "sub": "update DNS record",
+      "edge": "update"
+     },
+     {
+      "icon": "Amazon-Route-53",
+      "label": "Route 53",
+      "sub": "point to other Region"
+     }
+    ]
+   },
+   "exam": "Scripted check of availability, latency or a login flow, before users notice, means a Synthetics canary."
+  },
+  {
+   "heading": "Canary blueprints",
+   "body": "Blueprints are ready-made starting scripts. Pick by what you need to prove.",
+   "table": {
+    "head": [
+     "Blueprint",
+     "What it checks"
+    ],
+    "rows": [
+     [
+      "Heartbeat monitor",
+      "Loads a URL; stores a screenshot and an HTTP archive file"
+     ],
+     [
+      "API canary",
+      "Basic read and write calls against a REST API"
+     ],
+     [
+      "Broken link checker",
+      "Follows every link on the page under test"
+     ],
+     [
+      "Visual monitoring",
+      "Compares a run's screenshot with a baseline screenshot"
+     ],
+     [
+      "Canary recorder",
+      "Script generated from your recorded clicks (with the CloudWatch Synthetics Recorder)"
+     ],
+     [
+      "GUI workflow builder",
+      "Confirms actions work, for example a page with a login form"
+     ]
+    ]
+   },
+   "exam": "Login form means GUI workflow. REST API means API canary. Page changed visually means visual monitoring. Dead links means broken link checker."
+  },
+  {
+   "heading": "CloudWatch Logs: sources, groups and retention",
+   "body": "Logs reach CloudWatch from AWS services directly and from machines through an agent. Inside CloudWatch, a **log group** is a container with shared settings (usually one per application) and a **log stream** is one sequence of events inside it (one instance, file or container).",
+   "points": [
+    "**Sources:** the SDK or API (PutLogEvents), the **CloudWatch unified agent** on EC2 and on-premises servers, Lambda function logs, ECS containers, Elastic Beanstalk application logs, VPC Flow Logs, API Gateway, Route 53 DNS query logs and CloudTrail (trail delivery to a log group).",
+    "**Retention is per log group:** from 1 day to 10 years, or never expire. **The default is never expire**, so it quietly costs money.",
+    "Optional **KMS encryption** per log group.",
+    "Log classes: **Standard** has every feature; **Infrequent Access** is cheaper to ingest but has fewer features (for example no subscription filters or metric filters).",
+    "A single log event can be up to 1 MB.",
+    "Logs can leave CloudWatch through **S3 export**, **subscription filters** (Kinesis Data Streams, Amazon Data Firehose, Lambda) and, via those, OpenSearch Service."
+   ],
+   "exam": "Cost keeps climbing on logs nobody reads: set a retention period, because the default is forever."
+  },
+  {
+   "heading": "Metric filters and Logs Insights",
+   "table": {
+    "head": [
+     "",
+     "Metric filter",
+     "Logs Insights"
+    ],
+    "rows": [
+     [
+      "Purpose",
+      "Turn matching log events into a metric",
+      "Interactive queries over log data"
+     ],
+     [
+      "Examples",
+      "Count occurrences of ERROR; extract a latency value",
+      "Find one IP address; top 10 slowest requests"
+     ],
+     [
+      "Reaction",
+      "Alarm on the metric, then notify or scale",
+      "Add the query to a dashboard"
+     ],
+     [
+      "Applies to",
+      "Events ingested after the filter exists (not retroactive)",
+      "Data already stored"
+     ],
+     [
+      "Cost model",
+      "Standard custom metric",
+      "Billed per GB of data scanned"
+     ]
+    ]
+   },
+   "points": [
+    "A **filter expression** can match a term, a pattern or JSON fields.",
+    "**Insights** has its own query language, discovers fields automatically for Lambda, VPC Flow Logs and CloudTrail, and can query up to 50 log groups at once.",
+    "Metric filter, then alarm, is the standard route to a page: log line, metric, alarm, SNS.",
+    "For logging metrics from code without API calls, see the embedded metric format in module 45."
+   ],
+   "exam": "Alarm on a pattern in logs means metric filter plus alarm. Ad hoc investigation means Logs Insights."
+  },
+  {
+   "heading": "Getting logs out: export or subscribe?",
+   "table": {
+    "head": [
+     "",
+     "S3 export (CreateExportTask)",
+     "Subscription filter"
+    ],
+    "rows": [
+     [
+      "Timing",
+      "Batch; data can take up to 12 hours to be available",
+      "Real time or near real time"
+     ],
+     [
+      "Destination",
+      "S3 bucket in the same Region",
+      "Kinesis Data Streams, Data Firehose or Lambda"
+     ],
+     [
+      "Effort",
+      "One-off or scheduled API call; one active task per account and Region",
+      "Continuous stream, up to 2 filters per log group"
+     ],
+     [
+      "Use for",
+      "Archiving and ad hoc analysis",
+      "SIEM feeds, central archive, live processing"
+     ]
+    ]
+   },
+   "points": [
+    "Export works with buckets using SSE-S3 (AES-256) and, in current documentation, SSE-KMS too, provided the bucket policy allows the CloudWatch Logs principal. Exam questions often still frame it as SSE-S3.",
+    "Subscription to **Kinesis Data Streams** gives real-time fan-out to several consumers (Firehose, Managed Service for Apache Flink, Lambda, EC2).",
+    "Subscription to **Amazon Data Firehose** gives near-real-time delivery to S3, OpenSearch Service, Redshift, Splunk or an HTTP endpoint.",
+    "Subscription to **Lambda** runs custom code per batch; the console can also create an AWS-managed Lambda that streams to OpenSearch Service."
+   ],
+   "diagram": {
+    "caption": "A subscription filter streams matching events out of a log group within seconds.",
+    "nodes": [
+     {
+      "icon": "Amazon-CloudWatch",
+      "label": "Log group",
+      "sub": "subscription filter",
+      "edge": "stream"
+     },
+     {
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "Kinesis stream",
+      "sub": "real time",
+      "edge": "deliver"
+     },
+     {
+      "icon": "Amazon-Data-Firehose",
+      "label": "Data Firehose",
+      "sub": "near real time",
+      "edge": "write"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "S3 bucket",
+      "sub": "central archive"
+     }
+    ]
+   },
+   "exam": "Not real time or near real time means export is wrong. Use a subscription filter."
+  },
+  {
+   "heading": "Cross-account and cross-Region log aggregation",
+   "body": "To collect logs from many accounts and Regions into one place, each source log group gets a **subscription filter** that points at a **destination** in the central account. The destination wraps a Kinesis Data Streams or Data Firehose target, and its access policy says which accounts (or which AWS Organization) may send.",
+   "points": [
+    "**Receiver account:** create the Kinesis stream or Firehose, an IAM role that lets CloudWatch Logs write to it, and a CloudWatch Logs destination with a destination policy (it can use aws:PrincipalOrgID to allow every account in the organisation).",
+    "**Sender accounts:** create a subscription filter on each log group that targets the destination ARN.",
+    "A destination lives in one Region, so each source Region needs its own filter and destination, or a Region-local stream that forwards on.",
+    "Firehose then writes to **S3** for long-term, cheap, query-with-Athena storage.",
+    "To only **view** logs in many accounts without copying, use CloudWatch cross-account observability (see module 45). Copying (subscription) feeds a SIEM or archive; viewing helps operators."
+   ],
+   "diagram": {
+    "caption": "Several accounts and Regions send logs to one central stream and bucket.",
+    "nodes": [
+     {
+      "icon": "Amazon-CloudWatch",
+      "label": "Account A logs",
+      "sub": "Region 1",
+      "edge": "filter"
+     },
+     {
+      "icon": "Amazon-CloudWatch",
+      "label": "Account B logs",
+      "sub": "Regions 2 and 3",
+      "edge": "destination"
+     },
+     {
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "Central stream",
+      "sub": "central account",
+      "edge": "deliver"
+     },
+     {
+      "icon": "Amazon-Data-Firehose",
+      "label": "Firehose",
+      "sub": "near real time",
+      "edge": "write"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "S3 archive",
+      "sub": "log archive"
+     }
+    ]
+   },
+   "exam": "Logs from many accounts and Regions into one store, near real time: subscription filters to a destination, then Firehose to S3."
+  },
+  {
+   "heading": "Installing the CloudWatch agent with Systems Manager",
+   "body": "The unified agent collects memory, disk, swap, process and custom statistics (and log files) from EC2 and on-premises servers. Systems Manager removes the manual work of installing and configuring it on a fleet.",
+   "points": [
+    "**Install:** SSM **Run Command** with the document **AWS-ConfigureAWSPackage** and package name **AmazonCloudWatchAgent**, targeting instances by tag or resource group. For continuous enforcement, use **State Manager** with the same document so new instances get it too.",
+    "**Configure:** store the agent's JSON configuration in **SSM Parameter Store**; each instance downloads it when the agent starts (the AmazonCloudWatch-ManageAgent document applies it).",
+    "Instances need an **instance profile** that allows Systems Manager (AmazonSSMManagedInstanceCore) and the agent (CloudWatchAgentServerPolicy), plus the SSM Agent.",
+    "One configuration in Parameter Store means one place to change the metrics collected for every server."
+   ],
+   "diagram": {
+    "caption": "Run Command or State Manager installs the agent; Parameter Store supplies its configuration.",
+    "nodes": [
+     {
+      "icon": "AWS-Systems-Manager",
+      "label": "Run Command",
+      "sub": "AWS-ConfigureAWSPackage",
+      "edge": "install"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "EC2 instance",
+      "sub": "SSM Agent + CW agent",
+      "edge": "fetch config"
+     },
+     {
+      "icon": "AWS-Systems-Manager",
+      "label": "Parameter Store",
+      "sub": "agent JSON config",
+      "edge": "publish"
+     },
+     {
+      "icon": "Amazon-CloudWatch",
+      "label": "CloudWatch",
+      "sub": "memory, disk, logs"
+     }
+    ]
+   },
+   "exam": "Roll out and centrally configure the agent on many instances: Run Command or State Manager plus Parameter Store."
+  },
+  {
+   "heading": "EventBridge: rules, schedules and targets",
+   "body": "**Amazon EventBridge** (the evolution of CloudWatch Events, same API and default bus) matches events and routes them to targets. A rule is either an **event pattern** (react to something that happened) or a **schedule** (cron or rate expression).",
+   "points": [
+    "**Sources:** AWS services (EC2 state change, CodeBuild failure, S3 events, Trusted Advisor findings, Health events), **any API call recorded by CloudTrail**, SaaS partners and your own applications.",
+    "**Filtering** is by event pattern on the JSON event: source, detail-type and detail fields, including prefix, numeric and exists matching.",
+    "**Targets:** Lambda, Step Functions, SQS, SNS, Kinesis, ECS tasks, AWS Batch, CodePipeline, CodeBuild, SSM Run Command and Automation, EC2 actions, another event bus, API destinations and more; up to 5 targets per rule.",
+    "An **input transformer** reshapes the event before it reaches the target; a **dead-letter queue** and a retry policy (up to 24 hours, 185 attempts) cover failed delivery.",
+    "Example patterns: the root user signs in (CloudTrail event) -> SNS email; every hour -> Lambda; a build fails -> chat notification.",
+    "EventBridge Scheduler is a separate, newer capability for large numbers of one-time or recurring schedules; **EventBridge Pipes** connects a source (SQS, Kinesis, DynamoDB streams) to a target with optional filtering and enrichment."
+   ],
+   "diagram": {
+    "caption": "Sources feed a rule; the rule filters and sends the event to one or more targets.",
+    "nodes": [
+     {
+      "icon": "AWS-CloudTrail",
+      "label": "Event source",
+      "sub": "service, API call, schedule",
+      "edge": "event"
+     },
+     {
+      "icon": "Amazon-EventBridge",
+      "label": "Rule",
+      "sub": "pattern filter",
+      "edge": "match"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Lambda, SQS, SNS",
+      "sub": "targets",
+      "edge": "or"
+     },
+     {
+      "icon": "AWS-Systems-Manager",
+      "label": "SSM, Step Functions",
+      "sub": "orchestration"
+     }
+    ]
+   },
+   "exam": "React to something a service or an API call did: event pattern. Run something at a time: schedule. Both go through EventBridge."
+  },
+  {
+   "heading": "Buses, cross-account events, archive and replay, schemas",
+   "table": {
+    "head": [
+     "Feature",
+     "What it gives you"
+    ],
+    "rows": [
+     [
+      "Default bus",
+      "Receives AWS service events; one per account and Region"
+     ],
+     [
+      "Custom bus",
+      "For your own applications and multi-account routing"
+     ],
+     [
+      "Partner bus",
+      "Receives events from SaaS partners"
+     ],
+     [
+      "Resource-based policy",
+      "Allow or deny other accounts, an Organization or Regions to put events on a bus"
+     ],
+     [
+      "Archive and replay",
+      "Store all or filtered events on a bus for a chosen period or forever, then replay them into the bus"
+     ],
+     [
+      "Schema registry",
+      "Infers schemas from events on a bus, versions them and generates code bindings"
+     ],
+     [
+      "Global endpoints",
+      "Failover and replication of event ingestion across two Regions"
+     ]
+    ]
+   },
+   "points": [
+    "A rule only sees events on **its own bus**. AWS service events arrive on the default bus.",
+    "**Aggregate events organisation-wide:** each account's rule targets a central event bus in another account or Region; the central bus has a resource-based policy that allows the sender accounts (or PrincipalOrgID).",
+    "**Replay** re-sends archived events to test a fixed target or rebuild state after a bug.",
+    "The **schema registry** lets developers download generated classes (for example in Java, Python or TypeScript) that know the event structure before writing code, and tracks schema versions.",
+    "Delivery is at-least-once and not ordered: build idempotent targets (see module 01). Event payloads can be up to 1 MB."
+   ],
+   "exam": "Reprocess past events after a bug fix means archive and replay. Know the event structure in advance means schema registry."
+  },
+  {
+   "heading": "AWS X-Ray: tracing across services",
+   "body": "X-Ray follows a request through a distributed system. Each service adds a **segment**; work inside a service is a **subsegment**; all segments for one request form a **trace**. The result is a **service map** that shows latency and error rates per hop.",
+   "points": [
+    "**Annotations** are indexed key-value pairs you can filter and search on; **metadata** is not indexed and only for display.",
+    "**Sampling rules** limit cost: by default one request per second plus 5 percent of additional requests are traced; rules can be changed centrally without redeploying.",
+    "**Integrations:** EC2 and ECS (run the X-Ray daemon, as an agent or sidecar container), **Lambda** (enable active tracing), **Elastic Beanstalk** (option to run the daemon), **API Gateway** (enable tracing on the stage, handy for debugging 5xx errors such as a 504 timeout).",
+    "The application or daemon needs **IAM permissions** to send data (xray:PutTraceSegments and PutTelemetryRecords).",
+    "Traces are kept for 30 days; groups and Insights spot anomalies.",
+    "**Retirement note:** the X-Ray SDKs and daemon are in maintenance mode, with end of support on 25 Feb 2027. The X-Ray service continues; new instrumentation uses OpenTelemetry through AWS Distro for OpenTelemetry (see modules 45 and 51)."
+   ],
+   "exam": "Find which downstream service adds the latency in a microservices path: X-Ray service map. New instrumentation: OpenTelemetry (ADOT)."
+  },
+  {
+   "heading": "AWS Health Dashboard",
+   "body": "The **AWS Health Dashboard** (earlier called the Personal Health Dashboard) shows how AWS events affect your own resources. It replaced the old Service Health Dashboard, which now survives as a public status view of overall service health.",
+   "table": {
+    "head": [
+     "Feature",
+     "Detail"
+    ],
+    "rows": [
+     [
+      "Scope",
+      "Global service; shows your account's affected resources, not just general status"
+     ],
+     [
+      "Content",
+      "Open issues, scheduled changes (for example an instance retirement or maintenance) and account notifications, each with remediation guidance"
+     ],
+     [
+      "Programmatic access",
+      "AWS Health API (needs a Business, Enterprise On-Ramp or Enterprise Support plan)"
+     ],
+     [
+      "Multi-account",
+      "Organizational view aggregates events across all accounts of an AWS Organization, with delegated administration"
+     ],
+     [
+      "Notification",
+      "EventBridge events with source aws.health, plus AWS User Notifications and chat integrations"
+     ]
+    ]
+   },
+   "points": [
+    "Use it to learn that an outage affects you, which resources, and what to do.",
+    "Health events show planned maintenance such as EC2 retirement, RDS maintenance and certificate expiry reminders.",
+    "The public dashboard shows general service status; account-specific events are only in the account view."
+   ],
+   "exam": "Which of my resources are affected by an AWS event, or an alert on scheduled maintenance: AWS Health Dashboard plus EventBridge."
+  },
+  {
+   "heading": "Health event notifications with EventBridge",
+   "body": "AWS Health publishes events for your account onto the default event bus. A rule matches them and fans them out, so nobody has to watch the dashboard.",
+   "points": [
+    "Pattern: source **aws.health**, detail-type **AWS Health Event**; narrow with service, event type category (issue, scheduledChange, accountNotification) or event type code.",
+    "Targets: **SNS** (email, SMS), **Lambda** (create a ticket, drain a node), **SQS**, **Kinesis**, SSM Automation (corrective action) or a chat tool.",
+    "Example: email the operations team when EC2 instances in the account are scheduled for retirement, or start an Automation runbook that replaces the instance.",
+    "**Limit:** account events only. EventBridge cannot return the public events of the Service Health Dashboard.",
+    "For all accounts in an Organization, enable the organizational view and consume events in the management or delegated administrator account."
+   ],
+   "diagram": {
+    "caption": "A scheduled-change event from AWS Health becomes a notification or an automated fix.",
+    "nodes": [
+     {
+      "icon": "AWS-Health-Dashboard",
+      "label": "AWS Health",
+      "sub": "scheduled change",
+      "edge": "event"
+     },
+     {
+      "icon": "Amazon-EventBridge",
+      "label": "EventBridge rule",
+      "sub": "source aws.health",
+      "edge": "target"
+     },
+     {
+      "icon": "Amazon-Simple-Notification-Service",
+      "label": "SNS topic",
+      "sub": "email the team",
+      "edge": "or"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Lambda",
+      "sub": "corrective action"
+     }
+    ]
+   },
+   "exam": "Alert when AWS plans maintenance on my resources: EventBridge rule on AWS Health events to SNS. Not CloudWatch metrics, not Service Health Dashboard."
+  },
+  {
+   "heading": "Reading the scenario: keyword to answer",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Memory or disk usage on EC2",
+      "CloudWatch agent, custom metric"
+     ],
+     [
+      "Check the site or login flow before customers do",
+      "Synthetics canary (GUI workflow)"
+     ],
+     [
+      "Page when ERROR appears in logs",
+      "Metric filter, alarm, SNS"
+     ],
+     [
+      "Investigate logs interactively",
+      "Logs Insights"
+     ],
+     [
+      "Logs from many accounts to one S3 bucket, near real time",
+      "Subscription filter to destination, Firehose, S3"
+     ],
+     [
+      "Export is acceptable, hours of delay",
+      "CreateExportTask to S3"
+     ],
+     [
+      "Install the agent on a fleet and manage its config",
+      "Run Command or State Manager, Parameter Store"
+     ],
+     [
+      "Alarm must start a Step Functions workflow",
+      "EventBridge rule on the alarm state change"
+     ],
+     [
+      "Reprocess past events",
+      "EventBridge archive and replay"
+     ],
+     [
+      "Trace latency across microservices",
+      "X-Ray, or OpenTelemetry for new code"
+     ],
+     [
+      "Notify when AWS retires my instance",
+      "AWS Health events via EventBridge to SNS"
+     ]
+    ]
+   },
+   "exam": "Name the signal first (metric, log, trace, event), then the reaction (alarm, filter, rule)."
+  }
+ ],
+ "flow": {
+  "title": "Logs from many accounts to one central archive",
+  "steps": [
+   {
+    "title": "Collect",
+    "text": "The CloudWatch agent (installed with Run Command) and AWS services write logs into log groups in each workload account.",
+    "icon": "Amazon-CloudWatch",
+    "zone": "Workload accounts"
+   },
+   {
+    "title": "Filter",
+    "text": "A subscription filter on each log group selects the events to send, in any Region.",
+    "icon": "Amazon-CloudWatch",
+    "zone": "Workload accounts"
+   },
+   {
+    "title": "Destination",
+    "text": "A CloudWatch Logs destination in the central account accepts them, its policy allowing the Organization (PrincipalOrgID).",
+    "icon": "Amazon-Kinesis-Data-Streams",
+    "zone": "Central account"
+   },
+   {
+    "title": "Deliver",
+    "text": "Amazon Data Firehose batches the stream and delivers to S3 in near real time.",
+    "icon": "Amazon-Data-Firehose",
+    "zone": "Central account"
+   },
+   {
+    "title": "Alarm and act",
+    "text": "Metric filters raise alarms; EventBridge routes the alarm to SNS or Automation.",
+    "icon": "Amazon-EventBridge",
+    "zone": "Central account"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A company runs 60 accounts in an AWS Organization across two Regions. Security needs every application log centralised in a log archive account within a minute or two, stored cheaply in S3 for seven years. Operators also need to be emailed when a log line contains the word FATAL, and when AWS schedules maintenance on any of their EC2 instances. Memory usage on the instances must be graphed as well. The team wants minimal custom code.",
+  "answer": "Subscription filters to a CloudWatch Logs destination (Kinesis Data Streams or Firehose) in the archive account, Firehose to S3 with a lifecycle rule; a metric filter plus alarm plus SNS for FATAL; an EventBridge rule on AWS Health events to SNS; and the CloudWatch agent installed with Run Command or State Manager, configured from Parameter Store, for memory.",
+  "why": "Near-real-time movement to S3 needs subscriptions, because CreateExportTask can lag by hours. A destination policy with PrincipalOrgID covers every account without per-account setup. FATAL is a pattern in log text, which is what a metric filter turns into an alarmable metric. Scheduled maintenance is an AWS Health event, so an EventBridge rule on source aws.health notifies without polling. Memory is not a built-in EC2 metric, so the agent is required. Cross-account observability would let operators view logs but would not copy them to the archive."
+ },
+ "traps": [
+  "EC2 memory and disk utilisation are not built-in metrics; detailed monitoring only changes the interval to 1 minute and does not add them.",
+  "S3 export (CreateExportTask) is a batch operation with delays up to 12 hours; it is the wrong answer for near-real-time delivery. Subscription filters are the right one, and allow at most 2 per log group.",
+  "CloudWatch alarms cannot invoke Lambda or Step Functions directly; use SNS or an EventBridge rule on the alarm state change.",
+  "Metric filters are not retroactive: they count only events ingested after the filter is created.",
+  "Log group retention defaults to never expire, and it is set per log group, not once for the account.",
+  "EventBridge Health rules cover account-specific events only; they cannot return the public events shown on the Service Health Dashboard. The old Personal Health Dashboard name is now AWS Health Dashboard."
+ ],
+ "flashcards": [
+  {
+   "q": "What is the default EC2 metric interval, and what is detailed monitoring?",
+   "a": "5 minutes by default; detailed monitoring gives 1 minute (extra charge)."
+  },
+  {
+   "q": "Which EC2 metrics are not built in?",
+   "a": "Memory, disk space and swap (anything inside the guest OS). Publish them as custom metrics with the CloudWatch agent."
+  },
+  {
+   "q": "Standard versus high-resolution custom metrics?",
+   "a": "Standard 1 minute; high resolution 1 second. High-resolution alarms can evaluate every 10 or 30 seconds."
+  },
+  {
+   "q": "What can a CloudWatch alarm do directly?",
+   "a": "Run EC2 actions (stop, terminate, reboot, recover), an Auto Scaling policy, or notify SNS; everything else goes via EventBridge or SNS."
+  },
+  {
+   "q": "What is a composite alarm for?",
+   "a": "Combine alarms with AND, OR, NOT so you are paged only when several conditions agree, which reduces noise."
+  },
+  {
+   "q": "What does a Synthetics canary do and what languages does it use?",
+   "a": "Runs scripted checks (availability, latency, flows) on a schedule using headless Chrome; scripts in Node.js or Python; alarms can be attached."
+  },
+  {
+   "q": "Which canary blueprint tests a login form?",
+   "a": "GUI workflow builder. Others: heartbeat, API canary, broken link checker, visual monitoring, canary recorder."
+  },
+  {
+   "q": "What is the retention default for a log group?",
+   "a": "Never expire; set 1 day to 10 years per log group to control cost."
+  },
+  {
+   "q": "How do you alarm on the word ERROR in logs?",
+   "a": "Create a metric filter on the log group, then a CloudWatch alarm on the resulting metric, with SNS as the action."
+  },
+  {
+   "q": "S3 export or subscription filter for near-real-time delivery?",
+   "a": "Subscription filter (to Kinesis Data Streams, Data Firehose or Lambda). CreateExportTask is batch and may take up to 12 hours."
+  },
+  {
+   "q": "How do you aggregate logs from many accounts and Regions?",
+   "a": "Subscription filters in each account to a CloudWatch Logs destination in a central account (Kinesis or Firehose), with a destination policy that allows the accounts or organisation; Firehose to S3."
+  },
+  {
+   "q": "How do you install and configure the CloudWatch agent on many instances?",
+   "a": "Run Command or State Manager with AWS-ConfigureAWSPackage (AmazonCloudWatchAgent); store the agent JSON config in Parameter Store."
+  },
+  {
+   "q": "EventBridge rule types?",
+   "a": "Event pattern (react to service or API events, including CloudTrail) and schedule (cron or rate). Same service as CloudWatch Events."
+  },
+  {
+   "q": "How do you let another account put events onto a bus?",
+   "a": "A resource-based policy on the event bus (or PrincipalOrgID for the organisation); rules can also target a bus in another account or Region."
+  },
+  {
+   "q": "Archive and replay in EventBridge?",
+   "a": "Archive all or filtered events from a bus for a set period or forever, then replay them later, for example to test a fixed target."
+  },
+  {
+   "q": "What does the EventBridge schema registry do?",
+   "a": "Infers and versions event schemas from a bus, and generates code bindings so developers know the structure in advance."
+  },
+  {
+   "q": "X-Ray annotations versus metadata?",
+   "a": "Annotations are indexed and searchable; metadata is not indexed. The daemon or service needs IAM permission to send trace data."
+  },
+  {
+   "q": "What is the status of the AWS Health Dashboard and how do you get notified?",
+   "a": "AWS Health Dashboard (formerly Personal Health Dashboard) shows events affecting your resources; use EventBridge rules (source aws.health) to SNS, Lambda or other targets. Public Service Health events are not returned."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A company runs a fleet of EC2 instances and wants an alarm on memory utilisation that notifies the operations team. Dashboards show CPU and network, but no memory data. What should be done?",
+   "options": [
+    "Enable detailed monitoring on the instances and alarm on the MemoryUtilization metric",
+    "Install the CloudWatch agent to publish memory as a custom metric and create an alarm that notifies an SNS topic",
+    "Create a metric filter on the VPC Flow Logs for memory events",
+    "Use AWS X-Ray to trace memory allocation"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Memory is inside the guest OS and not published by EC2, so the agent must send it as a custom metric. Detailed monitoring only shortens the interval of the existing metrics. Flow Logs describe network traffic, and X-Ray traces requests, not memory."
+  },
+  {
+   "q": "A bank must centralise logs from application accounts in two Regions into a log archive account, in near real time, stored in S3. New accounts join the Organization regularly, and operations wants the least manual work. Which design meets this?",
+   "options": [
+    "Schedule CreateExportTask in each account every hour",
+    "Use subscription filters to a CloudWatch Logs destination in the archive account backed by Data Firehose to S3, with a destination policy allowing the Organization",
+    "Install a cron job on each instance that copies log files to an S3 bucket",
+    "Create a Lambda in each account that polls GetLogEvents"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Subscription filters stream continuously and a destination policy with the organisation ID covers new accounts. Export tasks are batch (up to 12 hours delay, one active task at a time), cron copy and polling Lambdas are custom code to maintain and miss the managed path."
+  },
+  {
+   "q": "An e-commerce site must detect a broken checkout login flow within a minute, even at 3 a.m. when almost no real users are online, and must page the on-call engineer. What should the architect use?",
+   "options": [
+    "A CloudWatch alarm on the ALB request count metric",
+    "CloudWatch Synthetics canary using the GUI workflow blueprint, with an alarm on its success metric and an SNS notification",
+    "X-Ray sampling rules set to 100 percent",
+    "A CloudWatch Logs Insights query run each morning"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A canary exercises the flow regardless of traffic; the GUI workflow blueprint handles forms. Low traffic makes request-count alarms unreliable, X-Ray only traces real requests, and a morning Insights query is not a one-minute detection."
+  },
+  {
+   "q": "A CloudWatch alarm for a failing queue consumer must start an AWS Step Functions workflow that runs remediation steps. How should it be connected?",
+   "options": [
+    "Configure the alarm action to invoke the state machine",
+    "Create an EventBridge rule that matches the alarm's state change to ALARM and targets the state machine",
+    "Add the state machine ARN as a subscriber to the Auto Scaling policy",
+    "Use a metric filter on the alarm"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Alarms support EC2, Auto Scaling and SNS actions directly. Anything else is reached with an EventBridge rule on the alarm state-change event, which can target Step Functions."
+  },
+  {
+   "q": "Operations wants an email whenever AWS schedules maintenance or a retirement on EC2 instances in the company's accounts. Which solution is correct?",
+   "options": [
+    "A CloudWatch alarm on StatusCheckFailed",
+    "An EventBridge rule that matches AWS Health events and targets an SNS topic",
+    "A scheduled Lambda that scrapes the public Service Health Dashboard",
+    "An AWS Config rule for instance age"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Maintenance and retirement are AWS Health events for the account; EventBridge matches them and SNS notifies. A status check alarm fires after something has already failed. The public dashboard does not show account-specific events, and EventBridge cannot return public events. Config rules check configuration, not AWS plans."
+  },
+  {
+   "q": "A bug in a downstream consumer discarded three hours of events delivered through a custom EventBridge bus. The consumer is fixed. How can the events be processed again without asking producers to resend them? (Choose TWO.)",
+   "options": [
+    "An archive had been created on the event bus before the incident",
+    "Replay the archived events for the affected time window into the bus",
+    "Use the schema registry to regenerate the events",
+    "Enable dead-letter queues retroactively on the rule",
+    "Re-run the CloudWatch alarms"
+   ],
+   "answer": [
+    0,
+    1
+   ],
+   "explain": "An archive stores events as they arrive and replay re-sends a time window to the bus. The schema registry describes structure only. A dead-letter queue only captures failures after it is configured. Alarms do not store events."
+  }
+ ]
+}

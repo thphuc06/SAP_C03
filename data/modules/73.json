@@ -1,0 +1,915 @@
+{
+ "id": "73",
+ "domain": 4,
+ "task": "4.2",
+ "title": "Disaster Recovery Strategies and AWS Backup",
+ "titleVi": "",
+ "core": "Disaster recovery is a trade: the less data you can lose (RPO) and the less time you can be down (RTO), the more standing infrastructure you pay for. Pick the cheapest of four strategies that meets both numbers, replicate data continuously where RPO is tight, and keep immutable, copied backups for the day everything else fails.",
+ "services": [
+  "AWS-Backup",
+  "AWS-Elastic-Disaster-Recovery",
+  "AWS-Fault-Injection-Service",
+  "Amazon-Route-53",
+  "Amazon-Aurora",
+  "AWS-Application-Migration-Service",
+  "Amazon-Simple-Storage-Service",
+  "AWS-Key-Management-Service"
+ ],
+ "sections": [
+  {
+   "heading": "What a disaster is, and what RPO and RTO measure",
+   "body": "A **disaster** is any event that damages business continuity or finances: a failed data centre, a bad deployment, a Region-wide outage, ransomware. **Disaster recovery (DR)** is the preparation for, and the recovery from, that event. Two numbers drive every design, and they measure different things.",
+   "points": [
+    "**RPO (Recovery Point Objective)**: how much **data** you can afford to lose, measured backwards from the disaster to the last good copy.",
+    "**RTO (Recovery Time Objective)**: how long the service may stay **down**, measured forwards from the disaster to full recovery.",
+    "A nightly backup means an RPO of up to 24 hours. Continuous replication gives an RPO of seconds.",
+    "The two are independent: a design can have a tiny RPO and a long RTO (data safe, but slow to rebuild).",
+    "DR can run **on-premises to on-premises** (traditional, very expensive), **on-premises to AWS** (hybrid recovery) or **Region A to Region B** inside AWS."
+   ],
+   "diagram": {
+    "caption": "RPO looks back at lost data; RTO looks forward at downtime.",
+    "nodes": [
+     {
+      "label": "Last good copy",
+      "sub": "backup or replica",
+      "edge": "RPO"
+     },
+     {
+      "label": "Disaster",
+      "sub": "service stops",
+      "edge": "RTO"
+     },
+     {
+      "label": "Service restored",
+      "sub": "users served again"
+     }
+    ]
+   },
+   "exam": "A number of hours or minutes of data loss is RPO. A number of hours or minutes of downtime is RTO. Read which one the stem gives."
+  },
+  {
+   "heading": "The four strategies, from cheapest to fastest",
+   "body": "As you move down the table, more of the environment is already running in the recovery site, so recovery is faster and the standing cost is higher. Choose the **first row that meets the RTO and RPO**.",
+   "table": {
+    "head": [
+     "Strategy",
+     "What is running in the recovery site",
+     "Typical RTO",
+     "Typical RPO",
+     "Cost"
+    ],
+    "rows": [
+     [
+      "Backup and restore",
+      "Nothing; backups, snapshots and AMIs are stored",
+      "Hours (up to a day)",
+      "Hours (time since last backup)",
+      "Lowest"
+     ],
+     [
+      "Pilot light",
+      "Core data tier replicating and running; app servers off",
+      "Tens of minutes",
+      "Seconds to minutes",
+      "Low"
+     ],
+     [
+      "Warm standby",
+      "Complete stack at minimum size; can serve traffic",
+      "Minutes",
+      "Seconds",
+      "Medium"
+     ],
+     [
+      "Multi-site / hot site",
+      "Full production scale, active in more than one place",
+      "Near zero (seconds to minutes)",
+      "Near zero",
+      "Highest"
+     ]
+    ]
+   },
+   "exam": "Cheapest that still meets the RTO wins. Hours and lowest cost: backup and restore. Must answer immediately at reduced capacity: warm standby. Near-zero downtime: multi-site."
+  },
+  {
+   "heading": "Backup and restore (high RPO)",
+   "body": "The simplest and cheapest strategy. You regularly copy data and machine images to durable storage, and rebuild the environment only after a disaster. It is the right answer when the business accepts hours of downtime and data loss.",
+   "points": [
+    "**Back up**: EBS snapshots, RDS automated backups and snapshots, AMIs, Redshift snapshots, copied to another Region.",
+    "**Store cheaply**: push to S3 and S3 Infrequent Access or Glacier with lifecycle policies; use S3 cross-Region replication for a second copy.",
+    "**From on-premises**: AWS Storage Gateway, or Snowball for a large first copy, feeds S3.",
+    "**Rebuild** with CloudFormation or Elastic Beanstalk so the environment comes back from code, not from memory.",
+    "RPO equals the snapshot interval; RTO equals the time to restore data and recreate everything."
+   ],
+   "diagram": {
+    "caption": "Data flows into cheap storage; compute is rebuilt only after a disaster.",
+    "nodes": [
+     {
+      "icon": "AWS-Storage-Gateway",
+      "label": "Storage Gateway",
+      "sub": "on-premises to AWS",
+      "edge": "copy"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "S3",
+      "sub": "backups, snapshots",
+      "edge": "lifecycle"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service-Glacier",
+      "label": "Glacier",
+      "sub": "long-term retention",
+      "edge": "restore"
+     },
+     {
+      "icon": "AWS-CloudFormation",
+      "label": "Rebuild stack",
+      "sub": "EC2, RDS from AMI"
+     }
+    ]
+   },
+   "exam": "RTO of hours and lowest cost is backup and restore. The data tier of this strategy is nothing more than snapshots plus a template."
+  },
+  {
+   "heading": "Pilot light: the critical core is always on",
+   "body": "A small version of the application stays running in the cloud, just the critical core, usually the database. Like a gas pilot light, it can be turned up to full flame quickly. It is faster than backup and restore because the data tier is already live and current.",
+   "points": [
+    "The **database is running and replicating** (for example an RDS cross-Region read replica).",
+    "**App servers are defined but off**: AMIs, launch templates and Auto Scaling groups with desired capacity zero.",
+    "On disaster: promote the replica, scale the groups up, move **Route 53** to the recovery site.",
+    "**Key limit**: it cannot serve any request until compute has been launched, so RTO is tens of minutes.",
+    "Replication keeps RPO in seconds to minutes."
+   ],
+   "diagram": {
+    "caption": "Pilot light: database live, servers waiting.",
+    "nodes": [
+     {
+      "label": "Corporate data centre",
+      "sub": "primary site",
+      "edge": "replicate"
+     },
+     {
+      "icon": "Amazon-RDS",
+      "label": "RDS (running)",
+      "sub": "receives replication",
+      "edge": "promote"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "EC2 (not running)",
+      "sub": "AMIs ready, scale up"
+     },
+     {
+      "icon": "Amazon-Route-53",
+      "label": "Route 53",
+      "sub": "flip DNS on failover"
+     }
+    ]
+   },
+   "exam": "Data live, compute off, scale on failover: pilot light."
+  },
+  {
+   "heading": "Warm standby: the whole system, but small",
+   "body": "A complete, functional copy of the production stack runs at **minimum size**. When disaster strikes you scale it out to production load, so you recover quickly and can even take traffic straight away at reduced capacity.",
+   "points": [
+    "Load balancer, **Auto Scaling group at its minimum**, app servers and a database replica are all up.",
+    "Failover is a **Route 53 change plus scaling out**, not a build from scratch.",
+    "Because it is always running it can also be used for testing and read traffic, and the team can see that it works.",
+    "RTO of minutes, RPO of seconds; higher standing cost than pilot light."
+   ],
+   "table": {
+    "head": [
+     "",
+     "Pilot light",
+     "Warm standby"
+    ],
+    "rows": [
+     [
+      "App tier",
+      "Not running; launched on demand",
+      "Running at minimum size"
+     ],
+     [
+      "Can serve a request immediately",
+      "No",
+      "Yes, at reduced capacity"
+     ],
+     [
+      "Recovery action",
+      "Launch compute, promote database, re-point DNS",
+      "Scale out, promote database, re-point DNS"
+     ],
+     [
+      "Typical RTO",
+      "Tens of minutes",
+      "Minutes"
+     ],
+     [
+      "Standing cost",
+      "Low",
+      "Medium"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "Warm standby: everything runs, just small.",
+    "nodes": [
+     {
+      "icon": "Amazon-Route-53",
+      "label": "Route 53",
+      "sub": "failover record",
+      "edge": "route"
+     },
+     {
+      "icon": "Elastic-Load-Balancing",
+      "label": "Load balancer",
+      "sub": "always up",
+      "edge": "forward"
+     },
+     {
+      "icon": "Amazon-EC2-Auto-Scaling",
+      "label": "Auto Scaling",
+      "sub": "minimum capacity",
+      "edge": "read/write"
+     },
+     {
+      "icon": "Amazon-RDS",
+      "label": "DB replica",
+      "sub": "promoted on failover"
+     }
+    ]
+   },
+   "exam": "Full stack at minimum size, can scale to production load: warm standby. If it must answer at once at reduced capacity, it is not pilot light."
+  },
+  {
+   "heading": "Multi-site (hot site) and all-AWS multi-Region",
+   "body": "The fastest and most expensive strategy: full production scale runs in two places at once and both take traffic (**active-active**). Failure of one side only means the other absorbs the load, so RTO is minutes or seconds and RPO is near zero.",
+   "points": [
+    "Hybrid form: production on AWS **and** on-premises, with data replication and Route 53 sending users to either.",
+    "**All-AWS multi-Region** form: two Regions each run an ELB and an Auto Scaling production tier.",
+    "Data tier example: **Aurora Global Database**, a primary Region that accepts writes and a secondary with replication lag typically under a second.",
+    "**Route 53** (health checks and failover or latency records) steers users; see module 11 for the policies.",
+    "Cost is roughly double, plus replication and inter-Region data transfer. Use it only when the business case needs near-zero downtime."
+   ],
+   "diagram": {
+    "caption": "All-AWS multi-Region: two live stacks, one global database.",
+    "nodes": [
+     {
+      "icon": "Amazon-Route-53",
+      "label": "Route 53",
+      "sub": "health-checked records",
+      "edge": "active"
+     },
+     {
+      "icon": "Elastic-Load-Balancing",
+      "label": "Region A stack",
+      "sub": "ELB plus ASG",
+      "edge": "writes"
+     },
+     {
+      "icon": "Amazon-Aurora",
+      "label": "Aurora Global",
+      "sub": "primary Region",
+      "edge": "replicate"
+     },
+     {
+      "icon": "Amazon-Aurora",
+      "label": "Aurora secondary",
+      "sub": "Region B, low lag"
+     }
+    ]
+   },
+   "exam": "Near-zero RTO and RPO, two Regions, money no object: multi-site or active-active. See module 37 for ARC and Global Accelerator."
+  },
+  {
+   "heading": "Disaster recovery tips by theme",
+   "body": "Every DR design is built from five habits. Exam answers are usually the option that uses the right habit for the weakest link.",
+   "table": {
+    "head": [
+     "Theme",
+     "Tools and patterns"
+    ],
+    "rows": [
+     [
+      "Backup",
+      "EBS snapshots, RDS automated backups and snapshots; regular pushes to S3, S3 IA and Glacier with lifecycle policies; cross-Region replication; Snowball or Storage Gateway from on-premises"
+     ],
+     [
+      "High availability",
+      "Route 53 moves DNS between Regions; RDS Multi-AZ, ElastiCache Multi-AZ, EFS and S3 are built on multiple AZs; a Site-to-Site VPN can serve as the backup path if Direct Connect fails"
+     ],
+     [
+      "Replication",
+      "RDS cross-Region replicas; Aurora Global Database; database replication from on-premises to RDS; Storage Gateway"
+     ],
+     [
+      "Automation",
+      "CloudFormation or Elastic Beanstalk to recreate a whole environment; CloudWatch alarms that recover or reboot instances; Lambda for custom steps"
+     ],
+     [
+      "Chaos",
+      "Deliberately break things to find weaknesses before an outage does (the well-known Simian Army idea); on AWS use Fault Injection Service"
+     ]
+    ]
+   },
+   "exam": "A single site-to-site VPN as the fallback for Direct Connect, and Route 53 for regional DNS failover, are standard parts of a correct answer."
+  },
+  {
+   "heading": "AWS Fault Injection Service (FIS)",
+   "body": "FIS is a fully managed service for **chaos engineering**: stress an application with real, controlled disruptions such as a CPU spike, an instance stop or a network fault, watch how it behaves, and fix what you learn. (It was formerly called Fault Injection Simulator; the service name today is AWS Fault Injection Service.) See module 38 for test design.",
+   "points": [
+    "You build an **experiment template**: actions, targets and a role. Pre-built templates and scenarios exist for common disruptions.",
+    "**Targets** include EC2, ECS, EKS and RDS, selected by tag, ID or percentage.",
+    "**Actions** include stopping or terminating instances, stressing CPU or memory, adding network latency or disruption, and throttling APIs.",
+    "**Stop conditions** are CloudWatch alarms: the experiment halts automatically if customers are hurt.",
+    "Results flow to CloudWatch and EventBridge so you can see performance, observability and resilience gaps."
+   ],
+   "diagram": {
+    "caption": "FIS runs a template, watches alarms and stops if they fire.",
+    "nodes": [
+     {
+      "icon": "AWS-Fault-Injection-Service",
+      "label": "Experiment template",
+      "sub": "actions, targets, role",
+      "edge": "start"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "Target resources",
+      "sub": "EC2, ECS, EKS, RDS",
+      "edge": "metrics"
+     },
+     {
+      "icon": "Amazon-CloudWatch",
+      "label": "CloudWatch alarm",
+      "sub": "stop condition",
+      "edge": "stop or finish"
+     },
+     {
+      "label": "Results",
+      "sub": "gaps to fix"
+     }
+    ]
+   },
+   "exam": "Prove a workload survives instance, AZ or dependency failure, with automatic abort: FIS with CloudWatch alarm stop conditions."
+  },
+  {
+   "heading": "On-premises strategy: which tool does which job",
+   "body": "Several services help move or protect servers that live outside AWS. They look alike, so the exam checks that you pick by purpose. Some names changed or closed to new customers; always check module 51.",
+   "table": {
+    "head": [
+     "Service",
+     "Purpose",
+     "Today"
+    ],
+    "rows": [
+     [
+      "Application Discovery Service",
+      "Collect server inventory, utilisation and dependencies to plan a migration",
+      "Closed to new customers 7 Nov 2025; use AWS Transform discovery (module 32)"
+     ],
+     [
+      "Application Migration Service (MGN)",
+      "Lift-and-shift rehost: continuous replication, then cutover. Replaced Server Migration Service and CloudEndure Migration",
+      "Renamed AWS Transform MGN; see module 33"
+     ],
+     [
+      "Elastic Disaster Recovery (DRS)",
+      "Keep servers continuously replicated for failover and failback. Replaced CloudEndure Disaster Recovery",
+      "Current"
+     ],
+     [
+      "Database Migration Service (DMS)",
+      "Replicate databases on-premises to AWS, AWS to AWS or AWS to on-premises, across engines",
+      "Current; see module 34"
+     ],
+     [
+      "Migration Evaluator",
+      "Build a data-driven business case from what is running today",
+      "Not on the C03 in-scope list; assessment moved into AWS Transform"
+     ],
+     [
+      "Amazon Linux VM images",
+      "Run the OS as a VM on VMware, KVM, VirtualBox or Hyper-V on-premises",
+      "Amazon Linux 2 support ended in 2026; use Amazon Linux 2023"
+     ]
+    ]
+   },
+   "exam": "Migrate once: MGN. Protect continuously and be able to come back: DRS. Plan with data: discovery and assessment. Do not choose a closed service for a new customer."
+  },
+  {
+   "heading": "Discovery and business-case tooling",
+   "body": "Migration and DR plans start with facts about the estate: what runs, how busy it is and what talks to what. The two older services below are still tested as concepts, but a new customer in 2026 starts from AWS Transform.",
+   "table": {
+    "head": [
+     "",
+     "Agentless collection",
+     "Agent-based collection"
+    ],
+    "rows": [
+     [
+      "How",
+      "A virtual appliance (originally an OVA deployed to a VMware host) inventories virtual machines",
+      "The Application Discovery Agent installed on each server"
+     ],
+     [
+      "Gathers",
+      "VM inventory, configuration and performance history: CPU, memory and disk",
+      "System configuration and performance, running processes and network connections between systems"
+     ],
+     [
+      "OS support",
+      "OS agnostic, because it reads from the hypervisor",
+      "Windows Server, Amazon Linux, Ubuntu, Red Hat, CentOS, SUSE and others"
+     ],
+     [
+      "Best for",
+      "Fast, broad inventory of VMware estates",
+      "Dependency mapping between servers"
+     ]
+    ]
+   },
+   "points": [
+    "Results can be exported as **CSV** or viewed in **Migration Hub**.",
+    "**Data exploration in Athena**: collected data lands in S3 automatically; run predefined or custom queries (for example, which processes run on each server), add other sources such as a **CMDB export**, and visualise with QuickSight.",
+    "**Migration Evaluator** installs an agentless collector to gather inventory and utilisation (or imports data from third-party tools or Discovery Service), then produces a Quick Insights cost report and an expert-assisted business case.",
+    "Both services are listed as gone or closed in newer material, so a 2026 answer uses AWS Transform discovery and assessment."
+   ],
+   "exam": "Dependency mapping needs the agent. Fast hypervisor-level inventory is agentless. Athena over the S3 export is how you analyse either."
+  },
+  {
+   "heading": "AWS Elastic Disaster Recovery (DRS)",
+   "body": "DRS (formerly CloudEndure Disaster Recovery) recovers physical, virtual and cloud-based servers into AWS. It suits critical databases such as Oracle, MySQL and SQL Server, enterprise applications such as SAP, and ransomware protection, because you can recover to a point in time before the damage.",
+   "points": [
+    "An **AWS Replication Agent** on each source server streams **continuous block-level replication** (seconds of RPO).",
+    "Data lands in a **low-cost staging area**: small replication servers and EBS volumes.",
+    "On a drill or real event, DRS **launches full recovery instances** from the latest or an earlier point in time (RTO of minutes).",
+    "**Drills** run without interrupting replication or production.",
+    "**Failback** returns workloads to the original site once it is repaired.",
+    "Sources can be on-premises, other clouds, or AWS (Region to Region, AZ to AZ)."
+   ],
+   "diagram": {
+    "caption": "DRS replicates continuously to a cheap staging area and launches full servers only on demand.",
+    "nodes": [
+     {
+      "label": "Source servers",
+      "sub": "data centre or any cloud",
+      "edge": "agent, seconds"
+     },
+     {
+      "icon": "AWS-Elastic-Disaster-Recovery",
+      "label": "Staging area",
+      "sub": "small servers, EBS",
+      "edge": "failover, minutes"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "Recovery instances",
+      "sub": "full-size EC2 and EBS",
+      "edge": "failback"
+     },
+     {
+      "label": "Original site",
+      "sub": "restored"
+     }
+    ]
+   },
+   "table": {
+    "head": [
+     "",
+     "Elastic Disaster Recovery",
+     "Application Migration Service (MGN)"
+    ],
+    "rows": [
+     [
+      "Goal",
+      "Standing DR protection",
+      "One-off migration"
+     ],
+     [
+      "After launch",
+      "Keeps replicating; supports failback",
+      "Cutover ends replication; no failback"
+     ],
+     [
+      "Test",
+      "Drills, repeated at will",
+      "Test launches before cutover"
+     ],
+     [
+      "Cost profile",
+      "Low staging cost until a recovery",
+      "Staging cost only during the migration wave"
+     ]
+    ]
+   },
+   "exam": "On-premises servers, RPO of seconds, RTO of minutes, low standing cost, and a way back: Elastic Disaster Recovery."
+  },
+  {
+   "heading": "AWS Backup: one place to manage backups",
+   "body": "AWS Backup is a fully managed service that centrally manages and automates backups across AWS services, without custom scripts or manual processes. It supports **cross-Region** and **cross-account** backups, **on-demand and scheduled** jobs, **tag-based** selection and **point-in-time recovery (PITR)** for the services that support it.",
+   "table": {
+    "head": [
+     "Supported area",
+     "Examples"
+    ],
+    "rows": [
+     [
+      "Compute and block storage",
+      "Amazon EC2 and EBS"
+     ],
+     [
+      "Object storage",
+      "Amazon S3"
+     ],
+     [
+      "Databases",
+      "RDS (all engines), Aurora, DynamoDB, DocumentDB, Neptune"
+     ],
+     [
+      "File systems",
+      "Amazon EFS, FSx (Lustre, Windows File Server and others)"
+     ],
+     [
+      "Hybrid",
+      "AWS Storage Gateway (Volume Gateway)"
+     ],
+     [
+      "Other",
+      "Also Redshift, Timestream, VMware VMs and more; check the current feature table"
+     ]
+    ]
+   },
+   "points": [
+    "**PITR** lets you restore to a chosen second inside the retention window; continuous backups keep up to 35 days.",
+    "**Backup vault**: the encrypted container that holds recovery points; each vault has its own access policy.",
+    "Governance at scale (Organizations backup policies, delegated administrator, Audit Manager, restore testing) is in module 39."
+   ],
+   "exam": "Centralised, policy-based, cross-service backup with no scripts: AWS Backup. Backup policies are called backup plans."
+  },
+  {
+   "heading": "Backup plans: what you configure",
+   "body": "A **backup plan** is the policy that says when to back up, how long to keep, and what to copy. You attach resources to it **by tag or by ID**, so a new resource with the right tag is protected automatically.",
+   "table": {
+    "head": [
+     "Setting",
+     "What it controls"
+    ],
+    "rows": [
+     [
+      "Frequency",
+      "Hourly, every 12 hours, daily, weekly, monthly, or a custom cron expression"
+     ],
+     [
+      "Backup window",
+      "When a job may start and how long it may take to complete"
+     ],
+     [
+      "Transition to cold storage",
+      "After N days, months or years (never, or after a period); only for some resource types; a recovery point must stay cold for at least 90 days"
+     ],
+     [
+      "Retention period",
+      "How long to keep: days, months, years, or always"
+     ],
+     [
+      "Copy rule",
+      "Copy each recovery point to another vault, Region or account"
+     ],
+     [
+      "Resource assignment",
+      "By tag (for example backup=daily) or by resource ID"
+     ]
+    ]
+   },
+   "exam": "Retention must be at least 90 days longer than the cold-storage transition. A transition after 30 days needs retention of 120 days or more."
+  },
+  {
+   "heading": "Cross-Region and cross-account copies",
+   "body": "A backup in the same account and Region as the workload dies with it. A **copy rule** in the plan sends each recovery point to a vault in another Region (survives a Region outage) or another account (survives a compromised account or a deleted account).",
+   "points": [
+    "**Cross-Region**: choose the destination Region and vault; the copy has its own retention.",
+    "**Cross-account**: needs the Organizations feature enabled in the management account, and a **destination vault access policy** that allows the source account to copy in.",
+    "**Encryption**: use a **customer managed KMS key** that the destination can use; copies encrypted with an AWS managed key cannot be shared across accounts.",
+    "Copies can be scheduled for **centralised backup accounts** under a delegated administrator.",
+    "Restore a copy into the DR Region for backup-and-restore, or into a clean account after ransomware."
+   ],
+   "diagram": {
+    "caption": "A copy rule moves recovery points out of the account and Region that could fail.",
+    "nodes": [
+     {
+      "icon": "AWS-Backup",
+      "label": "Source vault",
+      "sub": "workload account, Region A",
+      "edge": "copy rule"
+     },
+     {
+      "icon": "AWS-Key-Management-Service",
+      "label": "Customer key",
+      "sub": "shared with destination",
+      "edge": "allowed by policy"
+     },
+     {
+      "icon": "AWS-Backup",
+      "label": "Destination vault",
+      "sub": "backup account, Region B"
+     }
+    ]
+   },
+   "exam": "Backup must survive a Region outage: cross-Region copy. Must survive a compromised or deleted account: cross-account copy to a dedicated backup account."
+  },
+  {
+   "heading": "AWS Backup Vault Lock",
+   "body": "Vault Lock enforces a **WORM** (write once, read many) state for every recovery point in a vault. It protects against accidental or malicious deletes and against updates that shorten or alter retention. Once active in compliance mode, **not even the root user, and not AWS, can delete** the backups before retention ends.",
+   "table": {
+    "head": [
+     "",
+     "Governance mode",
+     "Compliance mode"
+    ],
+    "rows": [
+     [
+      "Who can change or remove the lock",
+      "Users with the right IAM permissions",
+      "Nobody after the grace time expires"
+     ],
+     [
+      "Grace time",
+      "Not applicable",
+      "Minimum 72 hours (3 days) during which you can still change or remove it"
+     ],
+     [
+      "Controls",
+      "Minimum and maximum retention",
+      "Minimum and maximum retention"
+     ],
+     [
+      "Typical use",
+      "Safety net you may need to adjust",
+      "Regulation, ransomware resilience"
+     ]
+    ]
+   },
+   "points": [
+    "Settings: **minimum retention days** and optional **maximum retention days**; a job whose retention is outside the range is rejected.",
+    "The lock is on the **vault**, so it covers everything stored there. Existing recovery points are not affected by a maximum.",
+    "Together with a cross-account copy it gives a backup an attacker with admin credentials cannot erase. See module 39 for logically air-gapped vaults and multi-party approval."
+   ],
+   "exam": "Even the root user cannot delete backups for seven years: Backup Vault Lock in compliance mode with a minimum retention of seven years."
+  },
+  {
+   "heading": "Reading the scenario",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Hours of downtime acceptable, lowest cost",
+      "Backup and restore"
+     ],
+     [
+      "Database must be live, servers can wait",
+      "Pilot light"
+     ],
+     [
+      "Serve some traffic at once at reduced capacity",
+      "Warm standby"
+     ],
+     [
+      "Near-zero RTO and RPO across Regions",
+      "Multi-site or Aurora Global active-active"
+     ],
+     [
+      "On-premises servers, seconds RPO, and failback",
+      "Elastic Disaster Recovery"
+     ],
+     [
+      "One-time lift-and-shift",
+      "Application Migration Service (AWS Transform MGN)"
+     ],
+     [
+      "Stop the test automatically if errors rise",
+      "FIS stop condition on a CloudWatch alarm"
+     ],
+     [
+      "Tag-driven backups across many services",
+      "AWS Backup plan"
+     ],
+     [
+      "Nobody, not even root, may delete backups",
+      "Backup Vault Lock, compliance mode"
+     ]
+    ]
+   },
+   "exam": "Name the number first (RTO or RPO), then the cheapest strategy that meets it."
+  }
+ ],
+ "flow": {
+  "title": "A warm standby failover, start to finish",
+  "steps": [
+   {
+    "title": "Replicate",
+    "text": "Data replicates continuously from the primary database to a replica in the recovery Region.",
+    "icon": "Amazon-Aurora",
+    "zone": "Region A to B"
+   },
+   {
+    "title": "Detect",
+    "text": "Route 53 health checks and CloudWatch alarms notice that the primary stack is unhealthy.",
+    "icon": "Amazon-Route-53",
+    "zone": "Global"
+   },
+   {
+    "title": "Promote",
+    "text": "The replica is promoted to a writable primary; the minimum-size stack is already running.",
+    "icon": "Amazon-RDS",
+    "zone": "Region B"
+   },
+   {
+    "title": "Scale out",
+    "text": "The Auto Scaling group grows from minimum to production capacity.",
+    "icon": "Amazon-EC2-Auto-Scaling",
+    "zone": "Region B"
+   },
+   {
+    "title": "Shift traffic",
+    "text": "The failover record sends users to Region B; backups continue in the new Region.",
+    "icon": "Amazon-Route-53",
+    "zone": "Global"
+   },
+   {
+    "title": "Fail back",
+    "text": "After repair, replicate in reverse, test, and move traffic home.",
+    "icon": "AWS-Elastic-Disaster-Recovery",
+    "zone": "Region A"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A retailer runs an order system on EC2 and an RDS database in one Region. After a near miss the board sets an RTO of 30 minutes and an RPO of about a minute, and asks for the lowest cost that meets it. Backups are currently nightly snapshots in the same account. The database must not be lost if the Region fails, and ransomware has been discussed as a risk.",
+  "answer": "Pilot light in a second Region: an RDS cross-Region read replica running, AMIs and an Auto Scaling group at zero, Route 53 failover, plus AWS Backup with a cross-Region, cross-account copy into a Vault Lock compliance vault.",
+  "why": "A one-minute RPO needs continuous replication, so nightly snapshots fail; a 30-minute RTO allows launching compute, so warm standby or multi-site would cost more than needed. The copy rule and compliance lock cover ransomware and Region loss, which replication alone does not: a replica faithfully copies deleted or encrypted data."
+ },
+ "traps": [
+  "Pilot light cannot serve any request until servers are launched; warm standby can serve immediately at reduced capacity. If the stem needs immediate (even reduced) service, it is warm standby.",
+  "Replication is not backup: a replica copies corruption, deletions and ransomware instantly. Point-in-time backups and immutable copies are still needed.",
+  "MGN migrates and finishes; DRS keeps replicating and supports failback. Do not pick MGN for DR, or DRS for a one-time move.",
+  "In AWS Backup, a recovery point moved to cold storage must stay there at least 90 days, so retention must be 90 days longer than the transition, and cold storage is only for some resource types.",
+  "Vault Lock governance mode can be removed by a privileged user; only compliance mode after the grace time is truly immutable. Cross-account copies need a customer managed KMS key, not an AWS managed one."
+ ],
+ "flashcards": [
+  {
+   "q": "RPO or RTO: how much data can be lost?",
+   "a": "RPO. RTO is how long the service may be down."
+  },
+  {
+   "q": "Name the four DR strategies from slowest to fastest recovery.",
+   "a": "Backup and restore, pilot light, warm standby, multi-site (hot site)."
+  },
+  {
+   "q": "What is running in a pilot light?",
+   "a": "The critical core, usually the replicating database; app servers are defined but off."
+  },
+  {
+   "q": "How does warm standby differ from pilot light?",
+   "a": "A complete stack runs at minimum size and can serve traffic at once; pilot light must launch servers first."
+  },
+  {
+   "q": "Which strategy has the lowest RTO and the highest cost?",
+   "a": "Multi-site (hot site) active-active, with full production scale in more than one place."
+  },
+  {
+   "q": "Which AWS database feature suits an all-AWS multi-Region active design?",
+   "a": "Aurora Global Database: a primary Region plus secondary Regions with low replication lag."
+  },
+  {
+   "q": "What backs up a Direct Connect link for DR?",
+   "a": "A Site-to-Site VPN as the fallback path."
+  },
+  {
+   "q": "What is AWS Fault Injection Service for?",
+   "a": "Chaos engineering: controlled faults on EC2, ECS, EKS, RDS and more, with CloudWatch alarm stop conditions."
+  },
+  {
+   "q": "What does FIS use to stop an experiment automatically?",
+   "a": "Stop conditions based on CloudWatch alarms."
+  },
+  {
+   "q": "What is Elastic Disaster Recovery (DRS)?",
+   "a": "Continuous block-level replication of servers to a cheap AWS staging area; launch recovery instances in minutes and fail back later. Formerly CloudEndure Disaster Recovery."
+  },
+  {
+   "q": "DRS or MGN?",
+   "a": "DRS for ongoing DR with failback; MGN (AWS Transform MGN) for one-time rehost migration."
+  },
+  {
+   "q": "Which discovery method maps dependencies between servers?",
+   "a": "The agent-based Application Discovery Agent (processes and network connections); agentless reads VM inventory and performance."
+  },
+  {
+   "q": "Which fields do you set in a Backup plan rule?",
+   "a": "Frequency, backup window, cold-storage transition, retention, copy rules, and resource assignment by tag or ID."
+  },
+  {
+   "q": "What constraint links cold storage and retention in AWS Backup?",
+   "a": "A recovery point must stay in cold storage at least 90 days, so retention is at least 90 days after the transition."
+  },
+  {
+   "q": "What do you need for an AWS Backup cross-account copy?",
+   "a": "A destination vault access policy that allows the copy, Organizations support, and a customer managed KMS key the destination can use."
+  },
+  {
+   "q": "What is the compliance-mode grace time in Vault Lock?",
+   "a": "At least 72 hours (3 days); afterwards the lock is immutable, even for root."
+  },
+  {
+   "q": "Which Backup feature stops retention being shortened or backups deleted?",
+   "a": "Backup Vault Lock (WORM) with minimum and maximum retention."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "An online ticketing company needs to restore order processing within 30 minutes of a Region failure and can lose at most one minute of data. Cost must be minimised. The application runs on EC2 behind an Application Load Balancer with an RDS database. Which design should a solutions architect recommend?",
+   "options": [
+    "Copy nightly RDS snapshots and AMIs to the second Region and restore after a failure",
+    "Run a cross-Region RDS read replica; keep AMIs and an Auto Scaling group at zero capacity in the second Region; fail over with Route 53",
+    "Run the full production stack in both Regions with active-active Route 53 latency routing",
+    "Use AWS Application Migration Service to replicate the web servers"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A one-minute RPO needs continuous replication, and 30 minutes leaves time to launch compute: pilot light. Nightly snapshots have an RPO of up to a day. Active-active costs far more than needed. Application Migration Service is a migration tool and does not provide failback or standing DR."
+  },
+  {
+   "q": "A company has 80 physical and virtual servers in its data centre, including Windows servers running SQL Server. Management wants an RPO of seconds and an RTO of under an hour, low standby cost, regular tests that do not disturb production, and the ability to move workloads back after repair. What should be used?",
+   "options": [
+    "AWS Backup scheduled hourly",
+    "AWS Application Migration Service with periodic cutovers",
+    "AWS Elastic Disaster Recovery with recovery drills and failback",
+    "A full active-active copy running on EC2"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "DRS gives continuous block-level replication into a low-cost staging area, drill launches that do not interrupt replication, and failback. Hourly backups have an RPO of an hour. MGN is for one-time migration and does not fail back. Active-active costs too much for a low standby budget."
+  },
+  {
+   "q": "A financial firm must keep AWS Backup recovery points for seven years so that no user, including the root user, can delete them or shorten the retention period. What should be configured?",
+   "options": [
+    "An IAM policy denying backup:DeleteRecoveryPoint attached to all admins",
+    "AWS Backup Vault Lock in compliance mode with a minimum retention of seven years",
+    "AWS Backup Vault Lock in governance mode",
+    "S3 versioning on the backup account"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Only compliance mode, after the grace time of at least 72 hours, is immutable even for root. Governance mode can be changed by sufficiently privileged users. An IAM deny can be removed by an administrator. S3 versioning is unrelated to Backup vaults."
+  },
+  {
+   "q": "Which TWO actions are required so that AWS Backup can copy encrypted recovery points from a workload account into a vault in a separate backup account? (Select TWO.)",
+   "options": [
+    "Allow the source account to copy into the destination vault with the vault access policy",
+    "Create a VPC peering connection between the two accounts",
+    "Encrypt the recovery points with a customer managed KMS key that the destination account can use",
+    "Enable AWS Backup Vault Lock in governance mode on the source vault",
+    "Deploy an AWS Application Migration Service replication server in the backup account"
+   ],
+   "answer": [
+    0,
+    2
+   ],
+   "explain": "Cross-account copies need the destination vault policy to permit the copy and a shareable customer managed KMS key. Peering is unrelated to the Backup service. Vault Lock is optional and does not enable copying. MGN has no role."
+  },
+  {
+   "q": "An operations team wants to test whether its Auto Scaling web tier tolerates losing 30 percent of its instances in business hours. The test must stop immediately if the error rate alarm fires, and it must be repeatable. What should be used?",
+   "options": [
+    "A script that terminates instances at random",
+    "AWS Fault Injection Service with an experiment template that targets 30 percent of tagged instances and a CloudWatch alarm as a stop condition",
+    "An AWS Backup restore test",
+    "Route 53 health checks configured to fail"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "FIS provides repeatable experiments with percentage targeting and automatic stop conditions based on CloudWatch alarms. A random script has no controlled stop. A backup restore tests backups, not instance loss. Health checks only report state."
+  },
+  {
+   "q": "A backup plan rule is configured to transition recovery points to cold storage after 30 days and to delete them after 60 days. The rule is rejected. What is the correct fix?",
+   "options": [
+    "Move the transition to 60 days and the retention to 30 days",
+    "Set retention to at least 120 days, because cold storage requires 90 days after the transition",
+    "Remove the backup window",
+    "Switch the vault to compliance mode"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Recovery points must stay in cold storage for at least 90 days, so retention must be at least the transition period plus 90 days. Swapping the values makes retention shorter than the transition. The backup window and Vault Lock mode do not affect lifecycle validation."
+  }
+ ]
+}

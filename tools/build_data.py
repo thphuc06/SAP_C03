@@ -40,6 +40,16 @@ for f in sorted(MOD_DIR.glob("*.json")):
         if st.get("icon") and st["icon"] not in icons:
             problems.append(f"{mid}: unknown flow icon {st['icon']}")
             st.pop("icon")
+    for si, sec in enumerate(m.get("sections", [])):
+        dg = sec.get("diagram")
+        if not dg:
+            continue
+        if not dg.get("nodes"):
+            problems.append(f"{mid}: section {si} diagram has no nodes"); sec.pop("diagram"); continue
+        for nd in dg["nodes"]:
+            if nd.get("icon") and nd["icon"] not in icons:
+                problems.append(f"{mid}: unknown diagram icon {nd['icon']}")
+                nd.pop("icon")
     for i, q in enumerate(m.get("quiz", [])):
         if not q.get("answer") or max(q["answer"]) >= len(q["options"]):
             problems.append(f"{mid}: quiz {i} bad answer index")

@@ -155,11 +155,12 @@ function home(I){
 }
 
 /* ============ LEARN (all domains) ============ */
-const modCard=m=>`<a class="mod reveal" href="#m${m.id}" style="--c:${DOM[m.domain].c}"><div class="top"><span>Bài ${m.id}${m.task?` · Task ${m.task}`:''}</span><span class="done-dot ${S.done[m.id]?'on':''}">${S.done[m.id]?check:''}</span></div><div class="t">${esc(m.titleVi||m.title)}</div>${m.titleVi?`<div class="small mute">${esc(m.title)}</div>`:(m.core?`<div class="small mute">${esc(m.core.replace(/[*=`]/g,'').slice(0,110))}${m.core.length>110?'…':''}</div>`:'')}<div class="ic">${m.services.slice(0,6).map(k=>ico(k)).join('')}</div></a>`;
+const modCard=m=>`<a class="mod reveal" href="#m${m.id}" style="--c:${DOM[m.domain].c}"><div class="top"><span>${+m.id>52?'<b class="dd">Deep dive</b> ':''}Module ${m.id}${m.task?` · Task ${m.task}`:''}</span><span class="done-dot ${S.done[m.id]?'on':''}">${S.done[m.id]?check:''}</span></div><div class="t">${esc(m.titleVi||m.title)}</div>${m.titleVi?`<div class="small mute">${esc(m.title)}</div>`:(m.core?`<div class="small mute">${esc(m.core.replace(/[*=`]/g,'').slice(0,110))}${m.core.length>110?'…':''}</div>`:'')}<div class="ic">${m.services.slice(0,6).map(k=>ico(k)).join('')}</div></a>`;
+const modGroups=ms=>{const a=ms.filter(m=>+m.id<=52),b=ms.filter(m=>+m.id>52);return `${a.length?`<div class="mods">${a.map(modCard).join('')}</div>`:''}${b.length?`<div class="mgh"><b>Service deep dives</b><span class="mute small">Core services, limits and patterns the exam still assumes</span></div><div class="mods">${b.map(modCard).join('')}</div>`:''}`};
 function learn(I){
-  app.innerHTML=`<div class="wrap sec"><h1>Bài học</h1><p class="lead">52 bài theo 5 domain của exam guide, cộng 4 bài chiến lược thi. Bài đã học có dấu tích.</p>
+  app.innerHTML=`<div class="wrap sec"><h1>Bài học</h1><p class="lead">${I.modules.filter(m=>+m.id<=52).length} bài theo 5 domain của exam guide và ${I.modules.filter(m=>+m.id>52).length} bài service deep dive. Bài đã học có dấu tích.</p>
   ${[1,2,3,4,5,0].map(d=>{const ms=I.modules.filter(m=>m.domain===d);if(!ms.length)return'';const D=DOM[d];
-    return `<div style="margin-top:44px"><div class="row" style="border-bottom:3px solid ${D.c};padding-bottom:10px"><h2 style="font-size:24px">${d?`Domain ${d} · `:''}${D.n}</h2><span class="spacer"></span>${d?`<span class="mute small">${D.w}% đề · ${ms.filter(m=>S.done[m.id]).length}/${ms.length} bài</span><a class="small" href="#d${d}">Xem domain</a>`:''}</div><div class="mods">${ms.map(modCard).join('')}</div></div>`}).join('')}</div>`;
+    return `<div style="margin-top:44px"><div class="row" style="border-bottom:3px solid ${D.c};padding-bottom:10px"><h2 style="font-size:24px">${d?`Domain ${d} · `:''}${D.n}</h2><span class="spacer"></span>${d?`<span class="mute small">${D.w}% đề · ${ms.filter(m=>S.done[m.id]).length}/${ms.length} bài</span><a class="small" href="#d${d}">Xem domain</a>`:''}</div>${modGroups(ms)}</div>`}).join('')}</div>`;
 }
 
 /* ============ DOMAIN ============ */
@@ -176,7 +177,7 @@ function domain(I,d){
       <div class="card"><div class="big">${cs.filter(c=>mastered(c.id)).length}/${cs.length}</div><div class="mute small">flashcard đã thuộc</div><a class="btn" style="margin-top:10px" href="#cards" data-d="${d}" id="dcards">Ôn thẻ domain này</a></div>
       <div class="card"><div class="big">${d?15:'—'}</div><div class="mute small">câu đề luyện của domain</div>${d?`<a class="btn pri" style="margin-top:10px" href="#x-d${d}">Làm đề Domain ${d}</a>`:''}</div>
     </div>
-    <div class="mods">${ms.map(modCard).join('')}</div></div>`;
+    ${modGroups(ms)}</div>`;
   $('#dcards')?.addEventListener('click',()=>{sessionStorage.setItem('cf',String(d))});
 }
 
@@ -186,7 +187,8 @@ async function lesson(I,id){
   const ix=I.modules.findIndex(x=>x.id===id), prev=I.modules[ix-1], next=I.modules[ix+1];
   S.seen[id]=Date.now();save();
   const secs=m.sections||[];
-  const sec=(s,i)=>`<div class="s reveal" id="s${i}"><h3>${esc(s.heading)}</h3>${s.body?`<p>${md(s.body)}</p>`:''}${s.points?.length?`<ul>${s.points.map(p=>`<li>${md(p)}</li>`).join('')}</ul>`:''}${s.table?`<div class="tbl"><table><thead><tr>${s.table.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${s.table.rows.map(r=>`<tr>${r.map(c=>`<td>${md(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:''}${s.exam?`<div class="exam">${flagI}<div><b>On the exam</b>${md(s.exam)}</div></div>`:''}</div>`;
+  const dgm=d=>`<figure class="dgm"><div class="dgr">${d.nodes.map((n,k)=>`${k?`<div class="dar"${d.nodes[k-1].edge?'':' data-e=""'}><span>${esc(d.nodes[k-1].edge||'')}</span><i></i></div>`:''}<div class="dnode">${n.icon?`<img src="assets/aws/${encodeURIComponent(n.icon)}.svg" alt="" loading="lazy">`:`<span class="dnb">${k+1}</span>`}<div class="dnt"><b>${esc(n.label)}</b>${n.sub?`<small>${esc(n.sub)}</small>`:''}</div></div>`).join('')}</div>${d.caption?`<figcaption>${md(d.caption)}</figcaption>`:''}</figure>`;
+  const sec=(s,i)=>`<div class="s reveal" id="s${i}"><h3>${esc(s.heading)}</h3>${s.body?`<p>${md(s.body)}</p>`:''}${s.points?.length?`<ul>${s.points.map(p=>`<li>${md(p)}</li>`).join('')}</ul>`:''}${s.diagram?dgm(s.diagram):''}${s.table?`<div class="tbl"><table><thead><tr>${s.table.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${s.table.rows.map(r=>`<tr>${r.map(c=>`<td>${md(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:''}${s.exam?`<div class="exam">${flagI}<div><b>On the exam</b>${md(s.exam)}</div></div>`:''}</div>`;
   const flow=m.flow?.steps?.length>=2?m.flow:null;
   app.innerHTML=`<div style="--c:${D.c}">
   <div class="wrap lhead">

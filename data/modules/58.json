@@ -1,0 +1,946 @@
+{
+ "id": "58",
+ "domain": 1,
+ "task": "1.1",
+ "title": "Containers and AWS Lambda",
+ "titleVi": "",
+ "core": "Containers and Lambda are two ways to stop managing servers. Choose by how much control you need over the runtime: ECS, EKS and Fargate for long-running containers, App Runner for the simplest web service, Lambda for event-driven code. Then get the plumbing right: IAM roles, networking, scaling, concurrency and VPC access.",
+ "services": [
+  "Amazon-Elastic-Container-Service",
+  "Amazon-Elastic-Kubernetes-Service",
+  "AWS-Fargate",
+  "Amazon-Elastic-Container-Registry",
+  "AWS-App-Runner",
+  "AWS-Lambda",
+  "AWS-CodeDeploy",
+  "Amazon-RDS"
+ ],
+ "sections": [
+  {
+   "heading": "Docker and the container platforms on AWS",
+   "body": "**Docker** packages an application and its dependencies into an image that runs the same on any machine. Containers start in seconds, share the host kernel (so they are lighter than virtual machines), and let you cap the CPU and memory each one may use. A platform is still needed to place, restart and scale them.",
+   "table": {
+    "head": [
+     "Service",
+     "What it is",
+     "Choose it when"
+    ],
+    "rows": [
+     [
+      "Amazon ECS",
+      "AWS's own container orchestrator",
+      "AWS-native and least overhead"
+     ],
+     [
+      "Amazon EKS",
+      "Managed Kubernetes control plane",
+      "Kubernetes tooling, portability, existing manifests"
+     ],
+     [
+      "AWS Fargate",
+      "Serverless compute for ECS and EKS containers",
+      "No hosts to manage; pay per task or pod"
+     ],
+     [
+      "AWS App Runner",
+      "Fully managed web service from code or image",
+      "A simple web app or API with almost no operations"
+     ],
+     [
+      "Lambda container image",
+      "A function packaged as an image up to 10 GB",
+      "Event-driven code that needs a custom environment"
+     ],
+     [
+      "Amazon ECR",
+      "Private and public image registry",
+      "Store and distribute images"
+     ]
+    ]
+   },
+   "points": [
+    "See module 03 for the wider comparison, including ECS Managed Instances and EKS Auto Mode.",
+    "**Fargate is a launch mode, not an orchestrator**: it runs under ECS or EKS."
+   ],
+   "exam": "Containers with no servers to patch: Fargate. Kubernetes is a stated requirement: EKS. Arbitrary Docker images are best on ECS or Fargate, not Lambda."
+  },
+  {
+   "heading": "ECS use cases, concepts and IAM roles",
+   "body": "ECS runs containers for microservices, batch and scheduled tasks, and lift-and-shift of dockerised applications. It integrates directly with the **Application Load Balancer and Network Load Balancer**, offers service discovery, and scales with Application Auto Scaling.",
+   "points": [
+    "**Cluster**: the logical grouping of capacity (EC2 instances in an Auto Scaling group, Fargate, or external servers).",
+    "**Task definition**: JSON that tells ECS how to run the container(s): image, CPU, memory, ports, roles, logging.",
+    "**Task**: one running instance of a task definition (one or more containers started together).",
+    "**Service**: keeps a desired number of tasks running, replaces failed ones and attaches them to a load balancer.",
+    "**EC2 instance profile**: used by the ECS agent on the host to call ECS, pull images and send logs. Applies to every task on that host.",
+    "**Task role**: gives one task its own permissions, for example S3 or DynamoDB. This is the least-privilege answer.",
+    "**Task execution role**: lets ECS itself pull the image from ECR, write logs and read secrets on behalf of the task. It is separate from the task role.",
+    "Batch and scheduled work: run tasks from EventBridge schedules on On-Demand, Reserved or Spot capacity."
+   ],
+   "exam": "Each task needs its own S3 access: task role, not the instance profile. Access shared by every task on the host is the instance profile."
+  },
+  {
+   "heading": "ECS launch types and what they manage",
+   "table": {
+    "head": [
+     "Launch type",
+     "Who manages hosts",
+     "Notes"
+    ],
+    "rows": [
+     [
+      "EC2",
+      "You: instances in an Auto Scaling group, patching, capacity",
+      "Most control, lowest price per vCPU at high utilisation; Spot instances supported with draining"
+     ],
+     [
+      "Fargate",
+      "AWS: no instances",
+      "You set task CPU and memory; scale by adding tasks; default network mode awsvpc"
+     ],
+     [
+      "EXTERNAL (ECS Anywhere)",
+      "You: your own servers, VMs or on-premises hosts",
+      "Needs the ECS agent and SSM agent; fully managed control plane in the Region"
+     ],
+     [
+      "ECS Managed Instances",
+      "AWS manages EC2 for you",
+      "Choose instance types such as GPU; see module 03"
+     ]
+    ]
+   },
+   "points": [
+    "On Fargate, the task size picks the **vCPU and memory** combination; ephemeral storage defaults to 20 GiB and can be raised to 200 GiB.",
+    "Fargate supports **Graviton (arm64)** and **EFS volumes**; EBS volumes can be attached to tasks too.",
+    "**Capacity providers** link a service to Fargate, Fargate Spot or an Auto Scaling group, and let you mix them with a base and a weight."
+   ],
+   "exam": "No instances to manage: Fargate. Your own data centre servers running native ECS tasks: ECS Anywhere with the EXTERNAL launch type."
+  },
+  {
+   "heading": "ECS networking, load balancers and secrets",
+   "table": {
+    "head": [
+     "Network mode",
+     "How it behaves",
+     "Use it for"
+    ],
+    "rows": [
+     [
+      "none",
+      "No external network, no port mappings",
+      "Isolated batch work"
+     ],
+     [
+      "bridge",
+      "Docker's virtual network on the host; dynamic host ports with an ALB",
+      "Several copies of an app on one EC2 instance"
+     ],
+     [
+      "host",
+      "Container uses the host's network interface directly",
+      "Maximum network performance; ports must be unique per host"
+     ],
+     [
+      "awsvpc",
+      "Each task gets its own ENI and private IP in your VPC",
+      "Task-level security groups, VPC Flow Logs, simple networking; the only mode on Fargate"
+     ]
+    ]
+   },
+   "points": [
+    "**Dynamic port mapping**: the ALB registers each task on a random host port and finds the right port, so several copies of the same service run on one instance, using CPU better and allowing rolling upgrades without downtime.",
+    "With **awsvpc**, targets are registered by IP, so use an **IP target group**.",
+    "**Secrets and configuration** are injected as environment variables from **Secrets Manager** or **SSM Parameter Store**; the task execution role must be allowed to read them.",
+    "Logs go to CloudWatch Logs through the **awslogs** driver, or to other destinations through FireLens."
+   ],
+   "diagram": {
+    "caption": "The ALB finds each task's random host port, so one instance runs several copies.",
+    "nodes": [
+     {
+      "label": "Users",
+      "sub": "ports 80 and 443",
+      "edge": "request"
+     },
+     {
+      "icon": "Elastic-Load-Balancing",
+      "label": "ALB",
+      "sub": "dynamic port mapping",
+      "edge": "random port"
+     },
+     {
+      "icon": "Amazon-Elastic-Container-Service",
+      "label": "ECS service",
+      "sub": "four copies of one app",
+      "edge": "runs on"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "Two EC2 hosts",
+      "sub": "ports 36789, 39586, ..."
+     }
+    ]
+   },
+   "exam": "Each task needs its own security group or Flow Logs: awsvpc. Several identical tasks on one instance behind an ALB: dynamic port mapping."
+  },
+  {
+   "heading": "ECS service auto scaling and Spot",
+   "body": "Scaling an ECS service has two layers: the number of tasks, and the capacity under them.",
+   "table": {
+    "head": [
+     "Layer",
+     "Mechanism",
+     "Notes"
+    ],
+    "rows": [
+     [
+      "Tasks (service)",
+      "Application Auto Scaling: target tracking, step, scheduled",
+      "CPU and memory tracked in CloudWatch at the service level"
+     ],
+     [
+      "EC2 instances",
+      "Auto Scaling group with a capacity provider and managed scaling",
+      "ECS service Auto Scaling is not EC2 Auto Scaling"
+     ],
+     [
+      "Fargate",
+      "Just change the task count",
+      "No instance layer, so it is far easier to set up"
+     ]
+    ]
+   },
+   "points": [
+    "**EC2 launch type with Spot**: the Auto Scaling group can use Spot instances. A reclaimed instance enters **draining** so tasks move away. Cheaper, but less reliable.",
+    "**Fargate**: keep a minimum of On-Demand tasks as a baseline and add tasks on **FARGATE_SPOT** for savings. Spot tasks get a 2-minute warning and can be reclaimed.",
+    "Target tracking on **ALB request count per target** is often better than CPU for I/O-bound services (see module 03)."
+   ],
+   "exam": "Task count follows load: ECS service auto scaling. Instances under the tasks follow task demand: capacity provider. Cheapest for interruptible tasks: FARGATE_SPOT with an On-Demand base."
+  },
+  {
+   "heading": "Amazon ECR",
+   "body": "**Amazon Elastic Container Registry** stores and manages container images. Pulls from ECS, EKS and Lambda are authorised with **IAM** (and repository policies), so an image pull that fails with an access error is almost always an IAM policy issue.",
+   "table": {
+    "head": [
+     "Feature",
+     "What to know"
+    ],
+    "rows": [
+     [
+      "Repositories",
+      "Private, or public through the ECR Public Gallery"
+     ],
+     [
+      "Replication",
+      "Private registry replicates across Regions and across accounts automatically on push"
+     ],
+     [
+      "Basic scanning",
+      "Manual or scan on push, for known OS-package CVEs"
+     ],
+     [
+      "Enhanced scanning",
+      "Uses Amazon Inspector: OS and programming-language vulnerabilities, continuous rescans, findings via EventBridge"
+     ],
+     [
+      "Lifecycle policies",
+      "Expire old or untagged images by age or count"
+     ],
+     [
+      "Tag immutability, versioning",
+      "Stop a tag from being overwritten, keep versions"
+     ],
+     [
+      "Pull through cache",
+      "Cache upstream public registries in your private registry"
+     ]
+    ]
+   },
+   "points": [
+    "Replication is how a multi-Region ECS or EKS deployment gets images close to each Region, and how images reach another account.",
+    "Scan results appear in the console and as **EventBridge events**, so a pipeline can block a vulnerable image."
+   ],
+   "diagram": {
+    "caption": "An image pushed in one Region is replicated and scanned, and events trigger follow-up.",
+    "nodes": [
+     {
+      "icon": "AWS-CodeBuild",
+      "label": "CodeBuild",
+      "sub": "builds the image",
+      "edge": "push"
+     },
+     {
+      "icon": "Amazon-Elastic-Container-Registry",
+      "label": "ECR source",
+      "sub": "us-east-1",
+      "edge": "replicate"
+     },
+     {
+      "icon": "Amazon-Elastic-Container-Registry",
+      "label": "ECR copies",
+      "sub": "other Regions, accounts",
+      "edge": "scan"
+     },
+     {
+      "icon": "Amazon-Inspector",
+      "label": "Inspector",
+      "sub": "enhanced scanning"
+     }
+    ]
+   },
+   "exam": "Continuous scanning of OS and language packages: enhanced scanning with Inspector. Images in several Regions or accounts: ECR replication."
+  },
+  {
+   "heading": "Amazon EKS",
+   "body": "**Amazon EKS** runs a managed Kubernetes control plane across multiple AZs. It is the answer when a company already uses Kubernetes on premises or in another cloud and wants to migrate with the same API, manifests and tooling. Kubernetes is cloud-agnostic, which is the point.",
+   "table": {
+    "head": [
+     "Compute",
+     "Who runs the nodes",
+     "Notes"
+    ],
+    "rows": [
+     [
+      "Managed node groups",
+      "EKS creates and updates EC2 nodes in an Auto Scaling group",
+      "On-Demand or Spot"
+     ],
+     [
+      "Self-managed nodes",
+      "You create nodes and register them; can use the EKS optimised AMI",
+      "On-Demand or Spot; most control"
+     ],
+     [
+      "AWS Fargate",
+      "No nodes at all; each pod runs in its own isolated environment",
+      "No daemonsets or GPUs; EFS only for storage"
+     ],
+     [
+      "EKS Auto Mode",
+      "AWS manages nodes, load balancers and storage",
+      "See module 03"
+     ]
+    ]
+   },
+   "points": [
+    "**Storage** uses CSI drivers and a **StorageClass**: EBS, EFS (the only one that works on Fargate), FSx for Lustre and FSx for NetApp ONTAP.",
+    "A cluster lives in one Region: for several Regions deploy **one cluster per Region**.",
+    "Pods get AWS permissions through **IAM roles for service accounts** or EKS Pod Identity, not the node role.",
+    "Collect logs and metrics with **CloudWatch Container Insights**.",
+    "A typical layout puts nodes in private subnets across three AZs, with public and private load balancers in front and NAT gateways for egress."
+   ],
+   "exam": "Existing Kubernetes, portability, same tooling: EKS. Least node management: Fargate or Auto Mode. Shared storage on Fargate: EFS."
+  },
+  {
+   "heading": "AWS App Runner",
+   "body": "**AWS App Runner** deploys a web application or API from source code or a container image with nothing to design: it builds, deploys, load balances, encrypts and scales automatically. You set vCPU and memory, auto scaling and a health check, and get a URL.",
+   "points": [
+    "**Sources**: a code repository (managed runtimes such as Python, Node.js and Java) or an image in ECR.",
+    "**VPC connector** lets the service reach private databases, caches and queues.",
+    "Use cases: web apps, APIs, microservices, fast production launches by teams without infrastructure skills.",
+    "A step up in control is ECS with Fargate; a step up in portability is EKS. App Runner is off the C03 in-scope list (module 50)."
+   ],
+   "diagram": {
+    "caption": "Two Regions each run App Runner, and Route 53 latency records choose between them.",
+    "nodes": [
+     {
+      "icon": "Amazon-Route-53",
+      "label": "Route 53",
+      "sub": "latency routing",
+      "edge": "nearest"
+     },
+     {
+      "icon": "AWS-App-Runner",
+      "label": "App Runner",
+      "sub": "service per Region",
+      "edge": "pull image"
+     },
+     {
+      "icon": "Amazon-Elastic-Container-Registry",
+      "label": "ECR",
+      "sub": "cross-Region replication",
+      "edge": "data"
+     },
+     {
+      "icon": "Amazon-DynamoDB",
+      "label": "DynamoDB",
+      "sub": "global table"
+     }
+    ]
+   },
+   "exam": "Simplest way to run a containerised web app with no infrastructure knowledge: App Runner. Fine control of networking or tasks: ECS."
+  },
+  {
+   "heading": "ECS Anywhere and EKS Anywhere",
+   "body": "Both let you run AWS container orchestration on infrastructure you own, for compliance, regulation, latency or because the data lives there.",
+   "table": {
+    "head": [
+     "",
+     "ECS Anywhere",
+     "EKS Anywhere"
+    ],
+    "rows": [
+     [
+      "What you get",
+      "ECS tasks on your own servers or VMs, the control plane stays in the AWS Region",
+      "Whole Kubernetes clusters created and operated outside AWS"
+     ],
+     [
+      "Software",
+      "ECS container agent and SSM agent installed on each server",
+      "Built on EKS Distro; installed with the EKS Anywhere installer"
+     ],
+     [
+      "Launch type",
+      "EXTERNAL",
+      "Clusters on VMware, bare metal and other platforms"
+     ],
+     [
+      "Connectivity",
+      "Needs a stable connection to the Region",
+      "Optional EKS Connector to view clusters in the EKS console; can run fully disconnected"
+     ],
+     [
+      "Pick it for",
+      "Run native ECS on premises for compliance or latency, on-premises ML or video work",
+      "Consistent Kubernetes on premises, reduced support cost, no duplicate third-party tools"
+     ]
+    ]
+   },
+   "points": [
+    "EKS Anywhere modes: **fully connected and partially disconnected** (use the console through the connector) or **fully disconnected** (EKS Distro plus open-source tools).",
+    "If the AWS control plane should run the cluster and your servers just join as nodes, the answer is **EKS Hybrid Nodes** (see module 09)."
+   ],
+   "exam": "On-premises, ECS tasks, stable link: ECS Anywhere. On-premises Kubernetes that may be disconnected: EKS Anywhere."
+  },
+  {
+   "heading": "Lambda integrations and common patterns",
+   "body": "Lambda runs code in response to events with no servers to manage. Many services can trigger it, directly or through a polling **event source mapping**.",
+   "points": [
+    "**Synchronous callers**: API Gateway, ALB, Cognito, CloudFront (Lambda@Edge) and the SDK or CLI.",
+    "**Asynchronous**: S3, SNS, EventBridge, IoT.",
+    "**Polled by Lambda**: SQS, Kinesis Data Streams, DynamoDB Streams, Kafka, MQ.",
+    "Also CloudWatch Logs subscriptions and Lambda function URLs for plain HTTPS access.",
+    "**Pattern: thumbnails.** A new object in S3 triggers a function that creates the thumbnail, writes it to S3 and records image name, size and creation date in DynamoDB.",
+    "**Pattern: serverless cron.** An EventBridge schedule (for example hourly) invokes a function that does the task, with no server running in between."
+   ],
+   "diagram": {
+    "caption": "An S3 upload event triggers a function that writes the thumbnail and its metadata.",
+    "nodes": [
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "S3 upload",
+      "sub": "new image",
+      "edge": "event"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Lambda",
+      "sub": "creates thumbnail",
+      "edge": "write"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "S3 thumbnail",
+      "sub": "new object",
+      "edge": "metadata"
+     },
+     {
+      "icon": "Amazon-DynamoDB",
+      "label": "DynamoDB",
+      "sub": "name, size, date"
+     }
+    ]
+   },
+   "exam": "Run code on a schedule with no server: EventBridge schedule triggers Lambda. React to an object upload: S3 event notification."
+  },
+  {
+   "heading": "Lambda runtimes and limits",
+   "body": "Lambda supports managed runtimes for Node.js, Python, Java, .NET, and Ruby. Languages such as Go and Rust run on the **OS-only (custom) runtime** through the Runtime API; PowerShell is also available. A **container image** can be a function too, as long as it implements the Runtime API, but for arbitrary Docker applications ECS or Fargate is the better home.",
+   "table": {
+    "head": [
+     "Limit",
+     "Value"
+    ],
+    "rows": [
+     [
+      "Memory",
+      "128 MB to 10,240 MB (10 GB)"
+     ],
+     [
+      "CPU",
+      "Scales with memory, cannot be set directly: about 1 vCPU at 1,769 MB and up to 6 vCPUs at 10,240 MB"
+     ],
+     [
+      "Timeout",
+      "Up to 15 minutes"
+     ],
+     [
+      "/tmp ephemeral storage",
+      "512 MB by default, up to 10,240 MB"
+     ],
+     [
+      "Deployment package",
+      "50 MB zipped (direct upload), 250 MB unzipped including layers"
+     ],
+     [
+      "Container image size",
+      "10 GB"
+     ],
+     [
+      "Payload, synchronous",
+      "6 MB request and response"
+     ],
+     [
+      "Payload, asynchronous",
+      "1 MB (older material says 256 KB)"
+     ],
+     [
+      "Concurrent executions",
+      "1,000 per Region by default, a soft limit that can be raised"
+     ]
+    ]
+   },
+   "points": [
+    "More memory means proportionally more CPU, so CPU-bound functions often run cheaper at higher memory.",
+    "**Layers** share libraries between functions (up to five per function, counted in the unzipped size).",
+    "Work longer than 15 minutes belongs in ECS, Fargate, Batch or Step Functions, not Lambda."
+   ],
+   "exam": "Over 15 minutes, over 10 GB memory, or an arbitrary Docker image: not Lambda."
+  },
+  {
+   "heading": "Concurrency and throttling",
+   "body": "**Concurrency** is the number of function instances running at the same moment. The account default is **1,000 per Region**, shared by all functions. Requests beyond the limit are **throttled**.",
+   "table": {
+    "head": [
+     "Setting",
+     "What it does",
+     "Cost"
+    ],
+    "rows": [
+     [
+      "Unreserved (default)",
+      "Functions compete for the shared pool",
+      "None"
+     ],
+     [
+      "Reserved concurrency",
+      "Guarantees capacity to one function and also caps it; carves it out of the shared pool",
+      "Free"
+     ],
+     [
+      "Provisioned concurrency",
+      "Keeps environments initialised and ready, removing cold starts",
+      "Billed while configured"
+     ],
+     [
+      "SnapStart",
+      "Restores a snapshot to cut cold starts for supported runtimes",
+      "No provisioned charge"
+     ]
+    ]
+   },
+   "points": [
+    "**Throttle behaviour**: a synchronous call receives an error (HTTP 429), an asynchronous event is retried for up to 6 hours, and a stream or queue source keeps retrying.",
+    "One noisy function with no reservation can use all 1,000 slots, so a few busy callers starve the rest.",
+    "Request more through **Service Quotas** if the account itself is the limit.",
+    "A function can scale by **1,000 new execution environments every 10 seconds**.",
+    "Use reserved concurrency as a **bulkhead** and also to protect a downstream database from too many connections."
+   ],
+   "exam": "Guarantee or limit one function: reserved. Remove cold-start latency: provisioned. Account-wide limit reached: Service Quotas."
+  },
+  {
+   "heading": "Invocation types, retries and buffering",
+   "table": {
+    "head": [
+     "",
+     "Synchronous",
+     "Asynchronous",
+     "Event source mapping"
+    ],
+    "rows": [
+     [
+      "Callers",
+      "CLI, SDK, API Gateway, ALB",
+      "S3, SNS, EventBridge",
+      "Lambda polls SQS, Kinesis, DynamoDB Streams"
+     ],
+     [
+      "Result",
+      "Returned immediately",
+      "Queued, 202 returned",
+      "Batches delivered to the function"
+     ],
+     [
+      "Errors",
+      "Client retries with exponential backoff",
+      "Lambda retries twice (3 tries total), then DLQ or on-failure destination",
+      "Retries until success or expiry; SQS uses its own redrive DLQ"
+     ],
+     [
+      "Design rule",
+      "Handle errors in the caller",
+      "Make processing idempotent",
+      "Partial batch failure reporting"
+     ]
+    ]
+   },
+   "points": [
+    "A **dead-letter queue** (SQS or SNS) or an **on-failure destination** (SQS, SNS, Lambda or EventBridge) captures events that finally fail. Destinations can also report success.",
+    "**S3 to SNS to Lambda** starts immediately and runs in parallel, one function per event. **S3 to SQS to Lambda** adds a short delay but buffers, batches and smooths bursts, and protects a downstream database."
+   ],
+   "diagram": {
+    "caption": "An SQS queue between S3 and Lambda adds buffering, batching and retry control.",
+    "nodes": [
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "S3",
+      "sub": "new file event",
+      "edge": "send"
+     },
+     {
+      "icon": "Amazon-Simple-Queue-Service",
+      "label": "SQS queue",
+      "sub": "buffers, DLQ attached",
+      "edge": "poll batch"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Lambda",
+      "sub": "controlled concurrency"
+     }
+    ]
+   },
+   "exam": "Async failures must not be lost: DLQ or on-failure destination and idempotent code. Smooth a burst or batch work: put SQS in front."
+  },
+  {
+   "heading": "Safe releases and visibility for Lambda",
+   "body": "**CodeDeploy** shifts traffic between two versions of a function through an **alias**. The feature is built into **AWS SAM**.",
+   "table": {
+    "head": [
+     "Configuration",
+     "How traffic moves"
+    ],
+    "rows": [
+     [
+      "Linear10PercentEvery3Minutes, Linear10PercentEvery10Minutes",
+      "Add 10% every N minutes until 100%"
+     ],
+     [
+      "Canary10Percent5Minutes, Canary10Percent30Minutes",
+      "Send 10% first, wait, then shift the other 90% at once"
+     ],
+     [
+      "AllAtOnce",
+      "Everything moves immediately"
+     ]
+    ]
+   },
+   "points": [
+    "**Pre-traffic and post-traffic hooks** are Lambda functions that test the new version before and after the shift; a failed hook or a CloudWatch alarm triggers **automatic rollback**.",
+    "**Logs**: execution logs go to CloudWatch Logs, metrics (invocations, errors, duration, throttles) to CloudWatch Metrics. The **execution role** must allow writing logs.",
+    "**Tracing**: enable active tracing in the function configuration and use the SDK in code; the role needs X-Ray write permission. X-Ray SDKs reach end of support on 25 Feb 2027, so new work uses **OpenTelemetry and ADOT** (module 51).",
+    "Functions can write structured metrics with the **embedded metric format**."
+   ],
+   "exam": "Gradual Lambda rollout with rollback: CodeDeploy canary or linear on an alias, with alarms. Test before traffic: pre-traffic hook."
+  },
+  {
+   "heading": "Lambda in a VPC, fixed IPs and RDS Proxy",
+   "body": "A default function runs in an AWS-managed network. It can reach the internet and public AWS endpoints, but **not private resources in your VPC**. Attach it to your VPC subnets and a security group to reach a private RDS instance. Then it **loses direct internet access**.",
+   "points": [
+    "Internet from a VPC function needs a **NAT gateway** in a public subnet, and the function must be in **private subnets**. Being in a public subnet does not give a function a public IP.",
+    "Reach AWS services privately with **VPC endpoints**: a gateway endpoint for S3 and DynamoDB, interface endpoints for the rest.",
+    "CloudWatch Logs delivery works without NAT or an endpoint, because logging is handled by the Lambda service.",
+    "**Fixed outbound IP**: place the function in a private subnet that routes through a NAT gateway with an **Elastic IP**. A partner can allow-list that address.",
+    "**RDS Proxy**: thousands of short-lived function instances can exhaust database connections. A proxy pools and shares connections, supports IAM authentication and Secrets Manager, and cuts failover time. The function must be in the VPC to reach the proxy."
+   ],
+   "diagram": {
+    "caption": "A VPC function reaches the database through RDS Proxy and the internet through NAT.",
+    "nodes": [
+     {
+      "icon": "AWS-Lambda",
+      "label": "Lambda in VPC",
+      "sub": "private subnet, SG",
+      "edge": "pooled"
+     },
+     {
+      "icon": "Amazon-RDS",
+      "label": "RDS Proxy",
+      "sub": "connection pooling",
+      "edge": "queries"
+     },
+     {
+      "icon": "Amazon-RDS",
+      "label": "RDS database",
+      "sub": "private, Multi-AZ"
+     }
+    ]
+   },
+   "exam": "Lambda cannot reach a private database: attach it to the VPC. Many connections overwhelm RDS: RDS Proxy. Partner needs a static source IP: NAT with an Elastic IP."
+  },
+  {
+   "heading": "Reading the scenario",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Run containers, no servers to patch",
+      "Fargate"
+     ],
+     [
+      "Each task needs separate permissions",
+      "ECS task role"
+     ],
+     [
+      "Each task needs its own security group",
+      "awsvpc network mode"
+     ],
+     [
+      "Existing Kubernetes manifests, portability",
+      "EKS"
+     ],
+     [
+      "Kubernetes on premises, may disconnect",
+      "EKS Anywhere"
+     ],
+     [
+      "Images in many Regions, scan for CVEs",
+      "ECR replication, enhanced scanning"
+     ],
+     [
+      "Web app from code, no infrastructure skills",
+      "App Runner"
+     ],
+     [
+      "One function starves others",
+      "Reserved concurrency"
+     ],
+     [
+      "Cold starts hurt latency",
+      "Provisioned concurrency or SnapStart"
+     ],
+     [
+      "Failed async invocations must be kept",
+      "DLQ or on-failure destination"
+     ],
+     [
+      "Lambda connection storms on RDS",
+      "RDS Proxy"
+     ],
+     [
+      "Canary release of a function",
+      "CodeDeploy on an alias"
+     ]
+    ]
+   },
+   "exam": "Match the symptom to the single feature that fixes it."
+  }
+ ],
+ "flow": {
+  "title": "From image build to a scaled container service",
+  "steps": [
+   {
+    "title": "Build",
+    "text": "A pipeline builds the Docker image and pushes it to a private ECR repository.",
+    "icon": "AWS-CodeBuild",
+    "zone": "Build"
+   },
+   {
+    "title": "Scan",
+    "text": "Enhanced scanning through Amazon Inspector checks OS and language packages; findings arrive as events.",
+    "icon": "Amazon-Inspector",
+    "zone": "Region A"
+   },
+   {
+    "title": "Replicate",
+    "text": "Replication copies the image to a second Region and account so deployments pull locally.",
+    "icon": "Amazon-Elastic-Container-Registry",
+    "zone": "Region B"
+   },
+   {
+    "title": "Run",
+    "text": "An ECS service on Fargate pulls the image with the task execution role and runs tasks in awsvpc mode behind an ALB.",
+    "icon": "Amazon-Elastic-Container-Service",
+    "zone": "Region A"
+   },
+   {
+    "title": "Scale",
+    "text": "Application Auto Scaling follows request count per target, with a Fargate baseline and FARGATE_SPOT for extra tasks.",
+    "icon": "AWS-Fargate",
+    "zone": "Region A"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A payments API runs on Lambda behind API Gateway. A new version must reach customers gradually, with 10 percent of traffic first. If the error alarm fires during the first five minutes, traffic must return to the old version without human action. The team already uses AWS SAM.",
+  "answer": "Publish the new version, use a Lambda alias with a CodeDeploy deployment preference of Canary10Percent5Minutes, add the CloudWatch alarm for automatic rollback, and a pre-traffic hook function for a smoke test.",
+  "why": "CodeDeploy shifts weighted alias traffic, supports canary and linear patterns, and rolls back on an alarm or failed hook, all configured in SAM. A manual API Gateway stage change has no automatic rollback. Deploying all at once removes the gradual exposure. Route 53 weighted records work for DNS-based endpoints but do not control Lambda alias weights."
+ },
+ "traps": [
+  "The ECS instance profile is shared by every task on the host. For least privilege per task use the task role; the task execution role is only for pulling images, writing logs and reading secrets.",
+  "Reserved concurrency both guarantees and caps a function, and costs nothing. Provisioned concurrency is the paid feature that removes cold starts. They are different tools.",
+  "Placing a Lambda function in a VPC removes its internet access. A public subnet does not fix it: use private subnets with a NAT gateway and, for a fixed IP, an Elastic IP.",
+  "Lambda is not the home for an arbitrary Docker image or a job longer than 15 minutes. Use ECS or Fargate.",
+  "ECS Anywhere runs ECS tasks on your servers with the control plane in AWS and needs a stable link. EKS Anywhere is a whole Kubernetes cluster you operate and can run disconnected.",
+  "Asynchronous Lambda retries mean duplicates are possible: idempotency is your job. A DLQ only receives events after the retries are used up."
+ ],
+ "flashcards": [
+  {
+   "q": "Which AWS service runs containers without managing servers, and under which orchestrators?",
+   "a": "AWS Fargate, under both ECS and EKS."
+  },
+  {
+   "q": "ECS cluster, service, task definition and task: what is each?",
+   "a": "Cluster is the capacity group; task definition is the JSON blueprint; task is one running instance; service keeps the desired number of tasks running."
+  },
+  {
+   "q": "What is the difference between the instance profile, task role and task execution role in ECS?",
+   "a": "Instance profile: the host's permissions, shared by all tasks. Task role: permissions for the task's code. Execution role: lets ECS pull images, write logs and read secrets."
+  },
+  {
+   "q": "What does dynamic port mapping give you with an ALB?",
+   "a": "Several copies of the same service on one EC2 instance, each on a random host port, found by the ALB, for better utilisation and rolling upgrades."
+  },
+  {
+   "q": "Which ECS network mode is the only one on Fargate, and what does it provide?",
+   "a": "awsvpc: each task has its own ENI and private IP, security groups per task, and VPC Flow Logs."
+  },
+  {
+   "q": "How do you mix reliability and savings on Fargate?",
+   "a": "Run an On-Demand baseline and add tasks on FARGATE_SPOT through a capacity provider strategy."
+  },
+  {
+   "q": "Basic or enhanced ECR scanning?",
+   "a": "Basic: manual or on-push OS CVE scan. Enhanced: Amazon Inspector, OS and language packages, continuous."
+  },
+  {
+   "q": "Which registry feature moves images between Regions and accounts?",
+   "a": "ECR private registry replication."
+  },
+  {
+   "q": "When is EKS the right answer, and how does it scale across Regions?",
+   "a": "When Kubernetes is required or already in use; run one cluster per Region."
+  },
+  {
+   "q": "Which EKS storage options work on Fargate?",
+   "a": "EFS only; EBS, FSx for Lustre and FSx for NetApp ONTAP work with EC2 nodes through CSI drivers."
+  },
+  {
+   "q": "What does App Runner do?",
+   "a": "Builds and runs a web app or API from source or an image, with load balancing, TLS and auto scaling, and a VPC connector for private resources."
+  },
+  {
+   "q": "ECS Anywhere or EKS Anywhere?",
+   "a": "ECS Anywhere: native ECS tasks on your servers, EXTERNAL launch type, ECS agent plus SSM agent, stable Region link. EKS Anywhere: Kubernetes clusters you run on premises, optionally connected through EKS Connector."
+  },
+  {
+   "q": "What are the main Lambda limits?",
+   "a": "128 MB to 10 GB memory, 15-minute timeout, 10 GB /tmp, 50 MB zip and 250 MB unzipped, 10 GB container image, 6 MB sync payload, 1,000 default concurrency."
+  },
+  {
+   "q": "What is the difference between reserved and provisioned concurrency?",
+   "a": "Reserved guarantees and caps capacity for a function at no charge. Provisioned keeps environments warm to remove cold starts and is billed."
+  },
+  {
+   "q": "How many times does Lambda retry an asynchronous invocation, and where do failures go?",
+   "a": "Two retries (three attempts), then a dead-letter queue or an on-failure destination."
+  },
+  {
+   "q": "Name the CodeDeploy traffic shift types for Lambda.",
+   "a": "Canary (for example 10 percent for 5 minutes), Linear (for example 10 percent every 3 minutes) and AllAtOnce, with pre- and post-traffic hooks."
+  },
+  {
+   "q": "How does a Lambda function reach a private RDS database, and how are connections protected?",
+   "a": "Attach it to the VPC and security group; put RDS Proxy in between to pool connections."
+  },
+  {
+   "q": "How can a VPC-attached Lambda function use a fixed public IP for an external API?",
+   "a": "Private subnet routed to a NAT gateway with an Elastic IP."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "An order-processing service runs as ECS tasks on EC2 instances. Different tasks on the same instance write to different S3 buckets, and a security review requires that a compromised task can reach only its own bucket. What should be configured?",
+   "options": [
+    "Add S3 permissions for all buckets to the EC2 instance profile",
+    "Give each task definition its own task IAM role scoped to its bucket",
+    "Store long-lived access keys for each bucket in task environment variables",
+    "Use the task execution role to grant bucket access"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A task role gives permissions to one task's code and nothing else. The instance profile is shared by every task on the host, so a compromised task would reach all buckets. Long-lived keys are a security problem and need rotation. The execution role is for pulling images, writing logs and reading secrets, not for application access."
+  },
+  {
+   "q": "A company runs Kubernetes in its data centres with Helm charts, and local rules forbid cluster management from depending on an Internet connection. The company wants the same Kubernetes distribution that EKS uses, with optional visibility from the AWS console when connected. Which solution fits?",
+   "options": [
+    "ECS Anywhere with the EXTERNAL launch type",
+    "Amazon EKS with Fargate profiles in an AWS Region",
+    "Amazon EKS Anywhere, optionally connected with EKS Connector",
+    "AWS App Runner with a VPC connector"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "EKS Anywhere runs Kubernetes clusters on premises using EKS Distro, can operate disconnected, and the EKS Connector adds console visibility. ECS Anywhere needs a stable Region connection and does not run Kubernetes. EKS on Fargate runs in AWS only. App Runner is a managed web service, not a Kubernetes platform."
+  },
+  {
+   "q": "A latency-sensitive API runs on Lambda behind API Gateway. Traffic is quiet overnight, then jumps at 8 am. The first requests of the morning are slow because of cold starts. The company wants consistent latency at the lowest additional cost. What should be done?",
+   "options": [
+    "Set reserved concurrency equal to the expected peak",
+    "Configure provisioned concurrency, scheduled with Application Auto Scaling for the morning peak",
+    "Increase the function timeout to 15 minutes",
+    "Move the function to a VPC"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Provisioned concurrency keeps initialised environments ready, and scheduling it for the busy window limits the paid time. Reserved concurrency guarantees and caps capacity but does not remove cold starts. A longer timeout does not affect start-up latency. Placing a function in a VPC does not improve cold starts."
+  },
+  {
+   "q": "A Lambda function in a VPC private subnet reads from a private RDS database and must call a partner's REST API. The partner only accepts calls from a single static IP address. The function currently times out when calling the partner. What should the architect do?",
+   "options": [
+    "Move the function to a public subnet",
+    "Route the private subnet through a NAT gateway with an Elastic IP and give the partner that address",
+    "Create an interface VPC endpoint for the partner API",
+    "Remove the function from the VPC and make the database public"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A VPC function has no internet path of its own: a NAT gateway in a public subnet provides one, and its Elastic IP is a fixed source address the partner can allow-list. A function in a public subnet still gets no public IP. An interface endpoint works only for services supported by PrivateLink. A public database is a security regression."
+  },
+  {
+   "q": "Thousands of concurrent Lambda invocations connect to an RDS for PostgreSQL database during sales events. The database reports 'too many connections' and failovers cause long errors. The team wants to fix this with the least code change. What should be implemented?",
+   "options": [
+    "Increase the instance class of the database only",
+    "Create an RDS Proxy for the database and connect the function to the proxy endpoint",
+    "Set provisioned concurrency to 1,000 on the function",
+    "Write each result to DynamoDB instead of RDS"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "RDS Proxy pools and shares connections, supports IAM authentication and shortens failover impact, with only an endpoint change. A larger instance raises the connection limit but not the underlying churn. Provisioned concurrency increases the number of environments, which can make the problem worse. Moving to DynamoDB is a redesign."
+  },
+  {
+   "q": "A function processes S3 object-created events asynchronously. Occasionally it throws an error, and the company must not lose any event and must be able to inspect failed ones later. Which TWO actions should be taken?",
+   "options": [
+    "Configure an on-failure destination or dead-letter queue (SQS) on the function",
+    "Make the function code idempotent",
+    "Switch to synchronous invocation by calling the function from the S3 console",
+    "Set reserved concurrency to zero",
+    "Increase the function memory to 10 GB"
+   ],
+   "answer": [
+    0,
+    1
+   ],
+   "explain": "After the retries (three attempts in total) a failed asynchronous event goes to the DLQ or on-failure destination, where it can be inspected and replayed. Because retries can run the code more than once, processing must be idempotent. S3 events are asynchronous by design. Reserved concurrency of zero stops the function entirely. More memory does not preserve failed events."
+  }
+ ]
+}

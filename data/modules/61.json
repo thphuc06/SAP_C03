@@ -1,0 +1,1056 @@
+{
+ "id": "61",
+ "domain": 1,
+ "task": "1.5",
+ "title": "Block and File Storage: EBS, EFS, FSx, DataSync, Transfer Family",
+ "titleVi": "",
+ "core": "Choose storage by how the data is accessed: block for one instance (EBS), shared files for Linux (EFS) or Windows, HPC and NetApp or ZFS estates (FSx), then pick the transfer service that fills it (DataSync for bulk copies, Transfer Family for SFTP partners). Protection, encryption and price follow from that first choice.",
+ "services": [
+  "Amazon-Elastic-Block-Store",
+  "Amazon-EFS",
+  "Amazon-FSx-for-WFS",
+  "Amazon-FSx-for-Lustre",
+  "Amazon-FSx-for-NetApp-ONTAP",
+  "AWS-DataSync",
+  "AWS-Transfer-Family",
+  "AWS-Backup"
+ ],
+ "sections": [
+  {
+   "heading": "Block, file or object?",
+   "body": "Start from the protocol the application speaks. The service follows from that, and only then do you tune performance and cost. Module 12 covers selection across databases as well, and module 31 covers cost.",
+   "table": {
+    "head": [
+     "Storage",
+     "How it is accessed",
+     "Scope",
+     "Typical fit"
+    ],
+    "rows": [
+     [
+      "EBS",
+      "Block device on one instance",
+      "One Availability Zone",
+      "Boot and data volumes, databases"
+     ],
+     [
+      "Instance store",
+      "Block device on the host's own disks",
+      "That one host",
+      "Scratch, cache, buffers"
+     ],
+     [
+      "EFS",
+      "NFS, Linux, POSIX",
+      "Regional (multi-AZ) or One Zone",
+      "Shared content, web serving, CMS"
+     ],
+     [
+      "FSx for Windows File Server",
+      "SMB, NTFS, Active Directory",
+      "Single-AZ or Multi-AZ",
+      "Windows shares and home folders"
+     ],
+     [
+      "FSx for Lustre",
+      "Parallel file system, Lustre client",
+      "One AZ",
+      "HPC, ML training, rendering"
+     ],
+     [
+      "FSx for NetApp ONTAP",
+      "NFS, SMB and iSCSI together",
+      "Single-AZ or Multi-AZ",
+      "Moving NetApp or NAS estates"
+     ],
+     [
+      "FSx for OpenZFS",
+      "NFS v3 to v4.2",
+      "Single-AZ or Multi-AZ",
+      "Moving ZFS or Linux NFS workloads"
+     ],
+     [
+      "S3",
+      "HTTP object API",
+      "Regional",
+      "Everything not needing a file system (see module 62)"
+     ]
+    ]
+   },
+   "exam": "Windows or SMB with AD means FSx for Windows. Shared POSIX for Linux means EFS. HPC with data in S3 means FSx for Lustre. NFS, SMB and iSCSI at once means ONTAP. One instance, lowest latency means EBS."
+  },
+  {
+   "heading": "EBS volume types",
+   "body": "An EBS volume is a network-attached block device that lives in **one Availability Zone** and attaches to **one instance** at a time (Multi-Attach is the exception). It can be resized while in use, and the instance should be EBS-optimised to get the full bandwidth. Volumes are described by size, IOPS and throughput.",
+   "table": {
+    "head": [
+     "Type",
+     "Media",
+     "Performance ceiling",
+     "Choose it for"
+    ],
+    "rows": [
+     [
+      "gp3",
+      "General purpose SSD",
+      "3,000 IOPS and 125 MiB/s included; up to 80,000 IOPS, 2,000 MiB/s, 64 TiB; IOPS and throughput set apart from size",
+      "The default for most workloads"
+     ],
+     [
+      "gp2",
+      "General purpose SSD",
+      "3 IOPS per GiB, burst to 3,000 on small volumes, 16,000 IOPS maximum",
+      "Legacy; migrate to gp3"
+     ],
+     [
+      "io2 Block Express",
+      "Provisioned IOPS SSD",
+      "Up to 256,000 IOPS, sub-millisecond latency, 99.999 percent durability",
+      "Critical, latency-sensitive databases"
+     ],
+     [
+      "io1",
+      "Provisioned IOPS SSD",
+      "Up to 64,000 IOPS on current instances",
+      "Older provisioned-IOPS designs"
+     ],
+     [
+      "st1",
+      "Throughput-optimised HDD",
+      "Large sequential I/O, high MiB/s",
+      "Big data, logs, streaming reads"
+     ],
+     [
+      "sc1",
+      "Cold HDD",
+      "Lowest cost, lower throughput",
+      "Infrequently read bulk data"
+     ]
+    ]
+   },
+   "points": [
+    "Only **gp2, gp3, io1 and io2** can be boot volumes. st1 and sc1 cannot.",
+    "**Elastic Volumes**: change size, type and provisioned IOPS without detaching. Size can only grow, and there is a wait between modifications.",
+    "Moving a volume to another AZ or Region always goes through a **snapshot**."
+   ],
+   "diagram": {
+    "caption": "A volume is bound to its AZ; a snapshot is how it travels.",
+    "nodes": [
+     {
+      "icon": "Amazon-EC2",
+      "label": "Instance",
+      "sub": "AZ-a, one volume",
+      "edge": "attached"
+     },
+     {
+      "icon": "Amazon-Elastic-Block-Store",
+      "label": "EBS volume",
+      "sub": "locked to AZ-a",
+      "edge": "snapshot"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "Snapshot",
+      "sub": "incremental, Regional",
+      "edge": "restore"
+     },
+     {
+      "icon": "Amazon-Elastic-Block-Store",
+      "label": "New volume",
+      "sub": "any AZ or copied Region"
+     }
+    ]
+   },
+   "exam": "More than 16,000 IOPS no longer forces io2: gp3 now reaches 80,000 (module 51). HDD never boots. Above 80,000 IOPS or sub-millisecond latency means io2 Block Express."
+  },
+  {
+   "heading": "EBS snapshots: tiers, protection and restore speed",
+   "body": "A snapshot is a point-in-time copy kept in AWS-managed S3 storage (not visible as an object in your buckets). After the first, each snapshot stores only blocks changed since the previous one, so deleting an old snapshot never breaks a newer one. You do not have to detach the volume, but flush application writes first for a consistent copy, and avoid heavy traffic windows because snapshots add I/O load.",
+   "table": {
+    "head": [
+     "Feature",
+     "What it does",
+     "Details to remember"
+    ],
+    "rows": [
+     [
+      "Fast Snapshot Restore (FSR)",
+      "Volumes created from a snapshot are fully initialised at once",
+      "Enabled per snapshot and per AZ, billed by the hour; without it the first read of each block is slow"
+     ],
+     [
+      "Snapshot Archive",
+      "Cold tier for snapshots rarely restored",
+      "Stores a full copy at a much lower price; 90-day minimum; restore takes about 24 to 72 hours"
+     ],
+     [
+      "Recycle Bin",
+      "Keeps deleted snapshots and EBS-backed AMIs recoverable",
+      "Retention rules from 1 day to 1 year, Region-wide or selected by tag"
+     ],
+     [
+      "Snapshot Lock",
+      "Write-once protection against deletion",
+      "Governance or compliance mode for a set period (see module 39)"
+     ],
+     [
+      "Copy and share",
+      "Disaster recovery and cross-account use",
+      "Copy to another Region; share with accounts; an AMI can be built from a snapshot"
+     ]
+    ]
+   },
+   "points": [
+    "A volume restored from a snapshot reads missing blocks lazily from S3, so the first touch is slow. Fix it with **FSR**, or pre-warm by reading the whole volume with fio or dd.",
+    "Archive is for compliance copies you hope never to restore. Recycle Bin is for accidents. FSR is for recovery speed."
+   ],
+   "diagram": {
+    "caption": "Ageing a snapshot into the archive tier and bringing it back.",
+    "nodes": [
+     {
+      "icon": "Amazon-Elastic-Block-Store",
+      "label": "Snapshot",
+      "sub": "standard tier, incremental",
+      "edge": "archive"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service-Glacier",
+      "label": "Archive tier",
+      "sub": "cheaper, 90-day minimum",
+      "edge": "restore"
+     },
+     {
+      "icon": "Amazon-Elastic-Block-Store",
+      "label": "Snapshot",
+      "sub": "back in standard tier",
+      "edge": "create volume"
+     },
+     {
+      "icon": "Amazon-Elastic-Block-Store",
+      "label": "Volume",
+      "sub": "FSR avoids slow first reads"
+     }
+    ]
+   },
+   "exam": "Slow first read after restore means Fast Snapshot Restore. Snapshots deleted by mistake means Recycle Bin. Long retention, rare restore, lowest cost means Snapshot Archive."
+  },
+  {
+   "heading": "Data Lifecycle Manager or AWS Backup?",
+   "body": "Both schedule EBS snapshots. The difference is breadth and governance.",
+   "table": {
+    "head": [
+     "",
+     "Amazon Data Lifecycle Manager",
+     "AWS Backup"
+    ],
+    "rows": [
+     [
+      "Scope",
+      "EBS snapshots and EBS-backed AMIs only",
+      "Many services: EBS, EC2, RDS, DynamoDB, EFS, FSx, S3 and more, from one place"
+     ],
+     [
+      "Targeting",
+      "Resource tags on instances and volumes",
+      "Tags or resource IDs inside backup plans"
+     ],
+     [
+      "Capabilities",
+      "Schedules, retention, cross-Region and cross-account copy, deletion of old copies",
+      "The same, plus vaults, Vault Lock, organisation-wide policies, monitoring and audit reports"
+     ],
+     [
+      "Cannot manage",
+      "Snapshots or AMIs created outside it, and instance-store-backed AMIs",
+      "Not applicable"
+     ],
+     [
+      "Cost",
+      "No extra charge beyond the snapshots",
+      "Pay for backup storage and restores"
+     ]
+    ]
+   },
+   "exam": "Only EBS snapshots and AMIs, automated by tag, means DLM. Many services, central governance or WORM vaults means AWS Backup (see module 39)."
+  },
+  {
+   "heading": "EBS encryption",
+   "points": [
+    "New volumes are **not encrypted by default**. Turn on the account-level **encryption by default** setting, which is applied **per Region**, to encrypt every new volume and snapshot copy automatically.",
+    "Encryption uses **KMS** (AES-256, with the AWS managed key or a customer managed key). It covers data at rest, data moving between the instance and the volume, snapshots and volumes created from them, with little visible latency cost.",
+    "A snapshot of an encrypted volume is encrypted; a volume restored from an encrypted snapshot is encrypted.",
+    "You **cannot encrypt an existing volume in place**: snapshot it, copy the snapshot with encryption on, create a new volume from the copy, then swap.",
+    "**Sharing** an encrypted snapshot with another account needs a **customer managed key** whose policy allows that account. A snapshot encrypted with the AWS managed key cannot be shared, and encrypted snapshots can never be public.",
+    "A cross-Region copy can re-encrypt with a key in the destination Region.",
+    "To prove compliance, use an AWS Config rule for unencrypted volumes or an IAM or SCP condition on ec2:Encrypted (module 18 covers KMS in depth)."
+   ],
+   "exam": "Encrypt an existing unencrypted volume means snapshot, encrypted copy, new volume. Cross-account encrypted snapshot means customer managed key plus key sharing."
+  },
+  {
+   "heading": "Multi-Attach, and instance store versus EBS",
+   "body": "**Multi-Attach** lets one **io1 or io2** volume be attached to several instances in the **same AZ**, each with full read and write access. The application must coordinate concurrent writes, which means a **cluster-aware file system** (ordinary XFS or ext4 would corrupt). It suits clustered Linux applications that want higher availability. Nothing crosses AZs here: for that, use EFS or FSx.",
+   "table": {
+    "head": [
+     "",
+     "Instance store",
+     "EBS"
+    ],
+    "rows": [
+     [
+      "Where",
+      "Disks physically in the host server",
+      "Network-attached volume"
+     ],
+     [
+      "Durability",
+      "Lost on stop, terminate, hibernate or host failure; survives a reboot",
+      "Persists independently of the instance"
+     ],
+     [
+      "Performance",
+      "Very high IOPS and low latency",
+      "gp3 up to 80,000 IOPS; io2 Block Express up to 256,000"
+     ],
+     [
+      "Size",
+      "Fixed by instance type, cannot be resized",
+      "Resizable, up to 64 TiB per volume"
+     ],
+     [
+      "Backup",
+      "Your own responsibility; no snapshots",
+      "Snapshots, DLM, AWS Backup"
+     ],
+     [
+      "Use",
+      "Buffers, caches, scratch, data replicated elsewhere",
+      "Anything that must survive a stop"
+     ]
+    ]
+   },
+   "exam": "Same block volume to several instances means io2 Multi-Attach in one AZ with a cluster-aware file system. Temporary data and the highest IOPS means instance store."
+  },
+  {
+   "heading": "Amazon EFS essentials",
+   "points": [
+    "**Managed NFS** (v4.1 and v4.0), **Linux only**, POSIX-compliant, mounted by many clients at once across AZs.",
+    "Capacity is automatic: grows to petabyte scale, you pay per GB stored, no planning. It costs about three times a gp2 volume per GB.",
+    "One **mount target** (an ENI) per AZ in your VPC, guarded by a security group that allows NFS (TCP 2049). A file system is mounted through one VPC; reach it from others over peering or Transit Gateway.",
+    "Encryption at rest with **KMS**, in transit with TLS through the EFS mount helper.",
+    "Works with EC2, ECS, EKS, Fargate and Lambda. On premises, mount over **Direct Connect or VPN** using the mount target's **IP address** (DNS names do not resolve there without extra setup).",
+    "Use cases: content management, web serving, data sharing, WordPress. Windows clients are not supported: use FSx for Windows."
+   ],
+   "diagram": {
+    "caption": "On-premises servers mount EFS through a private link and a mount target.",
+    "nodes": [
+     {
+      "label": "On-premises server",
+      "sub": "NFS client",
+      "edge": "private link"
+     },
+     {
+      "icon": "AWS-Direct-Connect",
+      "label": "Direct Connect",
+      "sub": "or Site-to-Site VPN",
+      "edge": "mount by IP"
+     },
+     {
+      "icon": "Amazon-Virtual-Private-Cloud",
+      "label": "Mount target",
+      "sub": "one ENI per AZ",
+      "edge": "NFS"
+     },
+     {
+      "icon": "Amazon-EFS",
+      "label": "EFS file system",
+      "sub": "Regional, multi-AZ"
+     }
+    ]
+   },
+   "exam": "Linux shared file system across AZs with no capacity planning means EFS. Add redundant Direct Connect or VPN, and a mount target in each AZ, for resilient hybrid access."
+  },
+  {
+   "heading": "EFS performance, throughput and storage classes",
+   "body": "Performance mode is fixed when the file system is created; throughput mode and storage class can be changed later. EFS scales to thousands of concurrent clients and 10 GB/s or more.",
+   "table": {
+    "head": [
+     "Choice",
+     "Options",
+     "Pick when"
+    ],
+    "rows": [
+     [
+      "Performance mode",
+      "General Purpose (default, low latency); Max I/O (legacy, higher latency, highly parallel)",
+      "General Purpose for web, CMS and most apps; Max I/O only for massively parallel jobs, and it excludes One Zone and Elastic throughput"
+     ],
+     [
+      "Throughput mode",
+      "Elastic (scales automatically, pay for use); Provisioned (set MiB/s regardless of size); Bursting (about 50 MiB/s per TiB, burst to 100)",
+      "Elastic for spiky or unknown load; Provisioned for a steady high rate on small data; Bursting for storage-heavy, light-throughput files"
+     ],
+     [
+      "Regional classes",
+      "Standard, Standard-IA, Archive",
+      "Production across AZs; IA and Archive cut cost for cold files"
+     ],
+     [
+      "One Zone classes",
+      "One Zone, One Zone-IA",
+      "Dev and test or re-creatable data in a single AZ"
+     ]
+    ]
+   },
+   "points": [
+    "A **lifecycle policy** moves files to Infrequent Access after a period without access (for example 60 days) and can bring them back to Standard on first access. IA charges a fee per read.",
+    "**Regional** is multi-AZ and the production choice. **One Zone** uses one AZ and is cheaper; backup is on by default."
+   ],
+   "exam": "Cheaper cold files means a lifecycle policy to EFS IA. Dev or non-critical data means One Zone. Throughput independent of data size means Provisioned or Elastic."
+  },
+  {
+   "heading": "EFS access control and replication",
+   "body": "Access is layered, and each layer answers a different question.",
+   "table": {
+    "head": [
+     "Layer",
+     "Control",
+     "What it does"
+    ],
+    "rows": [
+     [
+      "Network",
+      "Security group on mount targets",
+      "Decides which clients can reach the file system at all"
+     ],
+     [
+      "Identity",
+      "File system policy and IAM",
+      "Resource policy like a bucket policy; the default allows every client full access, so tighten it, require TLS and IAM authorisation"
+     ],
+     [
+      "Entry point",
+      "Access point",
+      "Forces a POSIX user and group and a root directory for each application or tenant"
+     ],
+     [
+      "File",
+      "POSIX permissions",
+      "Ordinary owner, group and mode checks"
+     ]
+    ]
+   },
+   "points": [
+    "An **access point** presents a chosen directory as the root and overrides the client's identity, so containers and Lambda functions get a scoped view of one shared file system. IAM policies can restrict a principal to a specific access point.",
+    "**EFS Replication** copies a file system to another Region (or the same one) asynchronously, for new or existing file systems, with an **RPO and RTO of minutes**. It does not consume provisioned throughput. The destination is read-only until you break the pair.",
+    "Use replication for compliance and business continuity; back up with AWS Backup for point-in-time recovery."
+   ],
+   "exam": "Per-application directory and forced user means an access point. Compliance copy in another Region means EFS Replication.",
+   "diagram": {
+    "caption": "EFS Replication to a second Region, promoted by breaking the pair.",
+    "nodes": [
+     {
+      "icon": "Amazon-EFS",
+      "label": "Source",
+      "sub": "us-east-1, read-write",
+      "edge": "async copy"
+     },
+     {
+      "icon": "Amazon-EFS",
+      "label": "Replica",
+      "sub": "eu-west-2, read-only",
+      "edge": "break pair"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "Recovery compute",
+      "sub": "mounts the replica"
+     }
+    ]
+   }
+  },
+  {
+   "heading": "The four FSx flavours",
+   "body": "FSx launches fully managed third-party or specialised file systems. Pick on protocol and client first.",
+   "table": {
+    "head": [
+     "Flavour",
+     "Protocol and clients",
+     "Standout features",
+     "Pick when"
+    ],
+    "rows": [
+     [
+      "FSx for Windows File Server",
+      "SMB and NTFS; Windows, plus Linux and macOS mounts",
+      "AD integration, ACLs, user quotas, DFS namespaces, shadow copies, Single-AZ or Multi-AZ, daily backups to S3",
+      "Windows shares, home folders, line-of-business apps"
+     ],
+     [
+      "FSx for Lustre",
+      "Lustre client on Linux; also reachable from on premises",
+      "Sub-millisecond latency, hundreds of GB/s, millions of IOPS, links to S3",
+      "HPC, ML, video processing, financial modelling, EDA"
+     ],
+     [
+      "FSx for NetApp ONTAP",
+      "NFS, SMB and iSCSI; Linux, Windows, macOS, VMware Cloud on AWS, WorkSpaces, AppStream 2.0, EC2, ECS, EKS",
+      "Auto-growing storage, snapshots, replication, dedup and compression, instant clones",
+      "Moving NetApp or NAS workloads; multi-protocol or block"
+     ],
+     [
+      "FSx for OpenZFS",
+      "NFS v3 to v4.2; the same client set as ONTAP",
+      "Up to 1,000,000 IOPS with latency under 0.5 ms, snapshots, compression, instant clones",
+      "Moving ZFS or Linux NFS workloads"
+     ]
+    ]
+   },
+   "exam": "SMB plus AD means Windows. HPC plus S3 means Lustre. NFS and SMB and iSCSI together, or a NetApp estate, means ONTAP. ZFS or NFS lift-and-shift means OpenZFS. FSx File Gateway is closed to new customers (module 08)."
+  },
+  {
+   "heading": "FSx for Windows and Lustre: deployment choices",
+   "points": [
+    "**Windows**: SSD for latency-sensitive work (databases, media, analytics), HDD for general shares. **Multi-AZ** gives a standby with automatic failover; Single-AZ is cheaper. Joins **AWS Managed Microsoft AD or a self-managed AD**. Reach it from on premises over VPN or Direct Connect. Automatic daily backups go to S3 and manual backups are also possible.",
+    "**DFS Namespaces** present several file systems as one tree, which is how a Windows deployment scales out.",
+    "**Lustre storage**: SSD for small, random, IOPS-heavy work; HDD for large sequential, throughput-heavy work.",
+    "**Lustre and S3**: the file system can read an S3 bucket as its data repository and write results back. Data is **lazy loaded**: only the blocks a job actually touches are fetched, once, which lowers latency, cost and S3 requests."
+   ],
+   "table": {
+    "head": [
+     "Lustre deployment",
+     "Scratch",
+     "Persistent"
+    ],
+    "rows": [
+     [
+      "Durability",
+      "Not replicated: data is lost if a file server fails",
+      "Replicated within the AZ; failed servers replaced in minutes"
+     ],
+     [
+      "Throughput",
+      "Highest burst, 200 MB/s per TiB baseline",
+      "Lower per TiB, sized for steady use"
+     ],
+     [
+      "Use",
+      "Short-term processing and the lowest cost",
+      "Long-running work and sensitive data"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "A Lustre scratch file system fronting S3 for a compute job.",
+    "nodes": [
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "S3 bucket",
+      "sub": "input dataset",
+      "edge": "lazy load"
+     },
+     {
+      "icon": "Amazon-FSx-for-Lustre",
+      "label": "FSx for Lustre",
+      "sub": "sub-ms, parallel",
+      "edge": "mounted by"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "Compute fleet",
+      "sub": "HPC or ML jobs",
+      "edge": "export results"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "S3 bucket",
+      "sub": "results kept"
+     }
+    ]
+   },
+   "exam": "Temporary HPC processing from S3 at the lowest cost means Lustre scratch. Long-term processing means Persistent. Lustre is one AZ and Linux clients only."
+  },
+  {
+   "heading": "ONTAP, OpenZFS and FSx migration patterns",
+   "points": [
+    "**ONTAP** speaks NFS, SMB and **iSCSI**, so one file system serves Linux, Windows and block clients. Storage grows and shrinks automatically; snapshots, replication, compression, deduplication and point-in-time clones make it good for test copies of production.",
+    "**OpenZFS** is NFS only, with very high IOPS at sub-millisecond latency, snapshots, compression and instant clones.",
+    "**Capacity can only be increased** on an FSx file system. A backup restores only to the same size or larger.",
+    "**Shrink a file system**: create a smaller one, copy with **DataSync**, then point the application at it.",
+    "**Single-AZ to Multi-AZ** (Windows): restore a backup into a new Multi-AZ file system, or create it and copy with DataSync."
+   ],
+   "exam": "Cannot shrink FSx, so a smaller file system plus DataSync is the answer. A new deployment type is a new file system, not a setting."
+  },
+  {
+   "heading": "AWS DataSync",
+   "body": "DataSync is a managed, incremental copy engine for moving large amounts of data and keeping it in sync.",
+   "table": {
+    "head": [
+     "Path",
+     "Agent needed?",
+     "Notes"
+    ],
+    "rows": [
+     [
+      "On premises or another cloud (NFS, SMB, HDFS, object storage) to AWS",
+      "Yes: a VM on VMware, KVM, Hyper-V or EC2",
+      "Place it near the data; one agent task can use up to 10 Gbps; add agents to scale"
+     ],
+     [
+      "AWS to AWS (S3, EFS, FSx)",
+      "No",
+      "Copies data and metadata between storage services, including across Regions or accounts"
+     ]
+    ]
+   },
+   "points": [
+    "**Destinations**: S3 in **any storage class**, EFS, and all four FSx types.",
+    "**Tasks** run once or on a schedule (hourly, daily or weekly), copy only changes after the first run, **preserve permissions and metadata** (POSIX, SMB ACLs), verify integrity and encrypt in transit with TLS. You can set a **bandwidth limit**.",
+    "Private paths: over Direct Connect, use a **private VIF with a VPC interface endpoint** (PrivateLink), or a public VIF to the public endpoint.",
+    "Snow Family devices with a pre-installed agent are closed to new customers, and Snowball Edge support ends 31 Dec 2026 (module 51)."
+   ],
+   "diagram": {
+    "caption": "Scheduled copy from an on-premises share to AWS storage.",
+    "nodes": [
+     {
+      "label": "Source share",
+      "sub": "NFS, SMB, HDFS",
+      "edge": "read"
+     },
+     {
+      "icon": "AWS-DataSync",
+      "label": "DataSync agent",
+      "sub": "VM beside the data",
+      "edge": "TLS"
+     },
+     {
+      "icon": "AWS-DataSync",
+      "label": "DataSync task",
+      "sub": "schedule, verify, throttle",
+      "edge": "write"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "S3, EFS, FSx",
+      "sub": "any S3 class"
+     }
+    ]
+   },
+   "exam": "Scheduled, metadata-preserving copy to S3, EFS or FSx means DataSync. Continuous on-premises access with a local cache means S3 File Gateway (module 08). Slow link and huge volume means module 34."
+  },
+  {
+   "heading": "AWS Transfer Family",
+   "body": "Transfer Family is a managed file-transfer front end, so partners keep using FTP-style clients while the files land in **S3 or EFS**. It runs across multiple AZs and you pay per enabled protocol endpoint per hour plus the GB transferred.",
+   "points": [
+    "**Protocols**: SFTP, FTPS, FTP (plus AS2 for B2B). FTP is VPC-only because it is unencrypted; FTPS needs a VPC endpoint too, while the public endpoint is SFTP only.",
+    "**Identity**: users stored in the service, **AWS Managed Microsoft AD or AD Connector**, or a **custom identity provider** (Lambda or API Gateway in front of LDAP, Okta or Cognito).",
+    "Each user maps to an **IAM role** that scopes access to a bucket or EFS path; **logical directories** hide the real layout. Route 53 can give the server a friendly name.",
+    "Use cases: sharing files, public datasets, CRM and ERP exchanges."
+   ],
+   "table": {
+    "head": [
+     "Endpoint type",
+     "Addresses",
+     "Access control"
+    ],
+    "rows": [
+     [
+      "Public",
+      "AWS-managed IPs that can change; use the DNS name",
+      "No source-IP allow lists"
+     ],
+     [
+      "VPC, internal",
+      "Static private IPs, reachable from peered networks, VPN or Direct Connect",
+      "Security groups and network ACLs"
+     ],
+     [
+      "VPC, internet-facing",
+      "Static public IPs through Elastic IPs",
+      "Security groups, so partners can allow-list your addresses"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "Partners upload over SFTP into S3 with no servers to run.",
+    "nodes": [
+     {
+      "label": "Partner client",
+      "sub": "SFTP, FTPS or FTP",
+      "edge": "authenticate"
+     },
+     {
+      "icon": "AWS-Transfer-Family",
+      "label": "Transfer Family",
+      "sub": "managed, multi-AZ endpoint",
+      "edge": "IAM role"
+     },
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "S3 or EFS",
+      "sub": "backing storage"
+     }
+    ]
+   },
+   "exam": "Partners need SFTP into S3, with existing directory logins and fixed IPs to allow-list, means a Transfer Family VPC internet-facing endpoint with Elastic IPs."
+  },
+  {
+   "heading": "What each gigabyte costs",
+   "body": "Illustrative us-east-1 list prices per GB-month, ordered from dearest to cheapest. Check current pricing before relying on a figure. EBS bills for the **provisioned size**; EFS and S3 bill for **what you store**.",
+   "table": {
+    "head": [
+     "Service",
+     "Class",
+     "Price per GB-month"
+    ],
+    "rows": [
+     [
+      "EBS",
+      "io2 and io1",
+      "$0.125 plus $0.065 per provisioned IOPS"
+     ],
+     [
+      "EFS",
+      "Standard",
+      "$0.30"
+     ],
+     [
+      "EFS",
+      "One Zone",
+      "$0.16"
+     ],
+     [
+      "EBS",
+      "gp2",
+      "$0.10"
+     ],
+     [
+      "EBS",
+      "gp3",
+      "$0.08"
+     ],
+     [
+      "EBS",
+      "st1",
+      "$0.045"
+     ],
+     [
+      "EFS",
+      "Standard-IA",
+      "$0.025"
+     ],
+     [
+      "S3",
+      "Standard",
+      "$0.023"
+     ],
+     [
+      "EBS",
+      "sc1",
+      "$0.015"
+     ],
+     [
+      "EFS",
+      "One Zone-IA",
+      "$0.0133"
+     ],
+     [
+      "S3",
+      "Standard-IA",
+      "$0.0125"
+     ],
+     [
+      "S3",
+      "One Zone-IA",
+      "$0.01"
+     ],
+     [
+      "S3",
+      "Glacier Instant Retrieval",
+      "$0.004"
+     ],
+     [
+      "S3",
+      "Glacier Flexible Retrieval",
+      "$0.0036"
+     ],
+     [
+      "S3",
+      "Glacier Deep Archive",
+      "$0.00099"
+     ]
+    ]
+   },
+   "exam": "Rough order: EBS io, then EFS Standard, then EBS gp, then st1, then EFS IA and S3 Standard, then sc1 and S3 IA, then Glacier."
+  },
+  {
+   "heading": "Reading the scenario",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Windows file shares, SMB, Active Directory, high availability",
+      "FSx for Windows, Multi-AZ"
+     ],
+     [
+      "Shared POSIX files for Linux instances in several AZs",
+      "EFS"
+     ],
+     [
+      "HPC scratch fed from S3, results written back",
+      "FSx for Lustre (scratch)"
+     ],
+     [
+      "NFS, SMB and iSCSI from one NetApp-compatible system",
+      "FSx for NetApp ONTAP"
+     ],
+     [
+      "Several instances share one block volume",
+      "io2 Multi-Attach, one AZ, cluster-aware file system"
+     ],
+     [
+      "Restored volume is slow on first read",
+      "Fast Snapshot Restore"
+     ],
+     [
+      "Snapshots were deleted by mistake",
+      "Recycle Bin retention rule"
+     ],
+     [
+      "Rarely restored snapshots kept for years",
+      "Snapshot Archive"
+     ],
+     [
+      "Schedule EBS snapshots by tag, or govern many services",
+      "Data Lifecycle Manager, or AWS Backup"
+     ],
+     [
+      "Scheduled bulk copy from an NFS or SMB share to AWS",
+      "DataSync with an agent"
+     ],
+     [
+      "Partners upload by SFTP into S3",
+      "Transfer Family"
+     ],
+     [
+      "Make an FSx file system smaller",
+      "New file system plus DataSync"
+     ]
+    ]
+   },
+   "exam": "Name the protocol and the client OS first, then the scope (one AZ, Region, hybrid), then the service."
+  }
+ ],
+ "flow": {
+  "title": "Moving an on-premises Windows file share to FSx",
+  "steps": [
+   {
+    "title": "Inventory",
+    "text": "Record the SMB share's size, permissions and Active Directory dependency, and size the target (SSD or HDD, Multi-AZ).",
+    "icon": "AWS-Directory-Service",
+    "zone": "On-premises"
+   },
+   {
+    "title": "Agent",
+    "text": "Deploy a DataSync agent VM next to the file server and activate it. Use Direct Connect or VPN, with a VPC endpoint for a private path.",
+    "icon": "AWS-DataSync",
+    "zone": "On-premises"
+   },
+   {
+    "title": "Task",
+    "text": "Create a task from the SMB location to the new file system, with a schedule, a bandwidth limit and verification. Metadata and ACLs are preserved.",
+    "icon": "AWS-DataSync",
+    "zone": "AWS Region"
+   },
+   {
+    "title": "Land",
+    "text": "FSx for Windows File Server, Multi-AZ, joined to Active Directory, serves SMB to clients inside the VPC.",
+    "icon": "Amazon-FSx-for-WFS",
+    "zone": "VPC"
+   },
+   {
+    "title": "Cut over",
+    "text": "Run a final incremental sync during a short freeze, then repoint users, for example through a DFS namespace.",
+    "icon": "Amazon-FSx-for-WFS",
+    "zone": "VPC"
+   },
+   {
+    "title": "Protect",
+    "text": "Keep the automatic daily backups and add AWS Backup copies to a second Region for recovery.",
+    "icon": "AWS-Backup",
+    "zone": "AWS Region"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A genomics team runs 400 Linux instances for six-hour analysis jobs. Each job reads about 80 TB of reference data that sits in S3, needs sub-millisecond latency and very high aggregate throughput, and writes results back to S3. Everything on the shared storage can be recreated from S3, and cost matters.",
+  "answer": "An Amazon FSx for Lustre scratch file system linked to the S3 bucket, mounted by all instances, with results exported back to S3.",
+  "why": "Lustre is the parallel file system built for HPC, it lazy loads only the blocks jobs touch, and scratch is the cheapest deployment when data can be recreated. EFS is shared and POSIX but does not link to S3 or reach this throughput per dollar. EBS volumes cannot be shared across 400 instances, and Multi-Attach is limited to 16 instances in one AZ. FSx for Windows speaks SMB, which does not fit Linux HPC jobs. Persistent Lustre pays for replication the workload does not need."
+ },
+ "traps": [
+  "HDD volumes (st1, sc1) can never be boot volumes. Only gp2, gp3, io1 and io2 can.",
+  "Multi-Attach is io1 or io2 only, and only inside one AZ. It needs a cluster-aware file system; XFS or ext4 would be corrupted by concurrent writers.",
+  "EFS is NFS and Linux only. Windows needs FSx for Windows. From on premises, mount EFS by the mount target's IP.",
+  "Lustre scratch is not replicated: a file server failure loses the data. FSx capacity can only grow, so shrinking means a new file system plus DataSync.",
+  "An encrypted snapshot cannot be shared if it uses the AWS managed key, and an existing volume cannot be encrypted in place.",
+  "A Transfer Family public endpoint has AWS-managed addresses that can change, so partners cannot allow-list them. Fixed IPs mean a VPC endpoint with Elastic IPs."
+ ],
+ "flashcards": [
+  {
+   "q": "Which EBS types can be boot volumes?",
+   "a": "gp2, gp3, io1 and io2. st1 and sc1 (HDD) cannot."
+  },
+  {
+   "q": "What does a gp3 volume give you?",
+   "a": "3,000 IOPS and 125 MiB/s included; up to 80,000 IOPS, 2,000 MiB/s and 64 TiB, with IOPS and throughput independent of size."
+  },
+  {
+   "q": "When do you need io2 Block Express instead of gp3?",
+   "a": "Beyond 80,000 IOPS (up to 256,000), sub-millisecond latency, 99.999 percent durability or Multi-Attach."
+  },
+  {
+   "q": "Why is a volume restored from a snapshot slow at first, and what fixes it?",
+   "a": "Blocks load lazily from S3 on first read. Enable Fast Snapshot Restore (per snapshot, per AZ) or read the whole volume to pre-warm it."
+  },
+  {
+   "q": "What are the key facts of EBS Snapshot Archive and Recycle Bin?",
+   "a": "Archive: cheaper cold tier, full copy, 90-day minimum, restore about 24 to 72 hours. Recycle Bin: retention rules of 1 day to 1 year protect deleted snapshots and AMIs."
+  },
+  {
+   "q": "Data Lifecycle Manager or AWS Backup?",
+   "a": "DLM: tag-based automation of EBS snapshots and EBS-backed AMIs only. AWS Backup: many services, central governance, vaults and Vault Lock."
+  },
+  {
+   "q": "How do you encrypt an existing unencrypted EBS volume?",
+   "a": "Snapshot it, copy the snapshot with encryption enabled, create a new volume from the copy and swap. Encryption cannot be toggled in place."
+  },
+  {
+   "q": "What must be true for EBS Multi-Attach?",
+   "a": "io1 or io2 volume, all instances in the same AZ, and a cluster-aware file system, because the application must manage concurrent writes."
+  },
+  {
+   "q": "What happens to instance store data on stop or termination?",
+   "a": "It is lost (also on hibernate or host failure); it survives a reboot. Backups are your job, and it cannot be resized."
+  },
+  {
+   "q": "Which protocol, OS and network layout does EFS use?",
+   "a": "NFS v4.1, Linux only, POSIX; one mount target ENI per AZ guarded by a security group; mount from on premises over Direct Connect or VPN by IP."
+  },
+  {
+   "q": "Which EFS performance mode is fixed at creation, and which is the default?",
+   "a": "Performance mode (General Purpose is the default; Max I/O is the legacy parallel option). Throughput mode can be changed: Elastic, Provisioned or Bursting."
+  },
+  {
+   "q": "Which EFS storage classes exist?",
+   "a": "Regional: Standard, Standard-IA, Archive. One Zone: One Zone and One Zone-IA. A lifecycle policy moves files to IA after a period without access."
+  },
+  {
+   "q": "What does an EFS access point enforce?",
+   "a": "A fixed POSIX user and group and a root directory, regardless of the client's identity; IAM can restrict a principal to it."
+  },
+  {
+   "q": "What are the RPO and RTO of EFS Replication?",
+   "a": "Minutes. It is asynchronous to another Region, does not use provisioned throughput, and the replica is read-only until you break the pair."
+  },
+  {
+   "q": "Which FSx type for which need?",
+   "a": "Windows: SMB and AD. Lustre: HPC with S3 link. NetApp ONTAP: NFS, SMB and iSCSI. OpenZFS: NFS for ZFS workloads."
+  },
+  {
+   "q": "Lustre scratch or persistent?",
+   "a": "Scratch: not replicated, highest burst, cheapest, short-term jobs. Persistent: replicated within the AZ, failed servers replaced in minutes, long-term or sensitive data."
+  },
+  {
+   "q": "Do you need a DataSync agent?",
+   "a": "Yes for on-premises or other-cloud sources (NFS, SMB, HDFS, object). No for AWS-to-AWS transfers between S3, EFS and FSx."
+  },
+  {
+   "q": "Which Transfer Family endpoint gives partners fixed IPs to allow-list?",
+   "a": "A VPC internet-facing endpoint with Elastic IPs and security groups. The public endpoint uses AWS-managed addresses that can change."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A company is moving Windows file servers to AWS. The shares are accessed over SMB, use NTFS permissions tied to the corporate Active Directory, and must survive the loss of an Availability Zone with automatic failover. Which solution meets these requirements with the least operational effort?",
+   "options": [
+    "Amazon EFS with a mount target in each AZ",
+    "Amazon FSx for Windows File Server in a Multi-AZ deployment joined to Active Directory",
+    "Windows Server on EC2 with a Multi-Attach io2 volume shared between two instances",
+    "Amazon FSx for Lustre with a persistent deployment type"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "FSx for Windows is the managed SMB and NTFS service with AD integration, and Multi-AZ gives a standby with automatic failover. EFS is NFS and Linux only. Multi-Attach needs a cluster-aware file system, stays in one AZ and is self-managed. Lustre is for Linux HPC and speaks no SMB."
+  },
+  {
+   "q": "A database in us-east-1a is recovered in a disaster recovery drill by creating a volume from a snapshot. The restored volume shows very high latency on first reads, and the recovery time objective requires full performance immediately. What should be done?",
+   "options": [
+    "Change the new volume to io2 Block Express",
+    "Enable Fast Snapshot Restore for the snapshot in the target Availability Zone",
+    "Move the snapshot to the archive tier to speed up restores",
+    "Enable EBS Multi-Attach on the new volume"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Volumes made from a snapshot load blocks lazily from S3, so first reads are slow. Fast Snapshot Restore, enabled per snapshot and per AZ, delivers fully initialised volumes. A faster volume type does not remove lazy loading. The archive tier makes restores slower, not faster. Multi-Attach does not affect initialisation."
+  },
+  {
+   "q": "Compliance requires EBS snapshots to be kept for seven years at the lowest possible storage cost. They are rarely restored, and the security team also wants a safety net in case an administrator deletes a snapshot by mistake. Which TWO actions should the solutions architect take?",
+   "options": [
+    "Move long-retention snapshots to the Snapshot Archive tier",
+    "Create a Recycle Bin retention rule for snapshots",
+    "Enable Fast Snapshot Restore on every snapshot",
+    "Attach the source volume to several instances with Multi-Attach",
+    "Copy the snapshots to an instance store volume"
+   ],
+   "answer": [
+    0,
+    1
+   ],
+   "explain": "Snapshot Archive is the low-cost cold tier for snapshots that are seldom restored, and a Recycle Bin rule keeps accidentally deleted snapshots recoverable for the retention period. FSR raises cost to speed up restores, which is not wanted here. Multi-Attach and instance store have nothing to do with snapshot retention."
+  },
+  {
+   "q": "An application team must share an encrypted EBS snapshot with a partner account. The snapshot is encrypted with the AWS managed key aws/ebs. The partner must be able to create volumes from it. What should be done?",
+   "options": [
+    "Share the snapshot directly; AWS managed keys are shared automatically",
+    "Make the snapshot public and restrict access with a security group",
+    "Copy the snapshot, re-encrypting it with a customer managed key, then share the copy and grant the partner account use of the key",
+    "Use Data Lifecycle Manager to share the snapshot without changing encryption"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Snapshots encrypted with the AWS managed key cannot be shared, because its key policy cannot be changed. A copy re-encrypted with a customer managed key can be shared, as long as the key policy allows the partner account. Encrypted snapshots can never be public, and DLM does not bypass key rules."
+  },
+  {
+   "q": "A company exchanges daily files with 30 partners over SFTP. Each partner's firewall allows traffic only to fixed IP addresses, and the files must end up in an S3 bucket. Logins must come from the company's existing Active Directory. The company does not want to run SFTP servers. Which design fits?",
+   "options": [
+    "Transfer Family server with a public endpoint and a Route 53 alias",
+    "Transfer Family server with a VPC internet-facing endpoint using Elastic IPs and AD authentication",
+    "EC2 instances running an SFTP daemon behind a Network Load Balancer",
+    "DataSync agents installed at each partner site"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A VPC internet-facing endpoint has static public IPs through Elastic IPs, so partners can allow-list them, and it is fully managed with AD integration and S3 as the backing store. A public endpoint's addresses are managed by AWS and can change. EC2 and an NLB means running servers. DataSync copies between storage systems and is not a partner SFTP front end."
+  },
+  {
+   "q": "A team must copy 60 TB of data from an on-premises NAS (NFS and SMB) to S3 and EFS, preserving file permissions and metadata, with weekly incremental syncs and a limit on bandwidth used during working hours. A 10 Gbps Direct Connect connection is available. Which service is the best fit?",
+   "options": [
+    "AWS DataSync with an on-premises agent and a bandwidth limit",
+    "AWS Transfer Family with SFTP",
+    "Amazon FSx for NetApp ONTAP with a public endpoint",
+    "S3 Transfer Acceleration with multipart uploads"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "DataSync handles scheduled, incremental, metadata-preserving copies from NFS and SMB to S3, EFS and FSx, with throttling and TLS, and can use a private VIF with a VPC endpoint. Transfer Family is a protocol endpoint for external users, not a bulk sync engine. ONTAP is a destination file system, not a copy tool. Transfer Acceleration helps uploads to S3 over the internet and knows nothing of file permissions."
+  }
+ ]
+}

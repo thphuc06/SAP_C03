@@ -1,0 +1,923 @@
+{
+ "id": "70",
+ "domain": 5,
+ "task": "5.1",
+ "title": "Beanstalk, CodeDeploy, CloudFormation, SAM, CDK and Systems Manager",
+ "titleVi": "",
+ "core": "Deployment and fleet management come down to choosing who owns the plumbing: Elastic Beanstalk hides it, CodeDeploy rolls out code to compute you already run, CloudFormation, SAM and CDK describe the infrastructure itself, and Systems Manager operates the instances afterwards without SSH.",
+ "services": [
+  "AWS-Elastic-Beanstalk",
+  "AWS-CodeDeploy",
+  "AWS-CloudFormation",
+  "AWS-Cloud-Development-Kit",
+  "AWS-Systems-Manager",
+  "AWS-Service-Catalog",
+  "AWS-Cloud-Map",
+  "AWS-Lambda"
+ ],
+ "sections": [
+  {
+   "heading": "Elastic Beanstalk: the developer's view of AWS",
+   "body": "**Elastic Beanstalk** deploys a web application or worker onto EC2, Auto Scaling groups, load balancers and optionally RDS, and shows it all as one application. You upload code; Beanstalk provisions, patches the platform and runs the deployment. You keep full control of every underlying resource, and the service itself is free: you pay only for the resources it creates.",
+   "points": [
+    "**Managed platforms:** Go, Java SE, Java with Tomcat, .NET on Windows Server with IIS, Node.js, PHP, Python, Ruby, a Packer builder, and Docker (single container, multicontainer delivered through ECS, and preconfigured Docker).",
+    "For a platform it does not offer, write a **custom platform** (advanced work).",
+    "Beanstalk handles the instance configuration and OS, runs the deployment strategy you configure, and leaves only the **application code** to the developer.",
+    "It is built on **CloudFormation**; extra resources and tuning go in `.ebextensions` configuration files.",
+    "Best fit: **replatforming** an on-premises web application to the cloud with little change, and teams without dedicated operations staff.",
+    "Not a fit when you need to manage every infrastructure detail yourself or run non-standard topologies; use CloudFormation, ECS or EKS there."
+   ],
+   "exam": "Developers want to upload code and not manage servers, but still need EC2 and full control: Elastic Beanstalk."
+  },
+  {
+   "heading": "Beanstalk environments: three shapes, two tiers",
+   "table": {
+    "head": [
+     "Environment",
+     "What it contains",
+     "Use for"
+    ],
+    "rows": [
+     [
+      "Single instance",
+      "One EC2 instance with an Elastic IP; optional RDS",
+      "Development and testing"
+     ],
+     [
+      "Load balanced and scaled",
+      "Application Load Balancer plus an Auto Scaling group across AZs; optional Multi-AZ RDS",
+      "Production web applications"
+     ],
+     [
+      "Auto Scaling group only",
+      "ASG with no load balancer",
+      "Non-web processing in production, such as workers"
+     ],
+     [
+      "Worker tier",
+      "SQS queue plus an ASG; a daemon on each instance pulls messages and posts them to your app",
+      "Long-running or background tasks"
+     ]
+    ]
+   },
+   "points": [
+    "**Web server tier** serves HTTP requests behind the load balancer. **Worker tier** consumes an SQS queue that Beanstalk creates (with a dead-letter queue).",
+    "Offload anything slow, such as processing a video or building a zip file, to a worker so the web tier stays responsive. The two tiers scale independently.",
+    "**Periodic tasks** in a worker environment are defined in a `cron.yaml` file.",
+    "If an RDS database is created inside a Beanstalk environment, it is deleted with the environment. For production, create it separately and pass the connection details."
+   ],
+   "diagram": {
+    "caption": "The web tier hands slow work to a queue that the worker tier drains.",
+    "nodes": [
+     {
+      "icon": "Elastic-Load-Balancing",
+      "label": "ALB",
+      "sub": "web tier entry",
+      "edge": "requests"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "Web tier ASG",
+      "sub": "EC2 instances",
+      "edge": "send message"
+     },
+     {
+      "icon": "Amazon-Simple-Queue-Service",
+      "label": "SQS queue",
+      "sub": "buffers tasks",
+      "edge": "poll"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "Worker tier ASG",
+      "sub": "cron.yaml tasks"
+     }
+    ]
+   },
+   "exam": "Long task blocks web requests: a Beanstalk worker environment with SQS, scheduled jobs via cron.yaml."
+  },
+  {
+   "heading": "Beanstalk deployment modes and blue/green",
+   "table": {
+    "head": [
+     "Mode",
+     "How it works",
+     "Capacity during deploy",
+     "Rollback"
+    ],
+    "rows": [
+     [
+      "All at once",
+      "Every instance updated together",
+      "Brief outage",
+      "Redeploy the old version"
+     ],
+     [
+      "Rolling",
+      "One batch at a time",
+      "Reduced by batch size; two versions live",
+      "Redeploy"
+     ],
+     [
+      "Rolling with additional batch",
+      "Launches an extra batch first",
+      "Full capacity kept; small extra cost",
+      "Redeploy"
+     ],
+     [
+      "Immutable",
+      "New instances in a new temporary ASG; swapped in once healthy",
+      "Full capacity; double for a while",
+      "Fast and safe: terminate the new ASG"
+     ],
+     [
+      "Traffic splitting",
+      "New ASG gets a percentage of traffic for an evaluation time (needs an ALB)",
+      "Full; double for a while",
+      "Shift traffic back"
+     ],
+     [
+      "Blue/green",
+      "Separate new environment, then swap the environment URLs (CNAME)",
+      "Full; two environments",
+      "Swap back"
+     ]
+    ]
+   },
+   "points": [
+    "**Blue/green is not a built-in deployment mode**; you create a second environment, test it independently, then use Beanstalk's **swap environment URLs** (a DNS swap).",
+    "To ease in gradually, use **Route 53 weighted records** to send, say, 10 percent of traffic to the new environment first.",
+    "Keep the database outside the environments so both can use it and it survives a swap."
+   ],
+   "diagram": {
+    "caption": "Route 53 splits traffic between the blue and green environments; a URL swap completes the cut-over.",
+    "nodes": [
+     {
+      "icon": "Amazon-Route-53",
+      "label": "Route 53",
+      "sub": "weighted 90 / 10",
+      "edge": "90%"
+     },
+     {
+      "icon": "AWS-Elastic-Beanstalk",
+      "label": "Blue environment",
+      "sub": "version 1",
+      "edge": "10%"
+     },
+     {
+      "icon": "AWS-Elastic-Beanstalk",
+      "label": "Green environment",
+      "sub": "version 2, tested",
+      "edge": "shared"
+     },
+     {
+      "icon": "Amazon-RDS",
+      "label": "RDS database",
+      "sub": "outside both"
+     }
+    ]
+   },
+   "exam": "Zero downtime and fastest rollback with fresh instances: immutable. Test a complete new stack and swap: blue/green with swapped URLs."
+  },
+  {
+   "heading": "CodeDeploy: deploy to compute you already run",
+   "body": "**AWS CodeDeploy** automates application deployments when the instances are not managed by Elastic Beanstalk. It is the managed alternative to Ansible, Chef, Puppet or Terraform scripts for pushing a new version.",
+   "table": {
+    "head": [
+     "Platform",
+     "Deployment type",
+     "How traffic moves"
+    ],
+    "rows": [
+     [
+      "EC2 or on-premises",
+      "In-place, or blue/green for EC2",
+      "Instances updated in batches; ELB deregisters them as needed"
+     ],
+     [
+      "Auto Scaling group",
+      "In-place, or blue/green",
+      "Blue/green creates a copy of the ASG and requires an ELB"
+     ],
+     [
+      "AWS Lambda",
+      "Traffic shifting between versions",
+      "Alias weights move from old to new"
+     ],
+     [
+      "Amazon ECS and Fargate",
+      "Blue/green",
+      "New task set; load balancer listener re-routed"
+     ]
+    ]
+   },
+   "points": [
+    "**EC2 and on-premises:** the **CodeDeploy agent** runs on each host; an `appspec.yml` lists files to copy and lifecycle hooks (ApplicationStop, BeforeInstall, AfterInstall, ApplicationStart, ValidateService); traffic hooks wrap load balancer registration.",
+    "In-place configurations: **AllAtOnce, HalfAtATime, OneAtATime**, or a custom minimum healthy hosts.",
+    "**ASG in place:** current instances update, and instances created later by the ASG receive the deployment automatically.",
+    "**ASG blue/green:** a new ASG (settings copied, new launch template version) is created; choose how long to keep the old one; **an ELB is required**.",
+    "Automatic **rollback** on failed deployment or when a CloudWatch alarm fires redeploys the last good revision."
+   ],
+   "exam": "Deploy to a fleet you already run with hooks and automatic rollback: CodeDeploy. See module 44 for strategy choices."
+  },
+  {
+   "heading": "CodeDeploy for Lambda and ECS",
+   "body": "Both platforms use **traffic shifting** with a validation window, so a bad release is stopped while few users are affected.",
+   "table": {
+    "head": [
+     "",
+     "Lambda",
+     "ECS and Fargate"
+    ],
+    "rows": [
+     [
+      "Mechanism",
+      "Alias moves weight from old version to new",
+      "New task set; ALB or NLB listener re-routed"
+     ],
+     [
+      "Hooks",
+      "BeforeAllowTraffic, AfterAllowTraffic: Lambda functions that run tests",
+      "BeforeInstall, AfterInstall, AfterAllowTestTraffic, BeforeAllowTraffic, AfterAllowTraffic"
+     ],
+     [
+      "Canary examples",
+      "Canary10Percent5Minutes, 10Percent10Minutes, 10Percent15Minutes, 10Percent30Minutes",
+      "Canary10Percent5Minutes, Canary10Percent15Minutes"
+     ],
+     [
+      "Linear examples",
+      "Linear10PercentEvery1Minute, 2Minutes, 3Minutes, 10Minutes",
+      "Linear10PercentEvery1Minutes, 3Minutes"
+     ],
+     [
+      "All at once",
+      "AllAtOnce",
+      "AllAtOnce"
+     ],
+     [
+      "Rollback",
+      "CloudWatch alarms, or hook failure",
+      "Old task set kept for a set time, so you have time to notice issues"
+     ]
+    ]
+   },
+   "points": [
+    "**Canary** shifts a small percentage, waits, then shifts the rest. **Linear** shifts equal steps at fixed intervals.",
+    "ECS setup is part of the ECS service definition; the old task set is terminated only after the new one has been stable for the chosen wait time.",
+    "**SAM** uses CodeDeploy natively for Lambda deployments (`AutoPublishAlias` and `DeploymentPreference`).",
+    "ECS also has a built-in blue/green option without CodeDeploy; see module 44."
+   ],
+   "diagram": {
+    "caption": "CodeDeploy shifts a Lambda alias while hooks and alarms guard the release.",
+    "nodes": [
+     {
+      "icon": "AWS-CodeDeploy",
+      "label": "CodeDeploy",
+      "sub": "triggered by pipeline",
+      "edge": "pre-hook"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Pre-traffic hook",
+      "sub": "run tests",
+      "edge": "shift"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Alias shift",
+      "sub": "canary or linear",
+      "edge": "watch"
+     },
+     {
+      "icon": "Amazon-CloudWatch",
+      "label": "Alarm",
+      "sub": "triggers rollback"
+     }
+    ]
+   },
+   "exam": "Gradual Lambda release with automatic rollback on an alarm: CodeDeploy canary or linear with an alias, and hooks for pre and post tests."
+  },
+  {
+   "heading": "CloudFormation: infrastructure as code and DeletionPolicy",
+   "body": "**AWS CloudFormation** creates, updates and deletes whole stacks of resources from a template, in any account and Region. It is also the engine behind Elastic Beanstalk, Service Catalog, SAM and CDK, so knowing it explains all of them. Module 40 covers safe update practice.",
+   "table": {
+    "head": [
+     "DeletionPolicy",
+     "What happens when the resource or stack is deleted",
+     "Notes"
+    ],
+    "rows": [
+     [
+      "Delete",
+      "Resource is deleted (the default)",
+      "RDS DBCluster is the exception: default is Snapshot. A non-empty S3 bucket cannot be deleted until emptied."
+     ],
+     [
+      "Retain",
+      "Resource is kept, outside CloudFormation's control",
+      "Works for any resource and for nested stacks"
+     ],
+     [
+      "Snapshot",
+      "A final snapshot is taken, then the resource deleted",
+      "EBS volume, ElastiCache cluster and replication group, RDS DBInstance and DBCluster, Redshift cluster (and similar engines)"
+     ]
+    ]
+   },
+   "points": [
+    "A DeletionPolicy applies when the **stack is deleted** or the resource is removed from the template; **UpdateReplacePolicy** covers the old resource when an update replaces it.",
+    "**Stack policies** and **termination protection** guard against accidental updates and stack deletion; **change sets** preview an update.",
+    "Retain the data stores (databases, buckets, volumes) and snapshot the ones you can restore."
+   ],
+   "exam": "Keep or back up data when a stack is deleted: DeletionPolicy Retain or Snapshot. A stack delete fails on a non-empty S3 bucket unless you empty it first."
+  },
+  {
+   "heading": "Custom resources, Secrets Manager and resource import",
+   "points": [
+    "**Custom resources** let a template call your code. CloudFormation sends Create, Update and Delete requests to a **Lambda function** (or SNS topic) given as ServiceToken; your code does the work and replies to a pre-signed S3 URL, otherwise the stack waits until it times out.",
+    "Typical uses: a resource type CloudFormation does not support yet, an on-premises or third-party resource, **emptying an S3 bucket before deletion**, looking up an AMI ID, any glue logic.",
+    "**Secrets Manager integration:** a `AWS::SecretsManager::Secret` with GenerateSecretString makes the password, a dynamic reference (`{{resolve:secretsmanager:...}}`) feeds it into the RDS instance, and a **SecretTargetAttachment** links the secret to the database, which is what allows rotation. No password appears in the template.",
+    "**Resource import** brings existing resources under a stack without deleting and recreating them. The template must describe the whole stack (existing plus resources to import), each imported resource needs a **DeletionPolicy** (any value) and its unique identifier (for example BucketName), and a resource can belong to **only one stack**.",
+    "Import runs as its own change set; no other resource changes happen in the same operation."
+   ],
+   "exam": "Resource type not supported or needs a cleanup step: custom resource backed by Lambda. Adopt existing resources into IaC: resource import."
+  },
+  {
+   "heading": "StackSets and drift detection",
+   "table": {
+    "head": [
+     "Concept",
+     "Detail"
+    ],
+    "rows": [
+     [
+      "StackSet",
+      "One template deployed as stack instances in many accounts and Regions with a single operation"
+     ],
+     [
+      "Administrator account",
+      "Creates and manages the StackSet"
+     ],
+     [
+      "Target (trusted) accounts",
+      "Receive stack instances; updating the StackSet updates every instance"
+     ],
+     [
+      "Self-managed permissions",
+      "You create the administration and execution IAM roles in each account"
+     ],
+     [
+      "Service-managed permissions",
+      "Uses AWS Organizations; supports **automatic deployment** to new accounts in an OU"
+     ],
+     [
+      "Drift detection",
+      "Compares actual resources with the template, on a stack, a single resource or a StackSet"
+     ]
+    ]
+   },
+   "points": [
+    "Operation preferences control **max concurrent accounts, failure tolerance and Region order**, so a bad template does not reach everything at once.",
+    "**Drift** is a change made outside CloudFormation (for example an SSH security group opened to 0.0.0.0/0 in the console). Detection reports IN_SYNC or DRIFTED per resource, with the property differences.",
+    "Detection does not repair anything: update the stack, revert by hand, or import the change. Only resource types that support drift are checked.",
+    "Remediating drift automatically and policy guardrails: see module 41."
+   ],
+   "diagram": {
+    "caption": "One StackSet in an administrator account fans out to stacks in many accounts and Regions.",
+    "nodes": [
+     {
+      "icon": "AWS-CloudFormation",
+      "label": "StackSet",
+      "sub": "admin account",
+      "edge": "deploys"
+     },
+     {
+      "icon": "AWS-Organizations",
+      "label": "Target accounts",
+      "sub": "OU, auto deployment",
+      "edge": "creates"
+     },
+     {
+      "icon": "AWS-CloudFormation",
+      "label": "Stack instances",
+      "sub": "each account, Region",
+      "edge": "detect"
+     },
+     {
+      "icon": "AWS-Config",
+      "label": "Drift check",
+      "sub": "IN_SYNC or DRIFTED"
+     }
+    ]
+   },
+   "exam": "Same stack in every account and Region, including new accounts: StackSets, service-managed with automatic deployment. Manual console change detected: drift detection."
+  },
+  {
+   "heading": "AWS Service Catalog",
+   "body": "Newcomers to AWS have too many options and may build stacks that break the organisation's rules. **Service Catalog** gives them a self-service portal with only approved products, so governance is built in. Note: Service Catalog is not on the C03 in-scope list (module 50), so treat it as background knowledge.",
+   "points": [
+    "A **product** is a CloudFormation template (virtual machine images, servers, databases, storage, software, and so on); products are grouped in **portfolios**.",
+    "Administrators define products and grant IAM access to portfolios; users launch **provisioned products** that arrive configured and tagged.",
+    "A **launch constraint** names the IAM role Service Catalog uses to create the resources, so end users need no broad permissions. Other constraints limit parameters, notify, or use StackSets.",
+    "Portfolios can be shared with other accounts or an Organization, and tag rules (TagOptions) enforce tagging.",
+    "Integrates with portals such as ServiceNow through the AWS Service Management Connector.",
+    "Result: governance, compliance and consistency, with users who need little AWS knowledge."
+   ],
+   "exam": "Self-service launch of pre-approved, compliant stacks for users who are new to AWS: Service Catalog."
+  },
+  {
+   "heading": "AWS SAM and its CI/CD pipeline",
+   "body": "The **Serverless Application Model** is a shorthand extension of CloudFormation for serverless apps. It is also not on the C03 in-scope list (module 50), but the ideas recur through serverless questions.",
+   "points": [
+    "A template declares the transform `AWS::Serverless-2016-10-31`; resource types include **AWS::Serverless::Function, Api, HttpApi, SimpleTable, StateMachine** and LayerVersion.",
+    "SAM expands into ordinary CloudFormation, so deployments are stacks with change sets, rollback and drift.",
+    "The **SAM CLI** builds, packages and deploys, and runs Lambda, API Gateway and DynamoDB **locally** (it uses Docker) for testing.",
+    "With `AutoPublishAlias` and `DeploymentPreference`, SAM creates the alias and a **CodeDeploy** application, giving canary or linear traffic shifting with pre and post traffic hooks and alarm rollback.",
+    "**Pipeline:** source in Git, CodeBuild builds, tests and packages, CloudFormation deploys the SAM template, CodeDeploy shifts traffic on the alias, all orchestrated by CodePipeline (see module 42)."
+   ],
+   "diagram": {
+    "caption": "A SAM pipeline builds, deploys with CloudFormation and shifts Lambda traffic with CodeDeploy.",
+    "nodes": [
+     {
+      "icon": "AWS-CodeCommit",
+      "label": "Git source",
+      "sub": "SAM template",
+      "edge": "commit"
+     },
+     {
+      "icon": "AWS-CodeBuild",
+      "label": "CodeBuild",
+      "sub": "build, test, package",
+      "edge": "artifact"
+     },
+     {
+      "icon": "AWS-CloudFormation",
+      "label": "CloudFormation",
+      "sub": "SAM transform",
+      "edge": "deploy"
+     },
+     {
+      "icon": "AWS-CodeDeploy",
+      "label": "CodeDeploy",
+      "sub": "alias traffic shift"
+     }
+    ]
+   },
+   "exam": "Serverless IaC shorthand with local testing and gradual Lambda deployments: SAM, which uses CodeDeploy."
+  },
+  {
+   "heading": "AWS CDK",
+   "body": "The **Cloud Development Kit** defines infrastructure in a general-purpose language and compiles (synthesises) it into a CloudFormation template, so deployment, rollback and drift behave exactly as with CloudFormation. Module 40 compares the declarative and imperative approach.",
+   "points": [
+    "**Languages:** TypeScript and JavaScript, Python, Java, .NET (C#) and Go.",
+    "Workflow: write an app, `cdk synth` produces a template, `cdk diff` shows changes, `cdk deploy` creates the stack through CloudFormation; `cdk bootstrap` prepares an account and Region with a staging bucket, repository and roles.",
+    "**Constructs** come in levels: L1 maps one-to-one to CloudFormation resources, L2 adds sensible defaults and helpers, and L3 patterns assemble a whole architecture in a few lines.",
+    "Because it is real code, it brings loops, conditions, unit tests and reuse.",
+    "Infrastructure and **application runtime code can ship together**, which suits Lambda functions and Docker images for ECS or EKS (assets are built and uploaded automatically).",
+    "A short program that creates a load-balanced Fargate service expands into hundreds of lines of template."
+   ],
+   "exam": "Developers want to define infrastructure in Python or TypeScript and deploy it with the application: CDK, which produces CloudFormation."
+  },
+  {
+   "heading": "Systems Manager overview and how it connects",
+   "body": "**AWS Systems Manager** operates EC2 and on-premises servers at scale: operational insight, problem detection and patching, on Windows and Linux. It integrates with CloudWatch metrics and dashboards and with AWS Config. Most capabilities carry no charge, though a few (advanced parameters, advanced on-premises instances, some Automation use) are billed.",
+   "table": {
+    "head": [
+     "Capability",
+     "What it does"
+    ],
+    "rows": [
+     [
+      "Run Command",
+      "Run a document or command on many instances, no SSH"
+     ],
+     [
+      "State Manager",
+      "Keep instances in a defined state with scheduled associations"
+     ],
+     [
+      "Automation",
+      "Runbooks that run multi-step actions across resources and accounts"
+     ],
+     [
+      "Patch Manager and Maintenance Windows",
+      "Scheduled patching and other tasks"
+     ],
+     [
+      "Session Manager",
+      "Browser or CLI shell without SSH"
+     ],
+     [
+      "Parameter Store",
+      "Hierarchical configuration and secrets"
+     ],
+     [
+      "Inventory, Fleet Manager, Distributor",
+      "Software inventory, console access to instances, package distribution"
+     ],
+     [
+      "OpsCenter and Explorer",
+      "Operational issues and dashboards"
+     ],
+     [
+      "Change Calendar, Quick Setup",
+      "Block changes by date; set up a baseline across an organisation"
+     ]
+    ]
+   },
+   "points": [
+    "The **SSM Agent** must run on every managed node. It is preinstalled on Amazon Linux AMIs, many Ubuntu AMIs and Windows Server AMIs; install it elsewhere, including on-premises servers (activated with a hybrid activation).",
+    "The instance needs an **IAM instance profile** with Systems Manager permissions (AmazonSSMManagedInstanceCore) and a network path to the SSM endpoints (internet or VPC endpoints).",
+    "**If an instance is not controllable by Systems Manager, suspect the agent, the role or the network path.**",
+    "Incident Manager and Change Manager are closed to new customers (module 51); use partner or other tools for those."
+   ],
+   "exam": "An instance missing from Systems Manager: agent not running, missing instance profile, or no route to the SSM endpoints."
+  },
+  {
+   "heading": "Run Command, Automation and Session Manager",
+   "points": [
+    "**Run Command:** run a document (script) or single command on many instances chosen by IDs, tags or resource groups. **Rate control** limits concurrency and an error threshold stops a bad rollout. It uses IAM and CloudTrail, needs no SSH, and shows results in the console (or sends output to S3 or CloudWatch Logs).",
+    "**Automation** executes runbooks: API calls, scripts, approval steps and Run Command, across accounts and Regions with rate control. Triggers include EventBridge, Config remediation, maintenance windows and the console.",
+    "**Before an ASG terminates an instance:** add a **lifecycle hook** that holds the instance in **Terminating:Wait**; an EventBridge rule on that event runs an Automation runbook (or SendCommand) to upload logs or drain work; then the lifecycle action is completed and termination continues.",
+    "**Session Manager:** a secure shell to EC2 and on-premises servers from the console, CLI or SDK with **no SSH, no bastion host, no key pairs and no open inbound ports**. It supports Linux, macOS and Windows.",
+    "Session Manager access is governed by IAM; session logs and commands can go to **S3 or CloudWatch Logs**, and CloudTrail records StartSession events."
+   ],
+   "diagram": {
+    "caption": "A lifecycle hook pauses termination so an Automation runbook can finish its work first.",
+    "nodes": [
+     {
+      "icon": "Amazon-EC2-Auto-Scaling",
+      "label": "Auto Scaling group",
+      "sub": "lifecycle hook",
+      "edge": "Terminating:Wait"
+     },
+     {
+      "icon": "Amazon-EventBridge",
+      "label": "EventBridge",
+      "sub": "matches lifecycle event",
+      "edge": "trigger"
+     },
+     {
+      "icon": "AWS-Systems-Manager",
+      "label": "SSM Automation",
+      "sub": "runbook",
+      "edge": "SendCommand"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "Instance",
+      "sub": "save logs, then terminate"
+     }
+    ]
+   },
+   "exam": "Shell access without SSH, bastion or open ports, with audit logs: Session Manager. Act before an instance dies: lifecycle hook, EventBridge, Automation."
+  },
+  {
+   "heading": "Patch Manager, Parameter Store and OpsCenter",
+   "points": [
+    "**Patch Manager steps:** define a **patch baseline** (AWS-provided or custom approval rules, per OS or environment); define **patch groups** using the tag `Patch Group` (dev, test, prod); define a **maintenance window** (schedule, duration, targets, tasks); register the **AWS-RunPatchBaseline** document as the window's task (it works on Linux and Windows); set **rate control** for concurrency and errors; monitor **patch compliance** with Inventory and the compliance reports.",
+    "Operation can be Scan only or Scan and install, with a reboot option. Patch policies in Quick Setup extend this across an organisation (module 22).",
+    "**Parameter Store:** plain text or **SecureString** (KMS) values in a hierarchy such as /app/prod/db/url, with versions. Standard parameters allow 10,000 values up to 4 KB; Advanced allow 100,000, up to 8 KB, and parameter policies (expiration). It feeds CloudFormation, Lambda and the CloudWatch agent. Choose Secrets Manager when you need built-in rotation.",
+    "**OpsCenter:** a place to resolve **OpsItems** (issues, events, alerts). It gathers context such as Config changes, CloudTrail logs, CloudWatch alarms and CloudFormation stack details, offers **Automation runbooks** to fix them, and OpsItems can be created by EventBridge rules or CloudWatch alarms."
+   ],
+   "table": {
+    "head": [
+     "",
+     "Parameter Store",
+     "Secrets Manager"
+    ],
+    "rows": [
+     [
+      "Rotation",
+      "No built-in rotation",
+      "Built-in rotation (including RDS)"
+     ],
+     [
+      "Cost",
+      "Standard tier free",
+      "Per secret per month"
+     ],
+     [
+      "Best for",
+      "Configuration and simple secrets",
+      "Credentials that must rotate"
+     ]
+    ]
+   },
+   "exam": "Patch a fleet on a schedule with compliance reports: Patch Manager, patch groups by tag, maintenance window, AWS-RunPatchBaseline."
+  },
+  {
+   "heading": "AWS Cloud Map: service discovery",
+   "body": "**AWS Cloud Map** is a fully managed registry of the resources your applications depend on. You register components, their locations, custom attributes and health status; applications look them up at run time instead of hard-coding endpoints.",
+   "points": [
+    "Structure: a **namespace** (HTTP only, private DNS, or public DNS), **services** inside it, and **service instances** registered with IP addresses or other attributes.",
+    "Applications discover instances with the **SDK or API (DiscoverInstances)** or through **DNS** when the namespace uses DNS.",
+    "**Integrated health checking:** unhealthy endpoints stop being returned, so traffic is not sent to them.",
+    "Without it, moving a backend from version 1 to version 2 forces a code or configuration change in the frontend. With it, the backend updates its registration and the frontend finds the new location dynamically.",
+    "ECS service discovery and Service Connect register tasks in Cloud Map automatically."
+   ],
+   "diagram": {
+    "caption": "The frontend asks Cloud Map where the backend is, so versions can change without code changes.",
+    "nodes": [
+     {
+      "icon": "AWS-Cloud-Map",
+      "label": "Cloud Map",
+      "sub": "registry and health",
+      "edge": "register"
+     },
+     {
+      "icon": "Amazon-Elastic-Container-Service",
+      "label": "Backend v2",
+      "sub": "new endpoint",
+      "edge": "lookup"
+     },
+     {
+      "icon": "Amazon-EC2",
+      "label": "Frontend",
+      "sub": "DNS or API query",
+      "edge": "connect"
+     },
+     {
+      "icon": "Amazon-Elastic-Container-Service",
+      "label": "Backend v2",
+      "sub": "healthy only"
+     }
+    ]
+   },
+   "exam": "Dynamic discovery of backend endpoints with health checking, by API or DNS: AWS Cloud Map."
+  },
+  {
+   "heading": "Reading the scenario: keyword to tool",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Developers upload code, no server management, replatform",
+      "Elastic Beanstalk"
+     ],
+     [
+      "Long background tasks from a web app",
+      "Beanstalk worker tier with SQS"
+     ],
+     [
+      "Zero downtime, new instances, quick rollback",
+      "Beanstalk immutable, or blue/green with URL swap"
+     ],
+     [
+      "Deploy to existing EC2 or ASG, hooks, rollback",
+      "CodeDeploy with appspec.yml"
+     ],
+     [
+      "Canary or linear Lambda release",
+      "CodeDeploy traffic shifting, alias"
+     ],
+     [
+      "Keep data when the stack is deleted",
+      "DeletionPolicy Retain or Snapshot"
+     ],
+     [
+      "Unsupported resource or empty bucket on delete",
+      "Custom resource (Lambda)"
+     ],
+     [
+      "Many accounts and Regions, new accounts too",
+      "StackSets, service-managed"
+     ],
+     [
+      "Console change detected",
+      "Drift detection"
+     ],
+     [
+      "Infrastructure in Python or TypeScript",
+      "CDK"
+     ],
+     [
+      "Run a script on many instances without SSH",
+      "Systems Manager Run Command"
+     ],
+     [
+      "Shell access, no bastion or keys",
+      "Session Manager"
+     ],
+     [
+      "Pre-approved self-service products",
+      "Service Catalog"
+     ],
+     [
+      "Find backend endpoints dynamically",
+      "Cloud Map"
+     ]
+    ]
+   },
+   "exam": "Match the owner of the plumbing: Beanstalk (AWS), CodeDeploy (you, fleet), CloudFormation/CDK (infrastructure), Systems Manager (day-two operations)."
+  }
+ ],
+ "flow": {
+  "title": "A serverless release with SAM, CodeDeploy and automatic rollback",
+  "steps": [
+   {
+    "title": "Commit",
+    "text": "A developer pushes the SAM template and function code to the Git repository; CodePipeline starts.",
+    "icon": "AWS-CodePipeline",
+    "zone": "Pipeline"
+   },
+   {
+    "title": "Build",
+    "text": "CodeBuild runs unit tests, builds the code and packages the artifact to S3.",
+    "icon": "AWS-CodeBuild",
+    "zone": "Pipeline"
+   },
+   {
+    "title": "Deploy stack",
+    "text": "CloudFormation expands the SAM transform and updates the stack, publishing a new Lambda version.",
+    "icon": "AWS-CloudFormation",
+    "zone": "Region"
+   },
+   {
+    "title": "Shift traffic",
+    "text": "CodeDeploy runs the pre-traffic hook, then moves the alias from v1 to v2 as a canary or linear shift.",
+    "icon": "AWS-CodeDeploy",
+    "zone": "Region"
+   },
+   {
+    "title": "Watch and roll back",
+    "text": "A CloudWatch alarm on errors rolls the alias back to v1 automatically; otherwise the post-traffic hook completes the release.",
+    "icon": "Amazon-CloudWatch",
+    "zone": "Region"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A company is moving a Java web application from on-premises servers to AWS with as few code changes as possible. The small development team has no operations engineers. Releases must cause no downtime, the team wants to test each release on a full copy of production before users see it, and the production database must survive any replacement of the application environment. Nightly report generation currently blocks web requests.",
+  "answer": "Elastic Beanstalk with a load balanced web tier, a separate worker tier fed by SQS for the reports (schedule in cron.yaml), RDS created outside the environment, and blue/green releases by creating a new environment and swapping environment URLs (optionally easing in with Route 53 weighted records).",
+  "why": "Beanstalk replatforms a Java app and handles servers, scaling and patches. The worker tier moves slow jobs off the web path. A database inside an environment is deleted with it, so it is created separately and shared by blue and green. Blue/green gives a full production-like copy and instant swap back; in-place modes would reuse the live instances. Building it by hand on EC2 with CodeDeploy would give the team operations work they cannot staff, and Lambda or containers would need code changes."
+ },
+ "traps": [
+  "Blue/green is not a Beanstalk deployment policy: you build a second environment and swap URLs yourself. Immutable is the built-in policy with fresh instances and quick rollback.",
+  "A database created inside a Beanstalk environment is deleted with that environment, which makes blue/green and teardown dangerous; create it outside.",
+  "CodeDeploy blue/green for an Auto Scaling group requires a load balancer; in-place does not, and new ASG instances also receive deployments automatically.",
+  "DeletionPolicy applies on stack deletion, not on every update; use UpdateReplacePolicy when an update replaces a resource. A non-empty S3 bucket blocks stack deletion unless a custom resource empties it.",
+  "CloudFormation drift detection only reports. It does not repair, and it cannot see resource types it does not support.",
+  "Systems Manager needs the SSM Agent, an instance profile and a network path; opening port 22 or adding a bastion host is not the fix. SAM and Service Catalog are not on the C03 in-scope list; Incident Manager and Change Manager are closed to new customers."
+ ],
+ "flashcards": [
+  {
+   "q": "What does Elastic Beanstalk manage, and what does it cost?",
+   "a": "Provisioning, OS and platform, scaling and deployments on EC2, ASG, ELB and RDS; you still own and can configure the resources. The service is free; pay for the underlying resources."
+  },
+  {
+   "q": "Beanstalk web tier versus worker tier?",
+   "a": "Web serves HTTP behind an ELB. Worker drains an SQS queue for long or background tasks; periodic tasks are defined in cron.yaml."
+  },
+  {
+   "q": "Which Beanstalk deployment policy gives fresh instances and the safest rollback?",
+   "a": "Immutable: a new temporary ASG, swapped in when healthy; roll back by terminating it. Costs double capacity for a while."
+  },
+  {
+   "q": "Is blue/green a built-in Beanstalk deployment policy?",
+   "a": "No. Create a second environment, test it, then swap environment URLs; Route 53 weighted records can ease traffic in."
+  },
+  {
+   "q": "When do you use CodeDeploy rather than Beanstalk?",
+   "a": "To deploy to EC2 or on-premises hosts, ASGs, Lambda or ECS that you manage yourself."
+  },
+  {
+   "q": "What does appspec.yml contain for EC2?",
+   "a": "Files to copy and lifecycle hooks such as ApplicationStop, BeforeInstall, AfterInstall, ApplicationStart and ValidateService."
+  },
+  {
+   "q": "CodeDeploy in-place versus blue/green for an ASG?",
+   "a": "In-place updates existing instances (new ones get it automatically). Blue/green creates a copy of the ASG, needs an ELB, and keeps the old one for a chosen time."
+  },
+  {
+   "q": "How does CodeDeploy release a Lambda function gradually?",
+   "a": "Alias traffic shifting (canary, linear or all at once) with pre and post traffic hook functions and rollback on CloudWatch alarms; SAM uses it natively."
+  },
+  {
+   "q": "Values of CloudFormation DeletionPolicy?",
+   "a": "Delete (default; RDS DBCluster defaults to Snapshot), Retain (any resource, nested stack), Snapshot (EBS, ElastiCache, RDS, Redshift)."
+  },
+  {
+   "q": "When do you use a CloudFormation custom resource?",
+   "a": "For unsupported resources, on-premises resources, or logic like emptying an S3 bucket before deletion or fetching an AMI ID. Lambda receives Create, Update, Delete."
+  },
+  {
+   "q": "What does CloudFormation resource import need?",
+   "a": "A template with the whole stack plus the resources to import, each with a DeletionPolicy and its unique identifier; a resource can be in only one stack."
+  },
+  {
+   "q": "How do StackSets deploy to new accounts automatically?",
+   "a": "Use service-managed permissions with AWS Organizations and enable automatic deployment for an OU. Self-managed uses IAM roles you create."
+  },
+  {
+   "q": "What does CloudFormation drift detection do?",
+   "a": "Compares real resources with the template and reports IN_SYNC or DRIFTED per resource; it does not fix anything."
+  },
+  {
+   "q": "What is a Service Catalog launch constraint?",
+   "a": "An IAM role Service Catalog assumes to provision a product, so end users need no broad permissions."
+  },
+  {
+   "q": "SAM versus CDK?",
+   "a": "SAM is a YAML shorthand transform for serverless resources, with local testing. CDK uses programming languages and synthesises a CloudFormation template. Both deploy through CloudFormation."
+  },
+  {
+   "q": "How do you act on an ASG instance before it is terminated?",
+   "a": "A lifecycle hook holds it in Terminating:Wait; EventBridge triggers an SSM Automation runbook, then the hook completes."
+  },
+  {
+   "q": "What are the Patch Manager steps?",
+   "a": "Baseline, patch groups by Patch Group tag, maintenance window, AWS-RunPatchBaseline task, rate control, then compliance via Inventory."
+  },
+  {
+   "q": "What is AWS Cloud Map for?",
+   "a": "Registering services with attributes and health, then discovering them by API or DNS so clients need no hard-coded endpoints."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A web application on Elastic Beanstalk generates large PDF reports in the request path. Users see timeouts, and reports must also be produced nightly on a schedule. The company wants the least change to the application. What should the architect do?",
+   "options": [
+    "Add a second Auto Scaling group to the web tier and increase the request timeout",
+    "Create a Beanstalk worker environment that consumes an SQS queue, and define the nightly job in cron.yaml",
+    "Move the application to AWS Lambda",
+    "Use CodeDeploy to push the report code to the web instances"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A worker tier is built for slow background tasks and has periodic tasks via cron.yaml; the web tier stays responsive. More web instances and longer timeouts do not remove the slow work from the request path. A Lambda rewrite is a bigger change, and CodeDeploy is a deployment tool, not a task queue."
+  },
+  {
+   "q": "A company publishes a new version of a Lambda function behind an API. It wants 10 percent of traffic on the new version for 10 minutes, tests run automatically before and after, and the release must roll back automatically if the error alarm fires. Which approach fits?",
+   "options": [
+    "Update the function code in place and watch the dashboard",
+    "Use CodeDeploy with a Lambda alias, a canary configuration, pre and post traffic hooks and an alarm",
+    "Create a Beanstalk environment and swap URLs",
+    "Use Route 53 weighted records between two Lambda ARNs"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "CodeDeploy for Lambda shifts alias weight (Canary10Percent10Minutes), runs hook functions, and rolls back on alarms; SAM wires it up with DeploymentPreference. In-place updates send everything at once. Beanstalk is for EC2-based applications. Route 53 cannot target Lambda ARNs this way."
+  },
+  {
+   "q": "A CloudFormation template creates an RDS database and an S3 bucket that will contain objects. When the stack is deleted the team wants a final snapshot of the database and the bucket removed without a manual step. What should be configured?",
+   "options": [
+    "DeletionPolicy Retain on both resources",
+    "DeletionPolicy Snapshot on the database, and a Lambda-backed custom resource that empties the bucket on Delete",
+    "DeletionPolicy Delete on both and a stack policy",
+    "DeletionPolicy Snapshot on the S3 bucket"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Snapshot takes a final RDS snapshot before deletion. A non-empty bucket cannot be deleted, so a custom resource that empties it on the Delete request fixes that. Retain would leave both behind. A stack policy governs updates, not deletes, and S3 buckets have no Snapshot policy."
+  },
+  {
+   "q": "A company uses AWS Organizations with 40 accounts and wants a baseline CloudFormation stack in three Regions of every current account and every account created later, with minimal administration. What should be used?",
+   "options": [
+    "A StackSet with service-managed permissions targeting the organisational units, with automatic deployment enabled",
+    "A script that assumes a role in each account and runs create-stack",
+    "Nested stacks in the management account",
+    "A StackSet with self-managed permissions and execution roles created by hand in each new account"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Service-managed StackSets with automatic deployment add new accounts in the target OUs without extra work. Scripts and self-managed roles require per-account setup. Nested stacks live in one account and Region."
+  },
+  {
+   "q": "Before Auto Scaling terminates an instance, a script must upload the instance's logs to S3. The team does not want to run SSH or keep agents polling. What is the best design?",
+   "options": [
+    "A termination lifecycle hook, an EventBridge rule on the Terminating:Wait event, and a Systems Manager Automation runbook that runs the upload and completes the action",
+    "A CloudWatch alarm on CPU that triggers a Lambda before scale-in",
+    "A cron job on every instance that uploads logs every minute",
+    "A scale-in protection setting on all instances"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "The lifecycle hook pauses termination in Terminating:Wait, EventBridge detects it, and Automation (SendCommand) performs the work without SSH. A CPU alarm does not mark which instance is going away, cron wastes resources and can lose the last minute, and scale-in protection prevents scaling in."
+  },
+  {
+   "q": "Security requires administrators to open shell sessions on private instances without opening port 22, running a bastion host or distributing key pairs, and all session activity must be auditable. Which TWO are required? (Choose TWO.)",
+   "options": [
+    "The SSM Agent running and an instance profile with Systems Manager permissions",
+    "An inbound rule for port 22 from the administrators' network",
+    "Session Manager logging to S3 or CloudWatch Logs, with CloudTrail recording StartSession",
+    "A public IP on each instance",
+    "A NAT instance acting as bastion"
+   ],
+   "answer": [
+    0,
+    2
+   ],
+   "explain": "Session Manager needs the agent, the role and a network path (VPC endpoints work for private subnets), and auditing comes from session log delivery to S3 or CloudWatch Logs plus CloudTrail. Port 22, public IPs and bastions are exactly what Session Manager removes."
+  }
+ ]
+}

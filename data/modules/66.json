@@ -1,0 +1,785 @@
+{
+ "id": "66",
+ "domain": 1,
+ "task": "1.1",
+ "title": "Step Functions, SQS, SNS and Amazon MQ",
+ "titleVi": "",
+ "core": "Decouple with the right messenger: Step Functions to orchestrate steps, SQS to buffer work for one consumer group, SNS to push one event to many, Amazon MQ when the application already speaks a broker protocol. Pair them for fan-out, and always plan for duplicates and poison messages.",
+ "services": [
+  "AWS-Step-Functions",
+  "Amazon-Simple-Queue-Service",
+  "Amazon-Simple-Notification-Service",
+  "Amazon-MQ",
+  "AWS-Lambda",
+  "Amazon-EventBridge",
+  "Amazon-Data-Firehose",
+  "Amazon-Simple-Storage-Service"
+ ],
+ "sections": [
+  {
+   "heading": "Step Functions: Standard or Express?",
+   "body": "**AWS Step Functions** builds serverless workflows as a **state machine** written in JSON (Amazon States Language) and drawn in a visual editor. States can run in sequence, in parallel, branch on conditions, wait, time out, retry and handle errors. It can also pause for a **human approval**. A single state input or output is capped at 256 KiB. Chaining many Lambda functions through it adds a small latency per hop. For the Standard-versus-Express cost and durable-function angle, see modules 02 and 26.",
+   "table": {
+    "head": [
+     "",
+     "Standard",
+     "Express"
+    ],
+    "rows": [
+     [
+      "Max duration",
+      "1 year",
+      "5 minutes"
+     ],
+     [
+      "Start rate",
+      "Over 2,000 executions per second",
+      "Over 100,000 per second"
+     ],
+     [
+      "State transitions",
+      "Over 4,000 per second per account",
+      "Nearly unlimited"
+     ],
+     [
+      "Semantics",
+      "Exactly-once execution",
+      "At-least-once (asynchronous); at-most-once (synchronous)"
+     ],
+     [
+      "Pricing",
+      "Per state transition (costlier)",
+      "Per execution count, duration and memory (cheaper)"
+     ],
+     [
+      "History",
+      "Console and APIs, plus CloudWatch Logs if enabled",
+      "CloudWatch Logs only"
+     ]
+    ]
+   },
+   "exam": "Long-running, human approval, exactly-once: Standard. High-volume, short, event-processing bursts: Express."
+  },
+  {
+   "heading": "Starting a workflow and Express modes",
+   "points": [
+    "**Triggers**: the console, the SDK (StartExecution), the CLI (start-execution), a **Lambda** function, **API Gateway** (service integration), **EventBridge** (rules or schedules), **CodePipeline**, or another **Step Functions** workflow.",
+    "**Synchronous Express**: the caller waits and receives the result. Fits microservice orchestration behind API Gateway, with retries and parallel tasks.",
+    "**Asynchronous Express**: the caller receives only a 'started' confirmation and the workflow runs on its own. Fits messaging and work that needs no immediate answer.",
+    "A common serverless pattern: API Gateway calls Step Functions directly as a service proxy, which then reaches Lambda, DynamoDB, SQS or other services with no glue code.",
+    "The console offers ready-made sample projects to learn the common shapes."
+   ],
+   "diagram": {
+    "caption": "Many sources can start one state machine.",
+    "nodes": [
+     {
+      "icon": "Amazon-EventBridge",
+      "label": "Trigger",
+      "sub": "EventBridge, API, SDK, CLI",
+      "edge": "StartExecution"
+     },
+     {
+      "icon": "AWS-Step-Functions",
+      "label": "State machine",
+      "sub": "Standard or Express",
+      "edge": "tasks"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Services",
+      "sub": "Lambda, SQS, DynamoDB..."
+     }
+    ]
+   },
+   "exam": "A web request that needs the workflow result back is synchronous Express. Fire-and-forget is asynchronous."
+  },
+  {
+   "heading": "Task types and integrations",
+   "table": {
+    "head": [
+     "Task type",
+     "What it does",
+     "Remember"
+    ],
+    "rows": [
+     [
+      "Lambda task",
+      "Invokes a Lambda function",
+      "Most common; mind per-hop latency"
+     ],
+     [
+      "Service task",
+      "Calls a supported AWS service directly",
+      "ECS and Fargate, DynamoDB, Batch, SNS, SQS, EMR, Glue, SageMaker AI, another state machine"
+     ],
+     [
+      "Activity task",
+      "A worker outside AWS services polls Step Functions for work",
+      "EC2, on-premises servers, mobile or any HTTP worker; it pulls the work"
+     ],
+     [
+      "Wait state",
+      "Waits for a duration or until a timestamp",
+      "No compute is used while waiting"
+     ]
+    ]
+   },
+   "points": [
+    "**Optimised integrations** are purpose-built for a service: invoke Lambda, run a Batch job, run an ECS task and wait for it, write to DynamoDB, publish to SNS or SQS, start EMR, Glue or SageMaker jobs, start another workflow.",
+    "**AWS SDK integrations** let a state call more than 200 AWS services through ordinary API calls, with no Lambda function between.",
+    "Three integration patterns: **request-response** (call and move on), **run a job (.sync)** (wait until the job finishes) and **wait for callback (.waitForTaskToken)** (pause until something returns the token).",
+    "Human approval or a third-party reply uses the task-token callback. Step Functions has no native Amazon Mechanical Turk integration, so use the callback pattern."
+   ],
+   "exam": "Remove 'glue' Lambda functions with SDK integrations. A step that waits for a person or an external system is a task token."
+  },
+  {
+   "heading": "Error handling and alerting",
+   "body": "Each task state can declare how failures are treated, so errors do not need hand-written code in your functions.",
+   "points": [
+    "**Retry**: match error names (specific ones or the catch-all **States.ALL**), then set **IntervalSeconds**, **BackoffRate** and **MaxAttempts** for exponential backoff.",
+    "**Catch**: route to a fallback state when retries are exhausted, with the error details passed on.",
+    "**TimeoutSeconds** and **HeartbeatSeconds** stop tasks that hang.",
+    "**Alerting**: Step Functions emits execution status events (failed, timed out, aborted) to **EventBridge**. A rule can notify an **SNS** topic, so email goes out when a state machine fails.",
+    "A failed Standard execution can be **redriven** from the point of failure instead of restarted from the beginning."
+   ],
+   "diagram": {
+    "caption": "An execution failure becomes an email through EventBridge and SNS.",
+    "nodes": [
+     {
+      "icon": "AWS-Step-Functions",
+      "label": "State machine",
+      "sub": "task fails after retries",
+      "edge": "status event"
+     },
+     {
+      "icon": "Amazon-EventBridge",
+      "label": "EventBridge rule",
+      "sub": "match FAILED status",
+      "edge": "target"
+     },
+     {
+      "icon": "Amazon-Simple-Notification-Service",
+      "label": "SNS topic",
+      "sub": "email subscribers"
+     }
+    ]
+   },
+   "exam": "Failure notifications for a workflow are an EventBridge rule on execution status, targeting SNS. Retries and catches live in the state machine definition."
+  },
+  {
+   "heading": "SQS: standard or FIFO?",
+   "body": "**Amazon SQS** is a serverless, managed queue integrated with IAM. It needs no provisioning, scales to very high throughput and is used to **decouple** producers from consumers. A queue can be read from EC2 (optionally in an Auto Scaling group), containers or Lambda, and can act as a **write buffer in front of DynamoDB**.",
+   "table": {
+    "head": [
+     "",
+     "Standard queue",
+     "FIFO queue"
+    ],
+    "rows": [
+     [
+      "Ordering",
+      "Best effort",
+      "Strict order within a message group ID"
+     ],
+     [
+      "Delivery",
+      "At least once; duplicates possible",
+      "Exactly-once processing (deduplication window)"
+     ],
+     [
+      "Throughput",
+      "Nearly unlimited",
+      "300 messages per second, 3,000 with batching; a high-throughput mode raises this a lot"
+     ],
+     [
+      "Name",
+      "Any",
+      "Must end in .fifo"
+     ],
+     [
+      "Deduplication",
+      "None",
+      "Deduplication ID or content-based, 5-minute window"
+     ],
+     [
+      "Dead-letter queue",
+      "Standard queue",
+      "FIFO queue"
+     ]
+    ]
+   },
+   "points": [
+    "**Message size**: up to 1 MiB (older material says 256 KB). Larger payloads go to S3 with a pointer.",
+    "**Retention**: 4 days by default, adjustable from 1 minute to 14 days.",
+    "**Encryption**: server-side by default, optionally with a KMS key; access through IAM and queue policies (also cross-account)."
+   ],
+   "exam": "'Order matters' or 'no duplicates' is FIFO. 'Maximum throughput, order irrelevant' is Standard. See module 01 for delivery guarantees."
+  },
+  {
+   "heading": "Visibility timeout, polling and delay",
+   "table": {
+    "head": [
+     "Setting",
+     "Default and range",
+     "What it does"
+    ],
+    "rows": [
+     [
+      "Visibility timeout",
+      "30 seconds; 0 to 12 hours",
+      "Hides a received message from other consumers while it is processed; if not deleted in time, it reappears"
+     ],
+     [
+      "Long polling",
+      "Wait 1 to 20 seconds",
+      "Waits for messages to arrive: fewer empty responses, lower cost, lower latency"
+     ],
+     [
+      "Short polling",
+      "Wait 0",
+      "Returns at once, possibly empty; wastes requests"
+     ],
+     [
+      "Delivery delay",
+      "0 to 15 minutes",
+      "Postpones visibility of new messages (delay queue or per-message timer)"
+     ],
+     [
+      "Retention",
+      "4 days; 1 minute to 14 days",
+      "How long an unprocessed message survives"
+     ],
+     [
+      "Batch size",
+      "Up to 10 messages per call",
+      "Fewer API calls per message"
+     ]
+    ]
+   },
+   "points": [
+    "The consumer must **delete** a message after success. A crash before deletion means the message returns after the visibility timeout, which is why duplicates occur.",
+    "A consumer needing more time can extend a message's visibility with **ChangeMessageVisibility**.",
+    "**Scaling consumers**: Auto Scaling on a queue-depth based metric, for example messages per instance, scales workers with the backlog."
+   ],
+   "exam": "Duplicate processing with a slow consumer: visibility timeout is shorter than processing time. Cut empty-receive costs: long polling."
+  },
+  {
+   "heading": "Dead-letter queues and redrive",
+   "body": "If a consumer does not finish a message before the visibility timeout, the message returns to the queue. A **redrive policy** sets **maxReceiveCount**: once a message has been received that many times without deletion, SQS moves it to a **dead-letter queue (DLQ)** for inspection.",
+   "points": [
+    "The DLQ of a **FIFO queue must be FIFO**; the DLQ of a **standard queue must be standard**.",
+    "Retention keeps counting from the original enqueue time, so set the DLQ retention **longer than the source queue** (up to 14 days) or the messages expire before anyone looks.",
+    "**Redrive to source** (or to any other queue) lets you move DLQ messages back in batches after fixing the bug, with no custom code.",
+    "Alarm on the DLQ depth so a poison message does not go unnoticed."
+   ],
+   "diagram": {
+    "caption": "Failing messages park in a DLQ, then return after the fix.",
+    "nodes": [
+     {
+      "icon": "Amazon-Simple-Queue-Service",
+      "label": "Source queue",
+      "sub": "redrive policy, max receives",
+      "edge": "too many failures"
+     },
+     {
+      "icon": "Amazon-Simple-Queue-Service",
+      "label": "Dead-letter queue",
+      "sub": "inspect and debug",
+      "edge": "redrive after fix"
+     },
+     {
+      "icon": "Amazon-Simple-Queue-Service",
+      "label": "Source queue",
+      "sub": "consumer now succeeds"
+     }
+    ]
+   },
+   "exam": "Poison messages block nothing in a standard queue but loop forever without a DLQ. 'Replay failed messages without code' is DLQ redrive."
+  },
+  {
+   "heading": "SQS with Lambda: event source mapping",
+   "points": [
+    "The Lambda **event source mapping** polls the queue with long polling and invokes the function with a **batch** of messages (up to 10 for FIFO; standard queues allow larger batches with a batching window).",
+    "Set the queue **visibility timeout to at least six times the function timeout** (plus the batching window), so a message is not handed to another invoker while one is still running.",
+    "**DLQ**: configure it **on the SQS queue**. The DLQ setting on a Lambda function applies to asynchronous invocations only, not to queue polling.",
+    "**Partial batch response** lets the function report which messages failed, so only those return to the queue.",
+    "To limit load on a downstream database, use the mapping's **maximum concurrency**. Low reserved concurrency instead can cause throttled messages to hit the DLQ.",
+    "In a FIFO queue, Lambda processes one batch per message group at a time; a failing message blocks later messages in the same group."
+   ],
+   "diagram": {
+    "caption": "Lambda polls SQS for you and deletes messages on success.",
+    "nodes": [
+     {
+      "icon": "Amazon-Simple-Queue-Service",
+      "label": "SQS queue",
+      "sub": "visibility 6x timeout",
+      "edge": "long poll"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Event source mapping",
+      "sub": "batches of messages",
+      "edge": "invoke"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Function",
+      "sub": "report partial failures"
+     }
+    ]
+   },
+   "exam": "Lambda timeout 60 s with a queue timeout of 30 s means duplicates. Use six times the function timeout."
+  },
+  {
+   "heading": "Idempotency, big messages and queue patterns",
+   "points": [
+    "A message can be processed twice (timeouts, failures, standard queue duplicates), so make the consumer **idempotent**: an upsert into DynamoDB leaves the same result when repeated, a plain insert creates a duplicate.",
+    "**Large payloads**: SQS accepts up to 1 MiB. Above that, the **SQS Extended Client Library** stores the body in S3 and sends a pointer (up to 2 GB).",
+    "**Request and response queues**: a client posts to a request queue; workers process and answer through a response queue. This gives decoupling, fault tolerance and load balancing across workers.",
+    "**Buffer** a spiky producer in front of a slow database or a rate-limited service.",
+    "**Backlog scaling**: scale an Auto Scaling group on messages per instance.",
+    "Messages stay in the queue if consumers are down, which is the main fault-tolerance benefit."
+   ],
+   "exam": "'At least once' always pairs with 'idempotent consumer'. 'Payload bigger than the limit' means S3 pointer, via the Extended Client Library."
+  },
+  {
+   "heading": "Amazon MQ",
+   "body": "SQS and SNS are cloud-native services with AWS APIs. Many on-premises applications instead use **open protocols** such as JMS, AMQP, MQTT, STOMP, OpenWire and WebSocket. **Amazon MQ** is a managed message broker for **Apache ActiveMQ** and **RabbitMQ**, so those applications can move without being rewritten to SQS and SNS.",
+   "table": {
+    "head": [
+     "",
+     "SQS and SNS",
+     "Amazon MQ"
+    ],
+    "rows": [
+     [
+      "Protocol",
+      "Proprietary AWS APIs",
+      "Open: AMQP, MQTT, STOMP, OpenWire, JMS, WSS"
+     ],
+     [
+      "Scaling",
+      "Serverless, almost unlimited",
+      "Broker instances; scales less"
+     ],
+     [
+      "Features",
+      "Queue (SQS) or topic (SNS)",
+      "Both queues and topics in one broker"
+     ],
+     [
+      "High availability",
+      "Built in, multi-AZ",
+      "Multi-AZ with failover: active/standby pair for ActiveMQ, clustered nodes across AZs for RabbitMQ"
+     ],
+     [
+      "Choose when",
+      "New cloud-native design",
+      "Re-platforming existing brokers (IBM MQ, TIBCO EMS, RabbitMQ, ActiveMQ)"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "A broker-based app moves to Amazon MQ without code changes.",
+    "nodes": [
+     {
+      "label": "On-premises app",
+      "sub": "JMS, AMQP, MQTT client",
+      "edge": "same protocol"
+     },
+     {
+      "icon": "Amazon-MQ",
+      "label": "Amazon MQ broker",
+      "sub": "active in AZ-A",
+      "edge": "failover"
+     },
+     {
+      "icon": "Amazon-MQ",
+      "label": "Standby broker",
+      "sub": "AZ-B, shared storage"
+     }
+    ]
+   },
+   "exam": "'Existing application uses JMS, AMQP or MQTT and must move with minimal change' is Amazon MQ. A new design is SQS or SNS. See module 08."
+  },
+  {
+   "heading": "SNS: topics, publishing and security",
+   "body": "**Amazon SNS** is publish/subscribe. A producer sends one message to a **topic**; every subscriber receives its own copy. This replaces a producer that has to call each receiver directly.",
+   "points": [
+    "**Limits**: up to 12,500,000 subscriptions per topic and 100,000 topics per account.",
+    "**Subscribers**: SQS, Lambda, Amazon Data Firehose, HTTP/HTTPS endpoints, email, SMS and mobile push notifications.",
+    "**Publish**: topic publish with the SDK (create topic, subscribe, publish), or direct publish to a mobile platform endpoint (Apple APNs, Firebase Cloud Messaging, Amazon Device Messaging) after creating a platform application and endpoint.",
+    "**AWS services that publish to SNS**: CloudWatch alarms, S3 events, Auto Scaling notifications, CloudFormation state changes, AWS Budgets, DMS, RDS events, Lambda.",
+    "**Security**: HTTPS in transit, KMS at rest, client-side encryption if wanted. IAM policies for API access, and **topic access policies** (like S3 bucket policies) for cross-account access and to let services such as S3 publish.",
+    "If a topic is encrypted with a customer managed key, the publishing service needs permission on that key."
+   ],
+   "exam": "One event, many independent receivers: SNS. A topic policy is how S3 or another account gets permission to publish."
+  },
+  {
+   "heading": "Fan-out patterns",
+   "points": [
+    "**SNS + SQS fan-out**: publish once to a topic with several SQS queue subscribers. Each service gets its own queue, which adds **persistence, delayed processing and retries**, and new consumers can be added later without touching the producer.",
+    "The queue's access policy must allow the SNS topic to send messages. Delivery also works to queues in **other Regions**.",
+    "**S3 events to many queues**: S3 allows one notification rule per event type and prefix combination, so send the event to one SNS topic and fan out from there (or use EventBridge).",
+    "**SNS to S3 through Firehose**: subscribe an Amazon Data Firehose delivery stream (formerly Kinesis Data Firehose) to the topic and let it land the data in S3 or any supported destination.",
+    "**Raw message delivery** can strip the SNS envelope for SQS and HTTP subscribers."
+   ],
+   "diagram": {
+    "caption": "One publish, several durable queues.",
+    "nodes": [
+     {
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "Event source",
+      "sub": "S3 or service",
+      "edge": "publish once"
+     },
+     {
+      "icon": "Amazon-Simple-Notification-Service",
+      "label": "SNS topic",
+      "sub": "fan-out",
+      "edge": "copies"
+     },
+     {
+      "icon": "Amazon-Simple-Queue-Service",
+      "label": "SQS queues",
+      "sub": "one per consumer",
+      "edge": "poll"
+     },
+     {
+      "icon": "AWS-Lambda",
+      "label": "Consumers",
+      "sub": "independent pace"
+     }
+    ]
+   },
+   "exam": "Same S3 event for several consumers, durable and decoupled: SNS topic with SQS queue subscribers."
+  },
+  {
+   "heading": "Message filtering and FIFO topics",
+   "table": {
+    "head": [
+     "Feature",
+     "How it works",
+     "Remember"
+    ],
+    "rows": [
+     [
+      "Filter policy",
+      "A JSON policy per subscription; messages that do not match are not delivered to it",
+      "No filter policy means the subscription receives every message"
+     ],
+     [
+      "Filter scope",
+      "Match on message attributes (default) or on the message body",
+      "Operators include exact, prefix, anything-but, numeric ranges and exists"
+     ],
+     [
+      "FIFO topic",
+      "Ordering by message group ID; deduplication ID or content-based deduplication",
+      "Subscribers are SQS FIFO queues; throughput matches SQS FIFO"
+     ],
+     [
+      "SNS FIFO + SQS FIFO",
+      "Fan-out with ordering and dedup",
+      "Choose it when many consumers need both order and no duplicates"
+     ]
+    ]
+   },
+   "points": [
+    "Example: an orders topic with filter policies sending Placed orders to one queue, Declined to another, Cancelled to an email subscription, and everything to an audit queue.",
+    "Filtering at the topic saves consumers from reading and discarding messages they do not need."
+   ],
+   "exam": "'Each queue should only get certain order states' is a filter policy. 'Fan-out plus ordering plus dedup' is SNS FIFO plus SQS FIFO."
+  },
+  {
+   "heading": "SNS delivery retries, custom policies and DLQs",
+   "body": "When delivery fails with a server-side error, SNS applies a **delivery policy** with several phases: immediate retries, a pre-backoff phase, a backoff phase with growing delays, and a post-backoff phase.",
+   "table": {
+    "head": [
+     "",
+     "AWS managed endpoints (Lambda, SQS, Firehose)",
+     "Customer managed endpoints (HTTP/S, email, SMS)"
+    ],
+    "rows": [
+     [
+      "Immediate retries",
+      "3, no delay",
+      "0"
+     ],
+     [
+      "Pre-backoff",
+      "2 tries, 1 second apart",
+      "2 tries, 10 seconds apart"
+     ],
+     [
+      "Backoff",
+      "10 tries, exponential from 1 to 20 seconds",
+      "10 tries, exponential from 10 to 600 seconds"
+     ],
+     [
+      "Post-backoff",
+      "100,000 tries, 20 seconds apart",
+      "38 tries, 600 seconds apart"
+     ],
+     [
+      "Total",
+      "About 100,015 attempts over 23 days",
+      "About 50 attempts over 6 hours"
+     ]
+    ]
+   },
+   "points": [
+    "**Custom delivery policies** are supported **only for HTTP/S** endpoints (retry counts, delays, backoff function, throttling).",
+    "After the policy is exhausted, an undelivered message is **discarded** unless a **DLQ** is attached.",
+    "A DLQ is an **SQS queue** (an SQS FIFO queue for a FIFO topic) and is attached to the **subscription**, not to the topic."
+   ],
+   "exam": "Messages vanishing after SNS retries mean no DLQ. The DLQ belongs to the subscription. Custom retry tuning is HTTP/S only."
+  },
+  {
+   "heading": "Reading the scenario",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Multi-step workflow, human approval, up to a year",
+      "Step Functions Standard with a task token"
+     ],
+     [
+      "High-volume short workflow, cost matters",
+      "Step Functions Express"
+     ],
+     [
+      "Buffer a spike for one consumer group",
+      "SQS standard queue"
+     ],
+     [
+      "Process in order, no duplicates",
+      "SQS FIFO (message group ID)"
+     ],
+     [
+      "Failed messages must be examined and replayed",
+      "DLQ and redrive to source"
+     ],
+     [
+      "One event, many independent consumers",
+      "SNS topic with SQS subscribers"
+     ],
+     [
+      "Each consumer wants only some events",
+      "SNS filter policies"
+     ],
+     [
+      "Existing JMS or AMQP application moves to AWS",
+      "Amazon MQ"
+     ]
+    ]
+   },
+   "exam": "Orchestrate: Step Functions. Buffer: SQS. Broadcast: SNS. Legacy protocol: Amazon MQ. Duplicates are always possible, so plan idempotency."
+  }
+ ],
+ "flow": {
+  "title": "Order events fanned out to queues, with a safety net",
+  "steps": [
+   {
+    "title": "Publish",
+    "text": "The order service publishes one event to an SNS topic; the producer knows nothing about its consumers.",
+    "icon": "Amazon-Simple-Notification-Service",
+    "zone": "Producer"
+   },
+   {
+    "title": "Filter",
+    "text": "Each subscription's filter policy decides whether the event reaches its queue.",
+    "icon": "Amazon-Simple-Notification-Service",
+    "zone": "Topic"
+   },
+   {
+    "title": "Queue",
+    "text": "Each interested service has its own SQS queue, which holds messages if the consumer is slow or down.",
+    "icon": "Amazon-Simple-Queue-Service",
+    "zone": "Queues"
+   },
+   {
+    "title": "Consume",
+    "text": "A Lambdan event source mapping polls the queue and processes batches; the function is idempotent, so a repeat is harmless.",
+    "icon": "AWS-Lambda",
+    "zone": "Consumers"
+   },
+   {
+    "title": "Park and replay",
+    "text": "Messages that keep failing move to a DLQ; after the fix a redrive task sends them back to the source queue.",
+    "icon": "Amazon-Simple-Queue-Service",
+    "zone": "Queues"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "An order platform must, for every placed order, update inventory, notify shipping and run fraud checks. Each team deploys independently and runs at its own speed. Fraud wants every order, shipping wants only paid orders, and inventory needs updates processed in order per product. Messages that fail repeatedly must be kept for debugging and replayed after a fix.",
+  "answer": "Publish orders to an SNS FIFO topic; subscribe an SQS FIFO queue per team (shipping with a filter policy on payment status); give every queue a DLQ and use redrive after fixes; consume with Lambda and make the writes idempotent.",
+  "why": "SNS gives fan-out, queues give per-team durability and independent pace, FIFO plus a message group ID per product gives ordering and deduplication, and filter policies stop shipping from receiving unpaid orders. A DLQ with redrive keeps failures for debugging. Calling each service from the producer couples the teams. A single shared queue would split messages between competing consumers instead of copying them. Step Functions would orchestrate a sequence, not broadcast an event."
+ },
+ "traps": [
+  "Standard queues can deliver duplicates and out of order. Exactly-once processing and ordering are FIFO features, and FIFO throughput is limited.",
+  "A DLQ's type must match its source queue (FIFO with FIFO, standard with standard), and the DLQ retention must outlast the source queue's.",
+  "The Lambda function's own DLQ does not apply to SQS polling; configure the DLQ on the queue.",
+  "A visibility timeout shorter than processing time causes duplicate processing; with Lambda, use six times the function timeout.",
+  "SNS DLQs attach to the subscription, not the topic, and without one the message is dropped after retries. Custom delivery policies exist only for HTTP/S.",
+  "Express workflows are not for year-long waits or human approval: that is Standard. Step Functions has no native Mechanical Turk integration; use a task token."
+ ],
+ "flashcards": [
+  {
+   "q": "Step Functions Standard versus Express: duration and semantics?",
+   "a": "Standard: up to 1 year, exactly-once, priced per transition. Express: up to 5 minutes, at-least-once (async) or at-most-once (sync), priced by executions, duration and memory."
+  },
+  {
+   "q": "What are the integration patterns in Step Functions?",
+   "a": "Request-response, run a job (.sync, wait for completion) and wait for callback (.waitForTaskToken)."
+  },
+  {
+   "q": "How do you add human approval to a state machine?",
+   "a": "Use the wait-for-callback pattern with a task token; the approver or system returns it with SendTaskSuccess or SendTaskFailure."
+  },
+  {
+   "q": "What can start a Step Functions workflow?",
+   "a": "Console, SDK StartExecution, CLI, Lambda, API Gateway, EventBridge, CodePipeline or another state machine."
+  },
+  {
+   "q": "Synchronous versus asynchronous Express workflows?",
+   "a": "Synchronous waits and returns the result (for API calls); asynchronous returns a started confirmation and runs on its own."
+  },
+  {
+   "q": "How do you email someone when a state machine fails?",
+   "a": "EventBridge rule on the execution status event (failed, timed out, aborted) with an SNS topic target."
+  },
+  {
+   "q": "What are the SQS message size and retention limits?",
+   "a": "Up to 1 MiB per message (older material: 256 KB); retention 1 minute to 14 days, default 4 days."
+  },
+  {
+   "q": "Long polling versus short polling?",
+   "a": "Long polling waits 1 to 20 seconds for messages: fewer empty replies, lower cost and latency. Short polling returns immediately."
+  },
+  {
+   "q": "SQS FIFO ordering and throughput?",
+   "a": "Ordered per message group ID, deduplicated over 5 minutes; 300 messages/s (3,000 with batching) by default, more in high-throughput mode."
+  },
+  {
+   "q": "What is a DLQ rule for FIFO and standard queues?",
+   "a": "The DLQ must be the same type as the source. Set DLQ retention longer than the source's (up to 14 days)."
+  },
+  {
+   "q": "How do you replay messages from a DLQ after a bug fix?",
+   "a": "DLQ redrive: move messages back to the source (or another queue) in batches, with no custom code."
+  },
+  {
+   "q": "How should the SQS visibility timeout relate to a Lambda timeout?",
+   "a": "At least six times the function timeout (default queue visibility is 30 s, range 0 to 12 hours). The DLQ is set on the queue, not the function."
+  },
+  {
+   "q": "Why make SQS consumers idempotent?",
+   "a": "Messages can be processed twice after a timeout or failure; an upsert gives the same result, an insert duplicates."
+  },
+  {
+   "q": "When use Amazon MQ instead of SQS and SNS?",
+   "a": "When an application already uses JMS, AMQP, MQTT, STOMP or OpenWire (IBM MQ, TIBCO, RabbitMQ, ActiveMQ) and should move without a rewrite. It runs on brokers in Multi-AZ."
+  },
+  {
+   "q": "Numbers to remember for SNS?",
+   "a": "12,500,000 subscriptions per topic and 100,000 topics per account."
+  },
+  {
+   "q": "Why fan out SNS to SQS rather than call each service?",
+   "a": "Producer publishes once; each consumer gets a durable, retryable queue; consumers can be added later. The queue policy must allow the topic."
+  },
+  {
+   "q": "How do you send the same S3 event to several SQS queues?",
+   "a": "One notification rule per event type and prefix, so send it to an SNS topic and fan out (or use EventBridge)."
+  },
+  {
+   "q": "Which endpoints support custom SNS delivery policies, and where does the DLQ attach?",
+   "a": "Only HTTP/S. A DLQ (an SQS queue, FIFO for FIFO topics) attaches to the subscription."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A company uploads image files to S3. Three independent teams (thumbnailing, virus scanning, analytics) each want to process every uploaded object at their own pace, and a team that is down for hours must not lose events. The same event type and prefix cannot have several S3 notification rules. What design should be used?",
+   "options": [
+    "Configure three S3 event notifications, one for each team's queue",
+    "Send the S3 event to an SNS topic with an SQS queue per team subscribed",
+    "Send the S3 event to a single SQS queue shared by all three teams",
+    "Invoke a Lambda function that calls the three teams' APIs in sequence"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "SNS fan-out copies the event to every subscriber, and per-team SQS queues keep messages while a team is down. Overlapping notification rules for the same event and prefix are not allowed, a shared queue would split messages between teams, and a Lambda chain couples the teams and loses events on failure."
+  },
+  {
+   "q": "A trading platform must publish order events so that several downstream services each receive every event, in the order each product's events occurred, with no duplicates. Which design meets this?",
+   "options": [
+    "An SNS standard topic with SQS standard queue subscribers",
+    "An SNS FIFO topic with SQS FIFO queue subscribers, using the product ID as the message group ID",
+    "A single SQS standard queue with one consumer per service",
+    "An SNS topic with Lambda subscribers and content-based filtering"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "FIFO topics support message group ordering and deduplication and deliver to SQS FIFO queues, giving ordered fan-out. Standard topics and queues may duplicate and reorder; a single queue does not copy messages to each service; Lambda subscribers do not provide ordering semantics."
+  },
+  {
+   "q": "A consumer reads messages from an SQS queue and occasionally hits a malformed message that makes it fail repeatedly. These messages block nothing but keep reappearing, and engineers want to inspect them, fix the code, and then reprocess them without writing replay tooling. What should be configured?",
+   "options": [
+    "Lower the visibility timeout to one second",
+    "A dead-letter queue with a maximum receive count, then a redrive task after the fix",
+    "A delay queue with a 15-minute delay",
+    "A second consumer that deletes every message after two attempts"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "A DLQ captures messages that exceed the receive count, and redrive returns them to the source without custom code. A shorter visibility timeout increases retries, a delay queue only postpones delivery, and deleting messages loses the evidence."
+  },
+  {
+   "q": "A loan application workflow calls several services, then waits up to 30 days for a manager's approval before continuing, and must never run a step twice. Which orchestration should be used?",
+   "options": [
+    "Step Functions Express with a synchronous execution",
+    "Step Functions Standard with a wait-for-callback task token",
+    "A Lambda function that sleeps until approval arrives",
+    "An SQS FIFO queue polled every minute by EC2"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Standard workflows run up to one year, are exactly-once, and support the callback pattern for human approval. Express is limited to 5 minutes and at-least-once or at-most-once; a Lambda function has a 15-minute limit; a polling EC2 loop is custom orchestration with extra operations."
+  },
+  {
+   "q": "A bank runs an application on premises that uses IBM MQ over JMS and MQTT. It is moving to AWS within a short window and cannot rewrite the messaging code. The solution must be highly available across AZs. What should the architect choose?",
+   "options": [
+    "Amazon SQS FIFO queues with the AWS SDK",
+    "Amazon SNS with HTTP endpoints",
+    "Amazon MQ in a Multi-AZ broker deployment",
+    "Amazon Kinesis Data Streams"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "Amazon MQ supports the open protocols and runs brokers with Multi-AZ failover, enabling a re-platform with little change. SQS, SNS and Kinesis use AWS-specific APIs and would require a rewrite."
+  },
+  {
+   "q": "A Lambda function with a 60-second timeout is triggered by an SQS standard queue configured with a 30-second visibility timeout. Monitoring shows many messages processed twice, and some end up in the DLQ even though the function succeeds. What should be changed?",
+   "options": [
+    "Raise the function's reserved concurrency to zero",
+    "Set the queue visibility timeout to at least six times the function timeout and tune the batch size",
+    "Switch the queue to long polling with a 20-second wait",
+    "Add a DLQ to the Lambda function configuration"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "Messages reappear because the visibility timeout is shorter than the function's run time, so others pick them up again; six times the function timeout is the recommendation. Long polling changes receive behaviour, not duplicates; a function DLQ does not apply to SQS polling; zero reserved concurrency would stop the function."
+  }
+ ]
+}

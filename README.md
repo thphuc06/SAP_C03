@@ -2,7 +2,8 @@
 
 Trang web tĩnh để ôn **AWS Certified Solutions Architect – Professional (SAP‑C03)**:
 
-- 52 bài học theo 5 domain của exam guide (cộng 4 bài chiến lược thi), có sơ đồ scroll‑telling, bảng so sánh, "trên đề thi", ví dụ tình huống, bẫy hay gặp.
+- 52 bài học (tiếng Anh) theo 5 domain của exam guide (cộng 4 bài chiến lược thi), có sơ đồ scroll‑telling, bảng so sánh, "on the exam", ví dụ tình huống, bẫy hay gặp.
+- 26 bài "Service deep dive" (53–78) cho các dịch vụ nền tảng: IAM/Organizations, security, EC2/containers/Lambda, ELB/API Gateway/Route 53, storage/S3, CloudFront, databases, messaging, data/analytics, monitoring, IaC, cost, migration/DR, VPC/hybrid, AI services. Mỗi mục có thể kèm sơ đồ icon (`sections[].diagram`).
 - Flashcard lặp lại ngắt quãng (Quên / Khó / Nhớ / Dễ, phím Space và 1–4).
 - Đề luyện 15 câu mỗi domain, full mock 75 câu có đồng hồ 180 phút, đề trộn ngẫu nhiên, ôn lại câu sai. Có chế độ thi và chế độ luyện.
 - Bảng ghi chú kéo thả, ghi chú theo bài, bôi đen chữ trong bài để dán nhanh thành giấy note.

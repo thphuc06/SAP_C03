@@ -1,0 +1,819 @@
+{
+ "id": "65",
+ "domain": 1,
+ "task": "1.5",
+ "title": "RDS and Aurora",
+ "titleVi": "",
+ "core": "Multi-AZ is for availability, read replicas are for read scale: they are different tools and the exam separates them. Aurora replaces the storage layer with one shared six-copy volume, which buys faster failover, up to 15 low-lag readers and Regional reach through Global Database.",
+ "services": [
+  "Amazon-RDS",
+  "Amazon-Aurora",
+  "AWS-Lambda",
+  "Amazon-Route-53",
+  "Amazon-CloudWatch",
+  "AWS-Secrets-Manager",
+  "AWS-Database-Migration-Service",
+  "Amazon-Simple-Notification-Service"
+ ],
+ "sections": [
+  {
+   "heading": "RDS essentials",
+   "body": "**Amazon RDS** runs a relational engine for you: provisioning, patching, backups and monitoring are handled, while you keep schema, queries and tuning. You never get the operating system (except with RDS Custom).",
+   "points": [
+    "**Engines**: PostgreSQL, MySQL, MariaDB, Oracle, SQL Server and Db2, plus Aurora (MySQL- and PostgreSQL-compatible).",
+    "An instance lives **inside your VPC**, normally in private subnets, and access is controlled with **security groups**. This matters when Lambda or EC2 must reach it.",
+    "Storage is on **EBS** (General Purpose SSD or Provisioned IOPS). **Storage auto scaling** grows the volume up to a maximum you set, when free space is low.",
+    "**Automated backups** give point-in-time recovery inside a retention window of 1 to 35 days; they expire and are deleted with the instance (unless you keep them).",
+    "**Manual snapshots** have no expiry, can be **copied to another Region** and shared with other accounts.",
+    "Any restore (snapshot or point in time) creates a **new instance with a new endpoint**; nothing is restored in place."
+   ],
+   "exam": "Restore always means a new database and a new endpoint. Point-in-time recovery needs automated backups to be switched on."
+  },
+  {
+   "heading": "Multi-AZ or read replicas?",
+   "body": "Both copy data to another instance, which is why they get confused. They answer different questions: Multi-AZ keeps the database **up**, read replicas make it **faster to read**.",
+   "table": {
+    "head": [
+     "",
+     "Multi-AZ",
+     "Read replica"
+    ],
+    "rows": [
+     [
+      "Purpose",
+      "High availability and automatic failover",
+      "Scale read throughput; offload reporting"
+     ],
+     [
+      "Replication",
+      "Synchronous to a standby",
+      "Asynchronous: eventually consistent, replica lag"
+     ],
+     [
+      "Serves reads?",
+      "Standby does not (instance deployment)",
+      "Yes, from its own endpoint"
+     ],
+     [
+      "Connection",
+      "One DNS name; failover flips the CNAME",
+      "Application must target replica endpoints"
+     ],
+     [
+      "Scope",
+      "Within one Region (two or three AZs)",
+      "Same Region or another Region"
+     ],
+     [
+      "Failover",
+      "Automatic",
+      "Manual: promote the replica to standalone"
+     ],
+     [
+      "Cost note",
+      "Pay for the standby",
+      "Same-Region replication traffic is free; cross-Region is charged"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "Multi-AZ: the app sees one DNS name, writes are copied synchronously.",
+    "nodes": [
+     {
+      "icon": "Amazon-EC2",
+      "label": "Application",
+      "sub": "one DNS endpoint",
+      "edge": "reads, writes"
+     },
+     {
+      "icon": "Amazon-RDS",
+      "label": "Primary",
+      "sub": "AZ-A, serves traffic",
+      "edge": "sync copy"
+     },
+     {
+      "icon": "Amazon-RDS",
+      "label": "Standby",
+      "sub": "AZ-B, promoted on failure"
+     }
+    ]
+   },
+   "exam": "Failover and 'survive an AZ outage' mean Multi-AZ. 'Reporting is slow' or 'read-heavy' means read replicas. The two are combinable."
+  },
+  {
+   "heading": "Multi-AZ instance or Multi-AZ DB cluster?",
+   "body": "RDS offers two shapes of Multi-AZ. The classic one is a hidden standby; the newer one is a three-node cluster whose standbys can also serve reads.",
+   "table": {
+    "head": [
+     "",
+     "Multi-AZ DB instance",
+     "Multi-AZ DB cluster"
+    ],
+    "rows": [
+     [
+      "Nodes",
+      "Primary plus one standby in another AZ",
+      "One writer plus two readable standbys in three AZs"
+     ],
+     [
+      "Replication",
+      "Synchronous, storage level",
+      "Semi-synchronous, via the engine's logs"
+     ],
+     [
+      "Standby readable",
+      "No",
+      "Yes, through the reader endpoint"
+     ],
+     [
+      "Engines",
+      "All RDS engines",
+      "RDS for MySQL and PostgreSQL"
+     ],
+     [
+      "Failover time",
+      "Typically 1 to 2 minutes",
+      "Typically under about 35 seconds"
+     ],
+     [
+      "Endpoints",
+      "One instance endpoint",
+      "Cluster (writer), reader and instance endpoints"
+     ]
+    ]
+   },
+   "points": [
+    "Failover triggers: AZ outage, instance or storage failure, instance-class change, OS patching, or a reboot with failover.",
+    "Converting Single-AZ to Multi-AZ takes a snapshot and builds the standby from it; the database stays online.",
+    "In an instance deployment, backups are taken from the standby, so the primary is not paused."
+   ],
+   "exam": "Need readable standbys and faster failover on MySQL or PostgreSQL without Aurora: Multi-AZ DB cluster."
+  },
+  {
+   "heading": "Read replicas: rules and spreading the load",
+   "points": [
+    "Up to **15 replicas per source** for MySQL, MariaDB and PostgreSQL; replicas can themselves have replicas for these engines.",
+    "Replication is **asynchronous**, so a read right after a write may return old data. Watch the **ReplicaLag** metric.",
+    "A replica can be **promoted** to a standalone database. That breaks replication permanently.",
+    "Replicas can be Multi-AZ themselves, and can sit in **another Region** (see the next section).",
+    "RDS has no single reader endpoint for instance-level replicas. To balance across them, create a **Route 53 weighted record set** with one record per replica endpoint, each with a **health check**, so an unhealthy replica is dropped.",
+    "With four replicas and equal weights, each takes about 25% of read traffic; weights also let you favour bigger replicas."
+   ],
+   "exam": "Spreading reads across RDS replicas by name is Route 53 weighted routing with health checks. In Aurora the reader endpoint does it for you."
+  },
+  {
+   "heading": "Cross-Region replicas and failover",
+   "body": "A **cross-Region read replica** gives lower read latency for distant users and a warm copy for disaster recovery. There is no automatic failover between Regions for RDS: you build it.",
+   "points": [
+    "Replication is asynchronous, so a Regional failure can lose the most recent writes (**RPO is above zero**).",
+    "Encrypted source: the replica needs a **KMS key in the destination Region**.",
+    "Cross-Region data transfer is billed.",
+    "**Failover pattern**: a Route 53 health check calls a `/health-db` route on the application, or a CloudWatch alarm watches a database metric. The alarm triggers EventBridge or an SNS topic, a Lambda function **promotes the replica**, and DNS is updated to the new writer.",
+    "After promotion the new primary has no Multi-AZ standby or replicas until you add them."
+   ],
+   "exam": "RDS cross-Region DR is a manual promotion: alarm, promote, repoint DNS. Automatic Regional failover with seconds of lag points to Aurora Global Database."
+  },
+  {
+   "heading": "RDS security controls and events",
+   "points": [
+    "**At rest**: KMS encryption of volumes, snapshots, logs and replicas. It must be chosen **at creation**; to encrypt an existing database, copy a snapshot with encryption on and restore it.",
+    "**TDE** (Transparent Data Encryption) is available for Oracle and SQL Server.",
+    "**In transit**: SSL/TLS is available on every engine.",
+    "**IAM database authentication** (MySQL, PostgreSQL, MariaDB) uses a short-lived token instead of a password. Authorisation still happens inside the database, not in IAM.",
+    "**CloudTrail records the RDS API calls, not the SQL queries.** Use the engine's audit log or database activity streams for query-level auditing.",
+    "**Secrets Manager** can store and rotate the master password.",
+    "**RDS events** (failover, failure, low storage, backup, maintenance, configuration change) can be sent to **SNS** through an event subscription, or to **EventBridge** for automation. Sources: instance, cluster, snapshot, parameter group and security group."
+   ],
+   "exam": "'Who ran this query' is never answered by CloudTrail. 'Notify on failover' is an RDS event subscription to SNS."
+  },
+  {
+   "heading": "RDS for Oracle and RDS for MySQL specifics",
+   "table": {
+    "head": [
+     "Topic",
+     "RDS for Oracle",
+     "RDS for MySQL"
+    ],
+    "rows": [
+     [
+      "Backups",
+      "RDS backups and snapshots inside RDS; Oracle RMAN is for self-managed Oracle on EC2 or on premises",
+      "RDS backups and snapshots"
+     ],
+     [
+      "Moving data out",
+      "Data Pump and DMS; RMAN backups cannot be restored into RDS",
+      "Native **mysqldump**, then replication to an external MySQL server"
+     ],
+     [
+      "Moving data in",
+      "AWS DMS from on-premises Oracle (with SCT if converting engines)",
+      "mysqldump, or binlog replication from an external server"
+     ],
+     [
+      "Encryption",
+      "KMS plus **TDE**",
+      "KMS (no TDE)"
+     ],
+     [
+      "Cluster feature",
+      "**No Oracle RAC**: run Oracle on EC2 when RAC is required",
+      "Aurora MySQL if you want a shared-storage cluster"
+     ],
+     [
+      "OS access",
+      "None, unless you choose **RDS Custom**",
+      "None"
+     ]
+    ]
+   },
+   "points": [
+    "**Oracle RAC** (Real Application Clusters) needs full control of the hosts, so it works on EC2 but not on RDS.",
+    "**RDS Custom** (for Oracle and SQL Server) gives access to the OS and database environment for legacy or packaged apps that need it.",
+    "**MySQL out of RDS**: export with mysqldump, import into the external server (on premises or EC2), start replication from RDS, then stop it at cutover. The external server can run in a data centre or on EC2."
+   ],
+   "exam": "'Oracle RAC' rules out RDS. 'Move MySQL off RDS' is mysqldump plus replication."
+  },
+  {
+   "heading": "RDS Proxy",
+   "body": "A Lambda function opens its own database connection, and hundreds of concurrent invocations can exhaust the connection limit and produce a **TooManyConnections** error. **RDS Proxy** sits between the function and the database, pools connections and reuses them, so the database sees a small steady number.",
+   "points": [
+    "Fully managed and serverless; scales on its own. Supports RDS MySQL, PostgreSQL, MariaDB and SQL Server, and Aurora MySQL and PostgreSQL.",
+    "**Authentication**: clients use IAM authentication or database credentials; the proxy fetches the real credentials from **Secrets Manager**. TLS can be required.",
+    "**Failover**: the proxy keeps client connections open while the database fails over, cutting failover time seen by apps (AWS cites up to about 66% for Aurora).",
+    "The proxy is reachable **only inside the VPC**, so the Lambda function must be attached to that VPC and allowed through the security groups.",
+    "**Aurora**: you can add a second, **read-only proxy endpoint** that sends traffic to the Aurora readers only.",
+    "Heavy session state (temporary tables, session variables) can pin a connection to one client and reduce pooling benefits."
+   ],
+   "diagram": {
+    "caption": "Many short-lived Lambda connections become a few pooled ones.",
+    "nodes": [
+     {
+      "icon": "AWS-Lambda",
+      "label": "Lambda functions",
+      "sub": "hundreds concurrent",
+      "edge": "IAM auth"
+     },
+     {
+      "icon": "Amazon-RDS",
+      "label": "RDS Proxy",
+      "sub": "pool, reuse, fast failover",
+      "edge": "few connections"
+     },
+     {
+      "icon": "Amazon-Aurora",
+      "label": "Aurora or RDS",
+      "sub": "writer plus read-only endpoint"
+     },
+     {
+      "icon": "AWS-Secrets-Manager",
+      "label": "Secrets Manager",
+      "sub": "DB credentials"
+     }
+    ]
+   },
+   "exam": "Lambda plus RDS plus 'too many connections' means RDS Proxy. Proxy cannot be public; the Lambda goes into the VPC."
+  },
+  {
+   "heading": "Aurora: the storage design",
+   "body": "**Amazon Aurora** is a MySQL- and PostgreSQL-compatible engine built by AWS. Compute (the DB instances) is separated from a **cluster volume** that all instances share.",
+   "table": {
+    "head": [
+     "Property",
+     "Aurora",
+     "Why it matters"
+    ],
+    "rows": [
+     [
+      "Copies",
+      "6 copies of the data across 3 AZs, 2 per AZ",
+      "Survives an AZ loss and more"
+     ],
+     [
+      "Write quorum",
+      "4 of 6 copies",
+      "Writes continue if 2 copies are lost (for example one AZ)"
+     ],
+     [
+      "Read quorum",
+      "3 of 6 copies",
+      "Reads survive an AZ plus one more copy"
+     ],
+     [
+      "Self-healing",
+      "Peer-to-peer repair of 10 GiB segments, striped over many volumes",
+      "No restore step after a disk failure"
+     ],
+     [
+      "Size",
+      "Grows automatically up to 128 TiB",
+      "No pre-provisioned storage"
+     ],
+     [
+      "Readers",
+      "Up to 15 Aurora Replicas on the same storage",
+      "Replica lag is typically milliseconds"
+     ]
+    ]
+   },
+   "points": [
+    "**Backups** are continuous to S3 with no performance impact, with the same retention (1 to 35 days) and snapshot behaviour as RDS.",
+    "**Backtrack** (Aurora MySQL) rewinds the cluster in place; **cloning** makes a fast copy-on-write copy.",
+    "**Load from and export to S3** directly from SQL, using an IAM role attached to the cluster.",
+    "Two billing modes: **Aurora Standard** (pay for I/O) and **Aurora I/O-Optimized** (no per-I/O charge, higher instance and storage price), usually better when I/O is a large share of the bill."
+   ],
+   "exam": "Six copies, three AZs, 4/6 write and 3/6 read quorum. Cross-Region replication copies the whole cluster, never selected tables."
+  },
+  {
+   "heading": "Aurora availability, read scaling and auto scaling",
+   "points": [
+    "One **writer** plus up to **15 Aurora Replicas** in the same cluster, spread over AZs.",
+    "**Failover**: a replica is promoted automatically, typically in about 30 seconds or less. Each replica has a **priority tier (0 to 15)**; the lowest tier wins, and larger size breaks ties.",
+    "With no replica, Aurora recreates the writer in another AZ, which is slower. For high availability, run at least one replica in a different AZ.",
+    "**Aurora Auto Scaling** uses Application Auto Scaling: a target-tracking policy on the **average CPU** or the **average connections** of the replicas adds or removes replicas between a minimum and a maximum count.",
+    "Clients hit the **reader endpoint**, which load-balances across whatever replicas exist at that moment, so scaling is invisible to the application.",
+    "Auto scaling adds read capacity only. It does not scale the writer; for that, resize the instance or use Serverless v2."
+   ],
+   "exam": "Spiky read load on Aurora: Aurora Auto Scaling for replicas. Spiky load that also hits the writer: Serverless v2."
+  },
+  {
+   "heading": "Aurora endpoints",
+   "body": "An endpoint is a host name plus a port. An Aurora cluster publishes several, each with a different job.",
+   "table": {
+    "head": [
+     "Endpoint",
+     "Connects to",
+     "Use it for"
+    ],
+    "rows": [
+     [
+      "Cluster (writer)",
+      "The current primary; follows a failover",
+      "All writes, and reads that must be current"
+     ],
+     [
+      "Reader",
+      "Load-balanced across all Aurora Replicas",
+      "Read-only queries"
+     ],
+     [
+      "Custom",
+      "A set of instances you choose",
+      "Groups with different sizes or parameter groups, such as analytics"
+     ],
+     [
+      "Instance",
+      "One specific instance",
+      "Diagnosis, tuning, or a fixed connection to one node"
+     ]
+    ]
+   },
+   "diagram": {
+    "caption": "A custom endpoint points analytics at the big replicas only.",
+    "nodes": [
+     {
+      "icon": "Amazon-EC2",
+      "label": "Analytics app",
+      "sub": "long-running queries",
+      "edge": "custom endpoint"
+     },
+     {
+      "icon": "Amazon-Aurora",
+      "label": "Large replicas",
+      "sub": "db.r5.2xlarge group",
+      "edge": "read"
+     },
+     {
+      "icon": "Amazon-Aurora",
+      "label": "Shared storage",
+      "sub": "6 copies, 3 AZs"
+     }
+    ]
+   },
+   "exam": "Different workloads on different replicas means custom endpoints. Once defined, the reader endpoint is usually left unused. Load balancing happens per connection, not per query."
+  },
+  {
+   "heading": "Logs and troubleshooting performance",
+   "body": "Database logs are published to **CloudWatch Logs** (or downloaded). For Aurora MySQL: **error**, **slow query**, **general** and **audit** logs. Several different tools answer different performance questions.",
+   "table": {
+    "head": [
+     "Tool",
+     "What it shows",
+     "Pick it when"
+    ],
+    "rows": [
+     [
+      "**Performance Insights**",
+      "Database load (average active sessions) broken down by wait, SQL statement, host and user",
+      "Which query or wait is the bottleneck"
+     ],
+     [
+      "CloudWatch metrics",
+      "CPU, memory, swap, connections, replica lag, from the hypervisor",
+      "Is the instance saturated"
+     ],
+     [
+      "**Enhanced Monitoring**",
+      "OS-level metrics per process, as often as every second",
+      "Which process uses the host; real memory use"
+     ],
+     [
+      "Slow query log",
+      "Statements slower than a threshold",
+      "Find and tune specific SQL"
+     ],
+     [
+      "DevOps Guru for RDS",
+      "ML-detected anomalies with recommendations",
+      "Proactive diagnosis"
+     ]
+    ]
+   },
+   "exam": "'Find the SQL statements and waits causing load' is Performance Insights. Process-level host detail is Enhanced Monitoring. CloudWatch Database Insights is the newer experience that builds on Performance Insights; check its current status."
+  },
+  {
+   "heading": "Aurora Serverless and the Data API",
+   "body": "**Aurora Serverless** scales database capacity with demand, measured in **Aurora Capacity Units (ACUs)**, and bills per second. It suits infrequent, intermittent or unpredictable workloads where capacity planning is a burden.",
+   "points": [
+    "**Serverless v2** is the current form: capacity moves in fine increments within a min/max range you set, and can pause at zero when idle. It mixes with provisioned instances in one cluster and supports Multi-AZ, readers and Global Database.",
+    "**Serverless v1** (a proxy fleet and warm pools, with pauses and scaling gaps) is the older design that appears in dated material. It has reached end of life; design with v2.",
+    "The **Data API** is an HTTPS endpoint for running SQL with no JDBC driver and no persistent connection. Callers need IAM permission for the Data API and for the **Secrets Manager** secret that holds the credentials.",
+    "That fits Lambda and web apps without VPC attachment or connection pools."
+   ],
+   "diagram": {
+    "caption": "Data API: SQL over HTTPS, credentials from Secrets Manager.",
+    "nodes": [
+     {
+      "icon": "AWS-Lambda",
+      "label": "Application",
+      "sub": "no DB driver, no VPC",
+      "edge": "HTTPS call"
+     },
+     {
+      "icon": "AWS-Secrets-Manager",
+      "label": "Secrets Manager",
+      "sub": "credentials checked",
+      "edge": "allow or deny"
+     },
+     {
+      "icon": "Amazon-Aurora",
+      "label": "Aurora Serverless",
+      "sub": "scales in ACUs"
+     }
+    ]
+   },
+   "exam": "'Unpredictable, infrequent, no capacity planning' means Aurora Serverless. 'SQL over HTTP without connection management' means the Data API."
+  },
+  {
+   "heading": "Aurora cross-Region: replicas and Global Database",
+   "table": {
+    "head": [
+     "",
+     "Cross-Region replica",
+     "Aurora Global Database"
+    ],
+    "rows": [
+     [
+      "Mechanism",
+      "Engine-level replication you configure (binlog for Aurora MySQL)",
+      "Storage-level replication by Aurora"
+     ],
+     [
+      "Lag",
+      "Higher, varies with load",
+      "Typically under 1 second"
+     ],
+     [
+      "Scope",
+      "One replica cluster per setup, whole cluster copied",
+      "1 primary Region (read/write) plus up to 5 secondary read-only Regions"
+     ],
+     [
+      "Readers per Region",
+      "Normal replica limits",
+      "Up to 16 per secondary Region"
+     ],
+     [
+      "Disaster recovery",
+      "Manual promotion",
+      "Promote a secondary, RTO about a minute; managed switchover for planned moves"
+     ],
+     [
+      "RPO control",
+      "None",
+      "Aurora PostgreSQL can bound the RPO with a parameter"
+     ],
+     [
+      "Recommended?",
+      "Simple DR",
+      "Yes for global reads and fast DR"
+     ]
+    ]
+   },
+   "points": [
+    "**Write forwarding**: a secondary cluster accepts write SQL and forwards it to the primary. The write is applied at the primary first and then replicated back, so the primary always has the latest data and apps need only one local endpoint.",
+    "Read consistency for forwarded writes is selectable (eventual, session or global), trading latency for freshness.",
+    "Secondary clusters of an encrypted database need a KMS key in their own Region."
+   ],
+   "diagram": {
+    "caption": "Global Database: one writer Region, read-only Regions close to users.",
+    "nodes": [
+     {
+      "icon": "Amazon-Aurora",
+      "label": "Primary Region",
+      "sub": "us-east-1, read and write",
+      "edge": "under 1s lag"
+     },
+     {
+      "icon": "Amazon-Aurora",
+      "label": "Secondary Region",
+      "sub": "eu-west-1, read only",
+      "edge": "write forwarding"
+     },
+     {
+      "icon": "Amazon-Route-53",
+      "label": "Nearby users",
+      "sub": "local reads"
+     }
+    ]
+   },
+   "exam": "Sub-second cross-Region lag, up to 5 Regions, fast DR: Global Database. A write from a secondary Region without app changes: write forwarding."
+  },
+  {
+   "heading": "Converting RDS to Aurora",
+   "body": "For MySQL and PostgreSQL there are two supported paths into Aurora. Other engines (Oracle, SQL Server, MariaDB) need a migration with **AWS DMS** and, for a different engine, the Schema Conversion Tool.",
+   "points": [
+    "**Snapshot restore**: take a snapshot of the RDS instance and restore it as an Aurora cluster. Simple, but writes after the snapshot are missed, so plan downtime or a catch-up.",
+    "**Aurora Read Replica**: create an Aurora replica of the RDS instance. It stays in sync asynchronously. When the lag is zero, stop writes and **promote** the replica to a standalone Aurora cluster. Downtime is minimal.",
+    "After promotion, repoint the application to the cluster endpoints."
+   ],
+   "diagram": {
+    "caption": "Aurora read replica of an RDS database, then promote.",
+    "nodes": [
+     {
+      "icon": "Amazon-RDS",
+      "label": "RDS MySQL/PG",
+      "sub": "source stays live",
+      "edge": "async replicate"
+     },
+     {
+      "icon": "Amazon-Aurora",
+      "label": "Aurora replica",
+      "sub": "wait for lag zero",
+      "edge": "promote"
+     },
+     {
+      "icon": "Amazon-Aurora",
+      "label": "Aurora cluster",
+      "sub": "repoint application"
+     }
+    ]
+   },
+   "exam": "Minimal downtime into Aurora: Aurora read replica then promote. Simplest with downtime acceptable: snapshot restore."
+  },
+  {
+   "heading": "Reading the scenario",
+   "table": {
+    "head": [
+     "When the question says",
+     "It is testing"
+    ],
+    "rows": [
+     [
+      "Survive an AZ failure with automatic failover",
+      "Multi-AZ (RDS) or a replica in another AZ (Aurora)"
+     ],
+     [
+      "Reporting is hurting production",
+      "Read replica; on Aurora, a custom endpoint"
+     ],
+     [
+      "Lambda exhausts database connections",
+      "RDS Proxy"
+     ],
+     [
+      "Needs Oracle RAC",
+      "Oracle on EC2, not RDS"
+     ],
+     [
+      "Which SQL statement or wait is slow",
+      "Performance Insights"
+     ],
+     [
+      "Unpredictable workload, no capacity planning",
+      "Aurora Serverless v2"
+     ],
+     [
+      "Sub-second cross-Region replication, fast DR",
+      "Aurora Global Database"
+     ],
+     [
+      "RDS MySQL to Aurora with minimal downtime",
+      "Aurora read replica, then promote"
+     ]
+    ]
+   },
+   "exam": "Name the goal first: availability, read scale, connections, or Regional reach. Then pick the RDS or Aurora feature built for it. For broader storage and database selection, see module 12."
+  }
+ ],
+ "flow": {
+  "title": "RDS cross-Region failover, built by hand",
+  "steps": [
+   {
+    "title": "Replicate",
+    "text": "The primary in the home Region copies changes asynchronously to a cross-Region read replica.",
+    "icon": "Amazon-RDS",
+    "zone": "Region A and B"
+   },
+   {
+    "title": "Detect",
+    "text": "A Route 53 health check calls a database health route, or a CloudWatch alarm watches a database metric.",
+    "icon": "Amazon-Route-53",
+    "zone": "Monitoring"
+   },
+   {
+    "title": "Alarm",
+    "text": "The failing check raises a CloudWatch alarm, which fires an EventBridge rule or an SNS topic.",
+    "icon": "Amazon-CloudWatch",
+    "zone": "Monitoring"
+   },
+   {
+    "title": "Promote",
+    "text": "A Lambda function promotes the read replica in the second Region to a standalone writer.",
+    "icon": "AWS-Lambda",
+    "zone": "Region B"
+   },
+   {
+    "title": "Repoint DNS",
+    "text": "The function updates the DNS record so applications reach the new primary; later, add Multi-AZ and replicas again.",
+    "icon": "Amazon-Route-53",
+    "zone": "Region B"
+   }
+  ]
+ },
+ "example": {
+  "scenario": "A retailer runs an RDS for MySQL Multi-AZ database in one Region. Month-end reporting slows checkout, and the board now wants disaster recovery in a second Region with a recovery time of about a minute and replication lag under a second. The team wants to keep the MySQL application code unchanged and avoid a long outage during the move.",
+  "answer": "Create an Aurora MySQL read replica of the RDS instance, promote it when the lag reaches zero, send reporting to a custom endpoint on separate readers, and add an Aurora Global Database secondary Region.",
+  "why": "The Aurora read replica path migrates with minimal downtime and keeps MySQL compatibility. Aurora's readers offload reporting, and a custom endpoint keeps reports off the checkout readers. Global Database gives sub-second storage replication and a promotion measured in about a minute. A cross-Region RDS read replica can be promoted by hand, but its lag and failover time are weaker. A snapshot restore into Aurora would need longer downtime. Multi-AZ alone does nothing for a Regional failure."
+ },
+ "traps": [
+  "Multi-AZ does not scale reads (the standby of an instance deployment serves nothing), and read replicas do not give automatic failover. Pick by the goal.",
+  "Read replicas are asynchronous, so they return eventually consistent data; Multi-AZ is synchronous.",
+  "RDS Proxy cannot be public. A Lambda that needs it must be placed in the VPC, and Oracle is not a supported proxy engine.",
+  "CloudTrail does not log SQL queries. Query-level auditing needs the engine audit log or database activity streams.",
+  "An encrypted RDS instance cannot be created from an unencrypted one in place: copy the snapshot with encryption, then restore.",
+  "The Aurora reader endpoint balances connections, not individual queries; custom endpoints are how you separate workloads."
+ ],
+ "flashcards": [
+  {
+   "q": "Multi-AZ versus read replica in one line each?",
+   "a": "Multi-AZ: synchronous standby for automatic failover (availability). Read replica: asynchronous copy to scale reads, same or other Region, manual promotion."
+  },
+  {
+   "q": "How long can RDS automated backups be kept, and what do they allow?",
+   "a": "1 to 35 days; point-in-time recovery. A restore always creates a new instance with a new endpoint."
+  },
+  {
+   "q": "How do you encrypt an existing unencrypted RDS database?",
+   "a": "Copy a snapshot with encryption enabled (KMS key), then restore from the encrypted copy."
+  },
+  {
+   "q": "How many read replicas can an RDS instance have, and how are reads spread?",
+   "a": "Up to 15 for MySQL, MariaDB and PostgreSQL. Spread with Route 53 weighted records plus health checks."
+  },
+  {
+   "q": "What does a Multi-AZ DB cluster add over a Multi-AZ instance?",
+   "a": "Two readable standbys in three AZs, semi-synchronous replication, failover typically under about 35 s; for RDS MySQL and PostgreSQL."
+  },
+  {
+   "q": "How does RDS cross-Region failover work?",
+   "a": "Health check or alarm triggers EventBridge/SNS, Lambda promotes the cross-Region replica, DNS is repointed. It is not automatic."
+  },
+  {
+   "q": "Does RDS for Oracle support RAC?",
+   "a": "No. Run Oracle on EC2 for RAC. RDS supports TDE, and DMS works with it; RMAN is for non-RDS Oracle."
+  },
+  {
+   "q": "How do you move an RDS MySQL database to an external server?",
+   "a": "mysqldump export and import, then start replication from RDS, and stop it after cutover."
+  },
+  {
+   "q": "What problem does RDS Proxy solve for Lambda?",
+   "a": "TooManyConnections: it pools and reuses connections, shortens failover and supports IAM auth with Secrets Manager credentials. VPC-only."
+  },
+  {
+   "q": "Which database events can notify you, and how?",
+   "a": "RDS events (failover, low storage, backup and so on) through an event subscription to SNS, or to EventBridge."
+  },
+  {
+   "q": "Aurora storage design in numbers?",
+   "a": "6 copies over 3 AZs; write quorum 4 of 6, read quorum 3 of 6; self-healing; grows to 128 TiB; up to 15 replicas; failover about 30 s."
+  },
+  {
+   "q": "What metrics drive Aurora replica auto scaling?",
+   "a": "Average CPU utilisation or average connections of the replicas, through Application Auto Scaling target tracking with min and max counts."
+  },
+  {
+   "q": "Name the four Aurora endpoint types.",
+   "a": "Cluster (writer), reader (load-balanced), custom (chosen set of instances) and instance (one node)."
+  },
+  {
+   "q": "Which tool finds the SQL statements, waits and users behind database load?",
+   "a": "Performance Insights. Enhanced Monitoring gives OS and process metrics; CloudWatch gives instance metrics; slow query log shows slow SQL."
+  },
+  {
+   "q": "What is the Aurora Data API?",
+   "a": "An HTTPS endpoint to run SQL without drivers or connection management, authorised by IAM and Secrets Manager."
+  },
+  {
+   "q": "Aurora Global Database in numbers?",
+   "a": "One primary Region, up to 5 read-only secondary Regions, up to 16 readers each, lag typically under 1 s, DR promotion in about a minute, write forwarding."
+  },
+  {
+   "q": "Two ways to convert RDS MySQL or PostgreSQL to Aurora?",
+   "a": "Snapshot restore as Aurora, or an Aurora read replica of the RDS instance that you promote (minimal downtime)."
+  }
+ ],
+ "quiz": [
+  {
+   "q": "A serverless application uses Lambda functions to query an RDS for PostgreSQL database. During traffic spikes the functions fail with TooManyConnections errors, and the database CPU is low. The team wants a managed fix without changing the engine. What should the solutions architect do?",
+   "options": [
+    "Move the database to a larger instance class",
+    "Create an RDS Proxy for the database and have the Lambda functions, attached to the VPC, connect through it",
+    "Enable Multi-AZ so the standby handles the extra connections",
+    "Add read replicas and use the replica endpoints for writes"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "The problem is connection count, not CPU. RDS Proxy pools and reuses connections. A bigger instance only raises the limit modestly; a Multi-AZ standby serves no traffic; replicas cannot take writes."
+  },
+  {
+   "q": "A company runs RDS for PostgreSQL in a single AZ. It needs the database to fail over automatically if an AZ becomes unavailable, and it also needs to offload heavy reporting queries from the primary. Which TWO actions meet both requirements?",
+   "options": [
+    "Enable Multi-AZ on the database",
+    "Create one or more read replicas and direct the reports to them",
+    "Point the reporting tool at the Multi-AZ standby endpoint of an instance deployment",
+    "Increase the automated backup retention to 35 days",
+    "Create a cross-Region read replica and use it as the failover target for AZ outages"
+   ],
+   "answer": [
+    0,
+    1
+   ],
+   "explain": "Multi-AZ gives automatic failover; read replicas take the read load. The standby of an instance deployment is not readable. Backup retention helps recovery, not failover. A cross-Region replica needs a manual promotion and is not an AZ failover mechanism."
+  },
+  {
+   "q": "An Aurora MySQL cluster has two large replicas and four small ones. Long analytical queries must run only on the large replicas so that the small ones keep serving short transactional reads. What is the simplest design?",
+   "options": [
+    "Point the analytics tool at the reader endpoint",
+    "Create a separate Aurora cluster for analytics",
+    "Create a custom endpoint containing the large replicas and use it for analytics",
+    "Use the instance endpoint of one large replica"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "A custom endpoint groups chosen instances behind one name. The reader endpoint spreads connections over all replicas. A new cluster duplicates data. A single instance endpoint loses load balancing and failover."
+  },
+  {
+   "q": "A gaming company uses Aurora MySQL in us-east-1. Players in Europe need low-latency reads, and the business needs a disaster recovery plan for a Regional failure with replication lag under a second and recovery in about a minute. Which solution meets this?",
+   "options": [
+    "Aurora Global Database with a secondary Region in Europe",
+    "An RDS for MySQL cross-Region read replica promoted manually",
+    "Daily snapshots copied to the European Region",
+    "A second Aurora cluster loaded each night with the S3 import feature"
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "Global Database replicates at the storage layer with typical lag under a second and promotes a secondary Region in about a minute. Snapshots and nightly loads have far worse RPO, and the manual RDS replica path is slower and less reliable."
+  },
+  {
+   "q": "A company wants to move a production RDS for MySQL database to Aurora with as little downtime as possible. The application is write-heavy and cannot be offline for the duration of a full restore. What should be done?",
+   "options": [
+    "Take a snapshot and restore it as an Aurora cluster, then switch the application",
+    "Export with mysqldump and import into Aurora",
+    "Create an Aurora read replica of the RDS instance, wait for zero lag, then promote it and repoint the application",
+    "Enable Multi-AZ and fail over to Aurora"
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "The Aurora replica stays in sync with the RDS source, so cutover is only the promotion and a DNS change. A snapshot restore misses later writes and mysqldump is slow. Multi-AZ keeps the same engine and cannot fail over to Aurora."
+  },
+  {
+   "q": "A software vendor must move an on-premises application to AWS. The application requires an Oracle Real Application Clusters (RAC) database. The company prefers managed services where possible. What should the solutions architect recommend?",
+   "options": [
+    "Amazon RDS for Oracle with Multi-AZ, which supports RAC",
+    "Oracle on Amazon EC2 instances with the RAC configuration, accepting self-management",
+    "Aurora PostgreSQL, since it is also a clustered engine",
+    "RDS for Oracle with read replicas in three AZs"
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "RDS for Oracle does not support RAC because you lack control of the hosts. EC2 gives that control. Multi-AZ and replicas are different from RAC, and Aurora PostgreSQL is a different engine that would require a migration."
+  }
+ ]
+}
