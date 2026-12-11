@@ -3,8 +3,8 @@
  "domain": 5,
  "task": "5.2",
  "title": "CI/CD Pipeline Design",
- "titleVi": "Thiết kế pipeline CI/CD",
- "core": "Một pipeline trong tooling account build artefact một lần, rồi assume role trong từng account đích để deploy đúng artefact đó; chính pipeline quyết định khi nào một release được vào hoặc rời một stage.",
+ "titleVi": "",
+ "core": "One pipeline in a tooling account builds an artefact once, then assumes a role in each target account to deploy that same artefact; the pipeline itself decides when a release may enter or leave a stage.",
  "services": [
   "AWS-CodePipeline",
   "AWS-CodeBuild",
@@ -17,81 +17,81 @@
  ],
  "sections": [
   {
-   "heading": "Bộ công cụ developer của AWS",
+   "heading": "The developer tools",
    "table": {
     "head": [
      "Service",
-     "Việc",
-     "Lưu ý thi"
+     "Job",
+     "Exam note"
     ],
     "rows": [
      [
       "CodeCommit",
-      "Git được quản lý",
-      "GA trở lại cho khách hàng mới từ tháng 11/2025"
+      "Managed Git",
+      "Back to full GA for new customers, Nov 2025"
      ],
      [
       "CodeConnections",
-      "Kết nối GitHub, GitLab, Bitbucket",
-      "Dùng cho source và trigger; cũng chạy pipeline rules"
+      "Link GitHub, GitLab, Bitbucket",
+      "Source and triggers; also runs pipeline rules"
      ],
      [
       "CodeBuild",
-      "Build và test",
+      "Build and test",
       ""
      ],
      [
       "CodeDeploy",
-      "Deploy lên EC2, Lambda, ECS",
-      "Traffic shifting, rollback theo alarm"
+      "Deploy to EC2, Lambda, ECS",
+      "Traffic shifting, alarm rollback"
      ],
      [
       "CodePipeline V2",
-      "Điều phối các stage",
+      "Orchestrate stages",
       "Triggers, variables, conditions"
      ]
     ]
    },
-   "exam": "CodeCommit đã mở lại cho khách hàng mới. Tài liệu cũ nói ngược lại là lỗi thời."
+   "exam": "CodeCommit is open to new customers again. Older material saying otherwise is out of date."
   },
   {
-   "heading": "Deploy xuyên account",
-   "body": "Mô hình chuẩn: pipeline và artefact bucket nằm ở **tooling account**; mỗi account đích có một **deploy role** mà pipeline assume.",
+   "heading": "Cross-account deployment",
+   "body": "The standard model: the pipeline and artefact bucket live in a **tooling account**, and each target account has a **deploy role** that the pipeline assumes.",
    "points": [
-    "Bước 1 - Tooling account: pipeline và artefact bucket.",
-    "Bước 2 - Customer managed KMS key: key policy cho phép các account đích giải mã artefact.",
-    "Bước 3 - Assume deploy role: role trong từng account đích.",
-    "Bước 4 - Deploy bằng CloudFormation, CodeDeploy hoặc ECS."
+    "Step 1 - Tooling account: pipeline and artefact bucket.",
+    "Step 2 - Customer managed KMS key: the key policy allows target accounts to decrypt artefacts.",
+    "Step 3 - Assume deploy role: a role in each target account.",
+    "Step 4 - Deploy with CloudFormation, CodeDeploy or ECS."
    ],
-   "exam": "AWS managed S3 key (aws/s3) không chia sẻ được xuyên account. Phải dùng customer managed KMS key."
+   "exam": "The AWS managed S3 key (aws/s3) cannot be shared across accounts. Use a customer managed KMS key."
   },
   {
-   "heading": "Các điều khiển của CodePipeline V2",
+   "heading": "CodePipeline V2 controls",
    "table": {
     "head": [
-     "Tính năng",
-     "Làm gì"
+     "Feature",
+     "What it does"
     ],
     "rows": [
      [
       "Trigger filters",
-      "Chạy theo branch, file path, tag hoặc pull request"
+      "Start on branch, file path, tag or pull request"
      ],
      [
       "Variables",
-      "Truyền giá trị lúc bắt đầu và giữa các action"
+      "Pass values at start and between actions"
      ],
      [
       "Execution mode",
-      "Superseded, queued hoặc parallel"
+      "Superseded, queued or parallel"
      ],
      [
       "Entry condition",
-      "Chặn cổng (gate) một stage trước khi nó bắt đầu"
+      "Gate a stage before it starts"
      ],
      [
       "On-success, on-failure",
-      "Rollback, fail, retry hoặc skip"
+      "Roll back, fail, retry or skip"
      ],
      [
       "Rules",
@@ -99,10 +99,10 @@
      ]
     ]
    },
-   "exam": "Stage rollback không dùng được ở parallel execution mode."
+   "exam": "Stage rollback is not available in parallel execution mode."
   },
   {
-   "heading": "Build một lần hay build mỗi môi trường?",
+   "heading": "Build once or build per environment?",
    "table": {
     "head": [
      "",
@@ -112,243 +112,243 @@
     "rows": [
      [
       "Artefact",
-      "Cùng một artefact ở mọi nơi",
-      "Rebuild cho mỗi stage"
+      "Same artefact everywhere",
+      "Rebuild for each stage"
      ],
      [
-      "Định danh",
-      "Image digest hoặc package version",
-      "Dependency có thể khác nhau"
+      "Identity",
+      "Image digest or package version",
+      "Dependencies may differ"
      ],
      [
-      "Kết quả",
-      "Cái đã test chính là cái được ship",
-      "Prod chạy bản chưa được test"
+      "Result",
+      "What was tested is what ships",
+      "Prod runs untested bits"
      ],
      [
-      "Cấu hình",
-      "Lấy từ Parameter Store",
-      "Cấu hình bị bake vào build"
+      "Config",
+      "Config from Parameter Store",
+      "Config baked into builds"
      ],
      [
-      "Cấu trúc",
-      "Một pipeline, nhiều stage",
-      "Thường mỗi account một pipeline"
+      "Structure",
+      "One pipeline, many stages",
+      "Often one pipeline per account"
      ]
     ]
    },
-   "exam": "Production phải chạy chính xác cái đã được test: build once và promote artefact (theo digest/version)."
+   "exam": "Production must run exactly what was tested: build once and promote the artefact (by digest or version)."
   },
   {
-   "heading": "Đọc đề: tên lỗi → tính năng pipeline",
+   "heading": "Reading the scenario",
    "table": {
     "head": [
-     "Khi đề nói",
-     "Đang test"
+     "When the question says",
+     "It is testing"
     ],
     "rows": [
      [
-      "Access denied khi đọc artefact ở account đích",
-      "Customer managed KMS key và policies"
+      "Access denied reading artefacts in target account",
+      "Customer managed KMS key and policies"
      ],
      [
-      "Monorepo, chỉ chạy service bị ảnh hưởng",
+      "Monorepo, run only the affected service",
       "Trigger file path filters"
      ],
      [
-      "Chỉ trong change window",
+      "Only during the change window",
       "Deployment window rule"
      ],
      [
-      "Có alarm sau release, quay về bản tốt gần nhất",
+      "Alarm after release, return to last good",
       "On-success condition, rollback"
      ],
      [
-      "Cái đã test khác prod",
+      "What was tested differs from prod",
       "Build once, promote"
      ],
      [
-      "Commit dồn dập, chỉ deploy cái mới nhất",
+      "Rapid commits, deploy only the latest",
       "Superseded execution mode"
      ]
     ]
    },
-   "exam": "Tìm từ khoá gọi tên lỗi, rồi tìm tính năng pipeline loại bỏ lỗi đó."
+   "exam": "Find the word that names the failure, then the pipeline feature that removes it."
   },
   {
-   "heading": "Scenario: artefact xuyên account và monorepo",
+   "heading": "Scenario: cross-account artefacts and a monorepo",
    "points": [
-    "Pipeline ở tooling account, bucket dùng SSE-KMS với AWS managed key; action CloudFormation deploy vào production bị access denied khi đọc artefact: **re-encrypt bằng customer managed KMS key** có key policy và bucket policy cho phép deploy role của production. Policy của AWS managed key không sửa được cho account khác; bỏ mã hoá làm yếu bảo mật; copy tay phá tự động hoá.",
-    "6 microservice trong một GitHub monorepo, mỗi service một pipeline, mỗi push chạy cả 6: dùng **V2 pipeline triggers với file path include filters** cho từng folder. Tách repo là thay đổi quá lớn; polling vẫn chạy khi có bất kỳ thay đổi nào và chậm hơn; Lambda dispatcher là code tự viết cho tính năng có sẵn."
+    "The pipeline is in a tooling account and the bucket uses SSE-KMS with the AWS managed key; a CloudFormation deploy action into production gets access denied reading the artefact: **re-encrypt with a customer managed KMS key** whose key policy, and the bucket policy, allow the production deployment role. The policy of an AWS managed key cannot be changed for other accounts; removing encryption weakens security; copying by hand breaks automation.",
+    "Six microservices in one GitHub monorepo, one pipeline each, and every push starts all six: use **V2 pipeline triggers with file path include filters** for each service folder. Splitting the repo is a large change; polling still starts on any change and is slower; a Lambda dispatcher is custom code for a built-in feature."
    ]
   },
   {
-   "heading": "Scenario: deployment window và rollback theo alarm",
+   "heading": "Scenario: deployment window and alarm rollback",
    "points": [
-    "Chỉ cho deploy production 09:00-17:00, thứ Ba đến thứ Năm, release ngoài khung giờ tự chờ mà không cần người duyệt: **entry condition trên production stage với deployment window rule**. EventBridge schedule bật/tắt transition là keo dán tự viết; manual approval cần người cho từng release; thông báo email không được thực thi.",
-    "Release qua test nhưng làm alarm error rate kêu trong 20 phút, kỹ sư mất 1 giờ redeploy bản cũ: **on-success condition ở production stage với CloudWatch alarm rule và kết quả rollback**. Parallel mode không hỗ trợ stage rollback; runbook vẫn thủ công; test dài hơn không bắt được lỗi chỉ xuất hiện ở production."
+    "Production deployments are only allowed 09:00-17:00, Tuesday to Thursday, and releases outside the window must wait automatically without an engineer approving each one: an **entry condition on the production stage with a deployment window rule**. EventBridge schedules toggling the transition are custom glue; manual approval needs a person for each release; an emailed freeze is not enforced.",
+    "A release passes tests but trips the error rate alarm within 20 minutes, and engineers spend an hour redeploying the previous version: an **on-success condition on the production stage with a CloudWatch alarm rule and a rollback result**. Parallel mode does not support stage rollback; a runbook is still manual; longer tests do not catch faults that appear only in production."
    ]
   },
   {
-   "heading": "Scenario: build once và CodeCommit",
+   "heading": "Scenario: build once and CodeCommit",
    "points": [
-    "Mỗi môi trường một pipeline, build image từ main; sự cố production do version thư viện khác với bản test ở staging: **một pipeline ở tooling account build image một lần và promote cùng digest** sang từng account. Pin thêm version hay rebuild cuối tuần chỉ giảm rủi ro chứ không loại bỏ nguyên nhân; test lại ở production là test một bản build khác.",
-    "Subsidiary mới cần Git ở trong AWS, dùng IAM, không hợp đồng bên thứ ba; kỹ sư tưởng CodeCommit đóng với khách hàng mới: **CodeCommit** đã GA trở lại cho khách hàng mới từ tháng 11/2025. GitHub là bên thứ ba; Git trên EC2 là việc tự quản; zip trong S3 không phải version control."
+    "One pipeline per environment, each building the image from main, and a production incident traced to a library version that differed from the one tested in staging: **one pipeline in a tooling account builds the image once and promotes the same digest** to each account. Pinning more versions or rebuilding on weekends only reduces risk without removing the cause; retesting in production tests a different build again.",
+    "A new subsidiary needs Git hosting inside AWS, with IAM access and no third-party contract, and an engineer believes CodeCommit is closed to new customers: **CodeCommit** is generally available to new customers again since November 2025. GitHub is a third party; Git on EC2 is self-managed work; zip files in S3 are not version control."
    ]
   }
  ],
  "flow": {
-  "title": "Pipeline xuyên account: build một lần, promote khắp nơi",
+  "title": "Cross-account pipeline: build once, promote everywhere",
   "steps": [
    {
     "title": "Tooling account",
-    "text": "Pipeline và artefact bucket nằm ở tooling account; CodeBuild build artefact đúng một lần.",
+    "text": "The pipeline and artefact bucket live in the tooling account; CodeBuild builds the artefact exactly once.",
     "icon": "AWS-CodePipeline",
     "zone": "Tooling account"
    },
    {
-    "title": "Customer managed KMS key",
-    "text": "Key policy cho phép các account đích giải mã artefact (AWS managed key không chia sẻ được).",
+    "title": "Customer managed key",
+    "text": "The key policy lets target accounts decrypt the artefact (an AWS managed key cannot be shared).",
     "icon": "AWS-Key-Management-Service",
     "zone": "Tooling account"
    },
    {
     "title": "Assume deploy role",
-    "text": "Pipeline assume một role trong từng account đích.",
+    "text": "The pipeline assumes a role in each target account.",
     "icon": "AWS-Identity-and-Access-Management",
     "zone": "Target account"
    },
    {
-    "title": "Deploy cùng artefact",
-    "text": "CloudFormation, CodeDeploy hoặc ECS deploy đúng artefact (cùng digest/version) vào từng môi trường.",
+    "title": "Deploy artefact",
+    "text": "CloudFormation, CodeDeploy or ECS deploys the same artefact (same digest or version) into each environment.",
     "icon": "AWS-CodeDeploy",
     "zone": "Target account"
    }
   ]
  },
  "example": {
-  "scenario": "Một công ty bảo hiểm chạy CodePipeline trong tooling account. Artefact bucket dùng SSE-KMS mặc định với AWS managed key. Một action CloudFormation deploy mới vào production account bị access denied khi đọc artefact. Cần sửa mà vẫn giữ mã hoá và tự động hoá.",
-  "answer": "Re-encrypt artefact bằng customer managed KMS key có key policy (và bucket policy) cho phép deploy role của production account.",
-  "why": "Policy của AWS managed key không thể sửa để cho account khác dùng, còn customer managed key thì có. Bỏ mã hoá làm yếu bảo mật và grant lên AWS managed key không làm được; copy artefact bằng tay thì phá tự động hoá."
+  "scenario": "An insurance company runs CodePipeline in a tooling account. The artefact bucket uses default SSE-KMS with the AWS managed key. A new CloudFormation deploy action into the production account fails with access denied when reading the artefact. The fix must keep both encryption and automation.",
+  "answer": "Re-encrypt the artefacts with a customer managed KMS key whose key policy (and the bucket policy) allows the production account's deploy role.",
+  "why": "The policy of an AWS managed key cannot be changed to allow another account, but a customer managed key can. Removing encryption weakens security and a grant on the AWS managed key is not possible; copying artefacts by hand breaks automation."
  },
  "traps": [
-  "AWS managed key (aws/s3) không dùng được xuyên account; cần customer managed KMS key cho artefact bucket.",
-  "Stage rollback không khả dụng ở parallel execution mode của CodePipeline V2.",
-  "Rebuild mỗi môi trường nghĩa là production chạy bản chưa được test; promote artefact theo digest/version.",
-  "Manual approval chỉ giải quyết bằng người; yêu cầu tự động theo giờ thì dùng deployment window rule.",
-  "Đừng tin tài liệu cũ nói CodeCommit đóng với khách hàng mới: từ tháng 11/2025 đã mở lại."
+  "The AWS managed key (aws/s3) cannot be used across accounts; the artefact bucket needs a customer managed KMS key.",
+  "Stage rollback is not available in CodePipeline V2 parallel execution mode.",
+  "Rebuilding per environment means production runs untested bits; promote the artefact by digest or version.",
+  "Manual approval only solves it with people; for an automatic time-of-day requirement use a deployment window rule.",
+  "Do not trust older material saying CodeCommit is closed to new customers: it reopened in November 2025."
  ],
  "flashcards": [
   {
-   "q": "Pipeline xuyên account đặt ở đâu và deploy bằng cách nào?",
-   "a": "Pipeline ở tooling account, assume deploy role trong từng account đích để deploy cùng artefact."
+   "q": "Where does a cross-account pipeline live and how does it deploy?",
+   "a": "In a tooling account; it assumes a deploy role in each target account to deploy the same artefact."
   },
   {
-   "q": "Access denied khi account đích đọc artefact mã hoá SSE-KMS?",
-   "a": "Dùng customer managed KMS key với key policy cho phép account đích (AWS managed key không chia sẻ được)."
+   "q": "Access denied when a target account reads an SSE-KMS encrypted artefact?",
+   "a": "Use a customer managed KMS key whose key policy allows the target account (an AWS managed key cannot be shared)."
   },
   {
-   "q": "Monorepo, mỗi pipeline chỉ chạy khi folder của nó đổi?",
-   "a": "CodePipeline V2 trigger với file path include filters."
+   "q": "Monorepo where each pipeline should run only when its own folder changes?",
+   "a": "CodePipeline V2 triggers with file path include filters."
   },
   {
-   "q": "Chỉ cho deploy production trong khung giờ cố định, không cần người duyệt?",
-   "a": "Entry condition trên stage với deployment window rule."
+   "q": "Allow production deployments only in fixed hours, without a person approving?",
+   "a": "An entry condition on the stage with a deployment window rule."
   },
   {
-   "q": "Tự rollback production khi CloudWatch alarm kêu sau release?",
-   "a": "On-success condition trên stage với alarm rule và kết quả rollback."
+   "q": "Automatically roll back production when a CloudWatch alarm fires after a release?",
+   "a": "An on-success condition on the stage with an alarm rule and a rollback result."
   },
   {
-   "q": "Hạn chế của stage rollback trong CodePipeline V2?",
-   "a": "Không khả dụng ở parallel execution mode."
+   "q": "What is the limitation of stage rollback in CodePipeline V2?",
+   "a": "It is not available in parallel execution mode."
   },
   {
-   "q": "3 execution mode của CodePipeline V2?",
+   "q": "What are the three CodePipeline V2 execution modes?",
    "a": "Superseded, queued, parallel."
   },
   {
-   "q": "Superseded mode phù hợp khi nào?",
-   "a": "Commit dồn dập và chỉ cần deploy bản mới nhất."
+   "q": "When does superseded mode fit?",
+   "a": "Rapid commits where only the latest should be deployed."
   },
   {
-   "q": "Làm sao đảm bảo production chạy đúng cái đã test?",
-   "a": "Build once; promote cùng artefact theo image digest hoặc package version; config lấy từ Parameter Store."
+   "q": "How do you make sure production runs exactly what was tested?",
+   "a": "Build once; promote the same artefact by image digest or package version; take config from Parameter Store."
   },
   {
-   "q": "Tình trạng CodeCommit với khách hàng mới?",
-   "a": "Đã GA trở lại cho khách hàng mới từ tháng 11/2025."
+   "q": "What is the status of CodeCommit for new customers?",
+   "a": "Back to full GA for new customers since November 2025."
   },
   {
-   "q": "CodeConnections dùng để làm gì?",
-   "a": "Kết nối GitHub, GitLab, Bitbucket làm source/trigger; cũng chạy pipeline rules."
+   "q": "What is CodeConnections used for?",
+   "a": "Linking GitHub, GitLab and Bitbucket as source and triggers; it also runs pipeline rules."
   }
  ],
  "quiz": [
   {
-   "q": "CodePipeline trong tooling account dùng bucket artefact mã hoá SSE-KMS bằng AWS managed key. Một action CloudFormation deploy mới vào production account lỗi access denied khi đọc artefact. Nên làm gì?",
+   "q": "A CodePipeline in a tooling account uses an artefact bucket encrypted with SSE-KMS using the AWS managed key. A new CloudFormation deploy action into the production account fails with access denied when reading the artefact. What should the solutions architect do?",
    "options": [
-    "Cho bucket đọc được bởi production account mà không mã hoá",
-    "Thêm grant cho production account trên AWS managed key",
-    "Re-encrypt bằng customer managed KMS key có key policy và bucket policy cho phép deploy role của production",
-    "Copy artefact sang bucket trong production account bằng tay"
+    "Make the artefact bucket readable by the production account without encryption",
+    "Add a grant for the production account on the AWS managed key",
+    "Re-encrypt with a customer managed KMS key whose key policy, and the bucket policy, allow the production deployment role",
+    "Copy artefacts to a bucket in the production account by hand"
    ],
    "answer": [
     2
    ],
-   "explain": "Chỉ customer managed key mới có key policy cho phép account khác. AWS managed key không sửa được; bỏ mã hoá là yếu hơn; copy tay phá tự động hoá."
+   "explain": "Only a customer managed key has a key policy that can allow another account. An AWS managed key cannot be changed; removing encryption weakens security; copying by hand breaks automation."
   },
   {
-   "q": "Sáu microservice nằm trong một GitHub monorepo, mỗi service một folder và một pipeline. Mỗi lần push đều chạy cả 6 pipeline. Cần mỗi pipeline chỉ chạy khi folder của nó thay đổi. Cấu hình nào đúng?",
+   "q": "Six microservices live in one GitHub monorepo, each in its own folder with its own pipeline. Every push currently starts all six pipelines. The team wants each pipeline to start only when its own folder changes. What should be configured?",
    "options": [
-    "Tách monorepo thành sáu repository",
-    "Polling mỗi 5 phút",
-    "Lambda kiểm tra mỗi webhook và khởi chạy pipeline tương ứng",
-    "V2 pipeline triggers với file path include filters cho từng folder service"
+    "Split the monorepo into six repositories",
+    "Polling every five minutes",
+    "A Lambda function that inspects each webhook and starts the right pipeline",
+    "V2 pipeline triggers with file path include filters for each service folder"
    ],
    "answer": [
     3
    ],
-   "explain": "CodePipeline V2 có sẵn trigger filter theo file path. Tách repo là thay đổi lớn; polling vẫn chạy với mọi thay đổi và chậm; Lambda là code tự viết cho tính năng có sẵn."
+   "explain": "CodePipeline V2 has native trigger filtering by file path. Splitting the repo is a large change to the team's workflow; polling still starts on any change and is slower; a Lambda dispatcher is custom code for a built-in feature."
   },
   {
-   "q": "Chính sách chỉ cho deploy production từ 09:00 đến 17:00, thứ Ba đến thứ Năm. Release đến ngoài khung giờ phải tự chờ, không cần kỹ sư duyệt từng cái. Nên triển khai gì?",
+   "q": "Policy allows production deployments only between 09:00 and 17:00, Tuesday to Thursday. Pipelines currently run at any hour. Releases that arrive outside the window should wait automatically, without an engineer approving each one. What should be implemented?",
    "options": [
-    "Manual approval action trước production",
-    "Entry condition trên production stage với deployment window rule",
-    "EventBridge schedule bật/tắt stage transition",
-    "Thông báo đóng băng thay đổi bằng email"
+    "A manual approval action before production",
+    "An entry condition on the production stage with a deployment window rule",
+    "EventBridge schedules that disable and enable the stage transition",
+    "A change freeze announced by email"
    ],
    "answer": [
     1
    ],
-   "explain": "Deployment window rule làm stage tự chờ đến khi cửa sổ mở. Manual approval cần người cho mỗi release; EventBridge là keo dán tự viết; email không được thực thi."
+   "explain": "A deployment window rule makes the stage wait until the window opens. Manual approval needs a person for each release, EventBridge scheduling is custom glue, and an email is not enforced."
   },
   {
-   "q": "Pipeline deploy CloudFormation stack ở production stage. Hai lần liên tiếp, release qua test nhưng làm alarm error rate kêu trong vòng 20 phút, và kỹ sư mất một giờ redeploy bản trước. Pipeline cần tự làm việc này. Cấu hình nào đúng?",
+   "q": "A pipeline deploys a CloudFormation stack in its production stage. Twice, a release passed tests but raised the error rate alarm within 20 minutes, and engineers spent an hour redeploying the previous version. The pipeline should do this automatically. What should be configured?",
    "options": [
-    "Chuyển pipeline sang parallel execution mode",
-    "On-success condition trên production stage với CloudWatch alarm rule và kết quả rollback",
-    "Runbook cho kỹ sư on-call",
-    "Kéo dài integration test"
+    "Switch the pipeline to parallel execution mode",
+    "An on-success condition on the production stage with a CloudWatch alarm rule and a rollback result",
+    "A runbook for the on-call engineer",
+    "Longer integration tests"
    ],
    "answer": [
     1
    ],
-   "explain": "Điều kiện on-success theo dõi alarm rồi rollback về lần chạy tốt gần nhất. Stage rollback không có ở parallel mode; runbook vẫn là thủ công; test dài hơn không bắt được lỗi chỉ xuất hiện ở production."
+   "explain": "The on-success condition watches the alarm and redeploys the last good run. Stage rollback is not available in parallel mode, a runbook is still manual, and longer tests do not catch faults that appear only in production."
   },
   {
-   "q": "Mỗi môi trường có một pipeline riêng, mỗi pipeline build container image từ nhánh main. Sự cố production do version thư viện khác với bản đã test ở staging. Đội muốn production chạy chính xác cái đã qua staging. Nên khuyến nghị gì?",
+   "q": "A company has one pipeline per environment account, and each builds a container image from the main branch. A production incident was traced to a library version that differed from the one tested in staging. The team wants production to run exactly what passed staging. What should the solutions architect recommend?",
    "options": [
-    "Pin thêm nhiều version thư viện",
-    "Chỉ rebuild production vào cuối tuần",
-    "Chạy lại test trong production pipeline",
-    "Một pipeline ở tooling account build image một lần và promote cùng digest tới từng account"
+    "Pin more library versions",
+    "Rebuild production only on weekends",
+    "Run tests again in the production pipeline",
+    "One pipeline in a tooling account that builds the image once and promotes the same digest to each account"
    ],
    "answer": [
     3
    ],
-   "explain": "Build once, promote theo digest bảo đảm artefact đã test là artefact được ship. Pin chỉ giảm rủi ro mà vẫn rebuild; đổi lịch rebuild không đổi nguyên nhân; test lại là test một bản build khác."
+   "explain": "Building once and promoting by digest means the tested artefact is the shipped artefact. Pinning reduces drift but still rebuilds, weekend rebuilds change timing and not the cause, and retesting tests a different build again."
   }
  ]
 }

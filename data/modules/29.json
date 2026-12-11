@@ -3,8 +3,8 @@
  "domain": 3,
  "task": "3.3",
  "title": "Cost Allocation, Tagging and Replication Cost",
- "titleVi": "Phân bổ chi phí, tagging và chi phí replication",
- "core": "Phân bổ chi phí bắt đầu bằng account, tag lấp phần còn lại. Một tag không ai bắt buộc là tag không ai tin được. Thiết kế tag để finance dùng được, ép tag trước khi resource tồn tại, và chỉ replicate dữ liệu xuyên Region đúng mức recovery cần.",
+ "titleVi": "",
+ "core": "Allocation starts with accounts, and tags fill in the rest. A tag nobody enforces is a tag nobody can trust. Design tags that finance can use, enforce them before resources exist, and replicate data across Regions only as much as recovery needs.",
  "services": [
   "AWS-Organizations",
   "AWS-Config",
@@ -17,166 +17,166 @@
  ],
  "sections": [
   {
-   "heading": "Ý cốt lõi: account trước, tag sau",
-   "body": "**Account per team/product** cho allocation không cần tag. Tag lấp phần còn lại (shared account, resource trong cùng account). Nhưng tag chỉ đáng tin nếu được **chuẩn hoá và bắt buộc**. Hãy tách bạch các việc: activate, standardise, require, detect, group.",
+   "heading": "The core idea: accounts first, tags second",
+   "body": "An **account per team or product** gives you allocation without tags. Tags fill in the rest (shared accounts, resources inside one account). But a tag is only trustworthy if it is **standardised and mandatory**. Keep the jobs separate: activate, standardise, require, detect, group.",
    "exam": "Allocate structurally, enforce tags, and size replication to the recovery objective."
   },
   {
-   "heading": "Chiến lược tagging thực tế",
+   "heading": "A practical tagging strategy",
    "table": {
     "head": [
      "Tag",
-     "Trả lời câu hỏi",
-     "Giá trị ví dụ"
+     "Answers",
+     "Example values"
     ],
     "rows": [
      [
       "CostCentre",
-      "Ai trả tiền?",
+      "Who pays?",
       "cc-4100, cc-4200"
      ],
      [
       "Environment",
-      "Giai đoạn nào?",
+      "Which stage?",
       "prod, staging, dev"
      ],
      [
       "Application",
-      "Workload nào?",
+      "Which workload?",
       "pricing, tracking"
      ],
      [
       "Owner",
-      "Hỏi ai?",
-      "tên team hoặc role, không bao giờ là tên cá nhân"
+      "Who to ask?",
+      "team or role, never a person's name"
      ]
     ]
    },
-   "exam": "Ít key bắt buộc, giá trị cho phép cố định, định nghĩa tập trung một lần."
+   "exam": "Few mandatory keys, fixed allowed values, defined once centrally."
   },
   {
-   "heading": "Từ tag tới hoá đơn: activate cost allocation tag",
+   "heading": "From tags to the bill: activate cost allocation tags",
    "points": [
-    "**Activate** user-defined tag thành **cost allocation tag** ở **management account** (không làm ở từng member account).",
-    "AWS-generated tag, ví dụ **createdBy**, cũng activate được.",
-    "**Backfill**: kích hoạt ngược cho tối đa **12 tháng** lịch sử.",
-    "Backfill chỉ áp dụng nơi tag đã tồn tại — không thể 'bịa' tag trong quá khứ.",
-    "Sau đó **Cost Explorer, CUR 2.0 và Budgets** mới group theo tag được."
+    "**Activate** user-defined tags as **cost allocation tags** in the **management account** (not in each member account).",
+    "AWS-generated tags, such as **createdBy**, can be activated too.",
+    "**Backfill**: activation can be applied back through up to **12 months** of history.",
+    "Backfill works only where the tag already existed. It cannot invent past tags.",
+    "Only then can **Cost Explorer, CUR 2.0 and Budgets** group by the tag."
    ],
-   "exam": "Tag có trên resource nhưng không hiện trong Cost Explorer: chưa bao giờ được activate làm cost allocation tag."
+   "exam": "Tags present but missing from Cost Explorer: they were never activated as cost allocation tags."
   },
   {
-   "heading": "Ép tag: ba công cụ, ba việc",
+   "heading": "Enforcing tags: three tools, three jobs",
    "table": {
     "head": [
-     "Công cụ",
-     "Làm gì",
-     "Không làm được"
+     "Tool",
+     "Does",
+     "Does not"
     ],
     "rows": [
      [
       "Tag policy",
-      "Chuẩn hoá key và giá trị cho phép",
-      "Bắt buộc có tag ở hầu hết lệnh create"
+      "Standardises keys and allowed values",
+      "Require a tag on most creates"
      ],
      [
       "Tag policy, required tags",
-      "Validate deployment IaC (CloudFormation) có đủ key bắt buộc",
-      "Không bao phủ create qua console hoặc CLI"
+      "Validates IaC (CloudFormation) deployments for required keys",
+      "Cover console or CLI creates"
      ],
      [
-      "SCP với aws:RequestTag",
-      "Deny lệnh create nếu thiếu tag",
-      "Kiểm tra giá trị dễ dàng, hay sửa resource cũ"
+      "SCP with aws:RequestTag",
+      "Denies creation without a tag",
+      "Check values easily or fix old resources"
      ],
      [
       "AWS Config required-tags rule",
-      "Tìm resource thiếu tag; có thể remediate",
-      "Ngăn việc tạo resource"
+      "Finds untagged resources; can remediate",
+      "Prevent creation"
      ]
     ]
    },
-   "exam": "Giá trị nhất quán: tag policy. Phải có lúc tạo: SCP. Tìm và sửa chỗ hổng đã có: Config."
+   "exam": "Consistent values: tag policy. Must exist at creation: SCP. Find and fix existing gaps: Config."
   },
   {
-   "heading": "Account, OU và cost category",
+   "heading": "Accounts, OUs and cost categories",
    "points": [
-    "**Account per team/product**: phân bổ không cần tag.",
-    "**Cost categories** nhóm account, tag và service thành business unit.",
-    "Rule của cost category áp dụng **cả lịch sử**, nên tổ chức lại không cần tag lại.",
-    "Shared account vẫn cần tag hoặc split rule cho phần chi phí của nó."
+    "**Account per team or product**: allocation without tags.",
+    "**Cost categories** group accounts, tags and services into business units.",
+    "Cost category rules **apply to history**, so reorganisations do not need re-tagging.",
+    "Shared accounts still need tags or split rules for their costs."
    ],
-   "exam": "Map account và tag sang business unit bằng cost categories, không phải bằng cách đổi tên tag."
+   "exam": "Map accounts and tags to business units with cost categories, not by renaming tags."
   },
   {
-   "heading": "Chi phí của replication",
+   "heading": "What replication costs",
    "table": {
     "head": [
      "Replication",
-     "Bạn trả cho"
+     "You pay for"
     ],
     "rows": [
      [
       "S3 Cross-Region Replication",
-      "Bản sao thứ hai, inter-Region transfer, requests"
+      "Second copy, inter-Region transfer, requests"
      ],
      [
       "S3 Replication Time Control (RTC)",
-      "Thêm phí theo GB cho SLA 15 phút"
+      "Extra per GB for the 15-minute SLA"
      ],
      [
       "DynamoDB global tables",
-      "Replicated write ở mọi replica Region, storage"
+      "Replicated writes in every replica Region, storage"
      ],
      [
       "Aurora Global Database",
-      "Replicated write I/O, secondary cluster, transfer"
+      "Replicated write I/O, secondary clusters, transfer"
      ]
     ]
    },
-   "exam": "Mỗi Region thêm nhân lên storage, write và transfer. Chỉ thêm Region khi có lý do."
+   "exam": "Every extra Region multiplies storage, writes and transfer. Add Regions only for a reason."
   },
   {
-   "heading": "Replicate một cách tiết kiệm",
+   "heading": "Replicating cost-consciously",
    "points": [
-    "**Lọc replication theo prefix hoặc tag**: chỉ copy thứ recovery cần.",
-    "Lưu bản sao ở **storage class rẻ hơn** (Standard-IA, các tier Glacier).",
-    "Chỉ bật **RTC** khi thật sự cần mục tiêu replication 15 phút.",
-    "Dùng **ít Region replica nhất** đáp ứng recovery và latency.",
-    "Dùng **backup** thay replica sống khi recovery time cho phép."
+    "**Filter S3 replication by prefix or tag**: copy only what recovery needs.",
+    "Use a **cheaper destination class**, such as Standard-IA or the Glacier tiers.",
+    "Enable **RTC** only when a 15-minute replication objective is required.",
+    "Use the **fewest replica Regions** that meet recovery and latency needs.",
+    "Use **backups** instead of live replicas where recovery time allows."
    ],
    "exam": "Match replication to the recovery objective, not to every object or every Region."
   },
   {
-   "heading": "Đọc đề: tín hiệu → đáp án",
+   "heading": "Reading the scenario: signal to answer",
    "table": {
     "head": [
-     "Khi đề nói",
-     "Đang kiểm tra"
+     "When the question says",
+     "It is testing"
     ],
     "rows": [
      [
-      "Tag có trên resource nhưng thiếu trong Cost Explorer",
-      "Activate, rồi backfill"
+      "Tags on resources, missing in Cost Explorer",
+      "Activate, then backfill"
      ],
      [
-      "prod, Production, PRD đều đang dùng",
-      "Tag policy với allowed values"
+      "prod, Production and PRD all in use",
+      "Tag policy with allowed values"
      ],
      [
-      "Không resource nào thiếu cost centre",
-      "SCP trên aws:RequestTag"
+      "No resource without a cost centre",
+      "SCP on aws:RequestTag"
      ],
      [
-      "Replicate toàn bộ nhưng chỉ cần một phần",
-      "Filtered replication, class rẻ hơn"
+      "Replicating everything, only some needed",
+      "Filtered replication, cheaper class"
      ],
      [
-      "Một replica Region không ai cần",
-      "Gỡ bỏ nó"
+      "A replica Region nobody needs",
+      "Remove it"
      ],
      [
-      "Business unit trải nhiều account",
+      "Business units span many accounts",
       "Cost categories"
      ]
     ]
@@ -185,159 +185,159 @@
   }
  ],
  "flow": {
-  "title": "Pipeline tagging cho chargeback",
+  "title": "Tagging pipeline for chargeback",
   "steps": [
    {
-    "title": "Định nghĩa tag chuẩn",
-    "text": "Chọn ít key bắt buộc (CostCentre, Environment, Application, Owner) và giá trị cho phép; dùng tag policy ở Organizations để chuẩn hoá.",
+    "title": "Define standard tags",
+    "text": "Pick a few mandatory keys (CostCentre, Environment, Application, Owner) and allowed values; standardise them with a tag policy in Organizations.",
     "icon": "AWS-Organizations",
     "zone": "Management account"
    },
    {
-    "title": "Ép tag lúc tạo",
-    "text": "SCP deny create nếu aws:RequestTag/CostCentre không có (Null condition); tag policy required tags kiểm tra IaC.",
+    "title": "Enforce at creation",
+    "text": "An SCP denies create calls when aws:RequestTag/CostCentre is missing (Null condition); tag policy required tags validate IaC.",
     "icon": "AWS-Organizations",
-    "zone": "Toàn organization"
+    "zone": "Whole organization"
    },
    {
-    "title": "Phát hiện và sửa",
-    "text": "AWS Config required-tags rule tìm resource đã tồn tại thiếu tag và remediate.",
+    "title": "Detect and fix",
+    "text": "An AWS Config required-tags rule finds existing resources without tags and remediates them.",
     "icon": "AWS-Config",
     "zone": "Member accounts"
    },
    {
-    "title": "Activate cost allocation tag",
-    "text": "Activate ở management account và request backfill tối đa 12 tháng.",
+    "title": "Activate tags",
+    "text": "Activate the tags in the management account and request a backfill of up to 12 months.",
     "icon": "AWS-Cost-Explorer",
     "zone": "Billing"
    },
    {
-    "title": "Báo cáo theo business unit",
-    "text": "Cost categories map account và tag sang business unit; xem trong Cost Explorer, CUR 2.0, Budgets.",
+    "title": "Report by business unit",
+    "text": "Cost categories map accounts and tags to business units; view the result in Cost Explorer, CUR 2.0 and Budgets.",
     "icon": "AWS-Cost-and-Usage-Report",
     "zone": "FinOps"
    }
   ]
  },
  "example": {
-  "scenario": "Bốn business unit mỗi bên có nhiều account trong OU riêng, nhưng một platform account dùng chung chứa resource cho cả bốn, được tag theo CostCentre. Finance muốn mọi báo cáo hiển thị chi phí theo business unit và mapping phải sống sót qua các lần tái tổ chức.",
-  "answer": "Một cost category có rule map các account tới business unit và map tag CostCentre của platform account tới business unit.",
-  "why": "Cost category biến account và tag thành business unit bằng rule; khi tái tổ chức chỉ sửa rule chứ không sửa resource, và rule áp dụng cả lịch sử. Tag lại mọi resource bằng BusinessUnit tốn công và phải làm lại mỗi lần reorg; tách platform account thành nhiều account nhân đôi hạ tầng chỉ vì mục đích kế toán; xuất spreadsheet thủ công dễ sai."
+  "scenario": "Four business units each own several accounts in their own OU, but one shared platform account hosts resources for all four and is tagged by CostCentre. Finance wants every report to show costs by business unit, and the mapping must survive future reorganisations.",
+  "answer": "One cost category with rules that map the accounts to business units and map the platform account's CostCentre tags to business units.",
+  "why": "A cost category turns accounts and tags into business units by rule; after a reorganisation you change the rules, not the resources, and the rules apply to history. Re-tagging every resource with BusinessUnit is a huge effort that must be redone at every reorg. Splitting the platform account duplicates shared infrastructure just for an accounting view. Monthly spreadsheet exports are manual and error-prone."
  },
  "traps": [
-  "Tag có trên resource nhưng không xuất hiện trong Cost Explorer = chưa activate; không cần tag lại. Activate làm ở management account, không phải từng member account.",
-  "Backfill tối đa 12 tháng và chỉ nơi tag đã tồn tại; cost category không thay thế việc activate vì rule tag cần tag có trong billing data.",
-  "Tag policy chuẩn hoá giá trị, không chặn tạo resource thiếu tag; AWS Config chỉ phát hiện sau khi tạo; chỉ SCP deny trên aws:RequestTag mới chặn ở lệnh create.",
-  "RTC (15 phút) là khoản phí thêm theo GB — bỏ nếu recovery point vài giờ là chấp nhận được.",
-  "Same-Region Replication không sống sót khi Region ngừng hoạt động; 'giảm chi phí' không có nghĩa là tắt DR."
+  "Tag on the resource but missing in Cost Explorer = not activated; no re-tagging needed. Activation is done in the management account, not in each member account.",
+  "Backfill covers up to 12 months and only where the tag already existed. A cost category does not replace activation, because tag rules need the tag in the billing data.",
+  "A tag policy standardises values but does not block untagged creation. AWS Config detects only after creation. Only an SCP that denies on aws:RequestTag blocks the create call itself.",
+  "RTC (15 minutes) is an extra per-GB charge. Drop it if a recovery point of a few hours is acceptable.",
+  "Same-Region Replication does not survive a Regional outage. Cutting cost does not mean switching off DR."
  ],
  "flashcards": [
   {
-   "q": "Tag đã có trên resource 8 tháng nhưng không hiện trong Cost Explorer?",
-   "a": "Chưa activate làm cost allocation tag. Activate ở management account, rồi request backfill (tối đa 12 tháng, chỉ nơi tag đã tồn tại)."
+   "q": "A tag has been on resources for 8 months but does not appear in Cost Explorer. Why?",
+   "a": "It was never activated as a cost allocation tag. Activate it in the management account, then request a backfill (up to 12 months, only where the tag existed)."
   },
   {
-   "q": "Tag policy, SCP, Config: mỗi cái làm việc gì?",
-   "a": "Tag policy: chuẩn hoá key và giá trị. SCP với aws:RequestTag: chặn create thiếu tag. Config required-tags: phát hiện (và remediate) resource đã tồn tại thiếu tag."
+   "q": "Tag policy, SCP, Config: what job does each do?",
+   "a": "Tag policy: standardises keys and allowed values. SCP with aws:RequestTag: blocks creates without the tag. Config required-tags: detects (and can remediate) existing untagged resources."
   },
   {
-   "q": "Điều kiện SCP chặn tạo EC2 khi thiếu tag CostCentre?",
-   "a": "Deny ec2:RunInstances (và rds:CreateDBInstance...) khi Null condition của aws:RequestTag/CostCentre là true."
+   "q": "What SCP condition blocks launching EC2 without a CostCentre tag?",
+   "a": "Deny ec2:RunInstances (and rds:CreateDBInstance, etc.) when the Null condition on aws:RequestTag/CostCentre is true."
   },
   {
-   "q": "prod, Production, PRD, live đều xuất hiện: dùng gì?",
-   "a": "Tag policy định nghĩa allowed values của key Environment, có enforcement cho resource type được hỗ trợ."
+   "q": "prod, Production, PRD and live are all in use. What do you use?",
+   "a": "A tag policy defining allowed values for the Environment key, with enforcement for supported resource types."
   },
   {
-   "q": "Cost category dùng để làm gì?",
-   "a": "Nhóm account, tag, service thành business unit bằng rule; áp dụng cả lịch sử nên reorg không cần tag lại; hiển thị trong Cost Explorer, Budgets, CUR."
+   "q": "What are cost categories for?",
+   "a": "They group accounts, tags and services into business units by rule. They apply to history, so reorganisations need no re-tagging, and they show in Cost Explorer, Budgets and CUR."
   },
   {
-   "q": "Tag Owner nên chứa gì?",
-   "a": "Tên team hoặc role, không bao giờ là tên cá nhân."
+   "q": "What should the Owner tag contain?",
+   "a": "A team or role name, never a person's name."
   },
   {
-   "q": "Replicate 900 TB nhưng chỉ cần prefix shipments/ 150 TB, recovery point vài giờ?",
-   "a": "Lọc replication theo prefix, lưu bản sao ở class rẻ hơn, bỏ Replication Time Control."
+   "q": "You replicate 900 TB but only the shipments/ prefix (150 TB) is needed, and a recovery point of a few hours is fine. What do you change?",
+   "a": "Filter replication by prefix, store replicas in a cheaper class, and drop Replication Time Control."
   },
   {
-   "q": "S3 RTC là gì và tốn gì?",
-   "a": "Replication Time Control: SLA replicate trong 15 phút, tính thêm phí theo GB; chỉ bật khi có yêu cầu 15 phút."
+   "q": "What is S3 RTC and what does it cost?",
+   "a": "Replication Time Control: an SLA to replicate within 15 minutes, charged extra per GB. Enable it only when a 15-minute objective is required."
   },
   {
-   "q": "DynamoDB global table có replica Region không ai đọc và không thuộc kế hoạch recovery?",
-   "a": "Gỡ replica đó: bỏ một phần ba chi phí replicated write và storage."
+   "q": "A DynamoDB global table has a replica Region nobody reads and no recovery plan needs. What do you do?",
+   "a": "Remove that replica. It ends a third of the replicated write and storage cost."
   },
   {
-   "q": "Replication của dịch vụ nào tính phí 'replicated write I/O' và secondary cluster?",
-   "a": "Aurora Global Database (cộng inter-Region transfer)."
+   "q": "Whose replication is billed as replicated write I/O plus secondary clusters?",
+   "a": "Aurora Global Database (plus inter-Region transfer)."
   }
  ],
  "quiz": [
   {
-   "q": "Resource của một công ty đã mang tag CostCentre 8 tháng nhưng tag không xuất hiện trong Cost Explorer. Finance muốn nhóm chi phí theo CostCentre, gồm cả 6 tháng gần nhất. Nên làm gì?",
+   "q": "A company's resources have carried a CostCentre tag for 8 months, but the tag does not appear in Cost Explorer. Finance wants costs grouped by CostCentre, including the last 6 months. What should the solutions architect do?",
    "options": [
-    "Activate CostCentre làm cost allocation tag ở management account và request backfill 6 tháng",
-    "Tag lại mọi resource bằng key mới",
-    "Activate tag ở từng member account",
-    "Tạo cost category mà không activate tag"
+    "Activate CostCentre as a cost allocation tag in the management account and request a backfill for the past 6 months",
+    "Re-tag every resource with a new key",
+    "Activate the tag in each member account",
+    "Create a cost category without activating the tag"
    ],
    "answer": [
     0
    ],
-   "explain": "Tag đã tồn tại nhưng chưa activate, nên chỉ cần activate ở management account và backfill (tối đa 12 tháng). Tag lại là thừa; activate là việc của management account; cost category dựa trên tag cần tag có trong billing data."
+   "explain": "The tags already exist but were never activated, so activate them in the management account and backfill (up to 12 months). Re-tagging is unnecessary; activation is done in the management account; a cost category based on tags needs the tag in the billing data."
   },
   {
-   "q": "Báo cáo chi phí cho thấy Environment có các giá trị prod, Production, PRD và live cho cùng một thứ. Các team tag qua console, CLI và IaC. Công ty muốn một tập giá trị được duyệt trên toàn organization và chặn giá trị không hợp lệ trên các resource được hỗ trợ. Nên triển khai gì?",
+   "q": "Cost reports show Environment values of prod, Production, PRD and live for the same thing. Teams tag through the console, the CLI and infrastructure as code. The company wants one approved set of values across the organization, and non-compliant values blocked on supported resources. What should the solutions architect implement?",
    "options": [
-    "Trang wiki liệt kê các giá trị được duyệt",
-    "Tag policy định nghĩa allowed values cho key Environment, có enforcement cho các resource type liên quan",
-    "Script hằng tháng đổi tên giá trị tag",
-    "Một AWS Budgets alert cho mỗi giá trị"
+    "A wiki page listing the approved values",
+    "A tag policy defining the Environment key's allowed values, with enforcement for the relevant resource types",
+    "A monthly script that renames tag values",
+    "An AWS Budgets alert per value"
    ],
    "answer": [
     1
    ],
-   "explain": "Tag policy là một định nghĩa giá trị cho phép áp dụng toàn organization. Wiki chỉ là quy ước (báo cáo cho thấy không được tuân theo); script sửa sau sự việc mãi mãi; Budgets không liên quan tới sự nhất quán của tag."
+   "explain": "A tag policy is one definition of allowed values applied organization-wide. A wiki is only a convention (the reports show it is not followed); a script cleans up after the fact forever; Budgets is unrelated to tag consistency."
   },
   {
-   "q": "Mọi EC2 instance và RDS database mới phải mang tag CostCentre khi tạo, dù tạo bằng console, CLI hay code, và việc tạo thiếu tag phải bị chặn trong mọi member account. Nên triển khai gì?",
+   "q": "Every new EC2 instance and RDS database must carry a CostCentre tag when it is created, whether created by console, CLI or code. Creation without the tag must be blocked in every member account. What should the solutions architect implement?",
    "options": [
-    "Config required-tags rule với auto remediation",
-    "Tag policy liệt kê CostCentre",
-    "Cost category nhóm resource không tag",
-    "SCP deny ec2:RunInstances và rds:CreateDBInstance khi aws:RequestTag/CostCentre là null"
+    "A Config required-tags rule with automatic remediation",
+    "A tag policy listing CostCentre",
+    "A cost category that groups untagged resources",
+    "An SCP denying ec2:RunInstances and rds:CreateDBInstance when aws:RequestTag/CostCentre is null"
    ],
    "answer": [
     3
    ],
-   "explain": "SCP với Null condition trên aws:RequestTag từ chối chính lệnh create ở mọi công cụ. Config chỉ phát hiện sau khi tạo; tag policy chuẩn hoá giá trị chứ không chặn tạo thiếu tag từ mọi công cụ; cost category chỉ báo cáo."
+   "explain": "An SCP with a Null condition on aws:RequestTag denies the create call itself, from any tool. Config only detects after creation; a tag policy standardises values but does not block untagged creates from every tool; a cost category only reports."
   },
   {
-   "q": "Một bucket S3 900 TB ở eu-west-1 được replicate toàn bộ sang eu-central-1 cho DR với Standard storage và Replication Time Control. Chỉ prefix shipments/ (~150 TB) cần cho recovery, và recovery point vài giờ là chấp nhận được. Nên thay đổi gì?",
+   "q": "A company replicates an entire 900 TB S3 bucket from eu-west-1 to eu-central-1 for disaster recovery, using Standard storage and Replication Time Control. Only the shipments/ prefix, about 150 TB, is needed for recovery, and a recovery point of a few hours is acceptable. What should the solutions architect change?",
    "options": [
-    "Tắt replication và dựa vào versioning ở một Region",
-    "Replicate thêm sang Region thứ ba",
-    "Lọc replication rule theo prefix shipments/, lưu replica ở storage class rẻ hơn và bỏ RTC",
-    "Chuyển sang Same-Region Replication"
+    "Turn off replication and rely on versioning in one Region",
+    "Replicate to a third Region as well",
+    "Filter the replication rule to the shipments/ prefix, store replicas in a cheaper storage class, and remove Replication Time Control",
+    "Switch to Same-Region Replication"
    ],
    "answer": [
     2
    ],
-   "explain": "Chỉ copy một phần sáu dữ liệu, lưu rẻ và bỏ SLA 15 phút không cần thiết, vẫn giữ DR liên Region. Tắt replication mất DR Regional; thêm Region chỉ thêm chi phí; Same-Region không chịu được sự cố cả Region."
+   "explain": "This copies one-sixth of the data, stores it cheaply and drops an unneeded 15-minute SLA while keeping cross-Region DR. No replication loses Regional DR; a third Region only adds cost; Same-Region does not survive a Regional outage."
   },
   {
-   "q": "Công ty báo cáo chi phí cho 4 business unit. Mỗi unit sở hữu nhiều account trong OU riêng, nhưng platform account dùng chung chứa resource cho cả bốn, được tag theo CostCentre. Finance muốn mọi báo cáo hiển thị theo business unit và mapping phải sống sót qua tái tổ chức. Nên triển khai gì?",
+   "q": "A company reports costs for four business units. Each business unit owns several accounts in its own OU, but a shared platform account hosts resources for all four, tagged by CostCentre. Finance wants every report to show costs by business unit, and the mapping must survive future reorganisations. What should the solutions architect implement?",
    "options": [
-    "Tag mọi resource ở mọi account bằng tag BusinessUnit",
-    "Chuyển mọi resource vào một account mỗi business unit, kể cả platform",
-    "Cost category với rule map account tới business unit và tag CostCentre của platform account tới business unit",
-    "Xuất hoá đơn ra spreadsheet mỗi tháng"
+    "Tag every resource in every account with a BusinessUnit tag",
+    "Move all resources into one account per business unit, including the platform",
+    "A cost category with rules mapping accounts to business units, and the platform account's CostCentre tags to business units",
+    "Export the bill to spreadsheets each month"
    ],
    "answer": [
     2
    ],
-   "explain": "Cost category map account và tag thành business unit bằng rule; đổi rule khi reorg thay vì đổi resource. Tag lại tất cả tốn công và phải lặp mỗi lần reorg; tách platform nhân đôi hạ tầng chia sẻ; spreadsheet thủ công dễ sai."
+   "explain": "A cost category maps accounts and tags to business units by rule; on a reorg you change the rules, not the resources. Re-tagging everything is huge effort repeated at every reorg; splitting the platform duplicates shared infrastructure; manual spreadsheets are error-prone."
   }
  ]
 }

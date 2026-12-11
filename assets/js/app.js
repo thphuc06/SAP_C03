@@ -155,7 +155,7 @@ function home(I){
 }
 
 /* ============ LEARN (all domains) ============ */
-const modCard=m=>`<a class="mod reveal" href="#m${m.id}" style="--c:${DOM[m.domain].c}"><div class="top"><span>Bài ${m.id}${m.task?` · Task ${m.task}`:''}</span><span class="done-dot ${S.done[m.id]?'on':''}">${S.done[m.id]?check:''}</span></div><div class="t">${esc(m.titleVi||m.title)}</div><div class="small mute">${esc(m.title)}</div><div class="ic">${m.services.slice(0,6).map(k=>ico(k)).join('')}</div></a>`;
+const modCard=m=>`<a class="mod reveal" href="#m${m.id}" style="--c:${DOM[m.domain].c}"><div class="top"><span>Bài ${m.id}${m.task?` · Task ${m.task}`:''}</span><span class="done-dot ${S.done[m.id]?'on':''}">${S.done[m.id]?check:''}</span></div><div class="t">${esc(m.titleVi||m.title)}</div>${m.titleVi?`<div class="small mute">${esc(m.title)}</div>`:(m.core?`<div class="small mute">${esc(m.core.replace(/[*=`]/g,'').slice(0,110))}${m.core.length>110?'…':''}</div>`:'')}<div class="ic">${m.services.slice(0,6).map(k=>ico(k)).join('')}</div></a>`;
 function learn(I){
   app.innerHTML=`<div class="wrap sec"><h1>Bài học</h1><p class="lead">52 bài theo 5 domain của exam guide, cộng 4 bài chiến lược thi. Bài đã học có dấu tích.</p>
   ${[1,2,3,4,5,0].map(d=>{const ms=I.modules.filter(m=>m.domain===d);if(!ms.length)return'';const D=DOM[d];
@@ -186,35 +186,35 @@ async function lesson(I,id){
   const ix=I.modules.findIndex(x=>x.id===id), prev=I.modules[ix-1], next=I.modules[ix+1];
   S.seen[id]=Date.now();save();
   const secs=m.sections||[];
-  const sec=(s,i)=>`<div class="s reveal" id="s${i}"><h3>${esc(s.heading)}</h3>${s.body?`<p>${md(s.body)}</p>`:''}${s.points?.length?`<ul>${s.points.map(p=>`<li>${md(p)}</li>`).join('')}</ul>`:''}${s.table?`<div class="tbl"><table><thead><tr>${s.table.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${s.table.rows.map(r=>`<tr>${r.map(c=>`<td>${md(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:''}${s.exam?`<div class="exam">${flagI}<div><b>Trên đề thi</b>${md(s.exam)}</div></div>`:''}</div>`;
+  const sec=(s,i)=>`<div class="s reveal" id="s${i}"><h3>${esc(s.heading)}</h3>${s.body?`<p>${md(s.body)}</p>`:''}${s.points?.length?`<ul>${s.points.map(p=>`<li>${md(p)}</li>`).join('')}</ul>`:''}${s.table?`<div class="tbl"><table><thead><tr>${s.table.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${s.table.rows.map(r=>`<tr>${r.map(c=>`<td>${md(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:''}${s.exam?`<div class="exam">${flagI}<div><b>On the exam</b>${md(s.exam)}</div></div>`:''}</div>`;
   const flow=m.flow?.steps?.length>=2?m.flow:null;
   app.innerHTML=`<div style="--c:${D.c}">
   <div class="wrap lhead">
-    <div class="crumb"><a href="#learn">Bài học</a><span>/</span><a href="#d${m.domain}">${m.domain?`Domain ${m.domain}`:'Chiến lược'}</a><span>/</span><span>Bài ${id}${m.task?` · Task ${m.task}`:''}</span></div>
+    <div class="crumb"><a href="#learn">Lessons</a><span>/</span><a href="#d${m.domain}">${m.domain?`Domain ${m.domain}`:'Exam strategy'}</a><span>/</span><span>Module ${id}${m.task?` · Task ${m.task}`:''}</span></div>
     <h1 style="margin-top:14px">${esc(m.titleVi||m.title)}</h1>
-    <div class="mute" style="margin-top:6px">${esc(m.title)}</div>
+    ${m.titleVi?`<div class="mute" style="margin-top:6px">${esc(m.title)}</div>`:`<div class="mute" style="margin-top:6px">${m.domain?`Domain ${m.domain} · ${DOM[m.domain].en}`:'Cross-cutting and exam technique'}</div>`}
     ${m.core?`<p class="core">${md(m.core)}</p>`:''}
     <div class="chips" style="margin-top:18px">${(m.services||[]).map(k=>`<span class="chip">${ico(k)}${svc(k)}</span>`).join('')}</div>
-    <nav class="toc" id="toc">${flow?'<a href="#" data-t="flow">Sơ đồ</a>':''}${secs.map((s,i)=>`<a href="#" data-t="s${i}">${esc(s.heading)}</a>`).join('')}${m.example?'<a href="#" data-t="ex">Ví dụ</a>':''}${m.traps?.length?'<a href="#" data-t="tr">Bẫy</a>':''}${m.flashcards?.length?'<a href="#" data-t="fc">Flashcard</a>':''}${m.quiz?.length?'<a href="#" data-t="qz">Câu hỏi</a>':''}</nav>
+    <nav class="toc" id="toc">${flow?'<a href="#" data-t="flow">Diagram</a>':''}${secs.map((s,i)=>`<a href="#" data-t="s${i}">${esc(s.heading)}</a>`).join('')}${m.example?'<a href="#" data-t="ex">Scenario</a>':''}${m.traps?.length?'<a href="#" data-t="tr">Traps</a>':''}${m.flashcards?.length?'<a href="#" data-t="fc">Flashcards</a>':''}${m.quiz?.length?'<a href="#" data-t="qz">Quiz</a>':''}</nav>
   </div>
-  ${flow?`<section class="wrap" id="flow" style="padding-top:20px"><h2>${esc(flow.title||'Luồng kiến trúc')}</h2><p class="lead">Cuộn xuống: sơ đồ chạy theo từng bước.</p>
-    <div class="story"><div class="steps">${flow.steps.map((s,i)=>`<div class="step" data-s="${i}"><small>Bước ${i+1}${s.zone?` · ${esc(s.zone)}`:''}</small><h3>${esc(s.title)}</h3><p>${md(s.text)}</p></div>`).join('')}</div><div class="stage"><svg id="stage" role="img" aria-label="Sơ đồ luồng"></svg></div></div></section>`:''}
+  ${flow?`<section class="wrap" id="flow" style="padding-top:20px"><h2>${esc(flow.title||'Architecture flow')}</h2><p class="lead">Scroll down: the diagram follows each step. Click a step to jump to it.</p>
+    <div class="story"><div class="steps">${flow.steps.map((s,i)=>`<div class="step" data-s="${i}"><small>Step ${i+1}${s.zone?` · ${esc(s.zone)}`:''}</small><h3>${esc(s.title)}</h3><p>${md(s.text)}</p></div>`).join('')}</div><div class="stage"><svg id="stage" role="img" aria-label="Architecture flow diagram"></svg></div></div></section>`:''}
   <div class="wrap lbody">
     <article id="art">
       ${secs.map(sec).join('')}
-      ${m.example?`<div class="s reveal" id="ex"><h3>Ví dụ tình huống</h3><div class="scen"><div class="q">${md(m.example.scenario)}</div><div class="a"><span class="mute small">Giải pháp</span><div class="ans">${md(m.example.answer)}</div><div>${md(m.example.why)}</div></div></div></div>`:''}
-      ${m.traps?.length?`<div class="s reveal" id="tr"><h3>Bẫy hay gặp</h3><div class="traps">${m.traps.map((t,i)=>`<div class="sticky" style="background:${STICK[i%4]};--rt:${i%2?1:-1}deg"><span class="hand">Bẫy ${i+1}</span>${md(t)}</div>`).join('')}</div></div>`:''}
-      ${m.flashcards?.length?`<div class="s" id="fc"><div class="row"><h3>Flashcard của bài</h3><span class="spacer"></span><span class="mute small" id="fcn"></span></div>
-        <div class="flip" id="flip" tabindex="0" aria-label="Flashcard, bấm để lật"><div class="in"><div class="face"><div class="meta"><span>Câu hỏi</span><span>Bấm hoặc Space để lật</span></div><div class="qq" id="fq"></div></div><div class="face back"><div class="meta"><span>Đáp án</span></div><div class="aa" id="fa"></div></div></div></div>
-        <div class="row" style="margin-top:12px"><button id="fp">← Trước</button><button id="ff">Lật thẻ</button><button id="fn">Tiếp →</button><span class="spacer"></span><a class="btn" href="#cards" id="fall">Ôn trong bộ lặp lại</a></div></div>`:''}
-      ${m.quiz?.length?`<div class="s" id="qz"><h3>Câu hỏi kiểm tra</h3><div id="quiz"></div></div>`:''}
-      <div class="row" style="margin:30px 0">${prev?`<a class="btn" href="#m${prev.id}">← Bài ${prev.id}</a>`:''}<span class="spacer"></span>${next?`<a class="btn pri" href="#m${next.id}">Bài ${next.id}: ${esc(next.titleVi||next.title)} →</a>`:''}</div>
+      ${m.example?`<div class="s reveal" id="ex"><h3>Worked scenario</h3><div class="scen"><div class="q">${md(m.example.scenario)}</div><div class="a"><span class="mute small">Answer</span><div class="ans">${md(m.example.answer)}</div><div>${md(m.example.why)}</div></div></div></div>`:''}
+      ${m.traps?.length?`<div class="s reveal" id="tr"><h3>Common traps</h3><div class="traps">${m.traps.map((t,i)=>`<div class="sticky" style="background:${STICK[i%4]};--rt:${i%2?1:-1}deg"><span class="hand">Trap ${i+1}</span>${md(t)}</div>`).join('')}</div></div>`:''}
+      ${m.flashcards?.length?`<div class="s" id="fc"><div class="row"><h3>Module flashcards</h3><span class="spacer"></span><span class="mute small" id="fcn"></span></div>
+        <div class="flip" id="flip" tabindex="0" aria-label="Flashcard, click to flip"><div class="in"><div class="face"><div class="meta"><span>Question</span><span>Click or press Space to flip</span></div><div class="qq" id="fq"></div></div><div class="face back"><div class="meta"><span>Answer</span></div><div class="aa" id="fa"></div></div></div></div>
+        <div class="row" style="margin-top:12px"><button id="fp">← Prev</button><button id="ff">Flip</button><button id="fn">Next →</button><span class="spacer"></span><a class="btn" href="#cards" id="fall">Review with spaced repetition</a></div></div>`:''}
+      ${m.quiz?.length?`<div class="s" id="qz"><h3>Check your understanding</h3><div id="quiz"></div></div>`:''}
+      <div class="row" style="margin:30px 0">${prev?`<a class="btn" href="#m${prev.id}">← Module ${prev.id}</a>`:''}<span class="spacer"></span>${next?`<a class="btn pri" href="#m${next.id}">Module ${next.id}: ${esc(next.titleVi||next.title)} →</a>`:''}</div>
     </article>
     <aside class="aside">
-      <button class="${S.done[id]?'':'pri'}" id="done">${S.done[id]?'✓ Đã học xong':'Đánh dấu đã học'}</button>
-      <div class="card mynote"><div class="row"><b>Ghi chú của bạn</b><span class="spacer"></span><span class="saved" id="sv"></span></div><textarea id="note" placeholder="Viết ý của riêng bạn về bài này… Lưu tự động.">${esc(S.notes[id]||'')}</textarea>
-        <div class="row" style="margin-top:8px"><button id="tob" class="small">Đẩy sang bảng ghi chú</button></div><p class="mute small" style="margin:8px 0 0">Mẹo: bôi đen một đoạn trong bài để lưu nhanh thành giấy note.</p></div>
-      <div class="card small"><b>Trong bài này</b><div class="mute">${secs.length} mục · ${m.flashcards?.length||0} flashcard · ${m.quiz?.length||0} câu hỏi</div></div>
+      <button class="${S.done[id]?'':'pri'}" id="done">${S.done[id]?'✓ Completed':'Mark as completed'}</button>
+      <div class="card mynote"><div class="row"><b>Your notes</b><span class="spacer"></span><span class="saved" id="sv"></span></div><textarea id="note" placeholder="Write your own notes for this module… Saved automatically.">${esc(S.notes[id]||'')}</textarea>
+        <div class="row" style="margin-top:8px"><button id="tob" class="small">Send to notes board</button></div><p class="mute small" style="margin:8px 0 0">Tip: select any text in the lesson to save it as a sticky note.</p></div>
+      <div class="card small"><b>In this module</b><div class="mute">${secs.length} sections · ${m.flashcards?.length||0} flashcards · ${m.quiz?.length||0} questions</div></div>
     </aside>
   </div></div>`;
   // toc
@@ -225,10 +225,10 @@ async function lesson(I,id){
   const pb=$('#pbar');const onSc=()=>{const h=document.documentElement;pb.style.width=Math.min(100,h.scrollTop/(h.scrollHeight-h.clientHeight)*100)+'%'};
   addEventListener('scroll',onSc,{passive:true});onLeave(()=>{removeEventListener('scroll',onSc);pb.style.width=0});
   // done
-  $('#done').onclick=e=>{if(S.done[id])delete S.done[id];else{S.done[id]=Date.now();toast('Đã đánh dấu học xong bài '+id)}save();e.target.className=S.done[id]?'':'pri';e.target.textContent=S.done[id]?'✓ Đã học xong':'Đánh dấu đã học'};
+  $('#done').onclick=e=>{if(S.done[id])delete S.done[id];else{S.done[id]=Date.now();toast('Module '+id+' marked as completed')}save();e.target.className=S.done[id]?'':'pri';e.target.textContent=S.done[id]?'✓ Completed':'Mark as completed'};
   // note
-  let nt;$('#note').addEventListener('input',e=>{S.notes[id]=e.target.value;save();clearTimeout(nt);$('#sv').textContent='Đang lưu…';nt=setTimeout(()=>$('#sv').textContent='Đã lưu',500)});
-  $('#tob').onclick=()=>{const v=$('#note').value.trim();if(!v)return toast('Ghi chú đang trống');addSticky(v,`Bài ${id}`);toast('Đã thêm vào bảng ghi chú')};
+  let nt;$('#note').addEventListener('input',e=>{S.notes[id]=e.target.value;save();clearTimeout(nt);$('#sv').textContent='Saving…';nt=setTimeout(()=>$('#sv').textContent='Saved',500)});
+  $('#tob').onclick=()=>{const v=$('#note').value.trim();if(!v)return toast('Note is empty');addSticky(v,`Module ${id}`);toast('Added to notes board')};
   // selection → sticky
   selectionToNote(id);
   // flow
@@ -297,14 +297,14 @@ function drawFlow(flow,color){
 
 /* selection → sticky note */
 function selectionToNote(id){
-  let b=document.createElement('button');b.className='pri';b.textContent='+ Giấy note';
+  let b=document.createElement('button');b.className='pri';b.textContent='+ Sticky note';
   Object.assign(b.style,{position:'absolute',zIndex:40,display:'none',minHeight:'36px',fontSize:'14px',padding:'0 12px'});
   document.body.append(b);
   const hide=()=>b.style.display='none';
   const up=()=>setTimeout(()=>{const s=getSelection();const t=s?.toString().trim();if(!t||t.length<4||!$('#art')?.contains(s.anchorNode)){hide();return}
     const r=s.getRangeAt(0).getBoundingClientRect();b.style.left=Math.max(8,r.left+scrollX+r.width/2-60)+'px';b.style.top=(r.top+scrollY-46)+'px';b.style.display='block';b.dataset.t=t.slice(0,400)},10);
   b.onmousedown=e=>e.preventDefault();
-  b.onclick=()=>{addSticky(b.dataset.t,`Bài ${id}`);toast('Đã dán vào bảng ghi chú');hide();getSelection().removeAllRanges()};
+  b.onclick=()=>{addSticky(b.dataset.t,`Module ${id}`);toast('Saved to notes board');hide();getSelection().removeAllRanges()};
   document.addEventListener('mouseup',up);document.addEventListener('touchend',up);
   onLeave(()=>{document.removeEventListener('mouseup',up);document.removeEventListener('touchend',up);b.remove()});
 }
@@ -313,10 +313,10 @@ function selectionToNote(id){
 function qBlock(q,i,key){
   const multi=q.answer.length>1;
   return `<div class="card" style="margin-top:14px" data-key="${key}" data-ans="${q.answer.join(',')}" data-multi="${multi?1:0}">
-    <div class="qhead"><span>Câu ${i+1}${multi?` · chọn ${q.answer.length}`:''}</span></div>
+    <div class="qhead"><span>Question ${i+1}${multi?` · choose ${q.answer.length}`:''}</span></div>
     <p style="margin:8px 0 2px">${md(q.q)}</p>
     ${q.options.map((o,j)=>`<button class="opt" data-j="${j}"><i>${'ABCDEF'[j]}</i><span>${md(o)}</span></button>`).join('')}
-    ${multi?'<button class="pri chk" style="margin-top:10px">Kiểm tra</button>':''}
+    ${multi?'<button class="pri chk" style="margin-top:10px">Check</button>':''}
     <div class="why" hidden>${md(q.explain||'')}</div></div>`;
 }
 function bindQuiz(root){
@@ -324,10 +324,10 @@ function bindQuiz(root){
   root.addEventListener('click',e=>{const o=e.target.closest('.opt'),c=e.target.closest('.chk'),box=e.target.closest('[data-ans]');if(!box||box.dataset.done)return;
     const ans=box.dataset.ans.split(',').map(Number),multi=box.dataset.multi==='1';
     if(o){if(multi){o.classList.toggle('sel');return}o.classList.add('sel')}
-    if(o&&!multi||c){const sel=$$('.opt.sel',box).map(x=>+x.dataset.j);if(multi&&sel.length!==ans.length)return toast(`Chọn đủ ${ans.length} đáp án`);
+    if(o&&!multi||c){const sel=$$('.opt.sel',box).map(x=>+x.dataset.j);if(multi&&sel.length!==ans.length)return toast(`Choose ${ans.length} answers`);
       const ok=sel.length===ans.length&&sel.every(x=>ans.includes(x));
       $$('.opt',box).forEach(x=>{const j=+x.dataset.j;x.classList.remove('sel');if(ans.includes(j))x.classList.add('ok');else if(sel.includes(j))x.classList.add('no')});
-      const w=$('.why',box);w.hidden=false;w.insertAdjacentHTML('afterbegin',`<b>${ok?'Chính xác.':'Chưa đúng.'}</b> `);box.dataset.done=1;
+      const w=$('.why',box);w.hidden=false;w.insertAdjacentHTML('afterbegin',`<b>${ok?'Correct.':'Not quite.'}</b> `);box.dataset.done=1;
       if(ok)delete S.wrong[box.dataset.key];else S.wrong[box.dataset.key]=Date.now();save();c?.remove()}});
 }
 
@@ -356,7 +356,7 @@ function cards(I){
     const c=card(cur.id),m=I.modules.find(x=>x.id===cur.m);
     const opts=[['again','Quên',0],['hard','Khó',1],['good','Nhớ',2],['easy','Dễ',3]].map(([cl,l,g])=>`<button class="${cl}" data-g="${g}" ${shown?'':'disabled'}>${l}<span>${fmtIvl(nextIvl(c,g)[1]||MIN)} · phím ${g+1}</span></button>`).join('');
     v.innerHTML=`<div class="row small mute" style="margin-top:22px"><span>Còn ${queue.length+1} thẻ</span><span class="spacer"></span><span>${S.srs[cur.id]?`ôn lần ${c.reps+1}`:'thẻ mới'}</span></div>
-      <div class="flip ${shown?'on':''}" id="flip" tabindex="0"><div class="in"><div class="face" style="border-top:4px solid ${DOM[cur.d].c}"><div class="meta"><span>${cur.d?`Domain ${cur.d}`:'Chiến lược'} · Bài ${cur.m}</span><span>Space để lật</span></div><div class="qq">${md(cur.q)}</div><div class="meta"><span>${esc(m?.titleVi||'')}</span><span></span></div></div><div class="face back"><div class="meta"><span>Đáp án</span><a href="#m${cur.m}" class="small">Mở bài ${cur.m}</a></div><div class="mute small">${md(cur.q)}</div><div class="aa">${md(cur.a)}</div></div></div></div>
+      <div class="flip ${shown?'on':''}" id="flip" tabindex="0"><div class="in"><div class="face" style="border-top:4px solid ${DOM[cur.d].c}"><div class="meta"><span>${cur.d?`Domain ${cur.d}`:'Chiến lược'} · Bài ${cur.m}</span><span>Space để lật</span></div><div class="qq">${md(cur.q)}</div><div class="meta"><span>${esc(m?.titleVi||m?.title||'')}</span><span></span></div></div><div class="face back"><div class="meta"><span>Đáp án</span><a href="#m${cur.m}" class="small">Mở bài ${cur.m}</a></div><div class="mute small">${md(cur.q)}</div><div class="aa">${md(cur.a)}</div></div></div></div>
       <div class="srs">${opts}</div>`;
     $('#flip').onclick=e=>{if(e.target.closest('a'))return;shown=!shown;$('#flip').classList.toggle('on',shown);$$('.srs button').forEach(b=>b.disabled=!shown)};
     $('.srs').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;rate(+b.dataset.g)}};

@@ -3,8 +3,8 @@
  "domain": 1,
  "task": "1.4",
  "title": "Network Security and Global Traffic Routing",
- "titleVi": "Bảo mật mạng và định tuyến traffic toàn cầu",
- "core": "Kiểm tra (inspect) ở đúng tầng: packet, flow hay request; mỗi control chỉ nhìn thấy tầng của nó. Sau đó chọn cách định tuyến người dùng giữa các Region theo mục tiêu: tốc độ, quy tắc vị trí hay failover.",
+ "titleVi": "",
+ "core": "Inspect at the right layer: packets, flows or requests. Each control sees only its own layer. Then route users across Regions to the endpoint that should answer, choosing between speed, location rules and failover.",
  "services": [
   "AWS-Network-Firewall",
   "Elastic-Load-Balancing",
@@ -17,50 +17,50 @@
  ],
  "sections": [
   {
-   "heading": "Các control và tầng mà mỗi cái nhìn thấy",
+   "heading": "The controls and the layer each sees",
    "table": {
     "head": [
      "Control",
-     "Tầng",
-     "Giỏi nhất ở"
+     "Layer",
+     "Best at"
     ],
     "rows": [
      [
       "Security group",
       "Instance, stateful",
-      "Allow rule, tham chiếu security group khác"
+      "Allow rules, referencing other groups"
      ],
      [
       "Network ACL",
       "Subnet, stateless",
-      "Deny tường minh một dải địa chỉ"
+      "Explicit deny of address ranges"
      ],
      [
       "AWS Network Firewall",
-      "Traffic VPC, stateful",
-      "Rule IPS, lọc domain, managed"
+      "VPC traffic, stateful",
+      "IPS rules, domain filtering, managed"
      ],
      [
       "Gateway Load Balancer",
-      "Appliance trong suốt",
-      "Firewall bên thứ ba ở quy mô lớn"
+      "Transparent appliances",
+      "Third-party firewalls at scale"
      ],
      [
       "AWS WAF",
-      "HTTP request",
-      "Injection, bot, rate limit"
+      "HTTP requests",
+      "Injection, bots, rate limits"
      ],
      [
       "AWS Shield",
-      "Network và application",
-      "DDoS; Advanced thêm response team"
+      "Network and application",
+      "DDoS; Advanced adds a response team"
      ]
     ]
    },
-   "exam": "Security group không có deny. Cần chặn một dải địa chỉ cụ thể thì dùng network ACL hoặc rule của firewall."
+   "exam": "Security groups cannot deny. A specific address range to block is a network ACL or firewall rule."
   },
   {
-   "heading": "Security group hay network ACL?",
+   "heading": "Security group or network ACL?",
    "table": {
     "head": [
      "",
@@ -69,31 +69,31 @@
     ],
     "rows": [
      [
-      "Trạng thái",
-      "Stateful, chỉ allow",
-      "Stateless, có thứ tự"
+      "State",
+      "Stateful, allow only",
+      "Stateless, ordered"
      ],
      [
-      "Phạm vi",
-      "Gắn vào interface",
-      "Áp cho cả subnet"
+      "Scope",
+      "Attached to an interface",
+      "Applies to a whole subnet"
      ],
      [
-      "Traffic trả về",
-      "Tự động được cho phép",
-      "Cần rule riêng; phải mở ephemeral ports"
+      "Return traffic",
+      "Allowed automatically",
+      "Needs its own rule; ephemeral ports must be opened"
      ],
      [
-      "Rule",
-      "Có thể tham chiếu security group khác; không có deny",
-      "Allow và deny, số thấp xét trước"
+      "Rules",
+      "Can reference other security groups; no deny rules",
+      "Allow and deny, lowest number first"
      ]
     ]
    },
-   "exam": "Chặn một dải địa chỉ ngay: network ACL deny. Cho phép theo vai trò/tier: security group reference."
+   "exam": "Block a specific address range now: network ACL deny. Allow by role or tier: security group reference."
   },
   {
-   "heading": "Network Firewall hay Gateway Load Balancer?",
+   "heading": "Network Firewall or Gateway Load Balancer?",
    "table": {
     "head": [
      "",
@@ -102,136 +102,136 @@
     ],
     "rows": [
      [
-      "Bản chất",
+      "In a word",
       "Managed, AWS-native",
-      "Appliance của vendor của bạn"
+      "Your vendor's appliances"
      ],
      [
-      "Tính năng",
-      "Rule group stateful và stateless; IPS tương thích Suricata; domain allow/deny list; gắn trực tiếp vào Transit Gateway",
-      "Firewall bên thứ ba bạn đã có licence; trong suốt qua GENEVE; scale và health-check appliance; GWLB endpoint dẫn traffic tới"
+      "Features",
+      "Stateful and stateless rule groups; Suricata-compatible IPS rules; domain allow and deny lists; attaches directly to Transit Gateway",
+      "Third-party firewalls you already license; transparent, using GENEVE encapsulation; scales and health-checks appliances; GWLB endpoints steer traffic to it"
      ]
     ]
    },
-   "exam": "Nêu tên firewall bên thứ ba hoặc đã có licence = GWLB. Ít vận hành nhất = Network Firewall."
+   "exam": "A named third-party firewall or existing licences means GWLB. Least operational overhead means Network Firewall."
   },
   {
-   "heading": "Kiểm tra tập trung qua Transit Gateway",
+   "heading": "Centralised inspection through a Transit Gateway",
    "points": [
-    "**Spoke VPC**: workload route 0.0.0.0/0 tới Transit Gateway.",
-    "**Inspection**: Network Firewall, attach trực tiếp hoặc đặt trong inspection VPC.",
-    "**Appliance mode**: giữ cả hai chiều của một flow trong một AZ.",
-    "**Egress VPC**: NAT gateway dùng chung ra internet.",
-    "**Return**: cùng đường về, qua cùng firewall endpoint."
+    "**Spoke VPCs**: workloads route 0.0.0.0/0 to the Transit Gateway.",
+    "**Inspection**: Network Firewall, attached directly or in an inspection VPC.",
+    "**Appliance mode**: keeps both directions of a flow in one AZ.",
+    "**Egress VPC**: shared NAT gateways to the internet.",
+    "**Return**: same path back, same firewall endpoint."
    ],
-   "exam": "Một điểm kiểm tra cho nhiều VPC. Appliance mode ngăn traffic trả về rơi vào endpoint khác."
+   "exam": "One inspection point for many VPCs. Appliance mode stops return traffic landing on a different endpoint."
   },
   {
-   "heading": "Kiểm tra tập trung hay phân tán?",
+   "heading": "Centralised or distributed inspection?",
    "table": {
     "head": [
      "",
-     "Tập trung",
-     "Phân tán"
+     "Centralised",
+     "Distributed"
     ],
     "rows": [
      [
-      "Mô hình",
-      "Một điểm kiểm tra; một bộ rule, một đội",
-      "Firewall trong từng VPC"
+      "Model",
+      "One inspection point; one rule set, one team",
+      "A firewall in each VPC"
      ],
      [
-      "Chi phí",
-      "Chia sẻ NAT và firewall; nhưng Transit Gateway xử lý mọi flow",
-      "Nhiều endpoint phải trả tiền"
+      "Cost",
+      "Shared NAT and firewall cost; but Transit Gateway processes every flow",
+      "More endpoints to pay for"
      ],
      [
-      "Rủi ro",
-      "Phụ thuộc chung cho mọi VPC",
-      "Lỗi giữ cục bộ; không hairpin qua hub; rule quản lý tập trung bằng policy"
+      "Risk",
+      "A shared dependency for all VPCs",
+      "Failure stays local; no hairpin through a hub; rules managed centrally with policies"
      ]
     ]
    },
-   "exam": "Kiểm soát tập trung và egress dùng chung nghiêng về tập trung. Cô lập lỗi và không phải qua hub nghiêng về phân tán."
+   "exam": "Central control and shared egress favour centralised. Isolation of failure and no hub hop favour distributed."
   },
   {
-   "heading": "Hai guardrail mới cấp VPC",
+   "heading": "Two VPC-wide guardrails, both new",
    "points": [
-    "**VPC Block Public Access** (11/2024): chặn traffic internet hai chiều hoặc chỉ ingress.",
-    "Nó **ghi đè route table và security group**; có exclusion cho VPC hoặc subnet chọn lọc.",
-    "**VPC Encryption Controls** (11/2025): giám sát (monitor) rồi bắt buộc (enforce) mã hoá in transit.",
-    "Enforce mode chặn tài nguyên không mã hoá; chỉ **8 loại resource** được exclusion.",
-    "**Network Firewall và GWLB không hỗ trợ** trong VPC ở enforce mode."
+    "**VPC Block Public Access** (Nov 2024): block internet traffic, both ways or ingress only.",
+    "It **supersedes route tables and security groups**; exclusions for chosen VPCs or subnets.",
+    "**VPC Encryption Controls** (Nov 2025): monitor, then enforce, encryption in transit.",
+    "Enforce mode blocks unencrypted resources; only **8 resource types** can be excluded.",
+    "**Network Firewall and GWLB are not supported** in a VPC in enforce mode."
    ],
-   "exam": "Cả hai triển khai được toàn tổ chức bằng declarative policy. Cả hai ra đời sau nhiều tài liệu ôn cũ."
+   "exam": "Both can be deployed across an organisation with declarative policies. Both postdate older study material."
   },
   {
-   "heading": "AWS WAF và Shield",
+   "heading": "AWS WAF and Shield",
    "points": [
-    "WAF gắn vào **CloudFront, ALB, API Gateway REST API, AppSync và Cognito**.",
-    "**Managed rule groups** cho exploit thông dụng, SQL injection, known bad inputs.",
-    "**Rate-based rules** và **Bot Control** hạn chế client lạm dụng.",
-    "**Shield Standard** tự động và miễn phí, chống DDoS tầng network.",
+    "WAF attaches to **CloudFront, ALB, API Gateway REST APIs, AppSync and Cognito**.",
+    "**Managed rule groups** for common exploits, SQL injection and known bad inputs.",
+    "**Rate-based rules** and **Bot Control** limit abusive clients.",
+    "**Shield Standard** is automatic and free for network-layer DDoS.",
     "**Shield Advanced**: response team, cost protection, health-based detection."
    ],
-   "exam": "Tấn công mức request là WAF. Tấn công volumetric là Shield. Bảo vệ chi phí hoá đơn DDoS là Shield Advanced."
+   "exam": "Request-level attacks are WAF. Volumetric attacks are Shield. Cost protection for a DDoS bill is Shield Advanced."
   },
   {
-   "heading": "VPC Flow Logs: nói được gì, không nói được gì",
+   "heading": "VPC Flow Logs: what they can and cannot tell you",
    "points": [
-    "Ghi flow được accept và reject theo interface, subnet hoặc VPC.",
-    "Custom field như **traffic-path, flow-direction, reject-reason**.",
-    "Field **encryption-status** (với Encryption Controls) cho biết flow có được mã hoá không.",
-    "**Không có nội dung packet**: flow logs không bao giờ hiện payload hay URL.",
-    "**Traffic Mirroring** sao chép packet khi cần kiểm tra đầy đủ."
+    "Accepted and rejected flows by interface, subnet or VPC.",
+    "Custom fields such as **traffic-path, flow-direction and reject-reason**.",
+    "The **encryption-status** field, with Encryption Controls, shows whether a flow was encrypted.",
+    "**No packet contents**: flow logs never show payloads or URLs.",
+    "**Traffic Mirroring** copies packets when full inspection is needed."
    ],
-   "exam": "Flow logs trả lời ai nói chuyện với ai và có được phép không; không bao giờ trả lời nội dung là gì."
+   "exam": "Flow logs answer who talked to whom and whether it was allowed. They never answer what was said."
   },
   {
    "heading": "Route 53 routing policies",
    "table": {
     "head": [
      "Policy",
-     "Quyết định theo",
-     "Dùng cho"
+     "Decides by",
+     "Use it for"
     ],
     "rows": [
      [
       "Latency",
-      "Độ trễ đo được thấp nhất",
-      "Region nhanh nhất cho mỗi user"
+      "Lowest measured latency",
+      "Fastest Region for each user"
      ],
      [
       "Geolocation",
-      "User ở đâu",
-      "Data residency, ngôn ngữ, licensing"
+      "Where the user is",
+      "Data residency, language, licensing"
      ],
      [
       "Geoproximity",
-      "Khoảng cách, có bias",
-      "Dịch chuyển tải giữa Region"
+      "Distance, with a bias",
+      "Shifting load between Regions"
      ],
      [
       "Failover",
-      "Sức khoẻ của primary",
-      "Phục hồi active-passive"
+      "Health of the primary",
+      "Active-passive recovery"
      ],
      [
       "Weighted",
-      "Tỷ lệ bạn đặt",
-      "Migrate dần, canary"
+      "Proportions you set",
+      "Gradual migration, canaries"
      ],
      [
       "IP-based",
-      "Dải mạng của client",
-      "Định tuyến ISP hoặc văn phòng đã biết"
+      "The client's network range",
+      "Routing known ISPs or offices"
      ]
     ]
    },
-   "exam": "Tuân thủ = geolocation. Tốc độ = latency. Geolocation cần một default record cho user không khớp."
+   "exam": "Compliance means geolocation. Speed means latency. Geolocation needs a default record for unmatched users."
   },
   {
-   "heading": "Global Accelerator hay CloudFront?",
+   "heading": "Global Accelerator or CloudFront?",
    "table": {
     "head": [
      "",
@@ -240,229 +240,229 @@
     ],
     "rows": [
      [
-      "Tầng",
+      "Layer",
       "Network-level",
       "HTTP-level"
      ],
      [
-      "Địa chỉ",
-      "Hai static anycast IP",
-      "Địa chỉ thay đổi; dùng DNS name"
+      "Addresses",
+      "Two static anycast IP addresses",
+      "Addresses change; use DNS names"
      ],
      [
-      "Giao thức",
-      "TCP và UDP, mọi giao thức",
-      "Chỉ HTTP và HTTPS"
+      "Protocols",
+      "TCP and UDP, any protocol",
+      "HTTP and HTTPS only"
      ],
      [
-      "Failover/cache",
-      "Failover giữa Region trong vài giây, không phụ thuộc DNS caching; không cache nội dung",
-      "Cache nội dung ở edge; edge function và WAF"
+      "Failover / caching",
+      "Regional failover in seconds, no DNS caching; no caching of content",
+      "Caches content at the edge; edge functions and WAF"
      ]
     ]
    },
-   "exam": "Static IP, UDP, hoặc failover không bị DNS caching ảnh hưởng = Global Accelerator. Nội dung web cache được = CloudFront."
+   "exam": "Static IPs, UDP or failover that ignores DNS caching means Global Accelerator. Cacheable web content means CloudFront."
   },
   {
-   "heading": "Đọc tín hiệu trong đề",
+   "heading": "Reading the scenario",
    "table": {
     "head": [
-     "Đề nói",
-     "Đang kiểm tra"
+     "When the question says",
+     "It is testing"
     ],
     "rows": [
      [
-      "Chặn dải địa chỉ này ngay",
+      "Block this address range now",
       "Network ACL deny rule"
      ],
      [
-      "Đã có licence firewall bên thứ ba",
+      "Existing third-party firewall licences",
       "Gateway Load Balancer"
      ],
      [
-      "Không VPC nào được nhận traffic internet",
+      "No VPC may ever accept internet traffic",
       "VPC Block Public Access"
      ],
      [
-      "Chứng minh traffic trong VPC được mã hoá",
-      "VPC Encryption Controls, monitor trước"
+      "Prove traffic in the VPC is encrypted",
+      "VPC Encryption Controls, monitor first"
      ],
      [
-      "Static IP, UDP, failover Region nhanh",
+      "Static IPs, UDP, fast Regional failover",
       "Global Accelerator"
      ],
      [
-      "User phải được phục vụ ở đúng nước",
+      "Users must be served in their own country",
       "Route 53 geolocation"
      ]
     ]
    },
-   "exam": "Gọi tên tầng rồi chọn control. Gọi tên mục tiêu routing rồi chọn policy."
+   "exam": "Name the layer, then the control. Name the routing goal, then the policy."
   }
  ],
  "flow": {
-  "title": "Kiểm tra egress tập trung qua Transit Gateway",
+  "title": "Centralised egress inspection through a Transit Gateway",
   "steps": [
    {
-    "title": "Spoke VPC",
-    "text": "Workload trong các spoke VPC route 0.0.0.0/0 tới Transit Gateway.",
+    "title": "Spoke VPCs",
+    "text": "Workloads in the spoke VPCs route 0.0.0.0/0 to the Transit Gateway.",
     "icon": "Amazon-Virtual-Private-Cloud",
     "zone": "Spoke VPCs"
    },
    {
     "title": "Inspection",
-    "text": "Network Firewall (attach trực tiếp vào TGW hoặc trong inspection VPC) áp một bộ rule, ví dụ domain allow list.",
+    "text": "Network Firewall (attached directly to the TGW or in an inspection VPC) applies one rule set, for example a domain allow list.",
     "icon": "AWS-Network-Firewall",
     "zone": "Inspection"
    },
    {
     "title": "Appliance mode",
-    "text": "Bật appliance mode trên inspection attachment để cả hai chiều của một flow nằm cùng một AZ.",
+    "text": "Turn on appliance mode on the inspection attachment so both directions of a flow stay in one AZ.",
     "icon": "AWS-Transit-Gateway",
     "zone": "Inspection"
    },
    {
     "title": "Egress VPC",
-    "text": "Traffic đã kiểm tra ra internet qua NAT gateway dùng chung trong egress VPC.",
+    "text": "Inspected traffic leaves for the internet through shared NAT gateways in the egress VPC.",
     "icon": "Amazon-Virtual-Private-Cloud",
     "zone": "Egress"
    },
    {
     "title": "Return path",
-    "text": "Traffic trả về đi lại đúng đường, qua cùng firewall endpoint.",
+    "text": "Return traffic takes the same path back, through the same firewall endpoint.",
     "icon": "AWS-Network-Firewall",
     "zone": "Inspection"
    }
   ]
  },
  "example": {
-  "scenario": "Một công ty có 50 VPC gắn vào một Transit Gateway. Bộ phận bảo mật yêu cầu mọi traffic internet đi ra đều được kiểm tra và chỉ được phép tới một danh sách domain được duyệt, dưới một bộ rule duy nhất. Đội muốn ít vận hành nhất và không dùng appliance bên thứ ba.",
-  "answer": "AWS Network Firewall gắn vào Transit Gateway với domain allow list, cùng một egress VPC trung tâm.",
-  "why": "Cần lọc domain trên chính traffic, một bộ rule và managed: đó là Network Firewall ở đường trung tâm. NAT gateway mỗi VPC với security group không lọc được theo domain (SG khớp địa chỉ) và phải quản 50 bộ rule. Squid proxy chạy được nhưng là fleet tự patch/scale. DNS Firewall chỉ lọc truy vấn DNS, traffic tới IP cứng bỏ qua nó."
+  "scenario": "A company has 50 VPCs attached to one Transit Gateway. Security requires that all outbound internet traffic is inspected and only allowed to an approved list of domains, under one rule set. The team wants the least operational overhead and no third-party appliances.",
+  "answer": "AWS Network Firewall attached to the Transit Gateway with a domain allow list, plus a central egress VPC.",
+  "why": "Domain filtering on the traffic itself, one rule set, managed: that combination is Network Firewall in a central path. A NAT gateway per VPC with security groups cannot filter by domain (security groups match addresses) and means 50 rule sets. Squid proxies work but are a fleet you patch and scale yourself. DNS Firewall filters DNS lookups only, so traffic to a hard-coded IP bypasses it."
  },
  "traps": [
-  "Security group không có deny rule: option 'thêm deny vào security group' không cấu hình được. Muốn chặn dải địa chỉ ở cấp subnet phải là network ACL (số thấp, xét trước) hoặc firewall rule.",
-  "WAF chỉ thấy HTTP request trên các front end hỗ trợ; không dùng cho dịch vụ TCP thô. Shield Advanced là DDoS, không phải chặn một dải từ một actor.",
-  "DNS Firewall chỉ lọc truy vấn DNS; traffic tới IP cứng bỏ qua nó. Network Load Balancer kết thúc tại địa chỉ riêng nên appliance không thấy traffic trong suốt: cần GWLB.",
-  "VPC Encryption Controls trên VPC đang chạy phải bắt đầu ở monitor mode; enforce ngay không được. MACsec chỉ mã hoá circuit Direct Connect, không phải traffic trong VPC.",
-  "SCP chặn internet gateway cũng chặn luôn DMZ và không loại trừ riêng một subnet; Block Public Access có exclusion và ghi đè route/security group.",
-  "Route 53 failover và DNS không phù hợp khi thiết bị dùng IP cố định hoặc UDP: DNS caching làm failover chậm."
+  "Security groups have no deny rules, so 'add a deny to the security group' cannot be configured. Blocking an address range at subnet scope means a network ACL (low number, evaluated first) or a firewall rule.",
+  "WAF only sees HTTP requests on supported front ends; it does not cover a raw TCP service. Shield Advanced is for DDoS, not for blocking one actor's range.",
+  "DNS Firewall filters DNS queries only; traffic to a hard-coded IP bypasses it. A Network Load Balancer terminates at its own address, so appliances do not see transparent traffic: that needs GWLB.",
+  "VPC Encryption Controls on an existing VPC must start in monitor mode; enforce mode cannot be enabled directly. MACsec only encrypts a Direct Connect circuit, not traffic inside the VPC.",
+  "An SCP blocking internet gateways also blocks the DMZ and cannot carve out one subnet; Block Public Access has exclusions and supersedes routes and security groups.",
+  "Route 53 failover (DNS) does not fit devices that use fixed IPs or UDP: DNS caching slows failover."
  ],
  "flashcards": [
   {
-   "q": "Chặn một dải /24 của kẻ xấu cho cả subnet, dịch vụ TCP không phải HTTP?",
-   "a": "Network ACL với deny rule số thấp cho dải đó (security group không có deny, WAF chỉ HTTP)."
+   "q": "How do you block a bad actor's /24 range for a whole subnet running a non-HTTP TCP service?",
+   "a": "A network ACL with a low-numbered deny rule for the range (security groups have no deny; WAF only sees HTTP)."
   },
   {
-   "q": "Security group và network ACL khác nhau ở điểm nào?",
-   "a": "SG: stateful, chỉ allow, gắn interface, tham chiếu SG khác. NACL: stateless, allow+deny, theo thứ tự số, áp cả subnet, cần mở ephemeral ports."
+   "q": "How do security groups and network ACLs differ?",
+   "a": "SG: stateful, allow only, attached to an interface, can reference other SGs. NACL: stateless, allow and deny, ordered by number, whole subnet, ephemeral ports must be opened."
   },
   {
-   "q": "Network Firewall hay GWLB khi least operational overhead, không appliance bên thứ ba?",
-   "a": "AWS Network Firewall. GWLB khi đã có licence firewall bên thứ ba."
+   "q": "Network Firewall or GWLB for the least operational overhead with no third-party appliances?",
+   "a": "AWS Network Firewall. GWLB is for existing third-party firewall licences."
   },
   {
-   "q": "GWLB dùng giao thức đóng gói nào?",
-   "a": "GENEVE; GWLB endpoint dẫn traffic tới fleet appliance, trong suốt với routing."
+   "q": "Which encapsulation protocol does GWLB use?",
+   "a": "GENEVE; GWLB endpoints steer traffic to the appliance fleet, transparent to routing."
   },
   {
-   "q": "Appliance mode trên TGW giải quyết gì?",
-   "a": "Giữ cả hai chiều của một flow trong cùng một AZ để traffic trả không rơi vào firewall endpoint khác."
+   "q": "What does appliance mode on a TGW solve?",
+   "a": "It keeps both directions of a flow in the same AZ so return traffic does not land on a different firewall endpoint."
   },
   {
-   "q": "VPC Block Public Access khác gì SCP/NACL?",
-   "a": "Ghi đè route table và security group; chặn internet hai chiều hoặc ingress only, có exclusion cho VPC/subnet (như DMZ); triển khai bằng declarative policy."
+   "q": "How does VPC Block Public Access differ from an SCP or NACL?",
+   "a": "It supersedes route tables and security groups; blocks internet both ways or ingress only; has exclusions for VPCs/subnets (such as a DMZ); deployable with declarative policy."
   },
   {
-   "q": "VPC Encryption Controls bắt đầu từ mode nào trên VPC có sẵn?",
-   "a": "Monitor mode (cùng encryption-status trong flow logs), sau đó mới enforce. Enforce không hỗ trợ Network Firewall và GWLB."
+   "q": "Which mode do VPC Encryption Controls start in on an existing VPC?",
+   "a": "Monitor mode (with encryption-status in flow logs), then enforce. Enforce mode does not support Network Firewall or GWLB."
   },
   {
-   "q": "WAF gắn được vào những dịch vụ nào?",
-   "a": "CloudFront, ALB, API Gateway REST API, AppSync, Cognito."
+   "q": "Which services can WAF attach to?",
+   "a": "CloudFront, ALB, API Gateway REST APIs, AppSync and Cognito."
   },
   {
-   "q": "WAF hay Shield cho từng loại tấn công?",
-   "a": "Request-level (injection, bot, rate) = WAF. Volumetric DDoS = Shield; cost protection và response team = Shield Advanced."
+   "q": "WAF or Shield for each kind of attack?",
+   "a": "Request-level (injection, bots, rate) = WAF. Volumetric DDoS = Shield; cost protection and a response team = Shield Advanced."
   },
   {
-   "q": "VPC Flow Logs có cho thấy payload không?",
-   "a": "Không. Chỉ metadata (ai-với-ai, accept/reject); muốn nội dung dùng Traffic Mirroring."
+   "q": "Do VPC Flow Logs show payloads?",
+   "a": "No. Metadata only (who talked to whom, accept/reject); use Traffic Mirroring for contents."
   },
   {
-   "q": "Route 53 policy cho data residency, ngôn ngữ, licensing; và policy cần default record?",
-   "a": "Geolocation; cần default record cho user không khớp vị trí nào."
+   "q": "Which Route 53 policy handles data residency, language and licensing, and what does it need?",
+   "a": "Geolocation; it needs a default record for users that match no location."
   },
   {
-   "q": "Static IP, UDP, failover Region trong vài giây?",
-   "a": "AWS Global Accelerator (hai static anycast IP, endpoint group ở mỗi Region); CloudFront chỉ HTTP/HTTPS."
+   "q": "Static IPs, UDP, and Regional failover in seconds?",
+   "a": "AWS Global Accelerator (two static anycast IPs, an endpoint group per Region); CloudFront is HTTP/HTTPS only."
   }
  ],
  "quiz": [
   {
-   "q": "Bộ phận bảo mật thấy nhiều lần cố kết nối tới dịch vụ TCP (không phải HTTP) trong subnet private, đều từ một dải /24 của một actor đã biết. Dải này phải bị chặn cho cả subnet ngay lập tức. Nên làm gì?",
+   "q": "The security team sees repeated connection attempts against a TCP service (not HTTP) in a private subnet, all from one /24 range belonging to a known bad actor. The range must be blocked for the whole subnet immediately. What should be done?",
    "options": [
-    "Thêm deny rule cho dải đó vào security group của các instance",
-    "Thêm dải vào IP set của AWS WAF với block rule",
-    "Thêm deny rule số thấp cho dải đó vào network ACL của subnet",
-    "Đăng ký AWS Shield Advanced"
+    "Add a deny rule for the range to the instances' security group",
+    "Add the range to an AWS WAF IP set block rule",
+    "Add a low-numbered deny rule for the range to the subnet's network ACL",
+    "Subscribe to AWS Shield Advanced"
    ],
    "answer": [
     2
    ],
-   "explain": "Network ACL được xét theo số thứ tự, áp cho cả subnet và có hiệu lực ngay. Security group không có deny rule nên lựa chọn đó không cấu hình được; WAF chỉ thấy HTTP request trên front end được hỗ trợ trong khi đây là dịch vụ TCP thô; Shield Advanced dành cho DDoS, không phải chặn một dải từ một nguồn."
+   "explain": "Network ACLs are evaluated by number, apply to the whole subnet and take effect at once. Security groups have no deny rules, so that option cannot be configured. WAF only sees HTTP requests on supported front ends, and this is a raw TCP service. Shield Advanced is for DDoS, not for blocking one range."
   },
   {
-   "q": "Chính sách bảo mật bắt buộc dùng một next-generation firewall bên thứ ba cụ thể mà công ty đã mua licence và có nhân sự được đào tạo. Traffic giữa các VPC phải đi qua nó. Fleet firewall phải scale và chịu được mất một appliance mà không đổi routing ứng dụng. Chèn firewall thế nào?",
+   "q": "Security policy mandates a specific third-party next-generation firewall, for which the company holds enterprise licences and trained staff. Traffic between VPCs must pass through it. The firewall fleet must scale and survive the loss of an appliance without changing application routing. How should the firewalls be inserted?",
    "options": [
-    "Network Load Balancer đặt trước các appliance",
-    "Gateway Load Balancer trước fleet appliance, với Gateway Load Balancer endpoint trên đường traffic",
-    "Thay firewall của vendor bằng AWS Network Firewall",
-    "Một appliance instance lớn với source/destination check tắt"
+    "A Network Load Balancer in front of the appliances",
+    "A Gateway Load Balancer in front of the appliance fleet, with Gateway Load Balancer endpoints in the traffic path",
+    "Replace the vendor firewall with AWS Network Firewall",
+    "One large appliance instance with source/destination checks disabled"
    ],
    "answer": [
     1
    ],
-   "explain": "Vendor bắt buộc cộng chèn trong suốt, scale được là định nghĩa của GWLB (dùng GENEVE, health-check appliance, giữ nguyên routing). NLB kết thúc ở địa chỉ riêng nên appliance không thấy traffic trong suốt; Network Firewall phá chính sách bắt buộc vendor và lãng phí licence; một instance lớn là điểm lỗi đơn, không scale."
+   "explain": "A mandated vendor plus transparent, scalable insertion is the definition of GWLB (GENEVE, appliance health checks, routing unchanged). An NLB terminates at its own address, so appliances do not see transparent traffic. Network Firewall breaks the vendor mandate and wastes the licences. One large instance is a single point of failure with no scaling."
   },
   {
-   "q": "Một cuộc audit phát hiện instance reachable từ internet trong các workload account, do team gắn internet gateway và mở security group. Chỉ một DMZ subnet ở mỗi account được nhận traffic internet. Control phải có hiệu lực bất kể team cấu hình route hay security group thế nào, trên mọi workload account. Triển khai gì?",
+   "q": "An audit found internet-reachable instances in workload accounts, created by teams who attached internet gateways and opened security groups. Only one designated DMZ subnet in each account may receive internet traffic. The control must hold regardless of how teams configure routes or security groups, across all workload accounts. What should be implemented?",
    "options": [
-    "SCP từ chối việc attach internet gateway trong workload account",
-    "Network ACL trên mọi subnet chặn inbound internet",
-    "AWS Config rule xoá internet route khi phát hiện",
-    "VPC Block Public Access ở chế độ ingress-only, exclusion cho DMZ subnet, triển khai bằng declarative policy"
+    "An SCP that denies attaching internet gateways in workload accounts",
+    "Network ACLs on every subnet that deny inbound internet traffic",
+    "An AWS Config rule that removes internet routes when found",
+    "VPC Block Public Access in ingress-only mode, with an exclusion for the DMZ subnet, deployed by declarative policy"
    ],
    "answer": [
     3
    ],
-   "explain": "Block Public Access ghi đè route table và security group, và DMZ là ngoại lệ có chủ đích qua exclusion; declarative policy phủ cả tổ chức. SCP cũng chặn luôn DMZ và thiết kế outbound, không loại trừ riêng một subnet; NACL do team tự sửa được như route và SG; Config remediation tác động sau khi đã lộ và team có thể đổi lại."
+   "explain": "Block Public Access supersedes routes and security groups, and the DMZ is a deliberate exception through an exclusion; declarative policy covers the whole organisation. An SCP also blocks the DMZ and any outbound design, and cannot carve out one subnet. Teams who can edit routes and groups can edit ACLs too. Config remediation acts after exposure and teams can change it back."
   },
   {
-   "q": "Thiết bị telematics của xe tải gửi dữ liệu qua UDP tới dịch vụ ingestion chạy ở hai Region. Firmware chứa IP cố định, chỉ đổi được bằng cách tới tận nơi. Nếu một Region hỏng, thiết bị phải tới được Region còn lại trong vài giây. Dùng gì?",
+   "q": "Truck telematics units send data over UDP to an ingestion service running in two Regions. The units' firmware holds fixed IP addresses that can only be changed by a site visit. If one Region fails, devices must reach the other within seconds. What should be used?",
    "options": [
-    "Route 53 failover routing với health check",
-    "AWS Global Accelerator với endpoint group ở mỗi Region",
-    "Amazon CloudFront với origin group",
-    "Network Load Balancer với Elastic IP ở mỗi Region, cả hai ghi trong firmware"
+    "Route 53 failover routing with health checks",
+    "AWS Global Accelerator with an endpoint group in each Region",
+    "Amazon CloudFront with an origin group",
+    "A Network Load Balancer with Elastic IPs in each Region, both in the firmware"
    ],
    "answer": [
     1
    ],
-   "explain": "IP cố định, UDP và failover Region nhanh đều là thuộc tính của Global Accelerator: hai static anycast IP, mọi giao thức, chuyển sang Region khoẻ trong vài giây. Route 53 dùng DNS (thiết bị dùng IP cố định, caching làm chậm); CloudFront chỉ HTTP/HTTPS; ghi hai EIP trong firmware đặt logic failover vào từng thiết bị và mọi thay đổi cần tới tận nơi."
+   "explain": "Fixed IPs, UDP and fast Regional failover are all Global Accelerator properties: two static anycast IPs, any protocol, shifting to the healthy Region in seconds. Route 53 relies on DNS (the devices use fixed IPs, and caching slows failover). CloudFront is HTTP/HTTPS only. Putting two EIPs in firmware puts failover logic in every device, and any change needs a site visit."
   },
   {
-   "q": "Cơ quan quản lý yêu cầu chứng minh mọi traffic giữa workload trong VPC payments (đã chạy hai năm, lẫn nhiều thế hệ instance) được mã hoá in transit, và ngăn thêm resource không mã hoá về sau. Nên làm gì trước?",
+   "q": "A regulator requires proof that all traffic between workloads inside the payments VPC is encrypted in transit, and prevention of unencrypted resources being added later. The VPC is two years old and runs a mix of instance generations. What should be done first?",
    "options": [
-    "Bật VPC Encryption Controls ở enforce mode ngay trên VPC",
-    "Yêu cầu mọi team ứng dụng cấu hình TLS",
-    "Bật VPC Encryption Controls ở monitor mode, thêm encryption-status vào flow log mới, và tìm resource gây cản trở",
-    "Bật MACsec trên kết nối Direct Connect"
+    "Turn on VPC Encryption Controls in enforce mode on the VPC",
+    "Require every application team to configure TLS",
+    "Turn on VPC Encryption Controls in monitor mode, add encryption-status to new flow logs, and find blocking resources",
+    "Enable MACsec on the Direct Connect connection"
    ],
    "answer": [
     2
    ],
-   "explain": "VPC có sẵn phải đi qua monitor mode trước: tạo bằng chứng, liệt kê instance cũ cần nâng cấp, rồi mới enforce. Enforce ngay không được phép trên VPC đang chạy; TLS ở ứng dụng không chứng minh được toàn VPC và không ngăn resource không mã hoá mới; MACsec chỉ mã hoá circuit Direct Connect, không phải traffic trong VPC."
+   "explain": "An existing VPC goes to monitor mode first: it produces evidence, lists old instances to upgrade, and enforce mode follows. Enforce mode cannot be enabled directly on an existing VPC. TLS everywhere gives no proof across the VPC and does not prevent a new unencrypted resource. MACsec encrypts a Direct Connect circuit, not traffic inside the VPC."
   }
  ]
 }

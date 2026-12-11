@@ -3,8 +3,8 @@
  "domain": 1,
  "task": "1.1",
  "title": "Stateless Design and Durable Workflows",
- "titleVi": "Thiết kế stateless và workflow bền vững",
- "core": "Một server có thể bị thay thế bất cứ lúc nào thì không được nhớ gì cả: state phải nằm ở nơi khác. Chỗ đặt state quyết định cách bạn scale, cách bạn phục hồi và bạn trả bao nhiêu tiền trong lúc chờ.",
+ "titleVi": "",
+ "core": "A server you can replace at any moment must remember nothing: the state has to live elsewhere. Where the state lives decides how you scale, how you recover, and what you pay for while you wait.",
  "services": [
   "Amazon-ElastiCache",
   "Amazon-DynamoDB",
@@ -16,49 +16,49 @@
  ],
  "sections": [
   {
-   "heading": "Ý cốt lõi",
-   "body": "Compute chỉ được giữ những gì nó có thể **tái tạo từ một shared store**. Khi đề nói \"mất session khi scale-in hoặc deploy\", nghĩa là state đang nằm trên instance, và mọi phương án giữ state ở đó chỉ trì hoãn việc mất mát."
+   "heading": "The core idea",
+   "body": "Compute may hold only what it can **rebuild from a shared store**. When the question says \"sessions lost during scale-in or deploy\", the state is on the instance, and every option that keeps it there only delays the loss."
   },
   {
-   "heading": "State nào nên đặt ở đâu",
+   "heading": "Where each kind of state belongs",
    "table": {
     "head": [
      "State",
-     "Đặt ở",
-     "Vì sao"
+     "Put it in",
+     "Why"
     ],
     "rows": [
      [
       "User sessions",
-      "ElastiCache hoặc DynamoDB",
-      "Dùng chung, hết hạn bằng TTL"
+      "ElastiCache or DynamoDB",
+      "Shared, expires with TTL"
      ],
      [
       "Uploaded files",
       "Amazon S3",
-      "Không để trên disk của instance"
+      "Not the instance disk"
      ],
      [
       "Workflow progress",
-      "Step Functions hoặc durable functions",
-      "Sống sót qua lỗi và thời gian chờ"
+      "Step Functions or durable functions",
+      "Survives failures and waits"
      ],
      [
       "WebSocket connection IDs",
       "DynamoDB",
-      "Backend nào cũng push được"
+      "Any backend can push"
      ],
      [
-      "Config và secrets",
+      "Config and secrets",
       "Parameter Store, Secrets Manager",
-      "Không bake vào image"
+      "Never baked into images"
      ]
     ]
    },
-   "exam": "Compute không giữ gì mà nó không thể dựng lại từ shared store."
+   "exam": "Compute holds nothing it cannot rebuild from a shared store."
   },
   {
-   "heading": "Sticky sessions hay externalised state?",
+   "heading": "Sticky sessions or externalised state?",
    "table": {
     "head": [
      "",
@@ -67,279 +67,279 @@
     ],
     "rows": [
      [
-      "State ở đâu",
-      "Trên instance",
-      "Trong shared store"
+      "Where the state is",
+      "On the instance",
+      "In a shared store"
      ],
      [
-      "Cơ chế",
-      "Load balancer ghim user vào một target",
-      "Target nào cũng phục vụ được request nào"
+      "Mechanism",
+      "Load balancer pins a user to one target",
+      "Any target can serve any request"
      ],
      [
       "Code",
-      "Không cần đổi code",
-      "Đổi code nhỏ để đọc/ghi session"
+      "No code change needed",
+      "Small code change to read and write sessions"
      ],
      [
       "Scale-in / deploy / Spot",
-      "Mất session khi target biến mất",
-      "Không mất gì"
+      "Session lost when that target goes",
+      "Nothing lost"
      ],
      [
-      "Tải",
-      "Lệch dần khi user dồn vào một số target",
-      "Đều trên cả fleet"
+      "Load",
+      "Uneven as users accumulate on some targets",
+      "Even across the fleet"
      ]
     ]
    },
-   "exam": "Stickiness che giấu statefulness chứ không loại bỏ nó, nên scale-in và Spot vẫn làm mất session."
+   "exam": "Stickiness hides statefulness. It does not remove it, so scale-in and Spot still lose sessions."
   },
   {
-   "heading": "Session store: ElastiCache hay DynamoDB?",
+   "heading": "Session store: ElastiCache or DynamoDB?",
    "table": {
     "head": [
      "",
-     "Chọn ElastiCache khi",
-     "Chọn DynamoDB khi"
+     "Choose ElastiCache when",
+     "Choose DynamoDB when"
     ],
     "rows": [
      [
-      "Trọng tâm",
-      "Latency thấp nhất, một Region",
-      "Bền vững và multi-Region"
+      "Focus",
+      "Lowest latency, one Region",
+      "Durable and multi-Region"
      ],
      [
-      "Hiệu năng",
-      "Đọc sub-millisecond ở tốc độ rất cao",
+      "Performance",
+      "Sub-millisecond reads at very high rates",
       "Single-digit millisecond, fully managed"
      ],
      [
       "Engine / TTL",
-      "Valkey hoặc Redis OSS, TTL theo key",
-      "TTL xoá session hết hạn"
+      "Valkey or Redis OSS, with key TTL",
+      "TTL deletes expired sessions"
      ],
      [
-      "Vận hành",
-      "Có serverless option bỏ việc chọn kích thước node",
-      "Không có cluster để size hay patch"
+      "Operations",
+      "Serverless option removes node sizing",
+      "No cluster to size or patch"
      ],
      [
       "Multi-Region",
-      "Global Datastore: secondary chỉ đọc (read-only)",
-      "Global tables nhận write ở mọi Region"
+      "Global Datastore: secondaries are read-only",
+      "Global tables accept writes in every Region"
      ]
     ]
    },
-   "exam": "Ghi từ hơn một Region loại trừ Global Datastore. Đó là câu hỏi DynamoDB global tables."
+   "exam": "Writes from more than one Region rule out Global Datastore. That is a DynamoDB global tables question."
   },
   {
-   "heading": "Durable execution: ba cách chạy workflow nhiều bước",
-   "body": "Một workflow chờ nhiều ngày không nên giữ compute và không nên mất vị trí khi có lỗi.",
+   "heading": "Durable execution: three ways to run a multi-step workflow",
+   "body": "A workflow that waits for days should not hold compute, and should not lose its place when something fails.",
    "table": {
     "head": [
      "Option",
-     "Thời lượng",
+     "Duration",
      "Semantics",
-     "Tính tiền theo"
+     "Billed by"
     ],
     "rows": [
      [
       "Step Functions Standard",
-      "Tối đa 1 năm",
+      "Up to 1 year",
       "Exactly once",
       "State transitions"
      ],
      [
       "Express, asynchronous",
-      "Tối đa 5 phút",
+      "Up to 5 minutes",
       "At least once",
       "Executions, duration, memory"
      ],
      [
       "Express, synchronous",
-      "Tối đa 5 phút",
+      "Up to 5 minutes",
       "At most once",
       "Executions, duration, memory"
      ],
      [
       "Lambda durable functions",
-      "Tối đa 1 năm",
+      "Up to 1 year",
       "Checkpoint and replay",
-      "Invocations; thời gian chờ không tính phí"
+      "Invocations; waits not charged"
      ]
     ]
    },
-   "exam": "Cột semantics quyết định nhiều câu hỏi hơn cột duration. Step không idempotent (ví dụ thanh toán) cần exactly once."
+   "exam": "The semantics column decides more questions than the duration column. Non-idempotent steps (such as payments) need exactly once."
   },
   {
-   "heading": "Step Functions: Standard hay Express?",
+   "heading": "Step Functions: Standard or Express?",
    "table": {
     "head": [
      "",
-     "Chọn Standard khi",
-     "Chọn Express khi"
+     "Choose Standard when",
+     "Choose Express when"
     ],
     "rows": [
      [
-      "Tính chất",
-      "Dài, cần audit, không idempotent",
-      "Ngắn, volume cao, idempotent"
+      "Profile",
+      "Long, auditable, non-idempotent",
+      "Short, high-volume, idempotent"
      ],
      [
-      "Thời gian",
-      "Chạy lâu hơn 5 phút",
-      "Xong trong 5 phút"
+      "Duration",
+      "Runs longer than five minutes",
+      "Finishes inside five minutes"
      ],
      [
-      "Quy mô",
-      "Mỗi step không được lặp (thanh toán)",
-      "Hàng nghìn execution mỗi giây; step an toàn khi lặp"
+      "Scale",
+      "Steps must not repeat, such as payments",
+      "Thousands of executions per second; steps are safe to repeat"
      ],
      [
-      "Chờ ngoài",
-      "Chờ callback hoặc job .sync",
-      "Không hỗ trợ callback / .sync"
+      "External waits",
+      "Waits for a callback or a .sync job",
+      "No callback / .sync support"
      ],
      [
-      "Lịch sử / chi phí",
-      "90 ngày execution history",
-      "Chi phí mỗi execution là ưu tiên"
+      "History / cost",
+      "Needs 90 days of execution history",
+      "Cost per execution matters most"
      ]
     ]
    },
-   "exam": "Callback và .sync job chỉ có ở Standard. Chờ bất cứ thứ gì bên ngoài là loại Express."
+   "exam": "Callbacks and .sync jobs exist only in Standard. Waiting on anything external rules Express out."
   },
   {
-   "heading": "Step Functions hay Lambda durable functions?",
+   "heading": "Step Functions or Lambda durable functions?",
    "table": {
     "head": [
      "",
-     "Chọn Step Functions khi",
-     "Chọn durable functions khi"
+     "Choose Step Functions when",
+     "Choose durable functions when"
     ],
     "rows": [
      [
-      "Bản chất",
-      "Orchestrate các dịch vụ",
-      "Workflow là application code"
+      "Nature",
+      "Orchestrate services",
+      "Workflow as application code"
      ],
      [
-      "Tích hợp",
-      "Direct integration với nhiều dịch vụ AWS; Distributed Map cho batch song song lớn",
-      "Step và wait viết trong code của function"
+      "Integrations",
+      "Direct integrations with many AWS services; Distributed Map for large parallel batches",
+      "Steps and waits written in the function's code"
      ],
      [
-      "Định nghĩa",
+      "Definition",
       "Amazon States Language, visual workflow, execution history",
-      "SDK cho Python, Node.js, Java, Go hoặc .NET"
+      "Python, Node.js, Java, Go or .NET SDK"
      ],
      [
-      "Chờ",
-      "Standard: không tính phí lúc chờ",
-      "Wait tạm dừng execution và ngừng tính tiền compute"
+      "Waiting",
+      "Standard: no charge while waiting",
+      "Waits pause execution and compute charges"
      ],
      [
       "Team",
-      "Quản lý bằng workflow riêng",
-      "Team ở lại trong Lambda"
+      "Manages a separate workflow",
+      "Team stays inside Lambda"
      ]
     ]
    },
-   "exam": "Cả hai đều bền tới 1 năm. Chi tiết quyết định là team muốn logic workflow nằm ở đâu. Durable functions xuất hiện từ tháng 12/2025; tài liệu cũ không có."
+   "exam": "Both are durable for up to a year. The deciding detail is where the team wants the workflow logic to live. Durable functions arrived in December 2025; older material does not have them."
   },
   {
-   "heading": "Durable functions: các quy tắc dễ sai",
+   "heading": "Durable functions: the rules that bite",
    "points": [
-    "**Replay từ đầu**: Lambda chạy lại code và thay kết quả đã lưu cho các step đã hoàn thành.",
-    "Code phải **deterministic**: không random value hay đọc đồng hồ ngoài một step.",
-    "Side effect đặt trong step, để step đã xong không bao giờ chạy lại.",
-    "Execution timeout mặc định 24 giờ, tối đa 1 năm. History giữ 1 đến 90 ngày.",
-    "Không hỗ trợ cross-account invoke một function khác."
+    "**Replay from the start**: Lambda reruns your code and substitutes stored results for completed steps.",
+    "Code must be **deterministic**: no random values or clock reads outside a step.",
+    "Side effects go inside steps, so a completed step never runs again.",
+    "Execution timeout defaults to 24 hours, up to 1 year. History is kept 1 to 90 days.",
+    "Cross-account invoke of another function is not supported."
    ],
-   "exam": "Checkpoint and replay nghĩa là mọi thứ nằm ngoài step sẽ chạy lại ở mỗi lần resume. Giữ code thuần (pure)."
+   "exam": "Checkpoint and replay means anything outside a step runs again on every resume. Keep it pure."
   },
   {
-   "heading": "Chờ con người và hệ thống đối tác",
+   "heading": "Waiting for people and partner systems",
    "points": [
-    "Task token callback: Standard workflow tạm dừng tới khi nhận SendTaskSuccess hoặc SendTaskFailure.",
-    "Wait trong durable function dừng theo timer hoặc external callback.",
-    "Heartbeat và timeout trên state đang chờ để bắt trường hợp bên gọi không bao giờ trả lời.",
-    "Polling loop trong Lambda trả tiền cho thời gian rảnh và dừng ở 15 phút.",
-    "Skill 2.5.3 dùng lại pattern này cho human approval của hành động AI."
+    "Task token callback: a Standard workflow pauses until SendTaskSuccess or SendTaskFailure.",
+    "Durable function waits pause on a timer or an external callback.",
+    "Heartbeat and timeout on the waiting state catch callers that never reply.",
+    "Polling loops in Lambda pay for idle time and stop at 15 minutes.",
+    "Skill 2.5.3 reuses this pattern for human approval of AI actions."
    ],
-   "exam": "Chờ tính bằng giờ hay ngày là callback, không bao giờ là vòng lặp. Idle compute là đáp án sai."
+   "exam": "A wait measured in hours or days is a callback, never a loop. Idle compute is the wrong answer."
   },
   {
-   "heading": "Real-time push với API Gateway WebSocket APIs",
-   "body": "API Gateway giữ socket; backend chỉ cần connection ID và endpoint `@connections`.",
+   "heading": "Real-time push with API Gateway WebSocket APIs",
+   "body": "API Gateway holds the socket. Your backend only needs the connection ID and the `@connections` endpoint.",
    "points": [
-    "**Connect**: route `$connect` lưu connection ID vào DynamoDB.",
-    "**Subscribe**: một message route ghi lại client theo dõi gì.",
-    "**Event**: thay đổi ở backend được publish lên EventBridge hoặc SNS.",
-    "**Push**: Lambda post tới từng connection qua `@connections`.",
-    "**Disconnect**: route `$disconnect` xoá connection ID cũ."
+    "**Connect**: the `$connect` route stores the connection ID in DynamoDB.",
+    "**Subscribe**: a message route records what the client follows.",
+    "**Event**: a backend change is published to EventBridge or SNS.",
+    "**Push**: Lambda posts to each connection via `@connections`.",
+    "**Disconnect**: the `$disconnect` route deletes the stale ID."
    ]
   },
   {
-   "heading": "Giới hạn WebSocket định hình thiết kế",
+   "heading": "WebSocket limits that shape the design",
    "table": {
     "head": [
-     "Giới hạn",
-     "Giá trị",
-     "Điều chỉnh được?"
+     "Limit",
+     "Value",
+     "Adjustable?"
     ],
     "rows": [
      [
       "Connection duration",
-      "2 giờ",
-      "Không"
+      "2 hours",
+      "No"
      ],
      [
       "Idle timeout",
-      "10 phút",
-      "Không (gửi heartbeat)"
+      "10 minutes",
+      "No (send a heartbeat)"
      ],
      [
       "Message payload",
-      "128 KB, gửi theo frame ≤ 32 KB",
-      "Không"
+      "128 KB, sent in frames of 32 KB or less",
+      "No"
      ],
      [
-      "Kết nối mới",
-      "500 mỗi giây mỗi account mỗi Region",
-      "Có"
+      "New connections",
+      "500 per second per account per Region",
+      "Yes"
      ]
     ]
    },
    "points": [
-    "Push, đừng poll: đẩy thay đổi tốt hơn việc hàng nghìn client hỏi mỗi giây."
+    "Push, do not poll. Pushing a change beats thousands of clients asking every second."
    ],
-   "exam": "Tăng quota không bao giờ là đáp án cho việc bị ngắt sau 2 giờ hoặc 10 phút. Các giới hạn này cố định: sửa ở client (heartbeat + auto reconnect)."
+   "exam": "A quota increase is never the answer to a 2-hour or 10-minute disconnect. Those limits are fixed: fix the client (heartbeat and auto-reconnect)."
   },
   {
-   "heading": "Đọc đề: cụm từ nào ám chỉ gì",
+   "heading": "Reading the scenario",
    "table": {
     "head": [
-     "Đề nói",
-     "Đang kiểm tra"
+     "When the question says",
+     "It is testing"
     ],
     "rows": [
      [
       "Logged out during scale-in or deploy",
-      "Session state nằm trên instance"
+      "Session state on the instance"
      ],
      [
       "Users write in either Region",
-      "DynamoDB global tables, không phải Global Datastore"
+      "DynamoDB global tables, not Global Datastore"
      ],
      [
       "Waits days for a person or partner",
-      "Standard callback hoặc durable wait"
+      "Standard callback or a durable wait"
      ],
      [
       "Thousands per second, idempotent steps",
-      "Express workflows (xét về chi phí)"
+      "Express workflows on cost"
      ],
      [
       "Team wants the workflow in its own code",
@@ -347,186 +347,186 @@
      ],
      [
       "Disconnects at 2 hours or 10 minutes",
-      "Giới hạn WebSocket cố định; sửa ở client"
+      "Fixed WebSocket limits; fix the client"
      ]
     ]
    },
-   "exam": "Mỗi cụm từ là một ràng buộc, và mỗi ràng buộc loại ít nhất hai phương án."
+   "exam": "Each phrase is a constraint, and each constraint removes at least two options."
   },
   {
-   "heading": "Cần nhớ sau module này",
+   "heading": "What to carry out of this module",
    "points": [
-    "Mất session khi scale-in nghĩa là state trên instance. Đưa state ra ngoài, đừng bảo vệ instance.",
-    "Ghi ở hai Region: DynamoDB global tables. Secondary của Global Datastore chỉ đọc.",
-    "Standard cho dài, exactly-once, callback. Express cho ngắn, volume cao, idempotent.",
-    "Durable functions (từ 12/2025): workflow bền viết ngay bằng Lambda code.",
-    "Giới hạn WebSocket 2 giờ và 10 phút là cố định: heartbeat và reconnect."
+    "Lost sessions on scale-in mean state on the instance. Move it out, do not protect the instance.",
+    "Writes in two Regions: DynamoDB global tables. Global Datastore secondaries are read-only.",
+    "Standard for long, exactly-once, callback. Express for short, high-volume, idempotent.",
+    "Durable functions since December 2025: durable workflows written as Lambda code.",
+    "WebSocket 2-hour and 10-minute limits are fixed. Heartbeat and reconnect."
    ],
-   "exam": "Khóa học cũ không có durable functions. Khi đề nhắc workflow viết bằng code, đó giờ là một đáp án thật."
+   "exam": "Older courses have no durable functions. When code-first workflows appear, that option is now a real answer."
   }
  ],
  "flow": {
-  "title": "Real-time push với API Gateway WebSocket",
+  "title": "Real-time push with API Gateway WebSocket",
   "steps": [
    {
     "title": "Connect",
-    "text": "Route $connect lưu connection ID của client vào DynamoDB.",
+    "text": "The $connect route stores the client's connection ID in DynamoDB.",
     "icon": "Amazon-API-Gateway",
     "zone": "API Gateway"
    },
    {
     "title": "Subscribe",
-    "text": "Một message route ghi lại client đang theo dõi thực thể nào.",
+    "text": "A message route records which entity the client follows.",
     "icon": "Amazon-DynamoDB",
     "zone": "Backend"
    },
    {
     "title": "Event",
-    "text": "Thay đổi ở backend được publish lên EventBridge hoặc SNS.",
+    "text": "A backend change is published to EventBridge or SNS.",
     "icon": "Amazon-EventBridge",
     "zone": "Backend"
    },
    {
     "title": "Push",
-    "text": "Lambda post message tới từng connection qua endpoint @connections.",
+    "text": "Lambda posts the message to each connection via the @connections endpoint.",
     "icon": "AWS-Lambda",
     "zone": "Backend"
    },
    {
     "title": "Disconnect",
-    "text": "Route $disconnect xoá connection ID cũ để không push vào socket chết.",
+    "text": "The $disconnect route deletes the stale connection ID so nothing is pushed to a dead socket.",
     "icon": "Amazon-DynamoDB",
     "zone": "API Gateway"
    }
   ]
  },
  "example": {
-  "scenario": "Hệ thống xử lý bồi thường hư hại: xác thực hồ sơ, chờ báo cáo của giám định viên độc lập (có thể mất tới 3 tuần), rồi trả tiền khách qua một payments API không idempotent. Kiểm toán viên cần xem lịch sử thực thi của từng hồ sơ.",
-  "answer": "Step Functions Standard workflow dùng task token callback để chờ báo cáo của giám định viên.",
-  "why": "Ba tuần loại Express (tối đa 5 phút). Thanh toán không idempotent cần exactly once của Standard (Express async là at-least-once nên có thể trả tiền hai lần). Kiểm toán cần execution history, mà sync Express không có. Lambda polling tốn tiền gọi lặp và không giữ state bền vững; Standard chờ hàng tuần mà không tốn phí compute."
+  "scenario": "A damage-claims system validates the claim, waits for an independent surveyor's report (which can take up to 3 weeks), then pays the customer through a payments API that is not idempotent. Auditors need the execution history of each claim.",
+  "answer": "A Step Functions Standard workflow that uses a task token callback to wait for the surveyor's report.",
+  "why": "Three weeks rules out Express (5 minutes maximum). A non-idempotent payment needs the exactly-once semantics of Standard (asynchronous Express is at-least-once and could pay twice). Auditors need execution history, which synchronous Express does not provide. A polling Lambda pays for repeated invocations and holds no durable state; Standard waits for weeks with no compute charge."
  },
  "traps": [
-  "Deregistration delay dài hơn, NLB source IP affinity hay instance lớn hơn chỉ trì hoãn việc mất session; chúng không đưa state ra khỏi instance.",
-  "ElastiCache Global Datastore có secondary chỉ đọc: không phù hợp khi người dùng ghi session ở cả hai Region. Dùng DynamoDB global tables.",
-  "Express không có callback / .sync và async Express là at-least-once: đừng dùng cho chờ dài hoặc step không idempotent như thanh toán.",
-  "Code trong durable function nằm ngoài step sẽ chạy lại mỗi lần replay: random, đồng hồ, side effect phải nằm trong step.",
-  "Quota increase không sửa được giới hạn cố định của WebSocket (2 giờ, 10 phút): đáp án đúng là heartbeat + auto-reconnect ở client."
+  "A longer deregistration delay, NLB source IP affinity or larger instances only delay the loss of sessions. They do not move state off the instance.",
+  "ElastiCache Global Datastore has read-only secondaries: it does not fit when users write sessions in both Regions. Use DynamoDB global tables.",
+  "Express has no callback / .sync, and asynchronous Express is at-least-once: do not use it for long waits or non-idempotent steps such as payments.",
+  "Code in a durable function that sits outside a step runs again on every replay: random values, clock reads and side effects must go inside a step.",
+  "A quota increase cannot fix the fixed WebSocket limits (2 hours, 10 minutes): the right answer is a client heartbeat plus auto-reconnect."
  ],
  "flashcards": [
   {
-   "q": "Sticky sessions có giải quyết mất session khi scale-in/Spot không?",
-   "a": "Không. Stickiness che giấu statefulness; mất target là mất session. Phải externalise state (ElastiCache/DynamoDB)."
+   "q": "Do sticky sessions solve lost sessions on scale-in or Spot interruption?",
+   "a": "No. Stickiness hides statefulness; when the target goes, the session goes. Externalise the state (ElastiCache or DynamoDB)."
   },
   {
-   "q": "ElastiCache hay DynamoDB cho session khi cần ghi ở nhiều Region?",
-   "a": "DynamoDB global tables (write mọi Region, TTL). ElastiCache Global Datastore có secondary read-only."
+   "q": "ElastiCache or DynamoDB for sessions when you must write in several Regions?",
+   "a": "DynamoDB global tables (writes in every Region, TTL). ElastiCache Global Datastore has read-only secondaries."
   },
   {
-   "q": "Step Functions Standard: thời lượng tối đa và semantics?",
-   "a": "Tối đa 1 năm, exactly once, tính phí theo state transitions, 90 ngày execution history."
+   "q": "Step Functions Standard: maximum duration and semantics?",
+   "a": "Up to 1 year, exactly once, billed by state transitions, 90 days of execution history."
   },
   {
-   "q": "Express async vs sync: semantics?",
-   "a": "Async: at least once; sync: at most once. Cả hai tối đa 5 phút, tính phí theo executions, duration, memory."
+   "q": "Express asynchronous vs synchronous: semantics?",
+   "a": "Asynchronous: at least once; synchronous: at most once. Both up to 5 minutes, billed by executions, duration and memory."
   },
   {
-   "q": "Cơ chế chờ callback và job .sync có ở loại workflow nào?",
-   "a": "Chỉ Standard (task token: SendTaskSuccess / SendTaskFailure)."
+   "q": "Which workflow type supports callbacks and .sync jobs?",
+   "a": "Standard only (task token: SendTaskSuccess / SendTaskFailure)."
   },
   {
-   "q": "Step Functions hay Lambda durable functions khi team muốn workflow trong code của mình?",
-   "a": "Durable functions (từ 12/2025): step/wait viết bằng code, checkpoint and replay, tối đa 1 năm, wait không tính phí compute."
+   "q": "Step Functions or Lambda durable functions when the team wants the workflow in its own code?",
+   "a": "Durable functions (since December 2025): steps and waits written in code, checkpoint and replay, up to 1 year, waits not charged for compute."
   },
   {
-   "q": "Quy tắc code của durable function?",
-   "a": "Deterministic; không random hay đọc clock ngoài step; side effect đặt trong step vì replay chạy lại code ngoài step."
+   "q": "Coding rules for a durable function?",
+   "a": "Deterministic: no random values or clock reads outside a step. Put side effects inside steps, because replay reruns the code outside steps."
   },
   {
-   "q": "Chờ người hoặc đối tác hàng giờ/ngày: đúng hay sai nếu dùng polling loop trong Lambda?",
-   "a": "Sai: trả tiền thời gian rảnh và dừng ở 15 phút. Dùng task token callback hoặc durable wait."
+   "q": "Waiting hours or days for a person or partner: is a polling loop in Lambda acceptable?",
+   "a": "No: it pays for idle time and stops at 15 minutes. Use a task token callback or a durable wait."
   },
   {
-   "q": "Giới hạn API Gateway WebSocket: connection duration, idle timeout, payload?",
-   "a": "2 giờ (không đổi được), 10 phút idle (không đổi được), 128 KB payload (frame ≤ 32 KB). 500 kết nối mới/giây/Region là điều chỉnh được."
+   "q": "API Gateway WebSocket limits: connection duration, idle timeout, payload?",
+   "a": "2 hours (fixed), 10 minutes idle (fixed), 128 KB payload (frames of 32 KB or less). 500 new connections per second per Region is adjustable."
   },
   {
-   "q": "Backend push tới WebSocket client bằng cách nào?",
-   "a": "Lưu connection ID ở route $connect (DynamoDB), rồi post tới endpoint @connections của API Gateway."
+   "q": "How does a backend push to a WebSocket client?",
+   "a": "Store the connection ID on the $connect route (DynamoDB), then post to the API Gateway @connections endpoint."
   },
   {
-   "q": "Dùng Express hay Standard cho 3,000 sự kiện/giây, 4 step ngắn idempotent?",
-   "a": "Async Express: billed theo execution/duration, hợp với volume cao, ngắn, idempotent."
+   "q": "Express or Standard for 3,000 events per second with 4 short idempotent steps?",
+   "a": "Asynchronous Express: billed by execution and duration, fits high-volume, short, idempotent work."
   },
   {
-   "q": "SQS delay queue có thay được cho chờ 7 ngày không?",
-   "a": "Không: delay tối đa 15 phút, thành vòng re-enqueue và tự quản state. Dùng durable function hoặc Standard callback."
+   "q": "Can an SQS delay queue replace a 7-day wait?",
+   "a": "No: delay is at most 15 minutes, so it becomes a re-enqueue loop with hand-built state. Use a durable function or a Standard callback."
   }
  ],
  "quiz": [
   {
-   "q": "Một website đặt chỗ chạy trên EC2 Auto Scaling group sau ALB có bật sticky sessions; giỏ hàng nằm trong memory của instance. Sau scale-in và deployment, khách bị mất giỏ hàng và bị đăng xuất. Công ty muốn tiếp tục scale mạnh. Thay đổi nào ngăn mất session?",
+   "q": "A booking website runs on an EC2 Auto Scaling group behind an ALB with sticky sessions, and shopping carts are held in instance memory. After scale-in events and deployments, customers lose their carts and are logged out. The company wants to keep scaling aggressively. Which change prevents the lost sessions?",
    "options": [
-    "Tăng deregistration delay của target group lên 30 phút",
-    "Lưu session trong Amazon ElastiCache và tắt stickiness",
-    "Chuyển sang Network Load Balancer với source IP affinity",
-    "Dùng instance lớn hơn để ít scale hơn"
+    "Increase the target group's deregistration delay to 30 minutes",
+    "Store sessions in Amazon ElastiCache and disable stickiness",
+    "Switch to a Network Load Balancer with source IP affinity",
+    "Use larger instances so scaling happens less often"
    ],
    "answer": [
     1
    ],
-   "explain": "State phải rời khỏi instance: khi session nằm trong shared store, mọi instance phục vụ được mọi user. Deregistration delay chỉ để request đang chạy kết thúc, memory vẫn mất. NLB source IP affinity vẫn là stickiness (và tệ hơn sau NAT dùng chung). Instance lớn hơn giảm chứ không loại bỏ mất mát, lại trái ý muốn scale mạnh."
+   "explain": "State has to leave the instance: with sessions in a shared store, any instance can serve any user. Deregistration delay only lets in-flight requests finish, and the memory is still lost. NLB source IP affinity is another form of stickiness (and worse behind shared NAT). Larger instances reduce the loss but do not remove it, and contradict the wish to scale aggressively."
   },
   {
-   "q": "Cổng thông tin khách hàng chạy active-active ở eu-west-1 và us-east-1 với Route 53 latency routing. Người dùng cập nhật dữ liệu session liên tục; thay đổi phải thấy ở Region kia trong khoảng một giây và session phải sống sót khi một node hỏng. Session store nào đáp ứng?",
+   "q": "A customer portal runs active-active in eu-west-1 and us-east-1 with Route 53 latency routing. Users update session data constantly; changes must be visible in the other Region within about a second, and sessions must survive a node failure. Which session store meets these requirements?",
    "options": [
-    "ElastiCache Global Datastore trải hai Region",
-    "Một ElastiCache cluster riêng cho mỗi Region",
-    "DynamoDB global table với TTL trên session item",
-    "Bucket S3 mỗi Region với Cross-Region Replication"
+    "An ElastiCache Global Datastore spanning both Regions",
+    "A separate ElastiCache cluster in each Region",
+    "A DynamoDB global table with TTL on the session item",
+    "An S3 bucket in each Region with Cross-Region Replication"
    ],
    "answer": [
     2
    ],
-   "explain": "Global tables nhận write ở cả hai Region, replicate thường trong khoảng một giây và bền vững. Global Datastore có secondary chỉ đọc nên write session ở Region thứ hai thất bại. Cluster riêng thì không replicate. S3 replication là bất đồng bộ, có thể mất vài phút và không phải session store."
+   "explain": "Global tables accept writes in both Regions, typically replicate within about a second, and are durable. Global Datastore secondaries are read-only, so session writes in the second Region fail. Separate clusters do not replicate. S3 replication is asynchronous, can take minutes, and is not a session store."
   },
   {
-   "q": "Một workflow xử lý bồi thường: xác thực hồ sơ, chờ báo cáo giám định (tới ba tuần), rồi trả tiền qua API không idempotent. Kiểm toán cần lịch sử thực thi. Cách tiếp cận nào đúng?",
+   "q": "A claims workflow validates a claim, waits for a surveyor's report (up to three weeks), then pays through a payments API that is not idempotent. Auditors need the execution history. Which approach is correct?",
    "options": [
-    "Asynchronous Express workflow với Wait state",
-    "Synchronous Express workflow gọi từ API Gateway",
-    "Lambda function polling báo cáo định kỳ",
-    "Standard workflow dùng task token callback cho báo cáo"
+    "An asynchronous Express workflow with a Wait state",
+    "A synchronous Express workflow invoked from API Gateway",
+    "A Lambda function that polls for the report periodically",
+    "A Standard workflow using a task token callback for the report"
    ],
    "answer": [
     3
    ],
-   "explain": "Ba tuần vượt giới hạn 5 phút của Express; async Express là at-least-once nên có thể trả tiền hai lần; sync Express không có execution history cho kiểm toán. Polling Lambda tốn tiền và không giữ state bền. Standard chờ callback không tốn tiền compute, exactly once và có history."
+   "explain": "Three weeks exceeds the 5-minute Express limit; asynchronous Express is at-least-once and could pay twice; synchronous Express has no execution history for auditors. A polling Lambda costs money and holds no durable state. Standard waits on a callback with no compute charge, runs exactly once and keeps history."
   },
   {
-   "q": "Một team sở hữu quy trình onboarding viết bằng Python trên Lambda. Quy trình phải tạm dừng tới 7 ngày chờ khách upload tài liệu. Team muốn toàn bộ workflow nằm trong codebase và test suite hiện có, không muốn học Amazon States Language và không muốn trả tiền compute khi chờ. Giải pháp nào ÍT thay đổi nhất?",
+   "q": "A team owns a Python onboarding process deployed as Lambda functions. It must pause for up to 7 days while a customer uploads documents. The team wants the whole workflow in its existing codebase and test suite, does not want to learn Amazon States Language, and must not pay for compute while waiting. Which solution needs the LEAST change?",
    "options": [
-    "Viết lại thành Step Functions Standard workflow với callback",
-    "Lambda durable function với step cho mỗi giai đoạn và wait cho callback upload",
-    "Re-enqueue message trên SQS delay queue cho đến khi tài liệu đến",
-    "EventBridge Scheduler gọi function hằng ngày để kiểm tra tiến độ"
+    "Rewrite the process as a Step Functions Standard workflow with a callback",
+    "A Lambda durable function, with a step for each stage and a wait for the upload callback",
+    "Re-enqueue a message on an SQS delay queue until the documents arrive",
+    "An EventBridge Scheduler schedule that invokes the function daily to check progress"
    ],
    "answer": [
     1
    ],
-   "explain": "Durable functions giữ workflow trong code Python, checkpoint từng step và wait không tính phí compute. Step Functions đúng về kỹ thuật nhưng buộc dùng States Language, điều team đã loại. SQS delay tối đa 15 phút nên thành hàng trăm lần re-enqueue và tự quản state. Lịch hằng ngày bắt tự lưu/nạp state và trễ tới một ngày."
+   "explain": "Durable functions keep the workflow in Python, checkpoint each step, and waits carry no compute charge. Step Functions is technically sound but forces States Language, which the team ruled out. SQS delay tops out at 15 minutes, so it becomes hundreds of re-enqueues with hand-built state. A daily check needs state stored and reloaded by hand and lags by up to a day."
   },
   {
-   "q": "Trang theo dõi vận chuyển dùng API Gateway WebSocket API và dispatcher mở trang cả ngày. Họ báo trang ngừng cập nhật khoảng mỗi 2 giờ, và các lô hàng ít thay đổi ngừng cập nhật sau khoảng 10 phút không có vị trí mới. Nên làm gì?",
+   "q": "A live tracking page receives shipment positions through an API Gateway WebSocket API, and dispatchers keep the page open all day. The page stops updating roughly every 2 hours, and quiet shipments stop updating after about 10 minutes without a position change. What should be done?",
    "options": [
-    "Yêu cầu tăng quota cho connection duration và idle timeout",
-    "Tăng timeout của Lambda function sau route $default",
-    "Client gửi heartbeat định kỳ và tự động reconnect khi connection bị đóng",
-    "Thay bằng REST API và để trang poll mỗi giây"
+    "Request a quota increase for WebSocket connection duration and idle timeout",
+    "Increase the timeout of the Lambda function behind the $default route",
+    "Have the client send periodic heartbeat messages and reconnect automatically when closed",
+    "Replace the WebSocket API with a REST API that the page polls every second"
    ],
    "answer": [
     2
    ],
-   "explain": "2 giờ và 10 phút là giới hạn cố định, không điều chỉnh được. Heartbeat giữ connection ít hoạt động còn sống, auto-reconnect xử lý việc đóng sau 2 giờ. Lambda timeout không liên quan vì API Gateway giữ socket. Poll mỗi giây tăng chi phí và tải mà trải nghiệm tệ hơn."
+   "explain": "2 hours and 10 minutes are fixed limits and cannot be adjusted. A heartbeat keeps quiet connections alive and auto-reconnect handles the close at 2 hours. The Lambda timeout is irrelevant because API Gateway holds the socket. Polling every second adds cost and load for a worse experience."
   }
  ]
 }

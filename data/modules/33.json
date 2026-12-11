@@ -3,8 +3,8 @@
  "domain": 4,
  "task": "4.1",
  "title": "Rehosting with AWS Transform MGN",
- "titleVi": "Rehost server bằng AWS Transform MGN",
- "core": "Rehost không phải là copy một lần. Đó là replication liên tục, nên cutover chỉ là một lần chuyển đổi ngắn thay vì một đợt downtime dài.",
+ "titleVi": "",
+ "core": "Rehosting is not a copy. It is continuous replication, so the cutover is a short switch rather than a long outage. Replicate servers continuously into AWS, test without touching production, cut over in minutes, and know when relocating the whole VMware estate fits better.",
  "services": [
   "AWS-Application-Migration-Service",
   "AWS-Transform",
@@ -15,19 +15,19 @@
  ],
  "sections": [
   {
-   "heading": "Vòng đời MGN gồm 5 bước",
-   "body": "AWS Transform MGN (tên cũ là Application Migration Service, đổi tên tháng 6/2026 theo slide). Replication chạy liên tục nên có thể test nhiều lần mà không dừng replication.",
+   "heading": "The MGN lifecycle: five steps",
+   "body": "AWS Transform MGN is Application Migration Service, renamed in June 2026. Replication runs continuously, so you can test many times without stopping it.",
    "points": [
-    "Replicate: agent hoặc vCenter appliance stream thay đổi.",
-    "Stage: replication server chi phí thấp và EBS volume trong staging area.",
-    "Test: launch test instance, kiểm tra.",
-    "Cut over: dừng source, final sync, launch.",
-    "Finalise: archive source, dừng replication."
+    "Replicate: an agent or vCenter appliance streams changes.",
+    "Stage: low-cost replication servers and EBS volumes in the staging area.",
+    "Test: launch test instances and validate.",
+    "Cut over: stop the source, final sync, launch.",
+    "Finalise: archive the source and stop replication."
    ],
-   "exam": "Test bao nhiêu lần tuỳ ý; replication vẫn chạy giữa các lần test."
+   "exam": "Test as many times as needed; replication keeps running between tests."
   },
   {
-   "heading": "Agent hay agentless?",
+   "heading": "Agent or agentless replication?",
    "table": {
     "head": [
      "",
@@ -36,86 +36,86 @@
     ],
     "rows": [
      [
-      "Cài đặt",
-      "Agent trong guest OS của từng server",
-      "vCenter client appliance on-premises, không cài gì trong guest"
+      "Install",
+      "Agent installed in the guest OS of each server",
+      "vCenter client appliance on-premises; nothing installed in the guests"
      ],
      [
-      "Phạm vi",
-      "Physical, virtual, hoặc cloud khác; mọi hypervisor được hỗ trợ",
-      "Chỉ VMware VM"
+      "Scope",
+      "Physical, virtual or other clouds; any supported hypervisor",
+      "VMware VMs only"
      ],
      [
-      "Cơ chế",
-      "Block-level replication liên tục",
-      "Dựa trên snapshot của vCenter"
+      "Mechanism",
+      "Continuous block-level replication",
+      "Snapshot-based replication through vCenter"
      ],
      [
-      "Khi nào dùng",
-      "Mặc định, tổng quát nhất",
-      "Không được phép cài phần mềm trong VMware guest"
+      "When to use",
+      "The default and most general",
+      "No software allowed inside VMware guests"
      ]
     ]
    },
-   "exam": "Cấm cài software trong guest của VMware: agentless replication qua vCenter appliance."
+   "exam": "No software allowed inside VMware guests: agentless replication through the vCenter appliance."
   },
   {
-   "heading": "Thiết kế network và staging",
+   "heading": "Network and staging design",
    "points": [
-    "Replication traffic đi qua Direct Connect hoặc VPN, dùng private IP.",
-    "Staging subnet là private, sizing đủ cho replication server.",
-    "Interface endpoint cho MGN, EC2 và S3 giữ traffic điều khiển ở mạng riêng.",
-    "Bandwidth throttling bảo vệ đường link production.",
-    "Mã hoá in transit; dữ liệu replicate nằm trong VPC của bạn."
+    "Replication traffic goes over **Direct Connect or VPN**, using private IPs.",
+    "The **staging subnet** is private, sized for the replication servers.",
+    "**Interface endpoints** for MGN, EC2 and S3 keep control traffic private.",
+    "**Bandwidth throttling** protects the production network link.",
+    "Encrypted in transit; replicated data stays in your VPC."
    ],
-   "exam": "Replication không được đi qua internet: private IP qua Direct Connect, cộng interface endpoint."
+   "exam": "Replication must not cross the internet: private IP over Direct Connect, plus interface endpoints."
   },
   {
-   "heading": "Launch an toàn",
+   "heading": "Launching safely",
    "points": [
-    "Launch template đặt instance type, subnet, security group, licensing.",
-    "Right-size theo dữ liệu discovery, không theo phần cứng nguồn.",
-    "Test subnet cô lập để test instance không với được hệ thống production.",
-    "Domain controller: launch trước, hoặc để lại ở source.",
-    "Application và wave nhóm các server để test và cutover cùng nhau."
+    "**Launch templates** set instance type, subnet, security groups and licensing.",
+    "**Right-size** from discovery data, not the source hardware.",
+    "**Isolated test subnet** so test instances cannot reach production systems.",
+    "**Domain controllers**: launch first, or keep them in the source.",
+    "**Applications and waves** group servers to test and cut over together."
    ],
-   "exam": "Test instance mà với tới directory hoặc database production có thể gây thiệt hại thật (ví dụ xử lý đơn hàng thật từ broker on-premises)."
+   "exam": "Test instances that can reach production directories or databases can cause real damage (for example processing real orders from an on-premises broker)."
   },
   {
    "heading": "Post-launch actions",
-   "body": "Cách áp dụng thay đổi chuẩn lên mọi server migrate mà không phải đăng nhập từng máy; chạy tự động cho cả test và cutover launch.",
+   "body": "A way to apply standard changes to every migrated server without logging in to each one. They run automatically on both test and cutover launches.",
    "table": {
     "head": [
      "Action",
-     "Mục đích"
+     "Purpose"
     ],
     "rows": [
      [
-      "Cài SSM agent",
-      "Quản lý instance mới ngay lập tức"
+      "Install SSM agent",
+      "Manage the new instance immediately"
      ],
      [
-      "Cài CloudWatch agent",
-      "Có metrics và logs từ ngày đầu"
+      "Install CloudWatch agent",
+      "Metrics and logs from day one"
      ],
      [
       "Upgrade Windows OS",
-      "Clone và nâng cấp phiên bản hết hỗ trợ"
+      "Clone and upgrade an out-of-support version"
      ],
      [
-      "Convert licence",
-      "Chuyển sang licensing do AWS cung cấp"
+      "Convert licences",
+      "Move to AWS-provided licensing"
      ],
      [
-      "Custom SSM document",
-      "Hardening và cấu hình riêng của bạn"
+      "Custom SSM documents",
+      "Your own hardening and configuration"
      ]
     ]
    },
-   "exam": "Thay đổi chuẩn trên mọi server migrate mà không login từng máy: post-launch actions."
+   "exam": "Standard changes on every migrated server, without logging in to each one: post-launch actions."
   },
   {
-   "heading": "Rehost lên EC2 hay relocate bằng Amazon EVS?",
+   "heading": "Rehost to EC2, or relocate with EVS?",
    "table": {
     "head": [
      "",
@@ -124,249 +124,249 @@
     ],
     "rows": [
      [
-      "Kết quả",
-      "VM thành EC2 instance",
-      "Chạy VMware trong VPC của bạn"
+      "Result",
+      "VMs become EC2 instances",
+      "Run VMware in your VPC"
      ],
      [
-      "Cơ chế",
-      "Replication và cutover từng server",
-      "VMware Cloud Foundation (VCF) trên AWS bare metal"
+      "Mechanism",
+      "Per-server replication and cutover",
+      "VMware Cloud Foundation (VCF) on AWS bare metal"
      ],
      [
-      "Vận hành",
-      "Vận hành, giá, scaling theo EC2",
-      "Cùng công cụ vSphere và runbook"
+      "Operations",
+      "EC2 operations, pricing, scaling",
+      "Same vSphere tools and runbooks"
      ],
      [
       "Licensing",
-      "Bỏ lại licence VMware",
+      "Leaves VMware licensing behind",
       "Bring your own VCF licence"
      ],
      [
-      "Trách nhiệm",
-      "Mô hình EC2",
-      "Bạn vận hành VCF stack"
+      "Responsibility",
+      "EC2 model",
+      "You operate the VCF stack"
      ],
      [
-      "Hướng sau này",
-      "Đường dẫn dễ tới modernisation",
-      "Giữ nguyên cách vận hành"
+      "Later direction",
+      "Path to later modernisation",
+      "Operations stay the same"
      ]
     ]
    },
-   "exam": "Thoát nhanh, không đổi gì trong vận hành, giữ licence VCF: relocate sang Amazon EVS."
+   "exam": "Exit fast, change nothing in operations, keep the VCF licences: relocate to Amazon EVS."
   },
   {
-   "heading": "AWS Transform cho rehosting",
+   "heading": "AWS Transform for rehosting",
    "points": [
-    "Agentic workflow: discovery, wave, network, landing zone, rehost.",
-    "Network conversion: sinh VPC đích từ các network segment nguồn, dưới dạng CloudFormation.",
-    "Rehost vẫn chạy trên MGN; có thể chuyển sang MGN console bất cứ lúc nào.",
-    "Con người phê duyệt plan và thay đổi trước khi chạy."
+    "**Agentic workflow**: discovery, waves, network, landing zone, rehost.",
+    "**Network conversion**: target VPCs generated from the source network segments, as CloudFormation.",
+    "Rehosting still runs on MGN; you can switch to the MGN console at any time.",
+    "**Humans approve** plans and changes before they run."
    ],
-   "exam": "Thoát VMware quy mô lớn, muốn tự động hoá planning và build network: AWS Transform điều phối MGN."
+   "exam": "A large VMware exit wanting automated planning and network build: AWS Transform orchestrating MGN."
   },
   {
-   "heading": "Đọc tín hiệu trong đề",
+   "heading": "Reading the scenario: signal to answer",
    "table": {
     "head": [
-     "Đề nói",
-     "Đang kiểm tra"
+     "When the question says",
+     "It is testing"
     ],
     "rows": [
      [
-      "Downtime tối thiểu, nhiều server",
+      "Minimal downtime, many servers",
       "MGN continuous replication"
      ],
      [
-      "Không agent trong VMware guest",
-      "Agentless replication qua vCenter"
+      "No agents in VMware guests",
+      "Agentless replication via vCenter"
      ],
      [
-      "Replication phải ở mạng riêng",
-      "Private IP qua DX hoặc VPN, endpoint"
+      "Replication must stay private",
+      "Private IP over DX or VPN, endpoints"
      ],
      [
-      "Test không được ảnh hưởng production",
-      "Test subnet cô lập"
+      "Testing must not affect production",
+      "Isolated test subnet"
      ],
      [
-      "Giữ vận hành vSphere, BYO VCF licence",
+      "Keep vSphere operations, BYO VCF licence",
       "Amazon EVS"
      ],
      [
-      "Cùng fix-up trên mọi server migrate",
+      "Same fix-ups on every migrated server",
       "Post-launch actions"
      ]
     ]
    },
-   "exam": "Application Migration Service trong câu hỏi cũ chính là AWS Transform MGN trong câu hỏi mới."
+   "exam": "Application Migration Service in an older question is AWS Transform MGN in a newer one."
   },
   {
-   "heading": "Các tình huống đã giải",
+   "heading": "Worked scenarios in brief",
    "points": [
-    "300 server Linux/Windows lẫn physical và VMware, downtime tối đa 30 phút, muốn test nhiều lần: MGN với replication agent. DataSync chỉ copy file; VM Import/Export là copy image một lần và chỉ VMware; rebuild là replatform.",
-    "600 VMware VM, cấm cài gì trong guest: agentless qua MGN vCenter client appliance. Elastic Disaster Recovery cũng dùng agent trong guest.",
-    "Regulator cấm dữ liệu migrate qua internet công cộng, có Direct Connect 10 Gbps: private IP qua DX, private staging subnet, interface endpoint. Site-to-Site VPN qua internet vẫn đi qua internet công cộng; Snowball đã đóng cho khách hàng mới và không replicate liên tục.",
-    "2.000 VMware VM, mature vSphere/NSX runbook, vừa mua licence VCF, 4 tháng, không muốn đổi vận hành: Amazon EVS. Rehost lên EC2 đổi mô hình vận hành, refactor quá chậm."
+    "300 Linux and Windows servers, physical and VMware mixed, at most 30 minutes of downtime, repeated testing wanted: MGN with replication agents. DataSync only copies files; VM Import/Export is a one-off image copy and VMware only; rebuilding is a replatform.",
+    "600 VMware VMs, nothing allowed inside the guests: agentless replication through the MGN vCenter client appliance. Elastic Disaster Recovery also uses an agent in the guest.",
+    "A regulator forbids migration data crossing the public internet, and a 10 Gbps Direct Connect exists: private IP over Direct Connect, a private staging subnet and interface endpoints. A Site-to-Site VPN over the internet still crosses the public internet; Snowball is closed to new customers and does not replicate continuously.",
+    "2,000 VMware VMs, mature vSphere and NSX runbooks, VCF licences just bought, 4 months, no operational change: Amazon EVS. Rehosting to EC2 changes the operating model, and refactoring is far too slow."
    ]
   }
  ],
  "flow": {
-  "title": "Vòng đời rehost với MGN",
+  "title": "Rehost lifecycle with MGN",
   "steps": [
    {
     "title": "Replicate",
-    "text": "Replication agent hoặc vCenter appliance stream thay đổi qua private IP trên Direct Connect/VPN.",
+    "text": "A replication agent or vCenter appliance streams changes over private IPs on Direct Connect or VPN.",
     "icon": "AWS-Direct-Connect",
     "zone": "On-premises"
    },
    {
     "title": "Stage",
-    "text": "Replication server chi phí thấp và EBS volume trong staging subnet private.",
+    "text": "Low-cost replication servers and EBS volumes sit in a private staging subnet.",
     "icon": "AWS-Application-Migration-Service",
-    "zone": "VPC staging"
+    "zone": "Staging VPC"
    },
    {
     "title": "Test",
-    "text": "Launch test instance trong subnet cô lập; test nhiều lần, replication vẫn chạy.",
+    "text": "Launch test instances in an isolated subnet; test as often as needed while replication keeps running.",
     "icon": "Amazon-EC2",
-    "zone": "VPC test"
+    "zone": "Test VPC"
    },
    {
     "title": "Cut over",
-    "text": "Dừng source, final sync, launch; post-launch actions cài SSM/CloudWatch agent tự động.",
+    "text": "Stop the source, final sync, launch; post-launch actions install the SSM and CloudWatch agents automatically.",
     "icon": "AWS-Systems-Manager",
-    "zone": "VPC production"
+    "zone": "Production VPC"
    },
    {
     "title": "Finalise",
-    "text": "Archive source server và dừng replication.",
+    "text": "Archive the source server and stop replication.",
     "icon": "AWS-Application-Migration-Service",
-    "zone": "VPC production"
+    "zone": "Production VPC"
    }
   ]
  },
  "example": {
-  "scenario": "Công ty có 2.000 VMware VM trong một co-location phải rời đi trong 4 tháng. Đội vận hành có runbook vSphere và NSX trưởng thành, và vừa mua licence VMware Cloud Foundation. Lãnh đạo yêu cầu không đổi VM hay quy trình vận hành trong đợt di chuyển. Ở một data centre khác, 600 VMware VM cần rehost lên EC2 với downtime tối thiểu nhưng security cấm cài bất kỳ phần mềm nào trong guest OS.",
-  "answer": "Co-location 2.000 VM: relocate sang Amazon Elastic VMware Service (EVS) trong VPC, dùng licence VCF sẵn có. Data centre 600 VM: AWS Transform MGN với agentless replication qua vCenter client appliance.",
-  "why": "EVS giữ nguyên stack và runbook VMware nên đáp ứng không đổi vận hành trong 4 tháng; rehost lên EC2 thay đổi mô hình vận hành, refactor quá chậm, thuê cơ sở mới không phải cloud migration. Với 600 VM, replication agent hay Elastic Disaster Recovery agent đều là phần mềm trong guest nên bị cấm; VM Import/Export không replicate liên tục nên downtime dài. Agentless dựa trên snapshot vCenter không đụng vào guest."
+  "scenario": "A company has 2,000 VMware VMs in a co-location facility it must leave within 4 months. The operations team has mature vSphere and NSX runbooks and has just bought VMware Cloud Foundation licences. Leadership wants no change to the VMs or operating procedures during the move. In another data centre, 600 VMware VMs must be rehosted to EC2 with minimal downtime, but security forbids installing any software inside the guest operating systems.",
+  "answer": "Co-location with 2,000 VMs: relocate to Amazon Elastic VMware Service (EVS) in the company's VPC, using the existing VCF licences. Data centre with 600 VMs: AWS Transform MGN with agentless replication through the vCenter client appliance.",
+  "why": "EVS keeps the VMware stack and runbooks unchanged, which meets the no-operational-change requirement within 4 months; rehosting to EC2 changes the operating model, refactoring is far too slow, and a new facility is not a cloud migration. For the 600 VMs, the MGN replication agent and Elastic Disaster Recovery agents are both software inside the guest and are forbidden; VM Import/Export does not replicate continuously, so downtime would be long. Agentless replication uses vCenter snapshots and never touches the guest."
  },
  "traps": [
-  "Agentless chỉ dùng cho VMware; physical server và cloud khác vẫn cần agent.",
-  "VPN qua internet được mã hoá nhưng vẫn đi qua internet công cộng; yêu cầu 'không qua internet' nghĩa là Direct Connect với private IP và interface endpoint.",
-  "Test instance là bản sao đầy đủ: nếu không cô lập thì có thể xử lý đơn hàng/ghi dữ liệu production thật.",
-  "Image Builder và user data tạo image/script cho server dựng mới, không phù hợp áp thay đổi chuẩn lên server đã replicate; dùng post-launch actions.",
-  "DataSync và VM Import/Export không thay thế MGN: một cái copy file, một cái copy image một lần, đều không có continuous replication kèm cutover ngắn."
+  "Agentless works only for VMware; physical servers and other clouds still need the agent.",
+  "A VPN over the internet is encrypted but still crosses the public internet. \"Not over the internet\" means Direct Connect with private IPs and interface endpoints.",
+  "A test instance is a full copy: if it is not isolated, it can process real orders or write real production data.",
+  "Image Builder and user data build images or scripts for newly built servers; they are not the way to apply standard changes to replicated servers. Use post-launch actions.",
+  "DataSync and VM Import/Export do not replace MGN: one copies files, the other makes a one-off image copy, and neither offers continuous replication with a short cutover."
  ],
  "flashcards": [
   {
-   "q": "Năm bước vòng đời MGN?",
+   "q": "What are the five steps of the MGN lifecycle?",
    "a": "Replicate, Stage, Test, Cut over, Finalise."
   },
   {
-   "q": "Khi nào dùng agentless replication của MGN?",
-   "a": "Toàn VMware VM và không được cài phần mềm trong guest: dùng vCenter client appliance, replication dựa trên snapshot."
+   "q": "When do you use MGN agentless replication?",
+   "a": "When all sources are VMware VMs and no software is allowed in the guests: use the vCenter client appliance (snapshot-based replication)."
   },
   {
-   "q": "Replication agent hỗ trợ nguồn nào?",
-   "a": "Physical, virtual, các cloud khác; mọi hypervisor được hỗ trợ; agent cài trong guest OS."
+   "q": "Which sources does the replication agent support?",
+   "a": "Physical servers, virtual machines and other clouds, on any supported hypervisor; the agent is installed in the guest OS."
   },
   {
-   "q": "Replication không được qua internet: cấu hình thế nào?",
-   "a": "Private IP qua Direct Connect (hoặc VPN), staging subnet private, interface endpoint cho MGN/EC2/S3."
+   "q": "Replication must not cross the internet. How do you configure it?",
+   "a": "Private IPs over Direct Connect (or VPN), a private staging subnet, and interface endpoints for MGN, EC2 and S3."
   },
   {
-   "q": "Làm sao để test instance không phá production?",
-   "a": "Launch template trỏ tới test subnet cô lập, không có route tới hệ thống production."
+   "q": "How do you stop test instances from harming production?",
+   "a": "Point the test launch template at an isolated test subnet with no route to production systems."
   },
   {
-   "q": "Cài SSM agent, CloudWatch agent, hardening trên mọi server migrate mà không login từng máy?",
-   "a": "MGN post-launch actions (predefined agent install, Windows upgrade, custom SSM document)."
+   "q": "How do you install the SSM agent, CloudWatch agent and hardening on every migrated server without logging in to each?",
+   "a": "MGN post-launch actions (predefined agent installs, Windows upgrade, custom SSM document)."
   },
   {
-   "q": "Rehost sang EC2 hay relocate sang Amazon EVS khi nào?",
-   "a": "EVS khi phải giữ vận hành VMware/vSphere, bring your own VCF licence và thoát nhanh; MGN khi muốn thành EC2 và bỏ licence VMware."
+   "q": "When do you rehost to EC2 and when relocate to Amazon EVS?",
+   "a": "EVS when VMware/vSphere operations must stay unchanged, you bring your own VCF licence and need a fast exit. MGN when you want EC2 and to leave VMware licensing behind."
   },
   {
-   "q": "Right-size instance khi rehost dựa vào đâu?",
-   "a": "Dữ liệu discovery (utilisation thực), không phải phần cứng nguồn."
+   "q": "What should you base instance right-sizing on when rehosting?",
+   "a": "Discovery data (measured utilisation), not the source hardware."
   },
   {
-   "q": "Domain controller xử lý thế nào khi launch?",
-   "a": "Launch trước, hoặc giữ ở source."
+   "q": "How are domain controllers handled at launch?",
+   "a": "Launch them first, or keep them in the source."
   },
   {
-   "q": "AWS Transform cho rehosting làm gì thêm so với MGN thuần?",
-   "a": "Agentic workflow gồm discovery, wave, network conversion (VPC đích sinh ra dưới dạng CloudFormation), landing zone; vẫn chạy trên MGN và cần con người phê duyệt."
+   "q": "What does AWS Transform add for rehosting over plain MGN?",
+   "a": "An agentic workflow covering discovery, waves, network conversion (target VPCs generated as CloudFormation) and landing zone. It still runs on MGN, and humans approve plans."
   }
  ],
  "quiz": [
   {
-   "q": "Một công ty cần migrate 300 server Linux và Windows, gồm cả physical lẫn VMware, sang EC2. Mỗi application chỉ được down tối đa 30 phút lúc cutover và các đội muốn test nhiều lần trước khi cutover. Nên dùng gì?",
+   "q": "A company must move 300 Linux and Windows servers, a mix of physical and VMware, to EC2. Each application can be down for at most 30 minutes during cutover, and teams want to test each application in AWS several times before cutover. What should the solutions architect use?",
    "options": [
-    "AWS DataSync copy file của từng server",
-    "VM Import/Export cho từng disk image",
-    "AWS Transform MGN với replication agent, test launch rồi cutover",
-    "Dựng lại từng server từ AMI mới và cài lại ứng dụng"
+    "AWS DataSync to copy each server's files",
+    "VM Import/Export of each server's disk image",
+    "AWS Transform MGN with replication agents, test launches, then cutover",
+    "Rebuild every server from new AMIs and reinstall applications"
    ],
    "answer": [
     2
    ],
-   "explain": "MGN replicate liên tục, cho test lặp lại và cutover trong vài phút, hỗ trợ cả physical lẫn virtual bằng agent. DataSync copy file chứ không tạo server boot được; VM Import/Export là copy một lần, downtime dài và chỉ VM; dựng lại là replatform, chậm."
+   "explain": "MGN replicates continuously, allows repeated tests and cuts over in minutes, and its agent supports both physical and virtual servers. DataSync copies files, not bootable servers; VM Import/Export is a one-off copy with long downtime and VMware only; rebuilding is a slow replatform effort."
   },
   {
-   "q": "600 server toàn là VMware VM, security cấm cài thêm bất kỳ phần mềm nào trong guest OS. Cần rehost sang EC2 với downtime tối thiểu. Cấu hình replication nào đúng?",
+   "q": "All 600 servers in a data centre are VMware virtual machines. The security team forbids installing any additional software inside guest operating systems. The servers must be rehosted to EC2 with minimal downtime. How should replication be configured?",
    "options": [
-    "Cài MGN replication agent trong từng VM",
-    "Triển khai MGN vCenter client appliance và dùng agentless replication",
-    "Dùng AWS Elastic Disaster Recovery agent",
-    "Dùng VM Import/Export"
+    "Install the MGN replication agent on each VM",
+    "Deploy the MGN vCenter client appliance and use agentless replication",
+    "Use AWS Elastic Disaster Recovery agents",
+    "Use VM Import/Export"
    ],
    "answer": [
     1
    ],
-   "explain": "Agentless qua vCenter appliance dựa trên snapshot và không đụng vào guest. MGN agent và DRS agent đều cài trong guest; VM Import/Export không replicate liên tục."
+   "explain": "Agentless replication through the vCenter appliance uses snapshots and leaves the guests untouched. The MGN agent and Elastic Disaster Recovery agent both install software in the guest; VM Import/Export has no continuous replication."
   },
   {
-   "q": "Trong wave đầu, một test instance của order service bắt đầu xử lý đơn hàng thật từ message broker on-premises vì nó với được mạng công ty. Team phải tiếp tục test trước cutover mà không lặp lại sự cố. Thay đổi nào đúng?",
+   "q": "During the first wave, a test instance of the order service started processing real orders from the on-premises message broker, because it could reach the corporate network. The team must keep testing before cutover without this happening again. What should the solutions architect change?",
    "options": [
-    "Bỏ test và cutover trực tiếp",
-    "Đặt launch template cho test sang subnet cô lập, không có route tới hệ thống production on-premises",
-    "Launch test instance trong production subnet",
-    "Tắt broker on-premises trong lúc test"
+    "Stop testing and cut over directly",
+    "Set the launch template for tests to an isolated subnet with no route to on-premises production systems",
+    "Launch test instances in the production subnet",
+    "Shut down the on-premises broker during tests"
    ],
    "answer": [
     1
    ],
-   "explain": "Test copy là bản sao đầy đủ nên phải cô lập khỏi mọi hệ thống thật. Bỏ test mất lớp an toàn; production subnet làm tệ hơn; tắt broker gây outage production mỗi lần test."
+   "explain": "Test copies are full copies, so isolate them from anything real. Skipping tests removes the safety stage; a production subnet makes the problem worse; shutting down the broker causes a production outage for every test."
   },
   {
-   "q": "Mỗi server migrate đều cần SSM agent, CloudWatch agent, script hardening và 40 server cần nâng cấp từ Windows Server hết hỗ trợ. Team muốn làm tự động như một phần của mỗi lần launch. Giải pháp nào?",
+   "q": "Every migrated server needs the Systems Manager and CloudWatch agents and a hardening script, and 40 servers need an upgrade from an unsupported Windows Server version. The team wants this done automatically as part of each launch. What should the solutions architect configure?",
    "options": [
-    "Runbook cho kỹ sư đăng nhập từng instance sau cutover",
-    "EC2 Image Builder pipeline cho mọi source server",
-    "MGN post-launch actions: predefined agent install và Windows upgrade, cộng custom SSM document cho hardening",
-    "User data script viết riêng cho từng server"
+    "A runbook for engineers to log in to each instance after cutover",
+    "EC2 Image Builder pipelines for every source server",
+    "MGN post-launch actions: predefined agent installs and Windows upgrade, plus a custom SSM document for hardening",
+    "User data scripts written separately for each server"
    ],
    "answer": [
     2
    ],
-   "explain": "Post-launch actions chạy tự động trên mọi test và cutover launch. Image Builder dựng image mới trong khi server rehost là replicated, không phải built; login thủ công và user data riêng từng server chậm và thiếu nhất quán."
+   "explain": "Post-launch actions apply automatically to every test and cutover launch. Image Builder builds new images, while rehosted servers are replicated, not built; manual logins and per-server user data are slow and inconsistent."
   },
   {
-   "q": "Công ty phải rời co-location trong 4 tháng, đội vận hành có runbook vSphere/NSX trưởng thành, vừa mua licence VMware Cloud Foundation, và lãnh đạo yêu cầu không đổi VM hay quy trình vận hành. Khuyến nghị nào?",
+   "q": "A company must leave a co-location facility within four months. Its 2,000 VMware VMs are run by a team with mature vSphere and NSX runbooks, and the company has recently bought VMware Cloud Foundation licences. Leadership wants no change to VMs or operating procedures during the move. What should the solutions architect recommend?",
    "options": [
-    "Rehost toàn bộ VM lên EC2 bằng MGN",
-    "Refactor ứng dụng sang container",
-    "Relocate sang Amazon Elastic VMware Service trong VPC của công ty, dùng licence VCF sẵn có",
-    "Retain on-premises trong cơ sở mới"
+    "Rehost all 2,000 VMs to EC2 with MGN",
+    "Refactor the applications to containers",
+    "Relocate to Amazon Elastic VMware Service in the company's VPC, using its VCF licences",
+    "Retain on-premises in a new facility"
    ],
    "answer": [
     2
    ],
-   "explain": "EVS giữ nguyên stack và runbook VMware, dùng licence sẵn có, kịp 4 tháng. EC2 thay đổi mô hình vận hành, refactor quá chậm, cơ sở mới không phải di chuyển lên cloud."
+   "explain": "EVS runs the same VMware stack and runbooks in AWS with the licences already owned, within four months. EC2 changes the operating model; refactoring is far too slow; a new facility is not a cloud migration at all."
   }
  ]
 }
