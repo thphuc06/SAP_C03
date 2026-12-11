@@ -299,7 +299,7 @@
   {
    "heading": "SQS with Lambda: event source mapping",
    "points": [
-    "The Lambda **event source mapping** polls the queue with long polling and invokes the function with a **batch** of messages (up to 10 for FIFO; standard queues allow larger batches with a batching window).",
+    "The Lambda **event source mapping** polls the queue with long polling and invokes the function with a **batch** of messages (up to 10,000 for a standard queue or a FIFO queue using provisioned mode, and up to 10 for a FIFO queue in default mode. The complete batch, including metadata, must fit within the 6 MB synchronous invocation quota).",
     "Set the queue **visibility timeout to at least six times the function timeout** (plus the batching window), so a message is not handed to another invoker while one is still running.",
     "**DLQ**: configure it **on the SQS queue**. The DLQ setting on a Lambda function applies to asynchronous invocations only, not to queue polling.",
     "**Partial batch response** lets the function report which messages failed, so only those return to the queue.",
@@ -338,7 +338,8 @@
     "**Request and response queues**: a client posts to a request queue; workers process and answer through a response queue. This gives decoupling, fault tolerance and load balancing across workers.",
     "**Buffer** a spiky producer in front of a slow database or a rate-limited service.",
     "**Backlog scaling**: scale an Auto Scaling group on messages per instance.",
-    "Messages stay in the queue if consumers are down, which is the main fault-tolerance benefit."
+    "Messages stay in the queue if consumers are down, which is the main fault-tolerance benefit.",
+    "Use a request queue between client and worker and a response queue back to the client. Give each request a correlation ID so the client can match a response. Workers can scale independently based on request backlog."
    ],
    "exam": "'At least once' always pairs with 'idempotent consumer'. 'Payload bigger than the limit' means S3 pointer, via the Extended Client Library."
   },
@@ -400,7 +401,10 @@
      }
     ]
    },
-   "exam": "'Existing application uses JMS, AMQP or MQTT and must move with minimal change' is Amazon MQ. A new design is SQS or SNS. See module 08."
+   "exam": "'Existing application uses JMS, AMQP or MQTT and must move with minimal change' is Amazon MQ. A new design is SQS or SNS. See module 08.",
+   "points": [
+    "Migration sources include IBM MQ, TIBCO EMS, RabbitMQ and Apache ActiveMQ. Choose a compatible Amazon MQ engine and test the application's protocols, broker features and delivery semantics during the migration."
+   ]
   },
   {
    "heading": "SNS: topics, publishing and security",
@@ -420,7 +424,7 @@
    "points": [
     "**SNS + SQS fan-out**: publish once to a topic with several SQS queue subscribers. Each service gets its own queue, which adds **persistence, delayed processing and retries**, and new consumers can be added later without touching the producer.",
     "The queue's access policy must allow the SNS topic to send messages. Delivery also works to queues in **other Regions**.",
-    "**S3 events to many queues**: S3 allows one notification rule per event type and prefix combination, so send the event to one SNS topic and fan out from there (or use EventBridge).",
+    "**S3 events to many queues**: S3 rejects ambiguous overlapping prefix and suffix filters for the same event types, so send the event to one SNS topic and fan out from there (or use EventBridge).",
     "**SNS to S3 through Firehose**: subscribe an Amazon Data Firehose delivery stream (formerly Kinesis Data Firehose) to the topic and let it land the data in S3 or any supported destination.",
     "**Raw message delivery** can strip the SNS envelope for SQS and HTTP subscribers."
    ],

@@ -305,7 +305,8 @@
     "Export works with buckets using SSE-S3 (AES-256) and, in current documentation, SSE-KMS too, provided the bucket policy allows the CloudWatch Logs principal. Exam questions often still frame it as SSE-S3.",
     "Subscription to **Kinesis Data Streams** gives real-time fan-out to several consumers (Firehose, Managed Service for Apache Flink, Lambda, EC2).",
     "Subscription to **Amazon Data Firehose** gives near-real-time delivery to S3, OpenSearch Service, Redshift, Splunk or an HTTP endpoint.",
-    "Subscription to **Lambda** runs custom code per batch; the console can also create an AWS-managed Lambda that streams to OpenSearch Service."
+    "Subscription to **Lambda** runs custom code per batch; the console can also create an AWS-managed Lambda that streams to OpenSearch Service.",
+    "A CloudWatch Logs export task times out after 24 hours. The destination S3 bucket must be in the log group's Region."
    ],
    "diagram": {
     "caption": "A subscription filter streams matching events out of a log group within seconds.",
@@ -345,7 +346,8 @@
     "**Sender accounts:** create a subscription filter on each log group that targets the destination ARN.",
     "A destination lives in one Region, so each source Region needs its own filter and destination, or a Region-local stream that forwards on.",
     "Firehose then writes to **S3** for long-term, cheap, query-with-Athena storage.",
-    "To only **view** logs in many accounts without copying, use CloudWatch cross-account observability (see module 45). Copying (subscription) feeds a SIEM or archive; viewing helps operators."
+    "To only **view** logs in many accounts without copying, use CloudWatch cross-account observability (see module 45). Copying (subscription) feeds a SIEM or archive; viewing helps operators.",
+    "For organization-wide copies of log data, CloudWatch Logs Centralization can replicate selected log groups into a destination account and Region. Use subscription filters when the destination must process or transform records as they arrive."
    ],
    "diagram": {
     "caption": "Several accounts and Regions send logs to one central stream and bucket.",
@@ -542,7 +544,7 @@
      ],
      [
       "Programmatic access",
-      "AWS Health API (needs a Business, Enterprise On-Ramp or Enterprise Support plan)"
+      "AWS Health API requires AWS Business Support+, AWS Enterprise Support or AWS Unified Operations"
      ],
      [
       "Multi-account",
@@ -568,7 +570,7 @@
     "Pattern: source **aws.health**, detail-type **AWS Health Event**; narrow with service, event type category (issue, scheduledChange, accountNotification) or event type code.",
     "Targets: **SNS** (email, SMS), **Lambda** (create a ticket, drain a node), **SQS**, **Kinesis**, SSM Automation (corrective action) or a chat tool.",
     "Example: email the operations team when EC2 instances in the account are scheduled for retirement, or start an Automation runbook that replaces the instance.",
-    "**Limit:** account events only. EventBridge cannot return the public events of the Service Health Dashboard.",
+    "An EventBridge rule with source `aws.health` can receive **public and account-specific** Health events. Filter on `detail.eventScopeCode` using `PUBLIC` or `ACCOUNT_SPECIFIC` when you need only one kind.",
     "For all accounts in an Organization, enable the organizational view and consume events in the management or delegated administrator account."
    ],
    "diagram": {
@@ -704,7 +706,7 @@
   "CloudWatch alarms cannot invoke Lambda or Step Functions directly; use SNS or an EventBridge rule on the alarm state change.",
   "Metric filters are not retroactive: they count only events ingested after the filter is created.",
   "Log group retention defaults to never expire, and it is set per log group, not once for the account.",
-  "EventBridge Health rules cover account-specific events only; they cannot return the public events shown on the Service Health Dashboard. The old Personal Health Dashboard name is now AWS Health Dashboard."
+  "EventBridge Health rules can receive both public and account-specific events. Filter using eventScopeCode. The old Personal Health Dashboard name is now AWS Health Dashboard."
  ],
  "flashcards": [
   {
@@ -777,7 +779,7 @@
   },
   {
    "q": "What is the status of the AWS Health Dashboard and how do you get notified?",
-   "a": "AWS Health Dashboard (formerly Personal Health Dashboard) shows events affecting your resources; use EventBridge rules (source aws.health) to SNS, Lambda or other targets. Public Service Health events are not returned."
+   "a": "AWS Health Dashboard (formerly Personal Health Dashboard) shows events affecting your resources; use EventBridge rules (source aws.health) to SNS, Lambda or other targets. Public events are also available and can be selected by eventScopeCode."
   }
  ],
  "quiz": [
@@ -844,7 +846,7 @@
    "answer": [
     1
    ],
-   "explain": "Maintenance and retirement are AWS Health events for the account; EventBridge matches them and SNS notifies. A status check alarm fires after something has already failed. The public dashboard does not show account-specific events, and EventBridge cannot return public events. Config rules check configuration, not AWS plans."
+   "explain": "Maintenance and retirement are AWS Health events for the account; EventBridge matches them and SNS notifies. A status check alarm fires after something has already failed. The public view covers service health. For this requirement, match account-specific Health events using eventScopeCode. Config rules check configuration, not AWS plans."
   },
   {
    "q": "A bug in a downstream consumer discarded three hours of events delivered through a custom EventBridge bus. The consumer is fixed. How can the events be processed again without asking producers to resend them? (Choose TWO.)",

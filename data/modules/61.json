@@ -328,7 +328,10 @@
      ]
     ]
    },
-   "exam": "Same block volume to several instances means io2 Multi-Attach in one AZ with a cluster-aware file system. Temporary data and the highest IOPS means instance store."
+   "exam": "Same block volume to several instances means io2 Multi-Attach in one AZ with a cluster-aware file system. Temporary data and the highest IOPS means instance store.",
+   "points": [
+    "Instance store capacity is fixed by the instance type and cannot be resized. Where the type exposes multiple local devices, the guest can stripe them for capacity or throughput. Check the instance specification for disk sizes and counts."
+   ]
   },
   {
    "heading": "Amazon EFS essentials",
@@ -442,7 +445,8 @@
    "points": [
     "An **access point** presents a chosen directory as the root and overrides the client's identity, so containers and Lambda functions get a scoped view of one shared file system. IAM policies can restrict a principal to a specific access point.",
     "**EFS Replication** copies a file system to another Region (or the same one) asynchronously, for new or existing file systems, with an **RPO and RTO of minutes**. It does not consume provisioned throughput. The destination is read-only until you break the pair.",
-    "Use replication for compliance and business continuity; back up with AWS Backup for point-in-time recovery."
+    "Use replication for compliance and business continuity; back up with AWS Backup for point-in-time recovery.",
+    "Without a user-configured file system policy, the default policy grants full access to anonymous clients that can reach a mount target. POSIX permissions still apply to file and directory operations."
    ],
    "exam": "Per-application directory and forced user means an access point. Compliance copy in another Region means EFS Replication.",
    "diagram": {
@@ -513,7 +517,8 @@
     "**Windows**: SSD for latency-sensitive work (databases, media, analytics), HDD for general shares. **Multi-AZ** gives a standby with automatic failover; Single-AZ is cheaper. Joins **AWS Managed Microsoft AD or a self-managed AD**. Reach it from on premises over VPN or Direct Connect. Automatic daily backups go to S3 and manual backups are also possible.",
     "**DFS Namespaces** present several file systems as one tree, which is how a Windows deployment scales out.",
     "**Lustre storage**: SSD for small, random, IOPS-heavy work; HDD for large sequential, throughput-heavy work.",
-    "**Lustre and S3**: the file system can read an S3 bucket as its data repository and write results back. Data is **lazy loaded**: only the blocks a job actually touches are fetched, once, which lowers latency, cost and S3 requests."
+    "**Lustre and S3**: the file system can read an S3 bucket as its data repository and write results back. Data is **lazy loaded**: only the blocks a job actually touches are fetched, once, which lowers latency, cost and S3 requests.",
+    "**Scratch 2** SSD file systems provide a baseline of 200 MB/s per TiB and can burst to 1,300 MB/s per TiB under the documented burst conditions."
    ],
    "table": {
     "head": [
@@ -572,13 +577,13 @@
   {
    "heading": "ONTAP, OpenZFS and FSx migration patterns",
    "points": [
-    "**ONTAP** speaks NFS, SMB and **iSCSI**, so one file system serves Linux, Windows and block clients. Storage grows and shrinks automatically; snapshots, replication, compression, deduplication and point-in-time clones make it good for test copies of production.",
+    "**ONTAP** speaks NFS, SMB and **iSCSI**, so one file system serves Linux, Windows and block clients. Thin-provisioned volumes consume space as data is written, and cold data can tier automatically into an elastic capacity pool. You can change provisioned SSD capacity, including decreasing it on eligible second- and third-generation file systems. Snapshots, replication, compression, deduplication and point-in-time clones help when creating test copies.",
     "**OpenZFS** is NFS only, with very high IOPS at sub-millisecond latency, snapshots, compression and instant clones.",
     "**Capacity can only be increased** on an FSx file system. A backup restores only to the same size or larger.",
     "**Shrink a file system**: create a smaller one, copy with **DataSync**, then point the application at it.",
-    "**Single-AZ to Multi-AZ** (Windows): restore a backup into a new Multi-AZ file system, or create it and copy with DataSync."
+    "**Single-AZ to Multi-AZ** (Windows): create a new Multi-AZ file system and copy with DataSync. A Windows backup restores to the original deployment type and storage capacity."
    ],
-   "exam": "Cannot shrink FSx, so a smaller file system plus DataSync is the answer. A new deployment type is a new file system, not a setting."
+   "exam": "To shrink FSx for Windows File Server, create a smaller file system and migrate with DataSync. A new deployment type is a new file system, not a setting."
   },
   {
    "heading": "AWS DataSync",
@@ -606,7 +611,8 @@
     "**Destinations**: S3 in **any storage class**, EFS, and all four FSx types.",
     "**Tasks** run once or on a schedule (hourly, daily or weekly), copy only changes after the first run, **preserve permissions and metadata** (POSIX, SMB ACLs), verify integrity and encrypt in transit with TLS. You can set a **bandwidth limit**.",
     "Private paths: over Direct Connect, use a **private VIF with a VPC interface endpoint** (PrivateLink), or a public VIF to the public endpoint.",
-    "Snow Family devices with a pre-installed agent are closed to new customers, and Snowball Edge support ends 31 Dec 2026 (module 51)."
+    "Snow Family devices with a pre-installed agent are closed to new customers, and Snowball Edge support ends 31 Dec 2026 (module 51).",
+    "An agent-based transfer task supports up to 10 Gbps, subject to the network and endpoints. To keep an on-premises agent's service traffic private, reach a DataSync interface VPC endpoint through a Direct Connect private virtual interface with appropriate routing."
    ],
    "diagram": {
     "caption": "Scheduled copy from an on-premises share to AWS storage.",
@@ -835,7 +841,7 @@
       "Transfer Family"
      ],
      [
-      "Make an FSx file system smaller",
+      "Make an FSx for Windows file system smaller",
       "New file system plus DataSync"
      ]
     ]

@@ -120,7 +120,7 @@
   },
   {
    "heading": "VPN traffic and internet access",
-   "body": "Traffic arriving over a VPN, Direct Connect or peering link **cannot use a NAT gateway** in the VPC to reach the internet; the NAT gateway only serves resources inside the VPC. If on-premises hosts must get out through AWS, you need something you control.",
+   "body": "A Site-to-Site VPN or Direct Connect using a **virtual private gateway** cannot route traffic to a VPC NAT gateway. A **Transit Gateway** attachment can route hybrid traffic to a public NAT gateway in an egress VPC. VPC peering cannot share a NAT gateway.",
    "table": {
     "head": [
      "Design",
@@ -129,9 +129,9 @@
     ],
     "rows": [
      [
-      "On-prem host, VPN, NAT gateway in the VPC, internet gateway",
+      "On-prem host, VPN to VGW, NAT gateway in the VPC, internet gateway",
       "No",
-      "NAT gateway rejects traffic that did not originate in the VPC"
+      "The route from the virtual private gateway to the NAT gateway is unsupported"
      ],
      [
       "On-prem host, VPN, self-managed NAT instance in a public subnet, internet gateway",
@@ -146,12 +146,17 @@
      [
       "Same patterns over Direct Connect instead of VPN",
       "Same result",
-      "The NAT gateway restriction does not depend on the link type"
+      "The virtual private gateway restriction applies to both link types"
+     ],
+     [
+      "On-premises, VPN or Direct Connect to Transit Gateway, egress VPC with public NAT",
+      "Yes",
+      "Route the hybrid attachment to the egress VPC and configure return routing and internet egress"
      ]
     ]
    },
    "diagram": {
-    "caption": "Only the NAT instance path lets on-premises traffic leave through the VPC.",
+    "caption": "With a virtual private gateway, a NAT instance provides the egress path.",
     "nodes": [
      {
       "label": "Data center",
@@ -174,7 +179,7 @@
      }
     ]
    },
-   "exam": "On-premises servers must reach the internet through AWS over a VPN: ==NAT instance==, not NAT gateway."
+   "exam": "A VPN terminating on a VGW can use a NAT instance for AWS egress. A VPN on a TGW can use a public NAT gateway in an egress VPC."
   },
   {
    "heading": "VPN CloudHub: a low-cost hub between sites",
@@ -228,7 +233,7 @@
   },
   {
    "heading": "AWS Client VPN: remote users, OpenVPN",
-   "body": "**Client VPN** is a managed, client-based VPN that lets individual users connect from a laptop with an **OpenVPN** client into AWS and on-premises networks. You create a **Client VPN endpoint**, associate it with one or more subnets (each association creates an ENI in the subnet), and users connect using private IPs from the **client CIDR** you picked.",
+   "body": "**Client VPN** is a managed, client-based VPN that lets individual users connect from a laptop with an **OpenVPN** client into AWS and on-premises networks. You create a **Client VPN endpoint**, associate it with VPC subnets or attach it directly to a Transit Gateway. Subnet associations create network interfaces. Select the endpoint's IP type and configure the client address range as appropriate.",
    "table": {
     "head": [
      "Setting",
@@ -285,7 +290,7 @@
      ],
      [
       "On-premises network",
-      "The VPC must have a Site-to-Site VPN or Direct Connect; add the on-premises CIDR to the endpoint route table and authorize it; on-premises must route back to the client CIDR"
+      "For subnet association, add the on-premises route and authorization at the endpoint and route through VPN or Direct Connect. IPv4 uses source NAT to the Client VPN network interface, so the return route must reach the associated subnet. Direct TGW integration and IPv6 preserve client source addresses."
      ],
      [
       "The internet",
@@ -293,7 +298,7 @@
      ],
      [
       "Many VPCs",
-      "Associate the endpoint with a subnet of a VPC attached to a Transit Gateway, then add routes in the endpoint route table for the other VPC CIDRs; the Transit Gateway carries traffic onward, including toward Direct Connect or a VPN to the data center"
+      "Attach the Client VPN endpoint directly to Transit Gateway, configure endpoint authorization and routes, and return-route the client CIDR through the transit gateway. A subnet-associated Client VPN in a TGW-attached VPC also works, with different source-address behavior."
      ]
     ]
    },
@@ -823,7 +828,7 @@
   "why": "The VPN covers the two-week deadline; the DX circuit gives the steady 5 Gbps once available, and the transit VIF + DX gateway + Transit Gateway reaches many VPCs in several Regions and accounts through one hub. Direct Connect is private but not encrypted, so encryption must be added. Network Firewall provides domain and intrusion filtering for VPC, VPN and DX traffic; security groups and network ACLs cannot filter by domain. A VPN per VPC multiplies tunnels, each capped near 1.25 Gbps, and peering cannot carry on-premises traffic onward."
  },
  "traps": [
-  "A NAT gateway does not serve traffic arriving over a VPN or Direct Connect. On-premises hosts that must exit through AWS need a NAT instance, or their own internet path.",
+  "A VPN or Direct Connect using a VGW cannot route to a NAT gateway. Through a Transit Gateway, it can reach a public NAT gateway in an egress VPC.",
   "Direct Connect is private, not encrypted, and not redundant. Each of those three needs a separate design decision.",
   "A Direct Connect gateway connects on-premises to many VPCs; it does not connect those VPCs to each other.",
   "Gateway endpoints for S3 and DynamoDB are unreachable from on-premises through a private VIF; use a public VIF or an interface endpoint.",
@@ -845,7 +850,7 @@
   },
   {
    "q": "Can on-premises servers use a VPC NAT gateway to reach the internet over a VPN?",
-   "a": "No. Use a self-managed NAT instance or the on-premises internet link."
+   "a": "Through a virtual private gateway, use a NAT instance or your own internet path. With Transit Gateway, route to a public NAT gateway in an egress VPC."
   },
   {
    "q": "What does VPN CloudHub do, and how many sites?",
@@ -906,7 +911,7 @@
  ],
  "quiz": [
   {
-   "q": "A company's on-premises servers connect to a VPC over a Site-to-Site VPN. Security wants those servers to reach the internet through AWS egress so that outbound traffic can be logged centrally. A NAT gateway has been placed in a public subnet and routes are set, but the connection fails. What should the architect do?",
+   "q": "A company's on-premises servers connect to a VPC over a Site-to-Site VPN terminating on a virtual private gateway. Security wants those servers to reach the internet through AWS egress so that outbound traffic can be logged centrally. A NAT gateway has been placed in a public subnet and routes are set, but the connection fails. What should the architect do?",
    "options": [
     "Replace the NAT gateway with a self-managed NAT instance in the public subnet and update the routes",
     "Attach a second internet gateway to the VPC",
@@ -916,7 +921,7 @@
    "answer": [
     0
    ],
-   "explain": "A NAT gateway refuses traffic that originates outside the VPC, whether it arrives over VPN, Direct Connect or peering. A NAT instance you manage can serve that traffic once the source/destination check is disabled. A second internet gateway is not possible (one per VPC) and would not help; Flow Logs only observe; Direct Connect has the same NAT gateway restriction."
+   "explain": "A virtual private gateway cannot forward hybrid traffic to the VPC NAT gateway. A transit gateway can provide centralized NAT egress, but the current connection uses a virtual private gateway. A NAT instance you manage can serve that traffic once the source/destination check is disabled. A second internet gateway is not possible (one per VPC) and would not help; Flow Logs only observe; A Direct Connect connection using a virtual private gateway has the same restriction."
   },
   {
    "q": "A company has ten branch offices, each with its own VPN device, and wants low-cost, internet-based connectivity so that branches can reach the headquarters VPC and each other. Which design is the most cost-effective?",

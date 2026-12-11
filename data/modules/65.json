@@ -306,7 +306,7 @@
      ],
      [
       "Size",
-      "Grows automatically up to 128 TiB",
+      "Grows automatically up to 256 TiB on supported newer versions (128 TiB on earlier versions)",
       "No pre-provisioned storage"
      ],
      [
@@ -320,7 +320,8 @@
     "**Backups** are continuous to S3 with no performance impact, with the same retention (1 to 35 days) and snapshot behaviour as RDS.",
     "**Backtrack** (Aurora MySQL) rewinds the cluster in place; **cloning** makes a fast copy-on-write copy.",
     "**Load from and export to S3** directly from SQL, using an IAM role attached to the cluster.",
-    "Two billing modes: **Aurora Standard** (pay for I/O) and **Aurora I/O-Optimized** (no per-I/O charge, higher instance and storage price), usually better when I/O is a large share of the bill."
+    "Two billing modes: **Aurora Standard** (pay for I/O) and **Aurora I/O-Optimized** (no per-I/O charge, higher instance and storage price), usually better when I/O is a large share of the bill.",
+    "The 256 TiB limit applies to Aurora PostgreSQL 15.13+, 16.9+ and 17.5+ on those major-version branches, and Aurora MySQL 3.10+. Earlier supported versions can have lower limits."
    ],
    "exam": "Six copies, three AZs, 4/6 write and 3/6 read quorum. Cross-Region replication copies the whole cluster, never selected tables."
   },
@@ -486,7 +487,7 @@
      [
       "Scope",
       "One replica cluster per setup, whole cluster copied",
-      "1 primary Region (read/write) plus up to 5 secondary read-only Regions"
+      "1 primary Region (read/write) plus up to 10 secondary read-only Regions"
      ],
      [
       "Readers per Region",
@@ -496,7 +497,7 @@
      [
       "Disaster recovery",
       "Manual promotion",
-      "Promote a secondary, RTO about a minute; managed switchover for planned moves"
+      "Managed failover promotes a secondary with RTO on the order of minutes. Use managed switchover for planned moves."
      ],
      [
       "RPO control",
@@ -537,7 +538,7 @@
      }
     ]
    },
-   "exam": "Sub-second cross-Region lag, up to 5 Regions, fast DR: Global Database. A write from a secondary Region without app changes: write forwarding."
+   "exam": "Sub-second cross-Region lag, up to 10 secondary Regions, fast DR: Global Database. A write from a secondary Region without app changes: write forwarding."
   },
   {
    "heading": "Converting RDS to Aurora",
@@ -652,9 +653,9 @@
   ]
  },
  "example": {
-  "scenario": "A retailer runs an RDS for MySQL Multi-AZ database in one Region. Month-end reporting slows checkout, and the board now wants disaster recovery in a second Region with a recovery time of about a minute and replication lag under a second. The team wants to keep the MySQL application code unchanged and avoid a long outage during the move.",
+  "scenario": "A retailer runs an RDS for MySQL Multi-AZ database in one Region. Month-end reporting slows checkout, and the board now wants disaster recovery in a second Region with a recovery time of a few minutes and replication lag under a second. The team wants to keep the MySQL application code unchanged and avoid a long outage during the move.",
   "answer": "Create an Aurora MySQL read replica of the RDS instance, promote it when the lag reaches zero, send reporting to a custom endpoint on separate readers, and add an Aurora Global Database secondary Region.",
-  "why": "The Aurora read replica path migrates with minimal downtime and keeps MySQL compatibility. Aurora's readers offload reporting, and a custom endpoint keeps reports off the checkout readers. Global Database gives sub-second storage replication and a promotion measured in about a minute. A cross-Region RDS read replica can be promoted by hand, but its lag and failover time are weaker. A snapshot restore into Aurora would need longer downtime. Multi-AZ alone does nothing for a Regional failure."
+  "why": "The Aurora read replica path migrates with minimal downtime and keeps MySQL compatibility. Aurora's readers offload reporting, and a custom endpoint keeps reports off the checkout readers. Global Database gives sub-second storage replication and a promotion measured in a few minutes. A cross-Region RDS read replica can be promoted by hand, but its lag and failover time are weaker. A snapshot restore into Aurora would need longer downtime. Multi-AZ alone does nothing for a Regional failure."
  },
  "traps": [
   "Multi-AZ does not scale reads (the standby of an instance deployment serves nothing), and read replicas do not give automatic failover. Pick by the goal.",
@@ -707,7 +708,7 @@
   },
   {
    "q": "Aurora storage design in numbers?",
-   "a": "6 copies over 3 AZs; write quorum 4 of 6, read quorum 3 of 6; self-healing; grows to 128 TiB; up to 15 replicas; failover about 30 s."
+   "a": "6 copies over 3 AZs; write quorum 4 of 6, read quorum 3 of 6; self-healing; grows to 256 TiB on supported newer versions (128 TiB on earlier versions); up to 15 replicas; failover about 30 s."
   },
   {
    "q": "What metrics drive Aurora replica auto scaling?",
@@ -727,7 +728,7 @@
   },
   {
    "q": "Aurora Global Database in numbers?",
-   "a": "One primary Region, up to 5 read-only secondary Regions, up to 16 readers each, lag typically under 1 s, DR promotion in about a minute, write forwarding."
+   "a": "One primary Region, up to 10 read-only secondary Regions, up to 16 readers each, lag typically under 1 s, DR promotion in a few minutes, write forwarding."
   },
   {
    "q": "Two ways to convert RDS MySQL or PostgreSQL to Aurora?",
@@ -777,7 +778,7 @@
    "explain": "A custom endpoint groups chosen instances behind one name. The reader endpoint spreads connections over all replicas. A new cluster duplicates data. A single instance endpoint loses load balancing and failover."
   },
   {
-   "q": "A gaming company uses Aurora MySQL in us-east-1. Players in Europe need low-latency reads, and the business needs a disaster recovery plan for a Regional failure with replication lag under a second and recovery in about a minute. Which solution meets this?",
+   "q": "A gaming company uses Aurora MySQL in us-east-1. Players in Europe need low-latency reads, and the business needs a disaster recovery plan for a Regional failure with replication lag under a second and recovery in a few minutes. Which solution meets this?",
    "options": [
     "Aurora Global Database with a secondary Region in Europe",
     "An RDS for MySQL cross-Region read replica promoted manually",
@@ -787,7 +788,7 @@
    "answer": [
     0
    ],
-   "explain": "Global Database replicates at the storage layer with typical lag under a second and promotes a secondary Region in about a minute. Snapshots and nightly loads have far worse RPO, and the manual RDS replica path is slower and less reliable."
+   "explain": "Global Database replicates at the storage layer with typical lag under a second and promotes a secondary Region in a few minutes. Snapshots and nightly loads have far worse RPO, and the manual RDS replica path is slower and less reliable."
   },
   {
    "q": "A company wants to move a production RDS for MySQL database to Aurora with as little downtime as possible. The application is write-heavy and cannot be offline for the duration of a full restore. What should be done?",

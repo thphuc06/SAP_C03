@@ -66,7 +66,7 @@
    "heading": "Route tables, internet gateway, public and private subnets",
    "body": "A **route table** decides where each packet goes. Every route table has a local route for the VPC CIDR; you add the rest. A subnet is associated with exactly one route table; the **most specific route (longest prefix match) always wins**, so a /24 beats 0.0.0.0/0.",
    "points": [
-    "**Internet gateway (IGW)**: horizontally scaled and highly available; performs one-to-one NAT for instances that have a public IPv4 (or an IPv6 address).",
+    "**Internet gateway (IGW)**: horizontally scaled and highly available; performs one-to-one NAT for instances with a public IPv4 address. It routes public IPv6 traffic without address translation.",
     "**Public subnet**: its route table sends **0.0.0.0/0 to the IGW**, and instances need a public IPv4 or Elastic IP to talk to the internet.",
     "**Private subnet**: no route to an IGW. Outbound internet goes through a **NAT device** in a public subnet, so you edit the route 0.0.0.0/0 to point at it.",
     "Being public or private is a property of the **routing**, not of the subnet type."
@@ -145,7 +145,7 @@
    "points": [
     "**HA design**: one NAT gateway per AZ, each AZ's private route table pointing at its own NAT gateway, so an AZ failure does not remove egress for the others.",
     "A **regional NAT gateway** (late 2025) expands automatically across AZs in automatic mode; it does not support private NAT. A **private NAT gateway** (no EIP) translates between private networks.",
-    "**IPv6**: every IPv6 address is public (about 3.4x10^38 of them, too many to scan). A VPC gets an IPv6 CIDR; a public subnet routes ::/0 to the IGW.",
+    "**IPv6** addressing in a VPC can be public or private. A public IPv6 CIDR can reach the internet through an IGW when routes and security rules allow it. Private IPv6 CIDRs from IPAM are for private routing and cannot use an IGW to reach the public internet.",
     "For a private IPv6 subnet that can **initiate but not receive** connections, add an **egress-only internet gateway** and route ::/0 to it. See module 10."
    ],
    "exam": "Managed and scalable: NAT gateway. Third party allow-lists the NAT address: the NAT gateway's Elastic IP. IPv6 outbound only: egress-only internet gateway."
@@ -319,7 +319,7 @@
    "points": [
     "**Segmentation**: a Prod table that knows only Prod VPCs and the shared-services VPC, and a Dev table that knows only Dev VPCs and shared services, prevent Prod and Dev from reaching each other.",
     "**Central egress**: App VPCs send 0.0.0.0/0 to the TGW, whose table points to an **egress VPC** with NAT gateways and an internet gateway.",
-    "The app route table can hold only the default route to the egress VPC, so **App VPCs cannot talk to each other**, yet all reach the internet through shared NAT gateways.",
+    "Use an app-side TGW route table with a default to the egress VPC and more-specific blackhole routes for the isolated spoke prefixes. The egress-side TGW route table carries return routes to each spoke.",
     "Return traffic uses a route in the egress attachment's table back to the app VPC CIDRs (propagated or static)."
    ],
    "diagram": {
@@ -533,7 +533,7 @@
     "**Access control**: allow-list principals (accounts, roles) and optionally require **acceptance** of each connection request.",
     "**Fault tolerance**: NLB in several AZs plus ENIs in several AZs.",
     "**Overlapping CIDRs are fine**: only the ENI address matters, so SaaS vendors use it to serve many customers.",
-    "PrivateLink also supports **cross-Region** connectivity for NLB-based services and for some AWS services (since late 2024)."
+    "PrivateLink supports **cross-Region** connectivity for NLB-based endpoint services and some AWS services. For supported private resources, a **resource VPC endpoint** uses a resource configuration and resource gateway without an NLB."
    ],
    "diagram": {
     "caption": "A consumer ENI reaches the provider's service through the NLB, with no routing between VPCs.",
@@ -724,7 +724,7 @@
   "A gateway endpoint (S3 and DynamoDB) cannot be reached from on-premises, a peered VPC or a Transit Gateway; an interface endpoint can.",
   "aws:SourceIp does not work for requests that arrive through a VPC endpoint (use aws:sourceVpce, aws:sourceVpc, or aws:VpcSourceIp); and a deny based on them also blocks the console.",
   "Endpoint policies do not replace IAM or bucket policies; the request needs all of them to allow. An IAM user can still call the service from outside the VPC unless the resource policy denies it.",
-  "A NAT gateway is resilient only within its AZ: use one per AZ and a route table per AZ for HA. Security groups cannot deny; use a network ACL.",
+  "For zonal NAT gateways, use one per AZ and route each private subnet to its local gateway. A regional NAT gateway can expand automatically across AZs. Security groups cannot deny; use a network ACL.",
   "PrivateLink needs a Network Load Balancer (or GWLB) on the provider side and is one-directional: the provider cannot initiate into the consumer."
  ],
  "flashcards": [
@@ -746,7 +746,7 @@
   },
   {
    "q": "NAT instance or NAT gateway for a managed, scalable solution?",
-   "a": "NAT gateway; resilient within one AZ, so deploy one per AZ. A NAT instance needs the source/destination check disabled and manual failover."
+   "a": "Use a managed NAT gateway. For zonal NAT, deploy one per AZ. For automatic multi-AZ expansion, use a regional NAT gateway. A NAT instance needs the source/destination check disabled and manual failover."
   },
   {
    "q": "How do you let a private subnet reach the internet over IPv6 but not receive connections?",
@@ -813,7 +813,7 @@
    "answer": [
     2
    ],
-   "explain": "A NAT gateway is managed and highly available only within one AZ, so one per AZ with matching route tables gives HA. A single NAT gateway is lost with its AZ. A NAT instance is self-managed. An egress-only gateway is for IPv6."
+   "explain": "A zonal NAT gateway is highly available within one AZ, so deploying one per AZ with matching route tables protects against a single AZ failure. A regional NAT gateway is another option when selecting a new architecture. A single NAT gateway is lost with its AZ. A NAT instance is self-managed. An egress-only gateway is for IPv6."
   },
   {
    "q": "A company has 30 VPCs in 10 accounts and a Direct Connect link to its data centre. The Prod VPCs must not communicate with the Dev VPCs, but both groups must reach a shared-services VPC and on-premises. Which design meets the requirements with the least operational complexity?",

@@ -50,7 +50,7 @@
    "body": "**CloudTrail Insights** builds a baseline from normal management events, then continuously analyses write events to find anomalies. Typical findings are over-provisioning of resources, service limits being hit, bursts of IAM actions and gaps in periodic maintenance activity. The two insight types are API call rate and API error rate.",
    "points": [
     "Insights events appear in the CloudTrail console, are written to the trail's S3 bucket, and raise an **EventBridge** event so you can automate a response.",
-    "Event history keeps only **90 days**. To keep anything longer, deliver the trail to S3 and query it with **Athena** (apply lifecycle rules for cost).",
+    "CloudTrail Event history shows **90 days of management events** in the selected Region. For longer retention or to retain data events and Insights events, configure the trail to capture and deliver the relevant events to S3 and query with **Athena**. Use S3 Lifecycle to manage storage costs.",
     "**CloudTrail Lake** (a managed SQL store for events) is **closed to new customers since 31 May 2026**. For a new design use trails to S3 with Athena or CloudWatch. Trails and Insights are unaffected. See module 51.",
     "Organisation-wide logging and Security Lake are covered in module 21."
    ],
@@ -270,7 +270,7 @@
      [
       "EXTERNAL (import, BYOK)",
       "You, outside AWS",
-      "You own security, availability and durability of the original. No automatic rotation, so rotate by hand. Not usable in a custom key store."
+      "You own security, availability and durability of the original. Use on-demand rotation for eligible single-Region symmetric encryption keys with imported material. Automatic rotation and custom key stores are unavailable for this origin."
      ],
      [
       "AWS_CLOUDHSM (custom key store)",
@@ -312,7 +312,7 @@
      }
     ]
    },
-   "exam": "Bring your own key means EXTERNAL origin, manual rotation. A dedicated HSM that KMS still manages means a CloudHSM custom key store."
+   "exam": "Bring your own key means `EXTERNAL` origin. Eligible keys support on-demand rotation after importing replacement key material. A dedicated HSM that KMS still manages means a CloudHSM custom key store."
   },
   {
    "heading": "Multi-Region keys",
@@ -514,7 +514,7 @@
   },
   {
    "heading": "SSL/TLS, SNI and man-in-the-middle attacks",
-   "body": "**TLS** is the modern successor to SSL, although people still say 'SSL certificate'. A public certificate is issued by a **certificate authority** and has an expiry date. The handshake uses asymmetric cryptography only to agree a per-client **symmetric** key, because asymmetric encryption is expensive and symmetric is cheap: the client verifies the server certificate, sends a secret encrypted with the server's public key, and both sides then talk symmetrically. A client can also present its own certificate (**mutual TLS**).",
+   "body": "**TLS** is the modern successor to SSL, although people still say 'SSL certificate'. A public certificate is issued by a **certificate authority** and has an expiry date. The client validates the server certificate and the peers derive symmetric traffic keys. Modern TLS uses ephemeral key agreement. Sending a premaster secret encrypted with the server's RSA key describes an older TLS handshake. A client can also present its own certificate (**mutual TLS**).",
    "points": [
     "**SNI (Server Name Indication)**: the client names the host it wants in the first handshake message, so one server can hold many certificates and return the right one (or a default).",
     "SNI works on **ALB, NLB and CloudFront**. It does **not** work on the older **Classic Load Balancer**, which takes a single certificate.",
@@ -554,7 +554,8 @@
     "**ACM is Regional.** A global application with load balancers in several Regions needs a certificate in each Region, and certificates cannot be copied between Regions.",
     "**CloudFront** and edge-optimised API Gateway endpoints need the certificate in **us-east-1**.",
     "Public ACM certificates cannot be exported to install on your own server, except the exportable public certificate option (see module 18); use an ALB or CloudFront for termination.",
-    "A Config rule and EventBridge expiry events can warn you about imported certificates."
+    "A Config rule and EventBridge expiry events can warn you about imported certificates.",
+    "For ACM-issued public certificates, managed renewal starts 45 days before expiration. If you export the certificate, deploy renewed certificate material yourself."
    ],
    "exam": "Free, auto-renewed public TLS for ALB, CloudFront or API Gateway: ACM. Wrong Region for CloudFront is a classic trap."
   },
@@ -620,7 +621,10 @@
      ]
     ]
    },
-   "exam": "Single-tenant HSM you control, or SSL offload with the private key held in hardware: CloudHSM. Anything else with 'encryption': KMS."
+   "exam": "Single-tenant HSM you control, or SSL offload with the private key held in hardware: CloudHSM. Anything else with 'encryption': KMS.",
+   "points": [
+    "Use IAM to manage CloudHSM resources through the AWS API. CloudHSM users and their permissions separately govern operations inside the HSM cluster. CloudTrail records service API activity, and CloudWatch can receive cluster metrics and HSM audit logs."
+   ]
   },
   {
    "heading": "Where to terminate TLS",
@@ -675,7 +679,10 @@
      }
     ]
    },
-   "exam": "Lowest overhead: terminate at ALB with ACM. Key must stay in hardware: instances plus CloudHSM offload."
+   "exam": "Lowest overhead: terminate at ALB with ACM. Key must stay in hardware: instances plus CloudHSM offload.",
+   "points": [
+    "An NLB **TCP listener** passes encrypted traffic to the web servers. When using CloudHSM for server-side cryptographic operations, the web server uses a CloudHSM client and crypto user to access the key in the HSM rather than installing the private key on each instance."
+   ]
   }
  ],
  "flow": {

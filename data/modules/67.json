@@ -96,7 +96,7 @@
     "Records are **immutable**: nothing can be edited or deleted, they only expire.",
     "**Replay** is built in: a consumer can re-read from any point still inside the retention window (an older timestamp, a sequence number, TRIM_HORIZON or LATEST).",
     "**Many applications** can read the same stream independently, each at its own position.",
-    "A record is at most **1 MiB** (data blob plus key); PutRecords takes up to 500 records and 5 MiB per call.",
+    "A record defaults to a maximum of **1 MiB** (data blob plus partition key). Set the stream's maximum record size to allow bursts of records up to **10 MiB**. `PutRecords` supports up to 500 records and 10 MiB total per request, including partition keys.",
     "Encryption in transit is TLS; server-side encryption at rest uses **KMS** (optional on the stream).",
     "When a shard is split or merged, the parent shard still has to be read to the end before its children, to keep ordering."
    ],
@@ -251,7 +251,8 @@
    "points": [
     "**Classic (shared)**: consumers pull, so adding readers divides the same 2 MB/s.",
     "**Enhanced fan-out**: each consumer is registered and receives its own 2 MB/s per shard through SubscribeToShard.",
-    "KCL 2.x and Lambda can use enhanced fan-out; it costs extra per consumer-shard-hour and per GB."
+    "KCL 2.x and Lambda can use enhanced fan-out; it costs extra per consumer-shard-hour and per GB.",
+    "The steady provisioned shard rates remain 1 MB/s in and 2 MB/s out. Larger records use burst capacity. Check the consumer path before enabling them, including the Lambda event source mapping payload and the Data Firehose destination."
    ],
    "diagram": {
     "caption": "With enhanced fan-out each consumer gets a dedicated pipe per shard.",
@@ -330,7 +331,8 @@
     "**Lambda transformation**: Firehose invokes your function with a batch; each record must come back as Ok, Dropped or ProcessingFailed with the same record ID. Blueprints exist for common cases.",
     "**Format conversion**: JSON can be converted to **Parquet or ORC** using a schema from the Glue Data Catalog, which cuts Athena scan costs.",
     "**Compression** (gzip, Snappy, ZIP) and **dynamic partitioning** (prefixes such as customer and date) shape the S3 layout.",
-    "Failed transformations and failed deliveries go to the **S3 backup or error prefix** so nothing is silently lost."
+    "Failed transformations and failed deliveries go to the **S3 backup or error prefix** so nothing is silently lost.",
+    "With buffering hints of 32 MiB and 60 seconds, a busy stream can reach the size hint first. At low traffic, the interval usually determines when Firehose delivers a batch."
    ],
    "diagram": {
     "caption": "Firehose buffers, optionally transforms with Lambda, then delivers; failures are kept.",
@@ -575,7 +577,7 @@
      ],
      [
       "Message size",
-      "1 MiB hard limit",
+      "1 MiB default per record, configurable up to 10 MiB for intermittent large records",
       "1 MB default, raised by configuration (for example to 10 MB)"
      ],
      [
@@ -605,7 +607,7 @@
      ]
     ]
    },
-   "exam": "Messages larger than 1 MiB, or reusing Kafka code and connectors: MSK. AWS-native with the least operations: Data Streams."
+   "exam": "Reusing Kafka code, protocols and connectors: MSK. If the only concern is occasional large events, Data Streams supports records up to 10 MiB with the appropriate stream and consumer settings. AWS-native with the least operations: Data Streams."
   },
   {
    "heading": "MSK consumers, Connect and Serverless",
@@ -709,7 +711,7 @@
   "Ordering holds per partition key within a shard, not across the stream. A hot partition key throttles one shard, and adding shards does not fix it.",
   "Kinesis records cannot be deleted or edited; they expire. Retention up to 365 days is a Data Streams feature, not a Firehose one.",
   "Kinesis Data Analytics is now Managed Service for Apache Flink; the old SQL-only application type was discontinued in January 2026. Kinesis Data Firehose is now Amazon Data Firehose, and Elasticsearch is now OpenSearch Service.",
-  "A Kinesis record is capped at 1 MiB; MSK topics can be configured for larger messages. MSK partitions can only be increased, not decreased."
+  "Kinesis Data Streams defaults to 1 MiB per record and supports up to 10 MiB when enabled. MSK topics also have tunable message-size limits. MSK partitions can only be increased, not decreased."
  ],
  "flashcards": [
   {
@@ -770,7 +772,7 @@
   },
   {
    "q": "Data Streams versus MSK on message size?",
-   "a": "Streams: 1 MiB hard limit. MSK: 1 MB default, configurable higher (for example 10 MB)."
+   "a": "Streams: 1 MiB by default, configurable up to 10 MiB for intermittent large records. MSK: 1 MB default, configurable higher (for example 10 MB)."
   },
   {
    "q": "What are MSK Serverless and MSK Connect?",
@@ -819,7 +821,7 @@
    "answer": [
     2
    ],
-   "explain": "Existing Kafka clients and connectors point to MSK, and its message size is configurable beyond the 1 MB default, while MSK Connect replaces self-run Kafka Connect. Kinesis Data Streams has a 1 MiB hard limit and a different API, SQS cannot take 8 MB messages and Firehose caps records at about 1 MB."
+   "explain": "Existing Kafka clients and connectors point to MSK, and its message size is configurable beyond the 1 MB default, while MSK Connect replaces self-run Kafka Connect. Kinesis Data Streams can accept an occasional 8 MB record with the right settings but uses a different API, SQS cannot take 8 MB messages and Firehose caps records at about 1 MB."
   },
   {
    "q": "A stream keyed by customer ID has 8 shards. Throttling errors appear on just one shard while the others run below 20 percent. One large customer produces most of the traffic. What is the best fix?",

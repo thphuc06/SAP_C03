@@ -42,7 +42,7 @@
       "No hosts to manage; pay per task or pod"
      ],
      [
-      "AWS App Runner",
+      "AWS App Runner (existing customers)",
       "Fully managed web service from code or image",
       "A simple web app or API with almost no operations"
      ],
@@ -327,7 +327,8 @@
     "A cluster lives in one Region: for several Regions deploy **one cluster per Region**.",
     "Pods get AWS permissions through **IAM roles for service accounts** or EKS Pod Identity, not the node role.",
     "Collect logs and metrics with **CloudWatch Container Insights**.",
-    "A typical layout puts nodes in private subnets across three AZs, with public and private load balancers in front and NAT gateways for egress."
+    "A typical layout puts nodes in private subnets across three AZs, with public and private load balancers in front and NAT gateways for egress.",
+    "A multi-AZ EKS cluster can place nodes and Pods in private subnets. A Kubernetes Service can use an internet-facing load balancer in public subnets or an internal load balancer in private subnets."
    ],
    "exam": "Existing Kubernetes, portability, same tooling: EKS. Least node management: Fargate or Auto Mode. Shared storage on Fargate: EFS."
   },
@@ -338,7 +339,8 @@
     "**Sources**: a code repository (managed runtimes such as Python, Node.js and Java) or an image in ECR.",
     "**VPC connector** lets the service reach private databases, caches and queues.",
     "Use cases: web apps, APIs, microservices, fast production launches by teams without infrastructure skills.",
-    "A step up in control is ECS with Fargate; a step up in portability is EKS. App Runner is off the C03 in-scope list (module 50)."
+    "A step up in control is ECS with Fargate; a step up in portability is EKS. App Runner closed to new customers on April 30, 2026. New customers can deploy a managed web service on Fargate with **Amazon ECS Express Mode**. App Runner is off the C03 in-scope list (module 50).",
+    "Use Amazon ECR cross-Region replication to place the same image in both Regions and DynamoDB global tables to replicate application data. With the custom domain configured on each service, use Route 53 latency routing for the application endpoint."
    ],
    "diagram": {
     "caption": "Two Regions each run App Runner, and Route 53 latency records choose between them.",
@@ -368,7 +370,7 @@
      }
     ]
    },
-   "exam": "Simplest way to run a containerised web app with no infrastructure knowledge: App Runner. Fine control of networking or tasks: ECS."
+   "exam": "For an existing App Runner customer, App Runner can deploy from source or an image. A new customer can use ECS Express Mode with an image. Fine control of networking or tasks: ECS."
   },
   {
    "heading": "ECS Anywhere and EKS Anywhere",
@@ -422,7 +424,8 @@
     "**Polled by Lambda**: SQS, Kinesis Data Streams, DynamoDB Streams, Kafka, MQ.",
     "Also CloudWatch Logs subscriptions and Lambda function URLs for plain HTTPS access.",
     "**Pattern: thumbnails.** A new object in S3 triggers a function that creates the thumbnail, writes it to S3 and records image name, size and creation date in DynamoDB.",
-    "**Pattern: serverless cron.** An EventBridge schedule (for example hourly) invokes a function that does the task, with no server running in between."
+    "**Pattern: serverless cron.** An EventBridge schedule (for example hourly) invokes a function that does the task, with no server running in between.",
+    "When S3 triggers the thumbnail function, write the resized image back to S3 and put metadata such as the object key, size and creation date in DynamoDB. For an hourly batch, schedule the function with EventBridge Scheduler."
    ],
    "diagram": {
     "caption": "An S3 upload event triggers a function that writes the thumbnail and its metadata.",
@@ -640,7 +643,8 @@
     "**Pre-traffic and post-traffic hooks** are Lambda functions that test the new version before and after the shift; a failed hook or a CloudWatch alarm triggers **automatic rollback**.",
     "**Logs**: execution logs go to CloudWatch Logs, metrics (invocations, errors, duration, throttles) to CloudWatch Metrics. The **execution role** must allow writing logs.",
     "**Tracing**: enable active tracing in the function configuration and use the SDK in code; the role needs X-Ray write permission. X-Ray SDKs reach end of support on 25 Feb 2027, so new work uses **OpenTelemetry and ADOT** (module 51).",
-    "Functions can write structured metrics with the **embedded metric format**."
+    "Functions can write structured metrics with the **embedded metric format**.",
+    "Examples include `CodeDeployDefault.LambdaLinear10PercentEvery3Minutes` for gradual rollout and `CodeDeployDefault.LambdaCanary10Percent5Minutes` for a 10% trial followed by full traffic if the deployment succeeds."
    ],
    "exam": "Gradual Lambda rollout with rollback: CodeDeploy canary or linear on an alias, with alarms. Test before traffic: pre-traffic hook."
   },
@@ -711,8 +715,8 @@
       "ECR replication, enhanced scanning"
      ],
      [
-      "Web app from code, no infrastructure skills",
-      "App Runner"
+      "Web app with minimal infrastructure management",
+      "App Runner for eligible existing customers, ECS Express Mode for new customers"
      ],
      [
       "One function starves others",

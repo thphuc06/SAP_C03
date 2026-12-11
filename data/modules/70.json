@@ -64,7 +64,8 @@
     "**Web server tier** serves HTTP requests behind the load balancer. **Worker tier** consumes an SQS queue that Beanstalk creates (with a dead-letter queue).",
     "Offload anything slow, such as processing a video or building a zip file, to a worker so the web tier stays responsive. The two tiers scale independently.",
     "**Periodic tasks** in a worker environment are defined in a `cron.yaml` file.",
-    "If an RDS database is created inside a Beanstalk environment, it is deleted with the environment. For production, create it separately and pass the connection details."
+    "If an RDS database is created inside a Beanstalk environment, it is deleted with the environment. For production, create it separately and pass the connection details.",
+    "Include a `cron.yaml` in the worker environment's source bundle to enqueue periodic jobs automatically in its SQS queue."
    ],
    "diagram": {
     "caption": "The web tier hands slow work to a queue that the worker tier drains.",
@@ -216,7 +217,8 @@
     "In-place configurations: **AllAtOnce, HalfAtATime, OneAtATime**, or a custom minimum healthy hosts.",
     "**ASG in place:** current instances update, and instances created later by the ASG receive the deployment automatically.",
     "**ASG blue/green:** a new ASG (settings copied, new launch template version) is created; choose how long to keep the old one; **an ELB is required**.",
-    "Automatic **rollback** on failed deployment or when a CloudWatch alarm fires redeploys the last good revision."
+    "Automatic **rollback** on failed deployment or when a CloudWatch alarm fires redeploys the last good revision.",
+    "For an in-place EC2 deployment group integrated with Auto Scaling, CodeDeploy installs the deployment revision when instances launch. Blue/green can copy settings from the original Auto Scaling group to provision replacement instances, then register the replacement fleet with the load balancer."
    ],
    "exam": "Deploy to a fleet you already run with hooks and automatic rollback: CodeDeploy. See module 44 for strategy choices."
   },
@@ -339,7 +341,8 @@
     "Typical uses: a resource type CloudFormation does not support yet, an on-premises or third-party resource, **emptying an S3 bucket before deletion**, looking up an AMI ID, any glue logic.",
     "**Secrets Manager integration:** a `AWS::SecretsManager::Secret` with GenerateSecretString makes the password, a dynamic reference (`{{resolve:secretsmanager:...}}`) feeds it into the RDS instance, and a **SecretTargetAttachment** links the secret to the database, which is what allows rotation. No password appears in the template.",
     "**Resource import** brings existing resources under a stack without deleting and recreating them. The template must describe the whole stack (existing plus resources to import), each imported resource needs a **DeletionPolicy** (any value) and its unique identifier (for example BucketName), and a resource can belong to **only one stack**.",
-    "Import runs as its own change set; no other resource changes happen in the same operation."
+    "Import runs as its own change set; no other resource changes happen in the same operation.",
+    "Create an `AWS::SecretsManager::Secret` with a generated password, use a Secrets Manager dynamic reference for the RDS password, then link the database and secret with `AWS::SecretsManager::SecretTargetAttachment`. When RDS should manage the master password and its rotation, use its managed master user password capability."
    ],
    "exam": "Resource type not supported or needs a cleanup step: custom resource backed by Lambda. Adopt existing resources into IaC: resource import."
   },
@@ -381,7 +384,8 @@
     "Operation preferences control **max concurrent accounts, failure tolerance and Region order**, so a bad template does not reach everything at once.",
     "**Drift** is a change made outside CloudFormation (for example an SSH security group opened to 0.0.0.0/0 in the console). Detection reports IN_SYNC or DRIFTED per resource, with the property differences.",
     "Detection does not repair anything: update the stack, revert by hand, or import the change. Only resource types that support drift are checked.",
-    "Remediating drift automatically and policy guardrails: see module 41."
+    "Remediating drift automatically and policy guardrails: see module 41.",
+    "Use service-managed permissions with AWS Organizations to target OUs and optionally deploy to new member accounts automatically. Self-managed permissions use administrator and execution roles for the accounts you target."
    ],
    "diagram": {
     "caption": "One StackSet in an administrator account fans out to stacks in many accounts and Regions.",
@@ -615,7 +619,8 @@
     "Applications discover instances with the **SDK or API (DiscoverInstances)** or through **DNS** when the namespace uses DNS.",
     "**Integrated health checking:** unhealthy endpoints stop being returned, so traffic is not sent to them.",
     "Without it, moving a backend from version 1 to version 2 forces a code or configuration change in the frontend. With it, the backend updates its registration and the frontend finds the new location dynamically.",
-    "ECS service discovery and Service Connect register tasks in Cloud Map automatically."
+    "ECS service discovery and Service Connect register tasks in Cloud Map automatically.",
+    "To switch a backend from v1 to v2, register the new instance and deregister the old one after cutover. Clients discover the current endpoint by name through DNS or `DiscoverInstances` without hard-coding a new address."
    ],
    "diagram": {
     "caption": "The frontend asks Cloud Map where the backend is, so versions can change without code changes.",
@@ -744,7 +749,7 @@
     "zone": "Region"
    },
    {
-    "title": "Watch and roll back",
+    "title": "Monitor deployment",
     "text": "A CloudWatch alarm on errors rolls the alias back to v1 automatically; otherwise the post-traffic hook completes the release.",
     "icon": "Amazon-CloudWatch",
     "zone": "Region"

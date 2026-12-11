@@ -248,8 +248,9 @@
    "points": [
     "A failed **system status check** means the host is broken: the fix is to **recover** (move) the instance to new hardware.",
     "A failed **instance status check** means the OS or VM is wrong: the fix is usually a **reboot** or a repair of the guest.",
-    "**Recovery** keeps the instance ID, private IP, public and Elastic IP, metadata and placement group. Contents of RAM are lost, and instances with instance-store volumes cannot be recovered.",
-    "Recovery covers one instance. For a fleet use Auto Scaling, which **replaces** instances instead."
+    "**Recovery** keeps the instance ID, private IP, public and Elastic IP, metadata and placement group. RAM and instance store data are lost. CloudWatch action based recovery supports instance store only on selected instance types when the volumes were attached at launch.",
+    "Recovery covers one instance. For a fleet use Auto Scaling, which **replaces** instances instead.",
+    "For CloudWatch action based recovery, alarm on `StatusCheckFailed_System`. An SNS notification can report the alarm, and the AWS Health Dashboard records recovery success or failure."
    ],
    "diagram": {
     "caption": "A system status alarm triggers the recover action and notifies a topic.",
@@ -510,7 +511,8 @@
     "For queue workers, scale on a **backlog per instance** custom metric (queue length divided by running instances), not on raw queue length.",
     "**Health check types**: EC2 status checks (default), **ELB** health checks (HTTP, must be turned on for the group), and **custom** checks set with `set-instance-health` from the SDK or CLI.",
     "A failed check makes the group **terminate the unhealthy instance and launch a replacement**. The health check **grace period** keeps new instances from being killed while they boot.",
-    "Keep the health endpoint **shallow and reliable**: a check that calls the database makes every instance look unhealthy when the database blips, and the group replaces the whole fleet."
+    "Keep the health endpoint **shallow and reliable**: a check that calls the database makes every instance look unhealthy when the database blips, and the group replaces the whole fleet.",
+    "An application-specific checker can report an instance's status through `SetInstanceHealth` (CLI: `set-instance-health`)."
    ],
    "diagram": {
     "caption": "Target tracking holds requests per instance at the target by resizing the group.",
@@ -633,7 +635,8 @@
    },
    "points": [
     "**Instance Refresh** settings: **minimum healthy percentage** (for example 60%) decides how many instances may be out of service at once, and **warm-up** tells the group when a new instance counts as ready.",
-    "Old **launch configurations** are legacy; use **launch templates**, which are versioned and support Spot mixes and newer features."
+    "Old **launch configurations** are legacy; use **launch templates**, which are versioned and support Spot mixes and newer features.",
+    "With weighted Route 53 records, give each version an independent ALB and Auto Scaling group. Test the new ALB directly, including load testing, before increasing its weight for production clients."
    ],
    "diagram": {
     "caption": "Two groups behind weighted target groups give a controlled blue/green shift.",
@@ -668,7 +671,8 @@
     "A **rebalance recommendation** arrives earlier when an instance is at elevated risk, so the app can move work ahead of time.",
     "Request types: **one-time** (gone once interrupted) or **persistent** (the request is refilled when capacity returns).",
     "Good for batch jobs, data analysis, CI, rendering, stateless web workers behind a load balancer. **Not for critical jobs or databases.**",
-    "**Diversify** across instance types and AZs: each type in each AZ is a separate Spot pool with its own price and interruption history."
+    "**Diversify** across instance types and AZs: each type in each AZ is a separate Spot pool with its own price and interruption history.",
+    "Watch for the **EC2 Spot Instance Interruption Warning** in EventBridge or instance metadata. Stop and terminate normally receive a two-minute warning on a best-effort basis. For hibernation, the notice and hibernation start together."
    ],
    "diagram": {
     "caption": "An interruption notice gives the app two minutes to checkpoint.",
@@ -736,7 +740,7 @@
     "The fleet stops launching when it reaches the **target capacity or the maximum total price**.",
     "A **mixed instances ASG** sets an **On-Demand base** capacity, then a percentage of On-Demand above it, with the rest on Spot. The base is the part that is never interrupted.",
     "**Capacity rebalancing** launches a replacement when a Spot instance gets a rebalance recommendation, before the old one is interrupted.",
-    "**EC2 Fleet** is the API for a one-shot mix of purchase options without Auto Scaling; Spot Fleet predates it."
+    "**EC2 Fleet** supports one-time `instant` and `request` fleets and `maintain` fleets that replace interrupted Spot capacity. Spot Fleet is the legacy API."
    ],
    "exam": "Long workload that needs availability: diversified or capacity-optimised across many pools. Short and cost-driven: lowestPrice."
   },

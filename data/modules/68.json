@@ -108,7 +108,7 @@
      [
       "Run time",
       "Maximum 15 minutes",
-      "No time limit"
+      "No default Batch timeout on EC2. Fargate jobs are not guaranteed beyond 14 days."
      ],
      [
       "Runtime",
@@ -298,7 +298,8 @@
     "**Enhanced VPC routing** forces COPY and UNLOAD traffic through your VPC (security groups, endpoints, flow logs) instead of the public internet.",
     "Security: VPC, IAM, KMS encryption, audit logging, CloudWatch monitoring.",
     "A classic provisioned cluster lives in **one AZ**; RA3 clusters can be deployed Multi-AZ, otherwise DR is by snapshots.",
-    "Provisioned means you pay while it runs, so it pays off for **sustained use**; sporadic queries over S3 fit **Athena** better."
+    "Provisioned means you pay while it runs, so it pays off for **sustained use**; sporadic queries over S3 fit **Athena** better.",
+    "There is no single capacity per compute node. For example, `rg.4xlarge` and `rg.12xlarge` each allow up to 128 TB of Redshift Managed Storage per node. Node types and cluster size determine the total storage limit."
    ],
    "exam": "Complex SQL joins, many users and sustained dashboards: Redshift. Occasional queries on S3: Athena."
   },
@@ -348,7 +349,7 @@
      [
       "Redshift Spectrum",
       "Queries S3 data through external tables without loading it",
-      "A Redshift cluster must exist to start the query; the scan runs on a fleet of Spectrum nodes; the S3 data is in the same Region; tables come from the Glue Data Catalog"
+      "Run the query from a provisioned Redshift cluster or a Redshift Serverless workgroup. The external tables describe data in S3, commonly through the AWS Glue Data Catalog."
      ],
      [
       "Workload management (WLM)",
@@ -394,7 +395,7 @@
      ],
      [
       "Storage",
-      "Grows automatically in 10 GB steps (up to 128 TiB)",
+      "Grows automatically in 10 GB steps. Instance-based clusters support 256 TiB on engine version 8.0 or later and 128 TiB on earlier versions.",
       "Memory store for recent data, cost-optimised magnetic store for history"
      ],
      [
@@ -412,7 +413,8 @@
    "points": [
     "DocumentDB scales to millions of requests per second with replicas; **elastic clusters** shard for larger scale.",
     "**Flag**: Timestream for LiveAnalytics is **closed to new customers** (since 20 June 2025). New accounts use **Timestream for InfluxDB** (see module 51).",
-    "Timestream ingests from IoT, Kinesis, MSK, Flink and Lambda, and feeds QuickSight and SageMaker through JDBC."
+    "Timestream ingests from IoT, Kinesis, MSK, Flink and Lambda, and feeds QuickSight and SageMaker through JDBC.",
+    "LiveAnalytics supports scheduled SQL queries, multi-measure records, time-series functions and encryption in transit and at rest. The architecture also supports inputs via Prometheus and Telegraf and visualization through Grafana."
    ],
    "exam": "MongoDB workloads: DocumentDB. Time-series, new account: Timestream for InfluxDB."
   },
@@ -478,7 +480,7 @@
   },
   {
    "heading": "Amazon QuickSight and its integrations",
-   "body": "**Amazon QuickSight** (now part of Amazon Quick Suite) is a serverless, ML-assisted BI service for interactive dashboards. It scales automatically, can be embedded in applications, and charges readers **per session**. It is used for business analytics, ad hoc analysis and visualisation.",
+   "body": "**AWS Quick Sight** (formerly Amazon QuickSight), the business intelligence feature in AWS Quick, is a serverless, ML-assisted BI service for interactive dashboards. It scales automatically, can be embedded in applications, and offers per-user Reader pricing and capacity pricing for pooled reader sessions. It is used for business analytics, ad hoc analysis and visualisation.",
    "points": [
     "**Data sources**: RDS, Aurora, Redshift, Athena, S3, OpenSearch, Timestream, SaaS applications, uploaded files and on-premises databases through JDBC.",
     "**SPICE** is the in-memory engine used when data is imported; direct query reads the source live.",
@@ -488,7 +490,7 @@
     "An **analysis** is the author's working copy; a **dashboard** is a published, **read-only snapshot** that keeps filters, parameters, controls and sort; publish first, then share with users or groups.",
     "People who can see a dashboard can see the underlying data unless row-level or column-level security restricts it."
    ],
-   "exam": "Interactive dashboards on Athena, Redshift or RDS with per-session pricing: QuickSight. Restrict who sees which rows or columns: row-level or column-level security."
+   "exam": "Interactive dashboards on Athena, Redshift or RDS with per-user or reader-session capacity pricing: AWS Quick Sight. Restrict who sees which rows or columns: row-level or column-level security."
   },
   {
    "heading": "A big data ingestion and analytics pipeline",
@@ -497,7 +499,7 @@
     "IoT devices write to Kinesis Data Streams; Firehose lands the data in an **ingestion bucket** in S3.",
     "An **S3 event notification** triggers a Lambda function that puts work on an **SQS queue**.",
     "A second Lambda function, running about every minute, pulls from the queue and runs **Athena** queries or CTAS jobs that write curated results to a **reporting bucket**.",
-    "**QuickSight** reads the reporting bucket through Athena; **Redshift** is the alternative target when usage is sustained (it is not serverless)."
+    "**QuickSight** reads the reporting bucket through Athena; a provisioned **Redshift** cluster is an alternative for sustained warehouse workloads. Redshift Serverless is also available if you need warehouse capabilities without provisioned nodes."
    ],
    "diagram": {
     "caption": "Serverless reporting: stream in, query on S3, visualise.",
@@ -527,7 +529,7 @@
      }
     ]
    },
-   "exam": "A fully serverless reporting path ends in Athena and QuickSight; adding Redshift makes it provisioned."
+   "exam": "Use Athena and AWS Quick Sight for on-demand SQL and dashboards. For warehouse capabilities without a provisioned cluster, consider Redshift Serverless."
   },
   {
    "heading": "EMR, Athena or Redshift?",
@@ -669,17 +671,17 @@
   "why": "Lambda stops at 15 minutes, so hour-long container jobs belong to Batch, and restartable jobs are ideal for Spot. Glue is the serverless way to convert to Parquet and register the schema. Athena fits a few queries a week on S3 and charges only for data scanned. An EMR cluster would need sizing and operating for jobs that are not Spark, and a Redshift cluster would sit idle between queries."
  },
  "traps": [
-  "Lambda cannot run for hours or hold a large disk; AWS Batch (no time limit) is the answer for long container jobs, and a multi-node parallel job does not work with Spot.",
+  "Lambda cannot run for hours or hold a large disk; AWS Batch is the answer for long container jobs, with EC2 for jobs that may run beyond the Fargate duration guidance, and a multi-node parallel job does not work with Spot.",
   "EMR task nodes hold no HDFS data, so Spot belongs there; Spot on the primary or core nodes risks losing the cluster or its data. HDFS is scratch space; long-term data goes to S3 through EMRFS.",
   "Redshift snapshots are incremental and restore into a new cluster; copying an encrypted snapshot to another Region needs a snapshot copy grant for a KMS key in the destination Region.",
-  "Spectrum still needs a running Redshift cluster. For occasional S3 queries with no cluster at all, Athena is cheaper.",
+  "Spectrum runs through a Redshift cluster or Redshift Serverless workgroup. Athena can query S3 directly without a Redshift compute layer.",
   "QuickSight users and groups exist inside QuickSight (not IAM), and a shared dashboard exposes the underlying data unless row-level or column-level security is set.",
   "Timestream for LiveAnalytics is closed to new customers; new accounts need Timestream for InfluxDB. Athena queries can be cheap only if data is columnar, compressed and partitioned."
  ],
  "flashcards": [
   {
    "q": "Batch or Lambda for hour-long jobs in custom containers?",
-   "a": "AWS Batch: no time limit, any runtime in a container, disk from EBS or instance store. Lambda stops at 15 minutes."
+   "a": "AWS Batch on EC2 has no default job timeout, runs containerized jobs and uses attached disk or instance store. Fargate jobs are not guaranteed beyond 14 days. Lambda stops at 15 minutes."
   },
   {
    "q": "What are the Batch compute environment choices?",
