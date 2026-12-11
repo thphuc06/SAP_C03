@@ -219,7 +219,7 @@ async function lesson(I,id){
   </div></div>`;
   // toc
   $('#toc').addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();document.getElementById(a.dataset.t)?.scrollIntoView({behavior:'smooth'})});
-  const tocIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){$$('#toc a').forEach(a=>a.classList.toggle('on',a.dataset.t===e.target.id));const a=$(`#toc a[data-t="${e.target.id}"]`);a?.scrollIntoView({block:'nearest',inline:'center'})}}),{rootMargin:'-30% 0px -60% 0px'});
+  const tocIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){$$('#toc a').forEach(a=>a.classList.toggle('on',a.dataset.t===e.target.id));const a=$(`#toc a[data-t="${e.target.id}"]`),tc=$('#toc');if(a&&tc){const ar=a.getBoundingClientRect(),tr=tc.getBoundingClientRect();tc.scrollTo({left:tc.scrollLeft+ar.left-tr.left-tc.clientWidth/2+ar.width/2,behavior:'smooth'})}}}),{rootMargin:'-30% 0px -60% 0px'});
   $$('#art > .s, #flow').forEach(s=>tocIO.observe(s));onLeave(()=>tocIO.disconnect());
   // reading progress
   const pb=$('#pbar');const onSc=()=>{const h=document.documentElement;pb.style.width=Math.min(100,h.scrollTop/(h.scrollHeight-h.clientHeight)*100)+'%'};
