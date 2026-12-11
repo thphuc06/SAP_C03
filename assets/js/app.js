@@ -248,31 +248,50 @@ async function lesson(I,id){
 /* scroll-telling diagram */
 function drawFlow(flow,color){
   const st=$('#stage');let cur=0;
-  const steps=flow.steps;
+  const steps=flow.steps,n=steps.length;
   const zones=[];steps.forEach(s=>{const z=s.zone||'';if(!zones.includes(z))zones.push(z)});
+  const nz=zones.length;
+  const rowOf=steps.map((s,i)=>steps.slice(0,i).filter(t=>(t.zone||'')===(s.zone||'')).length);
+  const zoneOf=steps.map(s=>zones.indexOf(s.zone||''));
+  const maxRows=Math.max(...zones.map(z=>steps.filter(s=>(s.zone||'')===z).length));
+  const rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(matchMedia('(max-width:860px)').matches)st.parentElement.style.height=Math.min(460,80+maxRows*104)+'px';
   const draw=()=>{const W=st.clientWidth,H=st.clientHeight;if(!W||!H)return;
-    const narrow=W<520,p=14,nz=zones.length;
-    const vertical=narrow&&nz>2;
-    let html='',pos=[];
-    if(!vertical){const zw=(W-p*(nz+1))/nz;
-      zones.forEach((z,zi)=>{const x=p+zi*(zw+p);html+=`<rect class="zone" x="${x}" y="${p}" width="${zw}" height="${H-p*2}" rx="12"/>${z?`<text class="zl" x="${x+12}" y="${p+20}">${esc(z.length>(zw/7)?z.slice(0,Math.floor(zw/7))+'…':z)}</text>`:''}`;
-        steps.forEach((s,i)=>{if((s.zone||'')===z)pos[i]=[x+zw/2,p+44+(H-p*2-96)*(i+.5)/steps.length]})});
-    }else{const zh=(H-p*(nz+1))/nz;
-      zones.forEach((z,zi)=>{const y=p+zi*(zh+p);html+=`<rect class="zone" x="${p}" y="${y}" width="${W-p*2}" height="${zh}" rx="12"/>${z?`<text class="zl" x="${p+10}" y="${y+16}">${esc(z)}</text>`:''}`;
-        steps.forEach((s,i)=>{if((s.zone||'')===z)pos[i]=[p+30+(W-p*2-60)*(i+.5)/steps.length,y+zh/2+4]})});
-    }
-    const sz=narrow?30:38;
-    for(let i=0;i<steps.length-1;i++){const [a,b]=[pos[i],pos[i+1]];const mx=(a[0]+b[0])/2;
-      html+=`<path class="flow" data-k="${i+1}" d="M${a[0]} ${a[1]} C ${mx} ${a[1]}, ${mx} ${b[1]}, ${b[0]} ${b[1]}"/>`}
-    const cw=vertical?(W-p*2)/steps.length:(W-p*(nz+1))/nz, maxc=Math.max(8,Math.floor(cw/7.2));
-    const wrapT=t=>{const ws=t.split(' ');const L=[''];ws.forEach(w=>{if((L[L.length-1]+' '+w).trim().length>maxc&&L[L.length-1])L.push(w);else L[L.length-1]=(L[L.length-1]+' '+w).trim()});if(L.length>2){L.length=2;L[1]=L[1].slice(0,maxc-1)+'…'}return L};
-    steps.forEach((s,i)=>{const [x,y]=pos[i];const lbl=wrapT(s.title);
-      html+=`<g class="node" data-k="${i}">${s.icon?`<image href="assets/aws/${encodeURIComponent(s.icon)}.svg" x="${x-sz/2}" y="${y-sz/2}" width="${sz}" height="${sz}"/>`:`<rect x="${x-sz/2}" y="${y-sz/2}" width="${sz}" height="${sz}" rx="8" fill="${color}"/>`}<circle class="badge" cx="${x+sz/2}" cy="${y-sz/2}" r="9" style="fill:${color}"/><text class="bt" x="${x+sz/2}" y="${y-sz/2+4}" text-anchor="middle">${i+1}</text>${vertical?'':`<text x="${x}" y="${y+sz/2+17}" text-anchor="middle" style="paint-order:stroke;stroke:var(--soft);stroke-width:4px">${lbl.map((l,k)=>`<tspan x="${x}" dy="${k?15:0}">${esc(l)}</tspan>`).join('')}</text>`}</g>`});
-    st.innerHTML=html;set(cur)};
-  const set=s=>{cur=s;$$('[data-k]',st).forEach(e=>{const k=+e.dataset.k;if(e.classList.contains('flow'))e.classList.toggle('on',k<=s);else e.style.opacity=k<=s?1:.22})};
+    const small=W<560,p=small?10:16,head=small?26:34,gap=small?8:14;
+    const zw=(W-p*2-gap*(nz-1))/nz, top=p+head, avail=H-top-p-6;
+    const cw=Math.min(zw-(small?10:24),small?96:150);
+    const rowH=avail/maxRows, fs=small?11:13, lh=fs+3;
+    let isz=small?28:40, lines=2;
+    if(isz+16+lh*2+6>rowH-12){lines=1;isz=Math.max(20,Math.min(isz,rowH-12-16-lh-6))}
+    const maxc=Math.max(6,Math.floor((cw-12)/(fs*.56)));
+    const wrapT=t=>{const L=[''];t.split(' ').forEach(w=>{const c=(L[L.length-1]+' '+w).trim();if(c.length>maxc&&L[L.length-1])L.push(w);else L[L.length-1]=c});if(L.length>lines){L.length=lines;L[lines-1]=L[lines-1].slice(0,maxc-1)+'…'}return L};
+    const ch=isz+16+lh*lines+6;
+    const pos=steps.map((s,i)=>{const zx=p+zoneOf[i]*(zw+gap)+zw/2;let y;
+      if(maxRows===1&&n>2){y=top+ch/2+(avail-ch)*(i/(n-1))}
+      else y=top+rowH*(rowOf[i]+.5);
+      return [zx,Math.max(top+ch/2,Math.min(H-p-ch/2,y))]});
+    let h=`<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:color-mix(in srgb,var(--mute) 60%,transparent)"/></marker><marker id="ahOn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:${color}"/></marker></defs>`;
+    zones.forEach((z,zi)=>{const x=p+zi*(zw+gap);h+=`<rect class="zone" x="${x}" y="${p}" width="${zw}" height="${H-p*2}" rx="12"/>${z?`<text class="zl" x="${x+10}" y="${p+(small?16:21)}">${esc(z.length>zw/6.5?z.slice(0,Math.floor(zw/6.5)-1)+'…':z)}</text>`:''}`});
+    for(let i=0;i<n-1;i++){const [ax,ay]=pos[i],[bx,by]=pos[i+1];let d;
+      if(zoneOf[i]===zoneOf[i+1]){const y1=ay+(by>ay?ch/2:-ch/2),y2=by+(by>ay?-ch/2:ch/2);d=`M${ax} ${y1} L${bx} ${y2}`}
+      else{const dir=bx>ax?1:-1,x1=ax+dir*cw/2,x2=bx-dir*cw/2,mx=(x1+x2)/2;d=`M${x1} ${ay} C ${mx} ${ay}, ${mx} ${by}, ${x2} ${by}`}
+      h+=`<path class="flow" id="fe${i+1}" data-k="${i+1}" d="${d}" marker-end="url(#ah)"/>`}
+    steps.forEach((s,i)=>{const [x,y]=pos[i],x0=x-cw/2,y0=y-ch/2,L=wrapT(s.title);
+      h+=`<g class="node" data-k="${i}"><rect class="ncard" x="${x0}" y="${y0}" width="${cw}" height="${ch}" rx="12"/>`+
+        (s.icon?`<image href="assets/aws/${encodeURIComponent(s.icon)}.svg" x="${x-isz/2}" y="${y0+10}" width="${isz}" height="${isz}" preserveAspectRatio="xMidYMid meet"/>`:`<rect x="${x-isz/2}" y="${y0+10}" width="${isz}" height="${isz}" rx="8" fill="${color}"/>`)+
+        `<circle class="badge" cx="${x0+cw-2}" cy="${y0+2}" r="${small?9:11}" style="fill:${color}"/><text class="bt" x="${x0+cw-2}" y="${y0+(small?6:6.5)}" text-anchor="middle">${i+1}</text>`+
+        `<text class="nl" x="${x}" y="${y0+isz+16+fs}" text-anchor="middle" style="font-size:${fs}px">${L.map((l,k)=>`<tspan x="${x}" dy="${k?lh:0}">${esc(l)}</tspan>`).join('')}</text></g>`});
+    h+=`<circle class="tok" r="${small?4:5}" style="fill:${color}" opacity="0"></circle>`;
+    st.innerHTML=h;set(cur)};
+  const set=s=>{cur=s;
+    $$('.flow',st).forEach(e=>{const on=+e.dataset.k<=s;e.classList.toggle('on',on);e.setAttribute('marker-end',on?'url(#ahOn)':'url(#ah)')});
+    $$('.node',st).forEach(e=>{const k=+e.dataset.k;e.classList.toggle('cur',k===s);e.classList.toggle('fut',k>s)});
+    const tok=$('.tok',st);if(!tok)return;tok.innerHTML='';
+    if(s>0&&!rm){tok.setAttribute('opacity',1);tok.innerHTML=`<animateMotion dur="1.6s" repeatCount="indefinite" rotate="auto"><mpath href="#fe${s}"/></animateMotion>`}else tok.setAttribute('opacity',0)};
   const ro=new ResizeObserver(draw);ro.observe(st);
   const so=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){$$('.step').forEach(x=>x.classList.toggle('on',x===e.target));set(+e.target.dataset.s)}}),{rootMargin:'-45% 0px -45% 0px'});
   $$('.step').forEach(e=>so.observe(e));
+  $$('.step').forEach(e=>e.addEventListener('click',()=>set(+e.dataset.s)));
   onLeave(()=>{ro.disconnect();so.disconnect()});
 }
 
