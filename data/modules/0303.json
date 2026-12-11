@@ -312,7 +312,146 @@
      ]
     ]
    },
-   "exam": "Mixed compute, crossing VPCs, or per-request IAM authorisation means Lattice. ECS-only means Service Connect."
+   "exam": "Mixed compute, crossing VPCs, or per-request IAM authorisation means Lattice. ECS-only means Service Connect.",
+   "arch": {
+    "title": "Service Connect inside ECS",
+    "source": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-connect.html",
+    "caption": "ECS uses a shared namespace and task proxies to connect workloads by service alias.",
+    "w": 16,
+    "h": 7.07,
+    "groups": [
+     {
+      "kind": "vpc",
+      "label": "ECS application VPC",
+      "x": 0.12,
+      "y": 0.48,
+      "w": 15.88,
+      "h": 5.23
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Amazon-Elastic-Container-Service",
+      "label": "Caller task",
+      "x": 0.75,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Amazon-Elastic-Container-Service",
+      "label": "Client proxy",
+      "x": 4.15,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "AWS-Cloud-Map",
+      "label": "Shared namespace",
+      "x": 7.55,
+      "y": 4.2
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-Elastic-Container-Service",
+      "label": "Service proxy",
+      "x": 10.95,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Amazon-Elastic-Container-Service",
+      "label": "Target container",
+      "x": 14.35,
+      "y": 1.6
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "n": "1",
+      "label": "service alias",
+      "route": "straight"
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "n": "2",
+      "label": "discover",
+      "route": "hv",
+      "dash": true
+     },
+     {
+      "from": "b",
+      "to": "d",
+      "n": "3",
+      "label": "proxied traffic",
+      "route": "vhv"
+     },
+     {
+      "from": "d",
+      "to": "e",
+      "n": "4",
+      "label": "container port",
+      "route": "straight"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 6.0200000000000005,
+      "w": 14.8,
+      "text": "The namespace participates in discovery. Application traffic flows between the task proxies."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Call an alias",
+      "text": "Configure the client service for Service Connect in the same namespace. The calling container can use a stable alias.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Discover endpoints",
+      "text": "ECS uses the Cloud Map namespace to organize endpoints. Discovery metadata is shown separately from the proxy traffic.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Forward to service",
+      "text": "The proxy routes connections to a service endpoint. The client does not need to manage changing task addresses.",
+      "nodes": [
+       "b",
+       "d"
+      ],
+      "edges": [
+       "b-d"
+      ]
+     },
+     {
+      "title": "Reach the container",
+      "text": "The destination proxy forwards to the named port mapping. Use Lattice when the architecture needs shared connectivity beyond ECS.",
+      "nodes": [
+       "d",
+       "e"
+      ],
+      "edges": [
+       "d-e"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "VPC Lattice building blocks",
@@ -348,7 +487,161 @@
      ]
     ]
    },
-   "exam": "Services join a service network; VPCs associate with it. Neither side needs a route to the other."
+   "exam": "Services join a service network; VPCs associate with it. Neither side needs a route to the other.",
+   "arch": {
+    "title": "Lattice request across VPCs",
+    "source": "https://docs.aws.amazon.com/vpc-lattice/latest/ug/what-is-vpc-lattice.html",
+    "caption": "A shared service network provides application connectivity and service-level controls across accounts.",
+    "w": 16,
+    "h": 5.5,
+    "groups": [
+     {
+      "kind": "vpc",
+      "label": "Consumer VPC",
+      "x": 0.12,
+      "y": 0.48,
+      "w": 5.69,
+      "h": 2.63
+     },
+     {
+      "kind": "box",
+      "label": "Shared service network",
+      "x": 6.92,
+      "y": 0.48,
+      "w": 5.69,
+      "h": 2.63
+     },
+     {
+      "kind": "vpc",
+      "label": "Provider VPC",
+      "x": 13.72,
+      "y": 0.48,
+      "w": 2.28,
+      "h": 2.63
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Amazon-Elastic-Container-Service",
+      "label": "Consumer",
+      "x": 0.75,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Amazon-VPC-Lattice",
+      "label": "VPC association",
+      "x": 4.15,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Amazon-VPC-Lattice",
+      "label": "Service network",
+      "x": 7.55,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-VPC-Lattice",
+      "label": "Service listener",
+      "x": 10.95,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Amazon-Elastic-Container-Service",
+      "label": "Provider target",
+      "x": 14.35,
+      "y": 1.6
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "n": "1",
+      "label": "service request",
+      "route": "straight"
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "n": "2",
+      "label": "associated VPC",
+      "route": "straight"
+     },
+     {
+      "from": "c",
+      "to": "d",
+      "n": "3",
+      "label": "route match",
+      "route": "straight"
+     },
+     {
+      "from": "d",
+      "to": "e",
+      "n": "4",
+      "label": "target group",
+      "route": "straight"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 3.42,
+      "w": 14.8,
+      "text": "VPC Lattice provides service-level discovery, authorization and routing."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Discover the service",
+      "text": "The consumer uses the Lattice service DNS name. This connects applications without opening every route between their VPCs.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Join the network",
+      "text": "Associate the consumer VPC with the service network. Share resources using AWS RAM when ownership spans accounts.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Check the service policy",
+      "text": "Where IAM auth is enabled, the caller signs the request and must satisfy applicable Lattice auth policies.",
+      "nodes": [
+       "c",
+       "d"
+      ],
+      "edges": [
+       "c-d"
+      ]
+     },
+     {
+      "title": "Route to targets",
+      "text": "The listener evaluates its rules and forwards to the provider target group. Use Transit Gateway for broader network connectivity.",
+      "nodes": [
+       "d",
+       "e"
+      ],
+      "edges": [
+       "d-e"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "VPC Lattice or Transit Gateway?",

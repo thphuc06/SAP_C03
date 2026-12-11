@@ -251,7 +251,145 @@
      ]
     ]
    },
-   "exam": "Regular cycle, slow warm-up: add predictive scaling alongside target tracking."
+   "exam": "Regular cycle, slow warm-up: add predictive scaling alongside target tracking.",
+   "arch": {
+    "title": "Scale workers from queue pressure",
+    "source": "https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-using-sqs-queue.html",
+    "caption": "Autoscaling uses work waiting per worker rather than raw queue depth to track load.",
+    "w": 16,
+    "h": 5.5,
+    "groups": [
+     {
+      "kind": "account",
+      "label": "Worker account",
+      "x": 3.52,
+      "y": 0.48,
+      "w": 12.48,
+      "h": 2.63
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_Client",
+      "label": "Job producer",
+      "x": 0.75,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Amazon-Simple-Queue-Service",
+      "label": "SQS queue",
+      "x": 4.15,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Amazon-CloudWatch",
+      "label": "Backlog per worker",
+      "x": 7.55,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "AWS-Auto-Scaling",
+      "label": "Target tracking",
+      "x": 10.95,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "Worker fleet",
+      "x": 14.35,
+      "y": 1.6
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "n": "1",
+      "label": "enqueue jobs",
+      "route": "straight"
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "n": "2",
+      "label": "queue depth",
+      "route": "straight"
+     },
+     {
+      "from": "c",
+      "to": "d",
+      "n": "3",
+      "label": "scaling metric",
+      "route": "straight"
+     },
+     {
+      "from": "d",
+      "to": "e",
+      "n": "4",
+      "label": "adjust capacity",
+      "route": "straight"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 3.42,
+      "w": 14.8,
+      "text": "Choose a scaling metric that changes in proportion to capacity."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Buffer the load",
+      "text": "Let producers enqueue independently of worker availability. The backlog reflects how much work is waiting.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Normalize the metric",
+      "text": "Divide the visible backlog by the number of in-service instances. A metric per worker falls as the group scales out.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Set a target",
+      "text": "Derive the acceptable backlog per worker from processing time and latency goals. Raw queue depth does not track the capacity already online.",
+      "nodes": [
+       "c",
+       "d"
+      ],
+      "edges": [
+       "c-d"
+      ]
+     },
+     {
+      "title": "Consume the work",
+      "text": "The group adjusts instance count and workers consume messages. Keep retry-safe processing because a standard queue can redeliver messages.",
+      "nodes": [
+       "d",
+       "e"
+      ],
+      "edges": [
+       "d-e"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Self-healing by compute type",
@@ -291,7 +429,145 @@
    "points": [
     "Incident Manager and Change Manager closed to new customers on 7 Nov 2025: do not choose them for new accounts."
    ],
-   "exam": "Incident Manager and Change Manager closed to new customers on 7 Nov 2025."
+   "exam": "Incident Manager and Change Manager closed to new customers on 7 Nov 2025.",
+   "arch": {
+    "title": "An alarm starts a scoped runbook",
+    "source": "https://docs.aws.amazon.com/systems-manager/latest/userguide/running-automations-event-bridge.html",
+    "caption": "EventBridge starts a Systems Manager runbook when a specific operational event occurs.",
+    "w": 16,
+    "h": 5.5,
+    "groups": [
+     {
+      "kind": "account",
+      "label": "Operations account",
+      "x": 0.12,
+      "y": 0.48,
+      "w": 15.88,
+      "h": 2.63
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Amazon-CloudWatch",
+      "label": "CloudWatch alarm",
+      "x": 0.75,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Amazon-EventBridge",
+      "label": "EventBridge rule",
+      "x": 4.15,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "AWS-Systems-Manager",
+      "label": "Automation document",
+      "x": 7.55,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Res_AWS-Identity-Access-Management_Role",
+      "label": "Execution role",
+      "x": 10.95,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "Target instance",
+      "x": 14.35,
+      "y": 1.6
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "n": "1",
+      "label": "state change",
+      "route": "straight"
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "n": "2",
+      "label": "start automation",
+      "route": "straight"
+     },
+     {
+      "from": "c",
+      "to": "d",
+      "n": "3",
+      "label": "assume role",
+      "route": "straight"
+     },
+     {
+      "from": "d",
+      "to": "e",
+      "n": "4",
+      "label": "scoped action",
+      "route": "straight"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 3.42,
+      "w": 14.8,
+      "text": "An SNS message informs an operator. A runbook performs the approved repair."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Emit a signal",
+      "text": "An alarm enters the state that warrants corrective action. Match the specific alarm and desired state to limit unintended runs.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Match and invoke",
+      "text": "EventBridge invokes the Automation target with the approved parameters and caller permissions.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Authorize the work",
+      "text": "The Automation execution role allows only the runbook actions on intended resources. Keep trigger and execution permissions distinct.",
+      "nodes": [
+       "c",
+       "d"
+      ],
+      "edges": [
+       "c-d"
+      ]
+     },
+     {
+      "title": "Check and repair",
+      "text": "Recheck the instance condition before making changes. Design the runbook so duplicate events or retries do not cause repeated disruption.",
+      "nodes": [
+       "d",
+       "e"
+      ],
+      "edges": [
+       "d-e"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Reading the scenario",

@@ -68,7 +68,7 @@
   "Residency rules out the global profile; cost rules out Provisioned Throughput (you pay for peak capacity all day). Geographic profiles sit between them.",
   "A Bedrock policy is Regional and pins one guardrail version: enforcing in three Regions needs a guardrail and a policy for each.",
   "An application inference profile per team also splits cost, but every team must change the model ID in its code; tags on the IAM role need no code change (since April 2026).",
-  "Lambda has a 15-minute limit, so it cannot hold a four-hour agent session; Bedrock Agents would force a rebuild of an agent already written in LangGraph.",
+  "One Lambda invocation cannot hold a four-hour agent session. On-demand invocation is limited to 30 minutes and eligible Managed Instances invocations to 90 minutes; Bedrock Agents would force a rebuild of an agent already written in LangGraph.",
   "Model invocation logging is off until enabled; OAuth tokens must never be in prompts, code or config: use the AgentCore Identity token vault.",
   "Fine-tuning or pre-training for knowledge that keeps changing is wrong: that is RAG; training only addresses behaviour.",
   "The chunking strategy cannot be changed after the data source is connected; changing it means re-ingesting.",
@@ -116,7 +116,7 @@
   },
   {
    "q": "Bedrock Agents or AgentCore?",
-   "a": "Bedrock Agents: configure, little code, Bedrock models. AgentCore: any framework or model (LangGraph, Strands, CrewAI), MCP, VPC access, sessions up to 8 hours, agent-to-agent."
+   "a": "Bedrock Agents: configure, little code, Bedrock models. AgentCore: any framework or model (LangGraph, Strands, CrewAI), MCP, VPC access, microVM lifetime up to 8 hours, agent-to-agent."
   },
   {
    "q": "What do AgentCore Gateway, Identity and Policy do?",
@@ -235,7 +235,7 @@
    "answer": [
     2
    ],
-   "explain": "An existing framework rules out Bedrock Agents (a rewrite); four hours exceeds Lambda's 15-minute limit; AgentCore Runtime runs the existing LangGraph code, isolates each session (microVM, up to 8 hours), and Gateway exposes the VPC-internal APIs as tools. Self-managed ECS means you build session isolation yourself."
+   "explain": "An existing framework rules out Bedrock Agents (a rewrite); four hours exceeds the Lambda limit for a single invocation, including eligible Managed Instances invocations of up to 90 minutes; AgentCore Runtime runs the existing LangGraph code, isolates each session (microVM compute lifetime up to 8 hours), and Gateway exposes the VPC-internal APIs as tools. Self-managed ECS means you build session isolation yourself."
   },
   {
    "q": "An insurance company has thousands of policy documents that change every week. A chatbot must answer from the latest documents and show the source for each answer. The team has no ML specialists. Which solution fits best?",
@@ -487,7 +487,7 @@
     "rows": [
      [
       "Runtime",
-      "Isolated session per user; microVM sessions up to 8 hours"
+      "Isolated session per user; microVM compute lifetime up to 8 hours. Instances with a capacity provider support an adjustable lifetime up to 14 days."
      ],
      [
       "Gateway",
@@ -560,7 +560,147 @@
     "Prompt injection in retrieved content can steer an agent. Validate before acting.",
     "High-impact actions wait for human approval. Lesson 15.3 covers the pattern."
    ],
-   "exam": "Treat the model as untrusted. Enforce limits in the tool layer, where a prompt cannot argue its way past them."
+   "exam": "Treat the model as untrusted. Enforce limits in the tool layer, where a prompt cannot argue its way past them.",
+   "arch": {
+    "title": "Bedrock agent delegates to a scoped tool",
+    "source": "https://docs.aws.amazon.com/bedrock/latest/userguide/agents-action-add.html",
+    "caption": "A Bedrock agent chooses an action and hands off a typed operation to a controlled backend.",
+    "w": 16,
+    "h": 5.5,
+    "groups": [
+     {
+      "kind": "account",
+      "label": "Agent application account",
+      "x": 3.52,
+      "y": 0.48,
+      "w": 12.48,
+      "h": 2.63
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_User",
+      "label": "App user",
+      "x": 0.75,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Amazon-Bedrock",
+      "label": "Bedrock agent",
+      "x": 4.15,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Res_Documents",
+      "label": "Action group",
+      "x": 7.55,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Tool handler",
+      "x": 10.95,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Res_Amazon-DynamoDB_Table",
+      "label": "Application data",
+      "x": 14.35,
+      "y": 1.6
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "n": "1",
+      "label": "task request",
+      "route": "straight"
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "n": "2",
+      "label": "choose operation",
+      "route": "straight"
+     },
+     {
+      "from": "c",
+      "to": "d",
+      "n": "3",
+      "label": "invoke function",
+      "route": "straight",
+      "both": true
+     },
+     {
+      "from": "d",
+      "to": "e",
+      "n": "4",
+      "label": "scoped lookup",
+      "route": "straight",
+      "both": true
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 3.42,
+      "w": 14.8,
+      "text": "Action groups describe available operations. Tool authorization and parameter checks remain part of the application."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Accept a task",
+      "text": "Collect authenticated user context before invoking the agent. Configure the agent with instructions and only the tools it needs.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Select a defined action",
+      "text": "The action group schema describes operations and their parameters. A selected action represents a request to execute a specific operation.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Invoke the action",
+      "text": "Use a Lambda-backed action group or return control to the invoking application where appropriate. Validate parameters before executing.",
+      "nodes": [
+       "c",
+       "d"
+      ],
+      "edges": [
+       "c-d"
+      ]
+     },
+     {
+      "title": "Enforce tool permissions",
+      "text": "The backend checks resource ownership and identity independently. Use additional confirmation for high-impact changes rather than trusting generated instructions.",
+      "nodes": [
+       "d",
+       "e"
+      ],
+      "edges": [
+       "d-e"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Reading the scenario: Bedrock and agents",
@@ -649,7 +789,145 @@
     "**Store**: a vector index holds vectors and metadata.",
     "**Retrieve**: find, filter, rerank, then generate with citations."
    ],
-   "exam": "RAG questions are rarely about the model. They are about data: how it is cut, stored, filtered and secured."
+   "exam": "RAG questions are rarely about the model. They are about data: how it is cut, stored, filtered and secured.",
+   "arch": {
+    "title": "Ingest documents for managed RAG",
+    "source": "https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build.html",
+    "caption": "The ingestion flow builds a retrieval index from source content without retraining the generation model.",
+    "w": 16,
+    "h": 5.5,
+    "groups": [
+     {
+      "kind": "account",
+      "label": "Knowledge base account",
+      "x": 3.52,
+      "y": 0.48,
+      "w": 12.48,
+      "h": 2.63
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_Documents",
+      "label": "Approved documents",
+      "x": 0.75,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "Data source",
+      "x": 4.15,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Amazon-Bedrock",
+      "label": "Ingestion job",
+      "x": 7.55,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-Bedrock",
+      "label": "Embedding model",
+      "x": 10.95,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Amazon-OpenSearch-Service",
+      "label": "Vector index",
+      "x": 14.35,
+      "y": 1.6
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "n": "1",
+      "label": "publish source",
+      "route": "straight"
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "n": "2",
+      "label": "sync data",
+      "route": "straight"
+     },
+     {
+      "from": "c",
+      "to": "d",
+      "n": "3",
+      "label": "embed chunks",
+      "route": "straight"
+     },
+     {
+      "from": "d",
+      "to": "e",
+      "n": "4",
+      "label": "store vectors",
+      "route": "straight"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 3.42,
+      "w": 14.8,
+      "text": "Ingestion creates a retrieval index. Generation later uses content retrieved from that index."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Select source content",
+      "text": "Approve documents for the knowledge base and keep source ownership visible. Only grant access required to read the selected data.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Sync the source",
+      "text": "The ingestion job processes source changes and splits documents according to the configured chunking strategy.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Embed each chunk",
+      "text": "Use an embedding model compatible with the vector store. Metadata can help constrain later retrieval.",
+      "nodes": [
+       "c",
+       "d"
+      ],
+      "edges": [
+       "c-d"
+      ]
+     },
+     {
+      "title": "Populate the index",
+      "text": "Store vectors and associated content or references. Updating the document and resyncing changes retrieved evidence without model retraining.",
+      "nodes": [
+       "d",
+       "e"
+      ],
+      "edges": [
+       "d-e"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Managed or custom knowledge base?",
@@ -820,7 +1098,147 @@
      ]
     ]
    },
-   "exam": "Least code with citations: RetrieveAndGenerate. Custom prompting or an agent framework: Retrieve."
+   "exam": "Least code with citations: RetrieveAndGenerate. Custom prompting or an agent framework: Retrieve.",
+   "arch": {
+    "title": "Retrieve and generate a grounded answer",
+    "source": "https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-retrieve-generate.html",
+    "caption": "Bedrock Knowledge Bases fetches relevant content and supplies that content to a model for an attributed response.",
+    "w": 16,
+    "h": 7.12,
+    "groups": [
+     {
+      "kind": "account",
+      "label": "Search account",
+      "x": 3.52,
+      "y": 0.48,
+      "w": 9.54,
+      "h": 5.28
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_User",
+      "label": "Employee",
+      "x": 0.75,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Search app",
+      "x": 4.15,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Amazon-Bedrock",
+      "label": "Knowledge base",
+      "x": 7.55,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-Bedrock",
+      "label": "Generation model",
+      "x": 11.4,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Amazon-OpenSearch-Service",
+      "label": "Vector store",
+      "x": 11.4,
+      "y": 4.25
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "n": "1",
+      "label": "user question",
+      "route": "straight"
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "n": "2",
+      "label": "query KB",
+      "route": "straight"
+     },
+     {
+      "from": "c",
+      "to": "e",
+      "n": "3",
+      "label": "search chunks",
+      "route": "vh",
+      "both": true
+     },
+     {
+      "from": "c",
+      "to": "d",
+      "n": "4",
+      "label": "grounded prompt",
+      "route": "straight",
+      "both": true
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 6.07,
+      "w": 14.8,
+      "text": "Access control applies to retrieval. Citations help users verify answers but do not enforce permissions."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Take the question",
+      "text": "Authenticate the employee. Determine which documents that employee is authorized to see before sending the request.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Call the knowledge base",
+      "text": "Use RetrieveAndGenerate when Bedrock should orchestrate the entire flow. Use Retrieve alone if the app owns prompt construction or generation.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Find relevant chunks",
+      "text": "The query searches the vector store. Apply access-related metadata filters in the retrieval request as appropriate for the data model.",
+      "nodes": [
+       "c",
+       "e"
+      ],
+      "edges": [
+       "c-e"
+      ]
+     },
+     {
+      "title": "Generate with evidence",
+      "text": "The generation model uses retrieved text as context. Return citations when available so the employee can check the supporting material.",
+      "nodes": [
+       "c",
+       "d"
+      ],
+      "edges": [
+       "c-d"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Securing a RAG system",

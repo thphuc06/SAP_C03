@@ -14,9 +14,9 @@ const DOM = {
   0:{n:'Chiến lược thi và tổng hợp',en:'Cross-cutting and exam technique',w:0,c:'#0f172a',ic:['AWS-Well-Architected-Tool'],t:[]}
 };
 const EXAMS = {
-  d1:{t:'Đề luyện Domain 1',min:36,d:1}, d2:{t:'Đề luyện Domain 2',min:36,d:2}, d3:{t:'Đề luyện Domain 3',min:36,d:3},
-  d4:{t:'Đề luyện Domain 4',min:36,d:4}, d5:{t:'Đề luyện Domain 5',min:36,d:5},
-  mock:{t:'Full mock 75 câu',min:180,d:0}, mix:{t:'Trộn ngẫu nhiên 20 câu',min:48,d:0}, wrong:{t:'Ôn lại câu đã sai',min:0,d:0}
+  d1:{t:'Đề luyện Domain 1',min:96,d:1}, d2:{t:'Đề luyện Domain 2',min:96,d:2}, d3:{t:'Đề luyện Domain 3',min:96,d:3},
+  d4:{t:'Đề luyện Domain 4',min:96,d:4}, d5:{t:'Đề luyện Domain 5',min:96,d:5},
+  mock:{t:'Full mock 75 câu',min:180,d:0}, mock2:{t:'Full mock 2 · 75 câu',min:180,d:0}, mix:{t:'Trộn ngẫu nhiên 20 câu',min:48,d:0}, wrong:{t:'Ôn lại câu đã sai',min:0,d:0}
 };
 const STICK = ['var(--y)','var(--p)','var(--g)','var(--b)'];
 const $ = (s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -213,7 +213,7 @@ function home(I){
     <div class="grid3" style="margin-top:20px">
       <div class="card reveal"><h4>1. Học theo bài</h4><p class="mute small">Mỗi bài: ý cốt lõi, sơ đồ chạy theo khi cuộn, bảng so sánh, câu "trên đề thi", ví dụ tình huống và bẫy hay gặp. Bấm <b>Đánh dấu đã học</b> khi xong.</p></div>
       <div class="card reveal"><h4>2. Ôn bằng flashcard</h4><p class="mute small">Thẻ của mọi bài vào chung một bộ lặp lại ngắt quãng. Chọn Quên / Khó / Nhớ / Dễ, thẻ khó quay lại sớm hơn. Phím tắt: Space lật, 1–4 chấm.</p></div>
-      <div class="card reveal"><h4>3. Thi thử và ghi chú</h4><p class="mute small">Đề luyện 15 câu mỗi domain và full mock 75 câu có đồng hồ. Câu sai được lưu để ôn lại, có thể đẩy thẳng sang bảng ghi chú.</p></div>
+      <div class="card reveal"><h4>3. Thi thử và ghi chú</h4><p class="mute small">Đề luyện 40 câu mỗi domain và 2 đề full mock 75 câu có đồng hồ. Câu sai được lưu để ôn lại, có thể đẩy thẳng sang bảng ghi chú.</p></div>
     </div>
   </section></div>`;
   requestAnimationFrame(()=>requestAnimationFrame(()=>$$('#rings [data-to]').forEach(c=>c.style.strokeDashoffset=c.dataset.to)));
@@ -361,7 +361,7 @@ function drawArch(el,a,color,uid){
       const cut=(x1,y1,x2,y2,r1,r2)=>{const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy)||1;return [x1+dx/L*r1,y1+dy/L*r1,x2-dx/L*r2,y2-dy/L*r2]};
       let pts;if(r==='hv')pts=[[ax,ay],[bx,ay],[bx,by]];else if(r==='vh')pts=[[ax,ay],[ax,by],[bx,by]];else if(r==='hvh'){const mx=(ax+bx)/2;pts=[[ax,ay],[mx,ay],[mx,by],[bx,by]]}else if(r==='vhv'){const my=(ay+by)/2;pts=[[ax,ay],[ax,my],[bx,my],[bx,by]]}else pts=[[ax,ay],[bx,by]];
       pts=pts.filter((q,i)=>!i||Math.hypot(q[0]-pts[i-1][0],q[1]-pts[i-1][1])>.5);
-      const k=pts.length-1,[s0x,s0y]=cut(...pts[0],...pts[1],R,0),[,,ekx,eky]=cut(...pts[k-1],...pts[k],0,R);pts[0]=[s0x,s0y];pts[k]=[ekx,eky];
+      const k=pts.length-1,lb=n=>{const L=wrap(n.label);return fs+6+(L.length-1)*lh+(n.sub?lh:0)},dn=pts[1][1]-pts[0][1]>Math.abs(pts[1][0]-pts[0][0]),up=pts[k-1][1]-pts[k][1]>Math.abs(pts[k-1][0]-pts[k][0]),[s0x,s0y]=cut(...pts[0],...pts[1],R+(dn?lb(A):0),0),[,,ekx,eky]=cut(...pts[k-1],...pts[k],0,R+(up?lb(B):0));pts[0]=[s0x,s0y];pts[k]=[ekx,eky];
       const d='M'+pts.map(q=>q.join(' ')).join(' L');let best=0,bl=0;for(let i=0;i<k;i++){const l=Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]);if(l>bl){bl=l;best=i}}
       const lab=e.label||'',tw=lab.length*fs*.56,bw=(e.n?fs*1.6:0)+(lab?tw+8:0);let lx=(pts[best][0]+pts[best+1][0])/2,ly=(pts[best][1]+pts[best+1][1])/2;
       if(bw){const segs=[...Array(k).keys()].sort((i,j)=>Math.hypot(pts[j+1][0]-pts[j][0],pts[j+1][1]-pts[j][1])-Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]));
@@ -518,7 +518,7 @@ function cards(I){
 function exam(I){
   const best=id=>{const r=S.exams[id];if(!r?.length)return null;return Math.max(...r.map(x=>x.c/x.t))};
   const wrongN=Object.keys(S.wrong).length;
-  const items=[...[1,2,3,4,5].map(d=>({id:`d${d}`,n:15,c:DOM[d].c,sub:DOM[d].n,min:36})),{id:'mock',n:75,c:'var(--ink)',sub:'Trọng số như đề thật, 3 phần × 25 câu',min:180},{id:'mix',n:20,c:'var(--acc)',sub:'Lấy ngẫu nhiên từ câu hỏi cuối mỗi bài',min:48}];
+  const items=[...[1,2,3,4,5].map(d=>({id:`d${d}`,n:40,c:DOM[d].c,sub:DOM[d].n,min:96})),{id:'mock',n:75,c:'var(--ink)',sub:'Trọng số như đề thật, 3 phần × 25 câu',min:180},{id:'mock2',n:75,c:'var(--ink)',sub:'Đề thứ hai, có câu chọn 2 đáp án',min:180},{id:'mix',n:20,c:'var(--acc)',sub:'Lấy ngẫu nhiên từ câu hỏi cuối mỗi bài',min:48}];
   app.innerHTML=`<div class="wrap sec"><h1>Thi thử</h1><p class="lead">Chế độ thi: có đồng hồ, đánh dấu câu, nộp bài mới xem đáp án. Chế độ luyện: xem giải thích ngay sau mỗi câu. Đề gốc bằng tiếng Anh như đề thật, có nút xem bản dịch.</p>
   ${S.run?`<div class="card" style="margin-top:20px;border-color:var(--acc)"><div class="row"><b>Đang làm dở: ${esc(EXAMS[S.run.id]?.t||S.run.id)}</b><span class="mute small">${S.run.ans.filter(a=>a?.length).length}/${S.run.n} câu đã trả lời</span><span class="spacer"></span><a class="btn pri" href="#x-${S.run.id}">Tiếp tục</a><button id="drop">Huỷ</button></div></div>`:''}
   <div class="exlist">${items.map(x=>{const b=best(x.id);const ok=I.exams.some(e=>e.id===x.id)||x.id==='mix';return `<div class="exitem reveal" style="--c:${x.c}"><div class="n">${esc(EXAMS[x.id].t)}</div><div class="mute small">${esc(x.sub)}</div><div class="small">${x.n} câu · ${x.min} phút${b!=null?` · tốt nhất <b>${Math.round(b*100)}%</b>`:''}</div>

@@ -62,7 +62,7 @@
  "example": {
   "scenario": "A genomics company runs a nightly pipeline of about 20,000 independent jobs, each a containerised tool taking 1 to 4 hours. The jobs can be restarted if interrupted. Results must be converted to Parquet and queried a few times a week by analysts using SQL, with the lowest cost and the least operational work.",
   "answer": "AWS Batch with a managed Spot (or Fargate Spot) compute environment and retries for the jobs; a Glue job to convert output to partitioned Parquet in S3; Athena for the SQL queries.",
-  "why": "Lambda stops at 15 minutes, so hour-long container jobs belong to Batch, and restartable jobs are ideal for Spot. Glue is the serverless way to convert to Parquet and register the schema. Athena fits a few queries a week on S3 and charges only for data scanned. An EMR cluster would need sizing and operating for jobs that are not Spark, and a Redshift cluster would sit idle between queries."
+  "why": "AWS Batch runs the existing container without adapting it to Lambda, and runs jobs that exceed the 30-minute on-demand Lambda timeout. Restartable jobs can use Spot. Glue is the serverless way to convert to Parquet and register the schema. Athena fits a few queries a week on S3 and charges only for data scanned. An EMR cluster would need sizing and operating for jobs that are not Spark, and a Redshift cluster would sit idle between queries."
  },
  "traps": [
   "Lambda cannot run for hours or hold a large disk; AWS Batch is the answer for long container jobs, with EC2 for jobs that may run beyond the Fargate duration guidance, and a multi-node parallel job does not work with Spot.",
@@ -80,7 +80,7 @@
  "flashcards": [
   {
    "q": "Batch or Lambda for hour-long jobs in custom containers?",
-   "a": "AWS Batch on EC2 has no default job timeout, runs containerized jobs and uses attached disk or instance store. Fargate jobs are not guaranteed beyond 14 days. Lambda stops at 15 minutes."
+   "a": "AWS Batch on EC2 has no default job timeout, runs containerized jobs and uses attached disk or instance store. Fargate jobs are not guaranteed beyond 14 days. On-demand Lambda stops at 30 minutes. Some Lambda Managed Instances invocations reach 90 minutes, but the existing image must still be Lambda-compatible."
   },
   {
    "q": "What are the Batch compute environment choices?",
@@ -207,7 +207,7 @@
    "answer": [
     1
    ],
-   "explain": "Batch runs containers with no time limit, sizes and removes capacity itself, and Spot with retries suits restartable jobs. Lambda stops at 15 minutes. EMR is for big-data frameworks and needs cluster management, and cron on an Auto Scaling group means you build the scheduling and scaling yourself."
+   "explain": "Batch runs containers with no time limit, sizes and removes capacity itself, and Spot with retries suits restartable jobs. On-demand Lambda stops at 30 minutes. Some Lambda Managed Instances invocations reach 90 minutes, but the existing image must still be Lambda-compatible. EMR is for big-data frameworks and needs cluster management, and cron on an Auto Scaling group means you build the scheduling and scaling yourself."
   },
   {
    "q": "An engineering firm runs a computational fluid dynamics simulation that needs 64 instances exchanging messages constantly and finishing as one job. Network latency between nodes is critical. Which configuration is correct?",
@@ -815,7 +815,7 @@
     "rows": [
      [
       "Run time",
-      "Maximum 15 minutes",
+      "30 minutes on demand, or 90 minutes for eligible Lambda Managed Instances invocations",
       "No default Batch timeout on EC2. Fargate jobs are not guaranteed beyond 14 days."
      ],
      [
@@ -1012,7 +1012,7 @@
      [
       "EventBridge schedule + Lambda",
       "Schedule",
-      "Short task (under 15 minutes), no servers"
+      "Short task within the 30-minute on-demand Lambda limit, no servers"
      ],
      [
       "Reactive workflow",

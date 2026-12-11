@@ -61,7 +61,7 @@
   },
   {
    "q": "Maximum IOPS of gp3 and io2 Block Express?",
-   "a": "gp3 up to 80,000 IOPS and 2,000 MiB/s (since 9/2025); io2 Block Express up to 256,000 IOPS, sub-ms, Multi-Attach, 99.999 percent durability."
+   "a": "gp3 up to 80,000 IOPS and 2,000 MiB/s (since 9/2025); io2 Block Express up to 256,000 IOPS, sub-ms, Multi-Attach, 99.999 percent single-AZ durability."
   },
   {
    "q": "A 4 TiB EBS volume, 40,000 IOPS, millisecond latency acceptable, one instance, lowest cost?",
@@ -82,6 +82,18 @@
   {
    "q": "Which services fit Apache Cassandra and MongoDB-compatible workloads?",
    "a": "Amazon Keyspaces (CQL, serverless) and Amazon DocumentDB."
+  },
+  {
+   "q": "What makes Amazon MemoryDB suitable as the system of record for Valkey data?",
+   "a": "Its Multi-AZ transaction log durably records writes, allowing the database to recover after a node or AZ failure."
+  },
+  {
+   "q": "When should you add DAX instead of moving a DynamoDB workload to Amazon MemoryDB?",
+   "a": "Keep DynamoDB as the primary store when the access pattern already fits its API. Add DAX when repeated, eventually consistent reads need microsecond cache hits."
+  },
+  {
+   "q": "What does vector search add to Amazon MemoryDB?",
+   "a": "The application can index embeddings stored with its data and retrieve similar items through the supported Valkey or Redis OSS API."
   }
  ],
  "quiz": [
@@ -149,6 +161,32 @@
     1
    ],
    "explain": "RPO of zero plus the latest read in every Region is MRSC (three Regions, or two plus a witness; it trades write latency and excludes TTL, LSIs and transactions). MREC has an RPO of a few seconds and reads can be stale. Aurora Global Database replicates asynchronously to secondaries, so RPO is not zero. PITR restores from backup; nothing serves other Regions."
+  },
+  {
+   "q": "An auction platform records live bid rankings with Valkey sorted sets. It wants rapid reads and must recover acknowledged updates after a node failure. The team wants one managed primary datastore without maintaining a second copy in an external database. Which design meets the requirements?",
+   "options": [
+    "Keep the sorted sets in ElastiCache and rebuild them from daily snapshots.",
+    "Use Amazon MemoryDB with a replica in a separate Availability Zone.",
+    "Keep a DynamoDB table behind DAX and send the existing Valkey commands to DAX.",
+    "Use ElastiCache for Memcached and spread keys across nodes."
+   ],
+   "answer": [
+    1
+   ],
+   "explain": "MemoryDB supports the required sorted sets and durably records writes in a Multi-AZ transaction log. With daily snapshots, writes since the last snapshot can be lost. DAX accepts DynamoDB API operations rather than Valkey commands. Memcached lacks Valkey sorted sets and the required durable write path."
+  },
+  {
+   "q": "A product recommendation service already keeps operational data in Amazon MemoryDB. The team has generated embeddings and wants to retrieve similar products without synchronizing another datastore. Product attributes and vectors should stay together. Which design should the team use?",
+   "options": [
+    "Use DynamoDB Accelerator to look up the nearest embeddings.",
+    "Configure an ElastiCache Memcached node to index each product vector.",
+    "Use Amazon MemoryDB vector search to index embeddings stored with the products.",
+    "Write embeddings only to a MemoryDB snapshot and query it at runtime."
+   ],
+   "answer": [
+    2
+   ],
+   "explain": "MemoryDB vector search indexes embeddings in the working database and can retrieve similar vectors. DAX caches DynamoDB requests and does not perform similarity search. Memcached does not provide a vector index. Snapshots are for recovery and do not serve live queries."
   }
  ],
  "sections": [
@@ -399,7 +437,7 @@
      [
       "Also",
       "Most databases and applications",
-      "Multi-Attach to several instances; 99.999 percent durability"
+      "Multi-Attach to several instances; 99.999 percent single-AZ durability"
      ]
     ]
    },
@@ -439,6 +477,180 @@
    "exam": "Lazy loading caches what is read. Write-through keeps the cache fresh. TTL bounds staleness in both."
   },
   {
+   "heading": "MemoryDB, ElastiCache or DynamoDB?",
+   "body": "Use Amazon MemoryDB when Valkey or Redis OSS data structures and APIs belong in the primary database. With in-memory nodes, reads can complete in microseconds and writes in single-digit milliseconds. A Multi-AZ transaction log durably records writes for recovery and failover.",
+   "points": [
+    "**Vector search** indexes embeddings stored in MemoryDB, so the application can look up similar items alongside the data it serves.",
+    "**Cost** depends on node size and count, the engine's write charges and any billable snapshot storage. Compare that footprint with keeping a smaller hot set in ElastiCache or DAX while the primary store holds the full dataset."
+   ],
+   "table": {
+    "head": [
+     "Service",
+     "Choose it when",
+     "Design implication"
+    ],
+    "rows": [
+     [
+      "Amazon MemoryDB",
+      "Valkey or Redis OSS commands are part of the primary write path",
+      "The durable log protects the dataset across AZs. Size nodes and replicas for the working set and availability."
+     ],
+     [
+      "Amazon ElastiCache",
+      "A database or API already owns the data and repeated reads create load",
+      "In cache-aside mode the application caches hot data and defines refresh or invalidation. Node-based ElastiCache for Valkey 9.0+ can also persist writes to a Multi-AZ transaction log when durability is enabled."
+     ],
+     [
+      "Amazon DynamoDB, optionally with DAX",
+      "Key-based access fits a durable DynamoDB table and most requests can use its normal latency",
+      "Add DAX for frequently repeated, eventually consistent reads that need microsecond cache-hit latency. Strongly consistent reads go to DynamoDB."
+     ]
+    ]
+   },
+   "exam": "Look for which store owns the write. MemoryDB fits a durable Valkey or Redis OSS primary. For Valkey, check whether node-based ElastiCache with synchronous durability meets the same requirement. An existing DynamoDB table with hot, eventually consistent reads points to DAX.",
+   "arch": {
+    "title": "MemoryDB acknowledges a durable write",
+    "source": "https://docs.aws.amazon.com/memorydb/latest/devguide/consistency.html",
+    "caption": "The data is served from in-memory nodes and the durable transaction log protects acknowledged writes.",
+    "w": 16,
+    "h": 5.5,
+    "groups": [
+     {
+      "kind": "region",
+      "label": "Application Region",
+      "x": 0.12,
+      "y": 0.48,
+      "w": 15.88,
+      "h": 2.63
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Amazon-Elastic-Container-Service",
+      "label": "Writer",
+      "x": 0.75,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Amazon-MemoryDB",
+      "label": "Primary node",
+      "x": 4.15,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Amazon-MemoryDB",
+      "label": "Multi-AZ log",
+      "x": 7.55,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-MemoryDB",
+      "label": "Read replica",
+      "x": 10.95,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Amazon-Elastic-Container-Service",
+      "label": "Reader",
+      "x": 14.35,
+      "y": 1.6
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "n": "1",
+      "label": "Valkey write",
+      "route": "straight"
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "n": "2",
+      "label": "durable commit",
+      "route": "straight",
+      "both": true
+     },
+     {
+      "from": "c",
+      "to": "d",
+      "n": "3",
+      "label": "replay writes",
+      "route": "straight",
+      "dash": true
+     },
+     {
+      "from": "e",
+      "to": "d",
+      "n": "4",
+      "label": "replica read",
+      "route": "straight",
+      "both": true
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 3.42,
+      "w": 14.8,
+      "text": "An app cache can be rebuilt from its backing store. Here MemoryDB itself owns the durable state."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Send the write",
+      "text": "Use supported Valkey or Redis OSS commands against the MemoryDB primary.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Commit before success",
+      "text": "MemoryDB acknowledges a successful write after durably storing it in the distributed Multi-AZ transaction log. The primary provides strongly consistent reads.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Update the replicas",
+      "text": "Read replicas follow the primary and can lag. Use a replica in another AZ to support cluster availability.",
+      "nodes": [
+       "c",
+       "d"
+      ],
+      "edges": [
+       "c-d"
+      ]
+     },
+     {
+      "title": "Choose a read target",
+      "text": "The reader can use replicas when eventual consistency works. Route reads that require the latest acknowledged write to the primary.",
+      "nodes": [
+       "d",
+       "e"
+      ],
+      "edges": [
+       "e-d"
+      ]
+     }
+    ]
+   }
+  },
+  {
    "heading": "DAX or ElastiCache?",
    "table": {
     "head": [
@@ -469,7 +681,145 @@
      ]
     ]
    },
-   "exam": "DynamoDB with minimal code change means DAX. Any other source, or computed results, means ElastiCache."
+   "exam": "DynamoDB with minimal code change means DAX. Any other source, or computed results, means ElastiCache.",
+   "arch": {
+    "title": "DAX hit and miss paths",
+    "source": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DAX.concepts.html",
+    "caption": "DAX serves cached eventually consistent reads and gets missing records from their DynamoDB table.",
+    "w": 16,
+    "h": 5.5,
+    "groups": [
+     {
+      "kind": "account",
+      "label": "Application account",
+      "x": 3.52,
+      "y": 0.48,
+      "w": 12.48,
+      "h": 2.63
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_Client",
+      "label": "Client",
+      "x": 0.75,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Amazon-Elastic-Container-Service",
+      "label": "Application",
+      "x": 4.15,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Res_Amazon-DynamoDB_Amazon-DynamoDB-Accelerator",
+      "label": "DAX cluster",
+      "x": 7.55,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Res_Amazon-DynamoDB_Table",
+      "label": "DynamoDB table",
+      "x": 10.95,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Res_Amazon-DynamoDB_Table",
+      "label": "Returned item",
+      "x": 14.35,
+      "y": 1.6
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "n": "1",
+      "label": "read request",
+      "route": "straight"
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "n": "2",
+      "label": "GetItem",
+      "route": "straight"
+     },
+     {
+      "from": "c",
+      "to": "d",
+      "n": "3",
+      "label": "cache miss",
+      "route": "straight"
+     },
+     {
+      "from": "d",
+      "to": "e",
+      "n": "4",
+      "label": "read by key",
+      "route": "straight"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 3.42,
+      "w": 14.8,
+      "text": "The DAX query cache and item cache have separate behavior. Strongly consistent reads do not get a cache hit."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Read the catalogue",
+      "text": "Repeated key-based reads can benefit from looking up hot items in memory.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Use the DAX client",
+      "text": "For an eventually consistent GetItem, DAX checks its item cache. A hit avoids contacting the table.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Fall through on miss",
+      "text": "DAX reads from DynamoDB, returns the item and fills the cache. Strongly consistent reads pass through to DynamoDB.",
+      "nodes": [
+       "c",
+       "d"
+      ],
+      "edges": [
+       "c-d"
+      ]
+     },
+     {
+      "title": "Keep the system of record",
+      "text": "DynamoDB continues to own durable writes. Use ElastiCache for more general caching needs such as computed SQL results.",
+      "nodes": [
+       "d",
+       "e"
+      ],
+      "edges": [
+       "d-e"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Reading the scenario",

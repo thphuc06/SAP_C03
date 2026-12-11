@@ -122,11 +122,11 @@
   },
   {
    "q": "CloudFront Functions: language, limits and events?",
-   "a": "JavaScript, under 1 ms, 2 MB memory, 10 KB package, viewer request and response only, no network or body access, runs at the edge."
+   "a": "JavaScript, under 1 ms, 2 MB memory, 10 KB package, viewer request and response only, can make one network call to a configured origin on the same distribution, and cannot access the request body."
   },
   {
    "q": "Lambda@Edge: language, limits and events?",
-   "a": "Node.js or Python, 5 s (viewer) or 30 s (origin), up to 10 GB and 50 MB for origin events, all four events, network and body access, authored in us-east-1."
+   "a": "Node.js or Python, up to 30 seconds and 50 MB of packaged code for viewer or origin events, with up to 128 MB of memory for viewer events or 10 GB for origin events, all four events, network and body access, authored in us-east-1."
   },
   {
    "q": "Which edge function for JWT validation, and which for calling Cognito or DynamoDB?",
@@ -142,7 +142,7 @@
   },
   {
    "q": "Which S3 request rate per prefix, and what extra limit with SSE-KMS?",
-   "a": "3,500 writes and 5,500 reads per second per prefix. KMS request quotas also apply; use bucket keys."
+   "a": "At least 3,500 writes or 11,000 reads per second per partitioned prefix. KMS request quotas also apply; use bucket keys."
   },
   {
    "q": "Kinesis shard limits and SQS FIFO throughput?",
@@ -203,7 +203,7 @@
    "explain": "Field-level encryption encrypts the field at the edge with a public key, so everything between the edge and the payment service sees ciphertext. HTTPS ends at CloudFront or the ALB, after which the web tier sees clear text. WAF does not rewrite request bodies. EBS encryption protects data at rest on disks, not in the application path."
   },
   {
-   "q": "A site needs these edge behaviours: normalise query strings to improve the cache hit ratio on every viewer request, and authenticate users by calling a Cognito token endpoint on origin request. Which design fits? (Choose 2.)",
+   "q": "A site needs these edge behaviours: normalise query strings to improve the cache hit ratio on every viewer request, and call a token endpoint during the origin request to authorize the origin fetch. Viewer access is enforced separately. Which design fits? (Choose 2.)",
    "options": [
     "CloudFront Functions on the viewer request to normalise the cache key",
     "Lambda@Edge on the origin request to call the token endpoint",
@@ -215,20 +215,20 @@
     0,
     1
    ],
-   "explain": "Cache key work is cheap string handling that must run on every request: CloudFront Functions on the viewer request. Calling an external endpoint needs network access, which CloudFront Functions lack, so use Lambda@Edge. CloudFront Functions have no origin events, and you cannot attach both function types to the same viewer event. A viewer response runs after the cache lookup, too late for the cache key."
+   "explain": "Cache key work is cheap string handling that must run on every request: CloudFront Functions on the viewer request. Lambda@Edge can call the token endpoint during the required origin request event. CloudFront Functions can call an origin configured on the same distribution, but run only on viewer events. A cache behavior cannot use both runtimes for viewer events. A viewer response runs after the cache lookup, too late for the cache key."
   },
   {
    "q": "A gaming company needs a cache in front of its relational database for a global leaderboard. The cache must survive the loss of a node and an Availability Zone without losing the data set, support sorted rankings, and take snapshots for recovery. Which choice meets this?",
    "options": [
     "ElastiCache for Memcached with several nodes",
-    "ElastiCache for Redis OSS or Valkey with replicas, Multi-AZ automatic failover and snapshots",
+    "Node-based ElastiCache for Valkey 9.0 or later with synchronous durability, Multi-AZ failover and snapshots",
     "DynamoDB Accelerator in front of the database",
     "CloudFront with a long TTL"
    ],
    "answer": [
     1
    ],
-   "explain": "Redis OSS and Valkey offer sorted sets, replicas, Multi-AZ failover and snapshots. Node-based Memcached has no replicas or snapshots, and neither Memcached option provides Redis-compatible sorted sets. DAX only caches DynamoDB, not a relational database. CloudFront caches HTTP content and cannot compute rankings."
+   "explain": "Valkey sorted sets support rankings. Synchronous durability commits acknowledged writes to the Multi-AZ log, and snapshots provide recovery points. Node-based Memcached lacks sorted sets, replicas and snapshots. DAX only caches DynamoDB, not a relational database. CloudFront caches HTTP content and cannot compute rankings."
   }
  ],
  "sections": [
@@ -1801,16 +1801,16 @@
      [
       "Duration",
       "Under 1 ms",
-      "5 seconds on viewer events, 30 seconds on origin events"
+      "Up to 30 seconds for viewer and origin events"
      ],
      [
       "Memory and package",
       "2 MB memory, 10 KB package",
-      "128 MB and 1 MB for viewer events; up to 10 GB and 50 MB for origin events"
+      "Up to 128 MB of memory for viewer events or 10 GB for origin events. Code package up to 50 MB for either."
      ],
      [
       "Network and file system",
-      "No",
+      "One network call to a configured origin on the same distribution. No file-system access.",
       "Yes"
      ],
      [
@@ -1835,7 +1835,7 @@
     "Origin events run only on a cache miss; viewer events run on every request.",
     "A cache behavior can use CloudFront Functions for viewer events and Lambda@Edge for origin events. If Lambda@Edge handles either viewer event, that behavior cannot use CloudFront Functions for its viewer events."
    ],
-   "exam": "Cheap, sub-millisecond header or URL tweaks: CloudFront Functions. Network calls, SDK, body access or long run time: Lambda@Edge.",
+   "exam": "Cheap, sub-millisecond header or URL tweaks: CloudFront Functions. For viewer logic, CloudFront Functions can call a configured origin on the same distribution. Use Lambda@Edge for arbitrary network destinations, SDKs, request bodies, origin events or longer processing.",
    "arch": {
     "title": "Viewer and origin functions",
     "slide": 379,
@@ -2152,7 +2152,7 @@
      ]
     ]
    },
-   "exam": "Does the code need the network, a library or the request body? Yes means Lambda@Edge. No means CloudFront Functions.",
+   "exam": "Use Lambda@Edge if the code needs an arbitrary network destination, a library or the request body. Lightweight viewer logic and a bounded call to a configured origin can use CloudFront Functions.",
    "points": [
     "For device-specific images, use a normalized device category in the cache key before serving a cached variant. A Lambda@Edge origin-request function can also query DynamoDB for an API response on a cache miss. Set the TTL and cache key to match how fresh and how private the result must be."
    ],
@@ -2793,7 +2793,7 @@
   },
   {
    "heading": "ElastiCache: Valkey, Redis OSS or Memcached",
-   "body": "**ElastiCache** is a managed in-memory data store. AWS handles OS patching, setup, monitoring, failure recovery and backups. It cuts load on databases for read-heavy workloads and lets the app stay **stateless**. The catch: ==the application must be changed== to use it. Engines are Valkey, Redis OSS and Memcached; Valkey is the lower-cost, Redis-compatible choice, and ElastiCache Serverless removes node sizing.",
+   "body": "**ElastiCache** is a managed in-memory data store. AWS handles OS patching, setup, monitoring, failure recovery and backups. It cuts load on databases for read-heavy workloads and lets the app stay **stateless**. The catch: ==the application must be changed== to use it. Engines are Valkey, Redis OSS and Memcached; Valkey is the lower-cost, Redis-compatible choice, and ElastiCache Serverless removes node sizing. When the in-memory dataset is the durable system of record, compare Amazon MemoryDB with node-based ElastiCache for Valkey configured for durability. MemoryDB uses a Multi-AZ transaction log and supports active-active Multi-Region replication for supported Valkey versions (see Lesson 6.3).",
    "table": {
     "head": [
      "",
@@ -3256,7 +3256,7 @@
      ],
      [
       "ElastiCache and DAX",
-      "Valkey and Redis OSS can scale to hundreds of nodes with cluster mode. Node-based Memcached defaults to up to 60 nodes per cluster. DAX supports up to 10 nodes per cluster.",
+      "Valkey and Redis OSS can scale to hundreds of nodes with cluster mode. Node-based Memcached defaults to 60 nodes per cluster, adjustable. DAX supports up to 11 nodes per cluster (one primary and up to 10 read replicas).",
       "Add shards and replicas; use cluster mode"
      ],
      [
@@ -3266,7 +3266,7 @@
      ],
      [
       "S3",
-      "3,500 write and 5,500 read requests per second per prefix",
+      "At least 3,500 writes or 11,000 reads per second per partitioned prefix",
       "Spread keys over many prefixes; with SSE-KMS watch the KMS request quota and use bucket keys"
      ],
      [

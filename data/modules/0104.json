@@ -273,7 +273,153 @@
      ]
     ]
    },
-   "exam": "Fine-grained rules beyond group membership are usually a Lambda authorizer calling Verified Permissions."
+   "exam": "Fine-grained rules beyond group membership are usually a Lambda authorizer calling Verified Permissions.",
+   "arch": {
+    "title": "User pool tokens at an HTTP API",
+    "source": "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html",
+    "caption": "A Cognito user pool issues tokens and an HTTP API authorizer checks them before invoking the backend.",
+    "w": 16,
+    "h": 5.5,
+    "groups": [
+     {
+      "kind": "account",
+      "label": "Application account",
+      "x": 10.32,
+      "y": 0.48,
+      "w": 5.68,
+      "h": 2.63
+     },
+     {
+      "kind": "box",
+      "label": "User directory",
+      "x": 3.52,
+      "y": 0.48,
+      "w": 2.29,
+      "h": 2.63
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_User",
+      "label": "App user",
+      "x": 0.75,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Amazon-Cognito",
+      "label": "User pool",
+      "x": 4.15,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Res_Client",
+      "label": "Web client",
+      "x": 7.55,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-API-Gateway",
+      "label": "HTTP API",
+      "x": 10.95,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "API handler",
+      "x": 14.35,
+      "y": 1.6
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "n": "1",
+      "label": "sign in",
+      "route": "straight"
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "n": "2",
+      "label": "access token",
+      "route": "straight"
+     },
+     {
+      "from": "c",
+      "to": "d",
+      "n": "3",
+      "label": "Bearer JWT",
+      "route": "straight"
+     },
+     {
+      "from": "d",
+      "to": "e",
+      "n": "4",
+      "label": "authorized call",
+      "route": "straight"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 3.42,
+      "w": 14.8,
+      "text": "Access tokens authorize API calls. Identity pools provide temporary credentials for direct AWS access."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Authenticate the user",
+      "text": "Cognito signs in the user and issues tokens. A user pool provides a user identity and tokens for the app.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Use an access token",
+      "text": "The client sends the signed JWT on API calls. Configure authorization scopes for the desired API routes.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Check the JWT",
+      "text": "API Gateway checks the token signature and relevant claims, including issuer and audience or client ID. A route can require a scope.",
+      "nodes": [
+       "c",
+       "d"
+      ],
+      "edges": [
+       "c-d"
+      ]
+     },
+     {
+      "title": "Invoke the backend",
+      "text": "The handler gets the authorized request and can enforce resource-level business rules. Use an identity pool separately when clients need AWS credentials.",
+      "nodes": [
+       "d",
+       "e"
+      ],
+      "edges": [
+       "d-e"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Rules in code, or in Verified Permissions?",
@@ -322,7 +468,146 @@
     "Rules on attributes: region, role, amount, tenant, combined with groups.",
     "Authorizer decisions are cached for **120 seconds** by default; revocation lags."
    ],
-   "exam": "Verified Permissions decides application actions. IAM still decides access to AWS resources."
+   "exam": "Verified Permissions decides application actions. IAM still decides access to AWS resources.",
+   "arch": {
+    "title": "Cedar decision for a tenant action",
+    "source": "https://docs.aws.amazon.com/verifiedpermissions/latest/userguide/what-is-avp.html",
+    "caption": "The application supplies request context to a policy store and enforces the returned authorization decision.",
+    "w": 16,
+    "h": 5.5,
+    "groups": [
+     {
+      "kind": "account",
+      "label": "Application account",
+      "x": 3.52,
+      "y": 0.48,
+      "w": 12.48,
+      "h": 2.63
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_User",
+      "label": "Tenant user",
+      "x": 0.75,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Amazon-API-Gateway",
+      "label": "API entry",
+      "x": 4.15,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "App handler",
+      "x": 7.55,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-Verified-Permissions",
+      "label": "Policy store",
+      "x": 10.95,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Res_Documents",
+      "label": "Cedar policies",
+      "x": 14.35,
+      "y": 1.6
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "n": "1",
+      "label": "API request",
+      "route": "straight"
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "n": "2",
+      "label": "identity context",
+      "route": "straight"
+     },
+     {
+      "from": "c",
+      "to": "d",
+      "n": "3",
+      "label": "IsAuthorized",
+      "route": "straight",
+      "both": true
+     },
+     {
+      "from": "d",
+      "to": "e",
+      "n": "4",
+      "label": "evaluate",
+      "route": "straight"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 3.42,
+      "w": 14.8,
+      "text": "Authentication establishes identity. The policy store answers authorization requests."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Request an action",
+      "text": "A signed-in user asks to open a document. Authentication establishes a principal and can be handled at the API entry.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Build decision context",
+      "text": "The handler supplies the principal, action, resource and context. Derive tenancy facts from trusted claims and application data.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Ask Verified Permissions",
+      "text": "The application calls IsAuthorized. Cedar policies can refer to attributes of both the user and the requested document.",
+      "nodes": [
+       "c",
+       "d"
+      ],
+      "edges": [
+       "c-d"
+      ]
+     },
+     {
+      "title": "Enforce the decision",
+      "text": "Any matching forbid overrides permit and default is deny. The handler enforces that decision before returning the document.",
+      "nodes": [
+       "d",
+       "e"
+      ],
+      "edges": [
+       "d-e"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "EKS Pod Identity or IRSA?",

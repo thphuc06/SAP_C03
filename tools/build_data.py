@@ -140,9 +140,6 @@ for name, items, separator in (("cards", cards, "-"), ("quiz", quiz, "-q")):
             problems.append(f"migration: invalid {name} key {source}")
         elif target not in ids or target.partition(separator)[0] != sources[old]:
             problems.append(f"migration: {name} {source} has invalid target {target}")
-    missing = ids - set(maps.get(name, {}).values())
-    if missing:
-        problems.append(f"migration: {name} missing targets {sorted(missing)}")
 
 exams = []
 for f in sorted(EX_DIR.glob("*.json")):

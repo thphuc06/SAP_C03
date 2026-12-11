@@ -65,7 +65,7 @@
   "Contextual grounding scores support from the source (probabilistic, with a threshold) and does not prove rule compliance; only Automated Reasoning returns valid/invalid and the rule broken.",
   "A denied topic blocks even the questions the assistant is meant to answer, and does not check tool call parameters.",
   "Do not store passwords or use a shared service account for an agent; use outbound OAuth on the user's behalf. An IAM role does not grant access inside a SaaS service.",
-  "Bedrock Agents user confirmation is approval by the chat user, not a separate reviewer hours later; Lambda polling is limited to 15 minutes per run.",
+  "Bedrock Agents user confirmation is approval by the chat user, not a separate reviewer hours later; an on-demand Lambda poller is limited to 30 minutes per invocation.",
   "Prompt caching is NOT available with batch inference; it is on-demand only, and pays off only when the prefix is identical and requested often enough to stay warm (TTL about 5 minutes).",
   "Intelligent prompt routing only chooses between models in the same family and needs no training; distillation needs a training investment and suits only narrow tasks.",
   "Provisioned throughput commits spend but does not remove repeated tokens or an oversized model.",
@@ -267,7 +267,7 @@
    "answer": [
     1
    ],
-   "explain": "A task token pauses for hours, escalates on timeout with Catch, and the execution history records the decision. User confirmation is approval by the chat user, not a separate manager; Lambda polling is custom, fragile and limited to 15 minutes per run; email has no reliable identity, timeout or record."
+   "explain": "A task token pauses for hours, escalates on timeout with Catch, and the execution history records the decision. User confirmation is approval by the chat user, not a separate manager; an on-demand Lambda poller needs custom state and is limited to 30 minutes per invocation; email has no reliable identity, timeout or record."
   },
   {
    "q": "Each night, a company summarises two million customs documents with a Bedrock model. Summaries are read by analysts the next morning. The job currently runs on-demand and is the largest line on the AI bill. What should the solutions architect recommend?",
@@ -446,7 +446,147 @@
     "**Bedrock policies in Organizations** enforce a guardrail on every call, organisation-wide.",
     "**Versions** pin a tested guardrail; update deliberately."
    ],
-   "exam": "A guardrail developers can skip is a suggestion. Enforce it with IAM, or across accounts with a Bedrock policy."
+   "exam": "A guardrail developers can skip is a suggestion. Enforce it with IAM, or across accounts with a Bedrock policy.",
+   "arch": {
+    "title": "Apply guardrails at Bedrock invocation",
+    "source": "https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use.html",
+    "caption": "An application invokes a model with a designated guardrail so policy checks can intervene on input and output.",
+    "w": 16,
+    "h": 7.07,
+    "groups": [
+     {
+      "kind": "account",
+      "label": "Application account",
+      "x": 3.52,
+      "y": 0.48,
+      "w": 11.84,
+      "h": 5.23
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_User",
+      "label": "App user",
+      "x": 0.75,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "App handler",
+      "x": 4.15,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Amazon-Bedrock",
+      "label": "Bedrock runtime",
+      "x": 7.55,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-Bedrock",
+      "label": "Guardrail",
+      "x": 10.95,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Amazon-Bedrock",
+      "label": "Foundation model",
+      "x": 13.7,
+      "y": 4.2
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "n": "1",
+      "label": "user input",
+      "route": "straight"
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "n": "2",
+      "label": "guarded request",
+      "route": "straight"
+     },
+     {
+      "from": "c",
+      "to": "d",
+      "n": "3",
+      "label": "policy checks",
+      "route": "straight",
+      "both": true
+     },
+     {
+      "from": "c",
+      "to": "e",
+      "n": "4",
+      "label": "allowed inference",
+      "route": "vh",
+      "both": true
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 6.0200000000000005,
+      "w": 14.8,
+      "text": "Guardrail enforcement belongs at each approved invocation path."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Construct the request",
+      "text": "Know which input fields should be evaluated. User content is untrusted even when the caller is authenticated.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Specify the guardrail",
+      "text": "Supply the guardrail identifier and version through the supported API. Use centralized enforcement when applications must consistently use the designated control.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Evaluate content",
+      "text": "The guardrail checks applicable input and output using the configured policies. Intervention can block or mask content, depending on policy and API.",
+      "nodes": [
+       "c",
+       "d"
+      ],
+      "edges": [
+       "c-d"
+      ]
+     },
+     {
+      "title": "Use and return results",
+      "text": "Process the model response and handle intervened responses explicitly. Content controls do not decide access to downstream AWS resources.",
+      "nodes": [
+       "c",
+       "e"
+      ],
+      "edges": [
+       "c-e"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Contextual grounding or Automated Reasoning?",
@@ -674,7 +814,145 @@
     "The prefix must be **identical**; put changing content **after** the checkpoint.",
     "On-demand only; **not available with batch inference**."
    ],
-   "exam": "The same long context sent with every request: prompt caching."
+   "exam": "The same long context sent with every request: prompt caching.",
+   "arch": {
+    "title": "Reuse a stable prompt prefix",
+    "source": "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html",
+    "caption": "Repeated online requests reuse a supported model’s prompt prefix while the request-specific content still changes.",
+    "w": 16,
+    "h": 5.5,
+    "groups": [
+     {
+      "kind": "account",
+      "label": "Inference account",
+      "x": 3.52,
+      "y": 0.48,
+      "w": 12.48,
+      "h": 2.63
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_Client",
+      "label": "Support client",
+      "x": 0.75,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Prompt builder",
+      "x": 4.15,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Res_Documents",
+      "label": "Stable prefix",
+      "x": 7.55,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-Bedrock",
+      "label": "Cache checkpoint",
+      "x": 10.95,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Amazon-Bedrock",
+      "label": "Model response",
+      "x": 14.35,
+      "y": 1.6
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "n": "1",
+      "label": "new question",
+      "route": "straight"
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "n": "2",
+      "label": "add prefix",
+      "route": "straight"
+     },
+     {
+      "from": "c",
+      "to": "d",
+      "n": "3",
+      "label": "set checkpoint",
+      "route": "straight"
+     },
+     {
+      "from": "d",
+      "to": "e",
+      "n": "4",
+      "label": "process suffix",
+      "route": "straight"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 3.42,
+      "w": 14.8,
+      "text": "Choose prompt caching for repeatable context. Batch inference addresses offline work."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Collect the variable input",
+      "text": "Each request brings a new question. Identify static instructions or long context shared across the workload.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Place stable text first",
+      "text": "Build a deterministic prefix. Put per-request content after the cache checkpoint so new input does not change the reusable portion.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Apply cache checkpoints",
+      "text": "Use a compatible model and API with caching configured. Check the model requirements and whether repeats occur within its cache lifetime.",
+      "nodes": [
+       "c",
+       "d"
+      ],
+      "edges": [
+       "c-d"
+      ]
+     },
+     {
+      "title": "Compare billing and latency",
+      "text": "A hit reads cached prefix context, while new text and output still use inference. Track cache reads and writes before assuming that caching saves money.",
+      "nodes": [
+       "d",
+       "e"
+      ],
+      "edges": [
+       "d-e"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Prompt routing or distillation?",
@@ -907,7 +1185,155 @@
      ]
     ]
    },
-   "exam": "Token metrics show how much; invocation logs show which prompts."
+   "exam": "Token metrics show how much; invocation logs show which prompts.",
+   "arch": {
+    "title": "Private model invocation with audit logs",
+    "source": "https://docs.aws.amazon.com/bedrock/latest/userguide/vpc-interface-endpoints.html",
+    "caption": "A VPC workload uses PrivateLink to reach Bedrock Runtime and sends invocation records to controlled destinations.",
+    "w": 16,
+    "h": 5.5,
+    "groups": [
+     {
+      "kind": "vpc",
+      "label": "Workload VPC",
+      "x": 3.52,
+      "y": 0.48,
+      "w": 5.69,
+      "h": 2.63
+     },
+     {
+      "kind": "region",
+      "label": "Regional services",
+      "x": 10.32,
+      "y": 0.48,
+      "w": 5.68,
+      "h": 2.63
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_Client",
+      "label": "Internal caller",
+      "x": 0.75,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Private workload",
+      "x": 4.15,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Res_Amazon-VPC_Endpoints",
+      "label": "Runtime endpoint",
+      "x": 7.55,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-Bedrock",
+      "label": "Bedrock Runtime",
+      "x": 10.95,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Amazon-CloudWatch",
+      "label": "Invocation logs",
+      "x": 14.35,
+      "y": 1.6
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "n": "1",
+      "label": "internal request",
+      "route": "straight"
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "n": "2",
+      "label": "private HTTPS",
+      "route": "straight"
+     },
+     {
+      "from": "c",
+      "to": "d",
+      "n": "3",
+      "label": "InvokeModel",
+      "route": "straight",
+      "both": true
+     },
+     {
+      "from": "d",
+      "to": "e",
+      "n": "4",
+      "label": "emit logs",
+      "route": "straight",
+      "dash": true
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 3.42,
+      "w": 14.8,
+      "text": "PrivateLink controls network reachability. Invocation logging is separately configured for audit and troubleshooting."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Accept an internal request",
+      "text": "The application runs in private subnets with IAM credentials for approved inference operations.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Resolve the service privately",
+      "text": "An interface endpoint for the runtime API can provide connectivity without an internet or NAT gateway. Private DNS and the endpoint security group must fit the VPC design.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Authorize the invocation",
+      "text": "The endpoint policy constrains actions over the endpoint and IAM still applies. Add appropriate content controls separately.",
+      "nodes": [
+       "c",
+       "d"
+      ],
+      "edges": [
+       "c-d"
+      ]
+     },
+     {
+      "title": "Enable invocation logging",
+      "text": "Configure Bedrock invocation logging for supported requests and select protected destinations. The logging path needs its own access, encryption and retention controls.",
+      "nodes": [
+       "d",
+       "e"
+      ],
+      "edges": [
+       "d-e"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Tracing agents",

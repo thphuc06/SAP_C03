@@ -86,7 +86,7 @@
   },
   {
    "q": "When do you need io2 Block Express instead of gp3?",
-   "a": "Beyond 80,000 IOPS (up to 256,000), sub-millisecond latency, 99.999 percent durability or Multi-Attach."
+   "a": "Beyond 80,000 IOPS (up to 256,000), sub-millisecond latency, 99.999 percent single-AZ durability or Multi-Attach."
   },
   {
    "q": "Why is a volume restored from a snapshot slow at first, and what fixes it?",
@@ -94,7 +94,7 @@
   },
   {
    "q": "What are the key facts of EBS Snapshot Archive and Recycle Bin?",
-   "a": "Archive: cheaper cold tier, full copy, 90-day minimum, restore about 24 to 72 hours. Recycle Bin: retention rules of 1 day to 1 year protect deleted snapshots and AMIs."
+   "a": "Archive: cheaper cold tier, full copy, 90-day minimum, restore can take up to 72 hours, depending on snapshot size. Recycle Bin: retention rules of 1 day to 1 year protect deleted snapshots and AMIs."
   },
   {
    "q": "Data Lifecycle Manager or AWS Backup?",
@@ -297,7 +297,7 @@
   },
   {
    "heading": "EBS volume types",
-   "body": "An EBS volume is a network-attached block device that lives in **one Availability Zone** and attaches to **one instance** at a time (Multi-Attach is the exception). It can be resized while in use, and the instance should be EBS-optimised to get the full bandwidth. Volumes are described by size, IOPS and throughput.",
+   "body": "A single-AZ EBS volume is a network-attached block device that attaches within its own Availability Zone. In supported Regions, gp3 and io2 Multi-AZ volumes synchronously replicate to a standby AZ. Only the active replica serves I/O. You can preattach the standby to another instance and explicitly initiate storage failover. It can be resized while in use, and the instance should be EBS-optimised to get the full bandwidth. Volumes are described by size, IOPS and throughput.",
    "table": {
     "head": [
      "Type",
@@ -321,7 +321,7 @@
      [
       "io2 Block Express",
       "Provisioned IOPS SSD",
-      "Up to 256,000 IOPS, sub-millisecond latency, 99.999 percent durability",
+      "Up to 256,000 IOPS, sub-millisecond latency, 99.999 percent single-AZ durability",
       "Critical, latency-sensitive databases"
      ],
      [
@@ -345,12 +345,12 @@
     ]
    },
    "points": [
-    "Only **gp2, gp3, io1 and io2** can be boot volumes. st1 and sc1 cannot.",
-    "**Elastic Volumes**: change size, type and provisioned IOPS without detaching. Size can only grow, and there is a wait between modifications.",
-    "Moving a volume to another AZ or Region always goes through a **snapshot**."
+    "SSD types including **gp3a** and **io2a** support boot volumes. The st1 and sc1 HDD types are for data volumes.",
+    "**Elastic Volumes**: change size, type and provisioned IOPS without detaching. Size can only grow. After the prior modification completes, a new one can begin, up to four modifications per rolling 24 hours.",
+    "Use a snapshot to recreate a single-AZ volume in another AZ or to copy a volume to another Region. A Multi-AZ volume can fail over to its configured standby AZ."
    ],
    "diagram": {
-    "caption": "A volume is bound to its AZ; a snapshot is how it travels.",
+    "caption": "A single-AZ volume is bound to its AZ. A snapshot can create a new volume in another AZ.",
     "nodes": [
      {
       "icon": "Amazon-EC2",
@@ -381,7 +381,7 @@
    "arch": {
     "title": "EBS volumes in one Availability Zone",
     "slide": 312,
-    "caption": "Each EBS volume attaches to one EC2 instance in the same AZ, while a single instance can mount multiple volumes.",
+    "caption": "This example uses single-AZ EBS volumes attached within their Availability Zone. One instance can mount multiple volumes.",
     "w": 13.0,
     "h": 8.6,
     "groups": [
@@ -518,7 +518,7 @@
      [
       "Snapshot Archive",
       "Cold tier for snapshots rarely restored",
-      "Stores a full copy at a much lower price; 90-day minimum; restore takes about 24 to 72 hours"
+      "Stores a full copy at a much lower price; 90-day minimum; restore can take up to 72 hours, depending on snapshot size"
      ],
      [
       "Recycle Bin",
@@ -770,7 +770,7 @@
   },
   {
    "heading": "Multi-Attach, and instance store versus EBS",
-   "body": "**Multi-Attach** lets one **io1 or io2** volume be attached to several instances in the **same AZ**, each with full read and write access. The application must coordinate concurrent writes, which means a **cluster-aware file system** (ordinary XFS or ext4 would corrupt). It suits clustered Linux applications that want higher availability. Nothing crosses AZs here: for that, use EFS or FSx.",
+   "body": "**Multi-Attach** lets one **io1 or io2** volume be attached to several instances in the **same AZ**, each with full read and write access. The application must coordinate concurrent writes, which means a **cluster-aware file system** (ordinary XFS or ext4 would corrupt). It suits clustered Linux applications that want higher availability. Multi-Attach stays within one AZ and is unavailable on Multi-AZ EBS volumes. Use EFS or FSx when the requirement is shared file access across AZs.",
    "table": {
     "head": [
      "",
@@ -3691,14 +3691,14 @@
      "slide": 361,
      "caption": "Compare Public, VPC Internal, and VPC Internet-facing Transfer Family endpoints for static IP and allowlist requirements.",
      "w": 18.8,
-     "h": 13.0,
+     "h": 14.1,
      "groups": [
       {
        "kind": "cloud",
        "label": "Public Endpoint (AWS Cloud)",
        "x": 0.4,
        "y": 4.1,
-       "w": 3.6,
+       "w": 4.05,
        "h": 3.5
       },
       {
@@ -3713,7 +3713,7 @@
        "kind": "onprem",
        "label": "Corporate Data Center",
        "x": 4.6,
-       "y": 8.7,
+       "y": 9.3,
        "w": 5.4,
        "h": 2.5
       },
@@ -3729,7 +3729,7 @@
        "kind": "onprem",
        "label": "Corporate Data Center",
        "x": 10.8,
-       "y": 8.7,
+       "y": 9.3,
        "w": 7.6,
        "h": 2.5
       }
@@ -3771,7 +3771,7 @@
        "label": "On-prem Servers",
        "sub": "x3 hosts",
        "x": 6.0,
-       "y": 9.9
+       "y": 10.5
       },
       {
        "id": "i3",
@@ -3809,7 +3809,7 @@
        "label": "On-prem Servers",
        "sub": "x3 hosts",
        "x": 14.6,
-       "y": 9.9
+       "y": 10.5
       }
      ],
      "edges": [
@@ -3867,7 +3867,7 @@
      "notes": [
       {
        "x": 0.4,
-       "y": 11.9,
+       "y": 12.6,
        "w": 18.0,
        "text": "Public: dynamic AWS IPs, no source-IP allowlists. VPC Internal: static private IPs + SGs/NACLs. VPC Internet-facing: EIPs + private IPs + SGs."
       }
@@ -3949,7 +3949,7 @@
      [
       "EBS",
       "io2 and io1",
-      "$0.125 plus $0.065 per provisioned IOPS"
+      "$0.125 per GB-month for single-AZ io1 and io2. io1 IOPS cost $0.065 per IOPS-month. io2 IOPS pricing starts at $0.065 per IOPS-month and decreases at higher IOPS tiers."
      ],
      [
       "EFS",

@@ -65,7 +65,7 @@
   "An ALB has no static or Elastic IPs. Fixed addresses mean an NLB (optionally in front of the ALB) or Global Accelerator.",
   "Cross-zone is on and free for an ALB, but off and **charged** for an NLB or GWLB. 'Even load, lowest cost' needs a second look at the AZ spread.",
   "Sticky sessions do not remove the state problem: a scale-in, a deployment or a failed instance still destroys the session, and the load drifts out of balance.",
-  "The API Gateway REST API payload limit is 10 MB. Edge-optimized REST API integrations time out after at most 29 seconds. Neither is fixed by caching or a bigger Lambda; use asynchronous patterns and pre-signed URLs.",
+  "REST APIs cap request payloads at 10 MB. Buffered edge-optimized integrations time out after at most 29 seconds. Supported REST proxy integrations can stream responses for up to 15 minutes, subject to idle timeouts. Use S3 presigned URLs for large uploads or an asynchronous job when clients cannot wait.",
   "API keys meter usage, they do not authenticate. A request with a valid key and no authoriser is still unauthenticated.",
   "An edge-optimized API is not multi-Region: the API lives in one Region and CloudFront only shortens the first hop; its custom domain certificate must be in us-east-1."
  ],
@@ -108,7 +108,7 @@
   },
   {
    "q": "What are the API Gateway limits that appear in questions?",
-   "a": "29-second integration timeout (default) and 10 MB payload."
+   "a": "For buffered REST integrations, the standard upper timeout is 29 seconds. Regional and private REST APIs can request a higher quota. REST requests are limited to 10 MB."
   },
   {
    "q": "How do you let clients upload large files through an API?",
@@ -184,7 +184,7 @@
    "explain": "The 10 MB payload is a hard limit, and caching or endpoint type does not change it. A pre-signed URL moves the large transfer to S3 and keeps the API for control calls only."
   },
   {
-   "q": "An edge-optimized REST API on API Gateway invokes a Lambda function that generates reports and takes about 90 seconds. Clients receive 504 errors although the function succeeds. What should be changed?",
+   "q": "An edge-optimized REST API with a buffered integration invokes a Lambda function that generates reports and takes about 90 seconds. Clients receive 504 errors although the function succeeds. What should be changed?",
    "options": [
     "Increase the Lambda timeout to 15 minutes",
     "Enable the API Gateway cache with a 1-hour TTL",
@@ -194,7 +194,7 @@
    "answer": [
     3
    ],
-   "explain": "API Gateway stops waiting after 29 seconds by default, so a longer Lambda timeout does not help; the function finishes but the client has already gotten a 504. Caching does not make a first call faster, and throttling is unrelated. An asynchronous pattern with push or polling for the result fits."
+   "explain": "The buffered edge-optimized REST API stops waiting after at most 29 seconds, so a longer Lambda timeout does not help; the function finishes but the client has already gotten a 504. Caching does not make a first call faster, and throttling is unrelated. An asynchronous pattern with push or polling for the result fits."
   },
   {
    "q": "Internal microservices in several accounts must call a private API Gateway REST API. Internet access must be impossible, and only requests from the company's VPC endpoints may succeed. Which configuration meets this?",
@@ -2082,7 +2082,7 @@
    "heading": "API Gateway: the front door for APIs",
    "body": "Amazon API Gateway publishes Lambda functions, HTTP back ends and AWS service APIs as managed APIs. It is serverless, scales on its own and handles versioning, authorisation, throttling, API keys, request and response transformation, OpenAPI import and CORS. Lesson 3.3 compares REST and HTTP APIs; WebSocket APIs are covered later in this lesson.",
    "points": [
-    "REST API payloads are limited to **10 MB**. Integration timeout tops out at **29 seconds** for edge-optimized REST APIs. For Regional and private REST APIs, a quota increase can allow more than 29 seconds and can reduce the account's Regional throttle quota.",
+    "REST request payloads are limited to **10 MB**. Buffered integrations default to a maximum of **29 seconds**. Regional and private REST APIs can request a higher buffered timeout, which can reduce the account’s Regional throttle quota. Supported REST proxy integrations can use streaming for longer responses.",
     "**Stages** (dev, test, prod, as many as you like) hold deployments; a history of deployments allows **rollback**, and a stage can take a **canary** share of traffic, for example 5% to the new version.",
     "**Stage variables** point one API definition at different back ends, such as a Lambda alias per stage.",
     "For a large upload, have the API issue an **S3 presigned URL** and let the client upload directly to S3. The file bypasses API Gateway's 10 MB request payload limit."
@@ -2141,7 +2141,7 @@
        "id": "p",
        "icon": "Amazon-API-Gateway",
        "label": "Amazon API Gateway",
-       "sub": "29 s · 10 MB max",
+       "sub": "Buffered limits",
        "x": 4.9,
        "y": 1.75
       },
@@ -2188,7 +2188,7 @@
        "x": 0.6,
        "y": 3.55,
        "w": 12.2,
-       "text": "Hard limits: 29-second integration timeout and 10 MB max payload size. Adds versioning, authorization, throttling, OpenAPI specs, and CORS."
+       "text": "Buffered edge-optimized REST APIs have a 29-second maximum integration timeout and a 10 MB request limit. Adds versioning, authorization, throttling, OpenAPI specs, and CORS."
       }
      ],
      "steps": [
@@ -2205,7 +2205,7 @@
       },
       {
        "title": "Proxy requests to Lambda",
-       "text": "API Gateway proxies the request to AWS Lambda (subject to the 29-second timeout and 10 MB payload size limit) and returns the response.",
+       "text": "API Gateway proxies the request to AWS Lambda (with the buffered integration and request limits shown here) and returns the response.",
        "nodes": [
         "p",
         "f"
@@ -2837,7 +2837,7 @@
   },
   {
    "heading": "Throttling, usage plans and errors",
-   "body": "Throttling is hierarchical: the **account** has a per-Region request rate (10,000 requests per second with a 5,000 burst, both adjustable), and stage, method and per-client limits sit under it. Beyond them, API Gateway answers **429**, and clients must retry with backoff. To sell or meter access, use a **usage plan** with **API keys**.",
+   "body": "Throttling is hierarchical: the **account** has a per-Region request rate (default 10,000 requests per second with a 5,000-request token bucket in most Regions. Some Regions default to 2,500 and 1,250. The request-rate quota is adjustable, while API Gateway sets the token bucket capacity), and stage, method and per-client limits sit under it. Beyond them, API Gateway answers **429**, and clients must retry with backoff. To sell or meter access, use a **usage plan** with **API keys**.",
    "points": [
     "A **usage plan** says which API stages and methods a client may call, how fast (throttle rate and burst) and how much (a **quota** per day, week or month).",
     "**API keys** are strings you give to customers; they identify and meter clients, they do **not** authenticate them.",
@@ -3662,7 +3662,7 @@
      ],
      [
       "Function runs 2 minutes, client gets 504",
-      "29-second limit; asynchronous pattern"
+      "Buffered edge API: return a job ID and process the report asynchronously"
      ],
      [
       "API reachable only inside a VPC",

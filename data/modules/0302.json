@@ -68,7 +68,7 @@
   "The ECS instance profile is shared by every task on the host. For least privilege per task use the task role; the task execution role is only for pulling images, writing logs and reading secrets.",
   "Reserved concurrency both guarantees and caps a function, and costs nothing. Provisioned concurrency is the paid feature that removes cold starts. They are different tools.",
   "Placing a Lambda function in a VPC removes its internet access. A public subnet does not fix it: use private subnets with a NAT gateway and, for a fixed IP, an Elastic IP.",
-  "Lambda is not the home for an arbitrary Docker image or a job longer than 15 minutes. Use ECS or Fargate.",
+  "Lambda Event Functions require a compatible image and finish within 30 minutes on demand. Lambda Managed Instances allow up to 90 minutes for eligible asynchronous or event-source-mapping invocations. Use ECS, Fargate or Batch for arbitrary containers or jobs that exceed the applicable limit.",
   "ECS Anywhere runs ECS tasks on your servers with the control plane in AWS and needs a stable link. EKS Anywhere is a whole Kubernetes cluster you operate and can run disconnected.",
   "Asynchronous Lambda retries mean duplicates are possible: idempotency is your job. A DLQ only receives events after the retries are used up.",
   "Fargate has no GPU support, and neither does Lambda: if you need a GPU and do not want to patch hosts, choose ECS Managed Instances, not an automated AMI pipeline (still your job).",
@@ -128,7 +128,7 @@
   },
   {
    "q": "What are the main Lambda limits?",
-   "a": "128 MB to 10 GB memory, 15-minute timeout, 10 GB /tmp, 50 MB zip and 250 MB unzipped, 10 GB container image, 6 MB sync payload, 1,000 default concurrency."
+   "a": "128 MB to 10 GB memory, 30-minute on-demand timeout and up to 90 minutes with eligible Lambda Managed Instances invocations. Up to 10 GB /tmp, 50 MB direct ZIP upload and 250 MB unzipped, 10 GB container image, 6 MB buffered synchronous request or response, and 1,000 concurrent executions per Region by default (adjustable)."
   },
   {
    "q": "What is the difference between reserved and provisioned concurrency?",
@@ -156,7 +156,7 @@
   },
   {
    "q": "Fargate or ECS Managed Instances for a workload that needs a GPU and no host patching?",
-   "a": "ECS Managed Instances (AWS-managed EC2, patched roughly every 14 days, GPU/Spot/Capacity Reservations, EC2 price plus management fee). Fargate has no GPU."
+   "a": "ECS Managed Instances (AWS-managed EC2, typically starts draining at day 14 and terminates by day 21, GPU/Spot/Capacity Reservations, EC2 price plus management fee). Fargate has no GPU."
   },
   {
    "q": "What does EKS Auto Mode include, and what is still yours?",
@@ -978,7 +978,7 @@
       [
        "Patching",
        "AWS handles it",
-       "AWS patches roughly every 14 days"
+       "AWS starts draining at day 14 by default and terminates by day 21"
       ],
       [
        "Other",
@@ -3093,7 +3093,7 @@
      ],
      [
       "Timeout",
-      "Up to 15 minutes"
+      "30 minutes on demand and for synchronous Lambda Managed Instances. Up to 90 minutes for eligible asynchronous and event-source-mapping invocations on Managed Instances."
      ],
      [
       "/tmp ephemeral storage",
@@ -3109,7 +3109,7 @@
      ],
      [
       "Payload, synchronous",
-      "6 MB request and response"
+      "6 MB each for buffered requests and responses. Streamed responses can be up to 200 MB."
      ],
      [
       "Payload, asynchronous",
@@ -3124,9 +3124,9 @@
    "points": [
     "More memory means proportionally more CPU, so CPU-bound functions often run cheaper at higher memory.",
     "**Layers** share libraries between functions (up to five per function, counted in the unzipped size).",
-    "Work longer than 15 minutes belongs in ECS, Fargate, Batch or Step Functions, not Lambda."
+    "For a single task beyond the applicable Lambda timeout, consider ECS, Fargate or Batch. Step Functions can orchestrate work split into shorter tasks."
    ],
-   "exam": "Over 15 minutes, over 10 GB memory, or an arbitrary Docker image: not Lambda."
+   "exam": "Compare the task with the relevant Lambda invocation limit and image requirements before selecting a container service."
   },
   {
    "heading": "Concurrency and throttling",

@@ -28,7 +28,7 @@
  },
  "traps": [
   "A Lambda@Edge origin event runs only on a cache miss, so it cannot add headers or redirects to cached responses; that is a job for CloudFront Functions on viewer events.",
-  "CloudFront Functions have no network, libraries or request body: resizing images or calling an external service needs Lambda@Edge (S3 Object Lambda is not an edge caching pattern and is closed to new customers).",
+  "CloudFront Functions can call a configured origin on the same distribution, within its network-call quotas. Use Lambda@Edge for image processing libraries, arbitrary network destinations, request-body access or origin events.",
   "A KMS key per tenant only encrypts data: it does not stop a valid session from reading another tenant's items. Isolating data needs IAM LeadingKeys or row-level security.",
   "A FIFO queue with the tenant ID as message group ID gives ordering, not fairness; fairness uses a message group ID on a standard queue (fair queues).",
   "A Cognito identity pool issues AWS credentials and does not authenticate users or set MFA; groups only carry roles and claims, while MFA still applies to the whole user pool."
@@ -44,7 +44,7 @@
   },
   {
    "q": "CloudFront Functions limits: events, code, state?",
-   "a": "Viewer request/response; JavaScript up to 10 KB; no network, no body; state through CloudFront KeyValueStore."
+   "a": "Viewer request/response; JavaScript up to 10 KB; one network call to a configured origin on the same distribution, no request body. State through CloudFront KeyValueStore."
   },
   {
    "q": "From which Region is Lambda@Edge deployed?",
@@ -108,7 +108,7 @@
    "answer": [
     1
    ],
-   "explain": "A library and a network fetch rule out CloudFront Functions (no libraries, no network). Lambda@Edge on the origin response runs only on a cache miss, can use the library and fetch from S3, and the result is cached. A nightly job creates sizes nobody requests and new photos wait until the next night. S3 Object Lambda is not an edge cache pattern."
+   "explain": "The image library and required origin-response event rule out CloudFront Functions, which can only run at viewer events and make bounded calls to configured origins. Lambda@Edge on the origin response runs only on a cache miss, can use the library and fetch from S3, and the result is cached. A nightly job creates sizes nobody requests and new photos wait until the next night. S3 Object Lambda is not an edge cache pattern."
   },
   {
    "q": "A pooled tier stores all tenants' shipments in one DynamoDB table with tenantId as the partition key, and Lambda functions currently filter by tenant in application code. After a near miss, the security team wants tenant isolation enforced outside the application code, without a policy or table per tenant. What should be implemented?",
@@ -181,7 +181,7 @@
      ],
      [
       "Network and body",
-      "No network, no body",
+      "One network call to a configured origin on the same distribution. No request body.",
       "Network calls and request body"
      ],
      [
@@ -196,7 +196,7 @@
      ]
     ]
    },
-   "exam": "If the function needs the network, a library, the request body or an origin event, it is Lambda@Edge."
+   "exam": "Lambda@Edge fits arbitrary network destinations, libraries, request bodies and origin events. A bounded call to a configured origin on a viewer request fits CloudFront Functions."
   },
   {
    "heading": "Which runtime for which job?",
@@ -347,7 +347,145 @@
     "S3: a prefix per tenant, with policy variables restricting each tenant to its own.",
     "Application filters alone are the weakest control: one missed WHERE clause leaks."
    ],
-   "exam": "Isolation enforced by IAM or the database survives an application bug. A filter in code does not."
+   "exam": "Isolation enforced by IAM or the database survives an application bug. A filter in code does not.",
+   "arch": {
+    "title": "Pooled data with tenant-scoped keys",
+    "source": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/specifying-conditions.html",
+    "caption": "A verified tenant identity becomes an enforceable boundary on reads and writes in a pooled table.",
+    "w": 16,
+    "h": 5.5,
+    "groups": [
+     {
+      "kind": "account",
+      "label": "SaaS application account",
+      "x": 3.52,
+      "y": 0.48,
+      "w": 12.48,
+      "h": 2.63
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_User",
+      "label": "Tenant user",
+      "x": 0.75,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Amazon-Cognito",
+      "label": "User pool",
+      "x": 4.15,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "App handler",
+      "x": 7.55,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Res_AWS-Identity-Access-Management_Role",
+      "label": "Scoped session",
+      "x": 10.95,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Res_Amazon-DynamoDB_Table",
+      "label": "Pooled table",
+      "x": 14.35,
+      "y": 1.6
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "n": "1",
+      "label": "sign in",
+      "route": "straight"
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "n": "2",
+      "label": "verified claims",
+      "route": "straight"
+     },
+     {
+      "from": "c",
+      "to": "d",
+      "n": "3",
+      "label": "tenant scope",
+      "route": "straight"
+     },
+     {
+      "from": "d",
+      "to": "e",
+      "n": "4",
+      "label": "partition access",
+      "route": "straight"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 3.42,
+      "w": 14.8,
+      "text": "For silo isolation, use dedicated resources. For pooled isolation, make tenant scope explicit in each access."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Sign in",
+      "text": "The identity provider issues claims tied to the registered user. Tenancy membership must come from a trusted identity or mapping.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Derive tenant context",
+      "text": "The application validates the token and derives the active tenant. A caller-controlled request field cannot establish tenant membership.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Scope database permissions",
+      "text": "Supply a tenant-specific authorization context. With DynamoDB, restrict permitted leading keys to the tenant partition scheme where applicable.",
+      "nodes": [
+       "c",
+       "d"
+      ],
+      "edges": [
+       "c-d"
+      ]
+     },
+     {
+      "title": "Use isolated keys",
+      "text": "Put tenant ownership in the key design and enforce it on every operation, including queries. A shared table is economical only if the isolation is enforced.",
+      "nodes": [
+       "d",
+       "e"
+      ],
+      "edges": [
+       "d-e"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Tenant-specific encryption",
@@ -402,7 +540,145 @@
     "Connection groups provide the routing endpoint that tenants' CNAMEs point to.",
     "Not supported: continuous deployment, OAI, dedicated IP SSL."
    ],
-   "exam": "Thousands of customer domains on one platform: one multi-tenant distribution, not thousands of distributions."
+   "exam": "Thousands of customer domains on one platform: one multi-tenant distribution, not thousands of distributions.",
+   "arch": {
+    "title": "One distribution configuration for tenant domains",
+    "source": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/distribution-config-options.html",
+    "caption": "SaaS Manager shares settings while mapping tenant hostnames to tenant-specific parameters.",
+    "w": 16,
+    "h": 5.5,
+    "groups": [
+     {
+      "kind": "edge",
+      "label": "CloudFront edge",
+      "x": 6.92,
+      "y": 0.48,
+      "w": 5.69,
+      "h": 2.63
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_User",
+      "label": "Tenant viewer",
+      "x": 0.75,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Amazon-Route-53",
+      "label": "Tenant DNS",
+      "x": 4.15,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Amazon-CloudFront",
+      "label": "Connection group",
+      "x": 7.55,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-CloudFront",
+      "label": "Tenant distribution",
+      "x": 10.95,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Elastic-Load-Balancing",
+      "label": "Shared origin",
+      "x": 14.35,
+      "y": 1.6
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "n": "1",
+      "label": "tenant hostname",
+      "route": "straight"
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "n": "2",
+      "label": "DNS target",
+      "route": "straight"
+     },
+     {
+      "from": "c",
+      "to": "d",
+      "n": "3",
+      "label": "hostname match",
+      "route": "straight"
+     },
+     {
+      "from": "d",
+      "to": "e",
+      "n": "4",
+      "label": "origin request",
+      "route": "straight"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 3.42,
+      "w": 14.8,
+      "text": "CloudFront distribution tenants organize delivery settings. They do not enforce data isolation in the backend."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Use tenant DNS",
+      "text": "The viewer requests its own domain. Point the tenant domain to the CloudFront connection group routing endpoint.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Enter CloudFront",
+      "text": "The connection group supplies the routing endpoint. The tenant domain identifies the corresponding distribution tenant.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Apply shared settings",
+      "text": "The tenant inherits settings from the multi-tenant distribution and can use supported tenant customizations. Associate the required certificate with the domain.",
+      "nodes": [
+       "c",
+       "d"
+      ],
+      "edges": [
+       "c-d"
+      ]
+     },
+     {
+      "title": "Protect backend data",
+      "text": "Forward the request to the configured origin. The application still authorizes the tenant independently of the edge hostname.",
+      "nodes": [
+       "d",
+       "e"
+      ],
+      "edges": [
+       "d-e"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Reading the scenario",
@@ -443,7 +719,7 @@
   {
    "heading": "What to carry out of this lesson",
    "points": [
-    "CloudFront Functions by default. Lambda@Edge for network, libraries, body or origin events.",
+    "Use CloudFront Functions for lightweight viewer-event work including supported origin calls. Choose Lambda@Edge for arbitrary destinations, libraries, the request body or origin events.",
     "Silo, bridge, pool, and usually a tier of each. Read for two customer populations.",
     "Enforce below the code: LeadingKeys, row-level security, per-tenant keys.",
     "New since 2025: SQS fair queues, Lambda tenant isolation mode, CloudFront SaaS Manager.",

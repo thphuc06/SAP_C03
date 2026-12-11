@@ -233,7 +233,7 @@
    "answer": [
     1
    ],
-   "explain": "The base on Fargate guarantees the never-interrupted part, while the rest on Fargate Spot gets a deep discount. Lambda is limited to 15 minutes and is a redesign with no stated need; Fargate has no RIs (use Compute Savings Plans); larger On-Demand tasks cost more."
+   "explain": "The base on Fargate guarantees the never-interrupted part, while the rest on Fargate Spot gets a deep discount. Moving existing ECS tasks into Lambda requires a redesign and must fit its applicable per-invocation limit; Fargate has no RIs (use Compute Savings Plans); larger On-Demand tasks cost more."
   },
   {
    "q": "Customers worldwide download 200 MB route-planning map packs directly from an S3 bucket in eu-west-1. Downloads are slow outside Europe, and data transfer out is now the largest item on the bill. What should the solutions architect recommend?",
@@ -726,7 +726,146 @@
      ]
     ]
    },
-   "exam": "Heavy S3 or DynamoDB traffic through a NAT gateway: add free gateway endpoints."
+   "exam": "Heavy S3 or DynamoDB traffic through a NAT gateway: add free gateway endpoints.",
+   "arch": {
+    "title": "Private S3 path bypasses the NAT",
+    "source": "https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html",
+    "caption": "A gateway endpoint routes eligible S3 traffic directly from associated subnets.",
+    "w": 16,
+    "h": 7.07,
+    "groups": [
+     {
+      "kind": "vpc",
+      "label": "Application VPC",
+      "x": 0.12,
+      "y": 0.48,
+      "w": 9.09,
+      "h": 2.63
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "Private workload",
+      "x": 0.75,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Res_Amazon-VPC_Endpoints",
+      "label": "Route table",
+      "x": 4.15,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Res_Amazon-VPC_Endpoints",
+      "label": "S3 gateway endpoint",
+      "x": 7.55,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+      "label": "Regional S3 bucket",
+      "x": 11.6,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Res_Amazon-VPC_NAT-Gateway",
+      "label": "NAT gateway",
+      "x": 7.55,
+      "y": 4.2
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "n": "1",
+      "label": "S3 request",
+      "route": "straight"
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "n": "2",
+      "label": "S3 prefix",
+      "route": "straight"
+     },
+     {
+      "from": "c",
+      "to": "d",
+      "n": "3",
+      "label": "private access",
+      "route": "straight"
+     },
+     {
+      "from": "b",
+      "to": "e",
+      "n": "4",
+      "label": "default route",
+      "route": "vh",
+      "dash": true
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 6.0200000000000005,
+      "w": 14.8,
+      "text": "S3 gateway endpoints are regional and apply to associated VPC route tables."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Start in a private subnet",
+      "text": "The workload calls S3 in the same Region. Subnet routes determine where the S3 traffic goes.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Prefer the S3 route",
+      "text": "Associate the gateway endpoint with the appropriate route tables. The S3 prefix-list route is more specific than the default route.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Check resource access",
+      "text": "Endpoint and bucket policies can constrain expected callers and buckets. A gateway endpoint has no additional endpoint charge.",
+      "nodes": [
+       "c",
+       "d"
+      ],
+      "edges": [
+       "c-d"
+      ]
+     },
+     {
+      "title": "Keep other egress separate",
+      "text": "The default route can still lead to NAT for internet-bound traffic. Moving S3 requests off NAT avoids its processing charge for that traffic.",
+      "nodes": [
+       "b",
+       "e"
+      ],
+      "edges": [
+       "b-e"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "Availability Zone-aware design",
@@ -878,7 +1017,145 @@
     "Tiny objects cost more per object in IA and Glacier: aggregate them first.",
     "**EFS lifecycle**: Infrequent Access and Archive tiers, with return on access."
    ],
-   "exam": "A versioned bucket growing without explanation: noncurrent versions with no expiry rule."
+   "exam": "A versioned bucket growing without explanation: noncurrent versions with no expiry rule.",
+   "arch": {
+    "title": "Age S3 records by access pattern",
+    "source": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-transition-general-considerations.html",
+    "caption": "Lifecycle transitions keep recent objects easy to read and move long-retained, infrequently used objects to archival storage.",
+    "w": 16,
+    "h": 5.5,
+    "groups": [
+     {
+      "kind": "region",
+      "label": "Storage Region",
+      "x": 3.52,
+      "y": 0.48,
+      "w": 12.48,
+      "h": 2.63
+     }
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "icon": "Res_Client",
+      "label": "Ingest app",
+      "x": 0.75,
+      "y": 1.6
+     },
+     {
+      "id": "b",
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "S3 Standard",
+      "x": 4.15,
+      "y": 1.6
+     },
+     {
+      "id": "c",
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "Standard-IA",
+      "x": 7.55,
+      "y": 1.6
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "Deep Archive",
+      "x": 10.95,
+      "y": 1.6
+     },
+     {
+      "id": "e",
+      "icon": "Amazon-Simple-Storage-Service",
+      "label": "Restored copy",
+      "x": 14.35,
+      "y": 1.6
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "n": "1",
+      "label": "upload",
+      "route": "straight"
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "n": "2",
+      "label": "transition rule",
+      "route": "straight"
+     },
+     {
+      "from": "c",
+      "to": "d",
+      "n": "3",
+      "label": "archive rule",
+      "route": "straight"
+     },
+     {
+      "from": "d",
+      "to": "e",
+      "n": "4",
+      "label": "restore request",
+      "route": "straight"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 3.42,
+      "w": 14.8,
+      "text": "Transition policy should follow access and retention. Small objects and early deletion can change the cost outcome."
+     }
+    ],
+    "steps": [
+     {
+      "title": "Land hot objects",
+      "text": "Use S3 Standard while the latest records receive frequent reads.",
+      "nodes": [
+       "a",
+       "b"
+      ],
+      "edges": [
+       "a-b"
+      ]
+     },
+     {
+      "title": "Transition after review",
+      "text": "Move eligible objects when lower storage cost offsets minimum duration, transition and retrieval costs. Filter by prefix, tag or size as appropriate.",
+      "nodes": [
+       "b",
+       "c"
+      ],
+      "edges": [
+       "b-c"
+      ]
+     },
+     {
+      "title": "Archive cold records",
+      "text": "Choose Deep Archive only where the retrieval delay fits the business requirement. The lifecycle rule can retain the object for the required period.",
+      "nodes": [
+       "c",
+       "d"
+      ],
+      "edges": [
+       "c-d"
+      ]
+     },
+     {
+      "title": "Restore on demand",
+      "text": "Request restoration before reading an archived object. Budget restoration charges and let the temporary copy expire when it is no longer needed.",
+      "nodes": [
+       "d",
+       "e"
+      ],
+      "edges": [
+       "d-e"
+      ]
+     }
+    ]
+   }
   },
   {
    "heading": "EBS volume choice",

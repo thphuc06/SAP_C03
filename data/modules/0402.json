@@ -63,7 +63,7 @@
   ]
  },
  "example": {
-  "scenario": "A broadcaster stores about 2 PB of footage in S3 Standard. Editors in Asia upload 20 GB files to a bucket in us-east-1 and complain of slow, failing transfers. A compliance rule needs a second copy in another Region within 15 minutes of upload. After 30 days nobody reads the footage, apart from an audit once every few years where a 12-hour wait is acceptable. Retention is seven years.",
+  "scenario": "A broadcaster stores about 2 PB of footage in S3 Standard. Editors in Asia upload 20 GB files to a bucket in us-east-1 and complain of slow, failing transfers. A compliance rule requires an SLA that covers at least 99.9 percent of eligible copies to a second Region within 15 minutes each billing month. After 30 days nobody reads the footage, apart from an audit once every few years where a 12-hour wait is acceptable. Retention is seven years.",
   "answer": "Multipart upload through S3 Transfer Acceleration; Cross-Region Replication with Replication Time Control into a versioned bucket in the second Region; a lifecycle rule that moves objects to Glacier Deep Archive after 30 days (and expires them after seven years), plus a rule to abort incomplete multipart uploads.",
   "why": "Multipart makes 20 GB uploads parallel and resumable, and acceleration shortens the public-internet leg. RTC is the only replication option with a 15-minute SLA. Deep Archive suits seven-year retention where 12 hours is acceptable; Intelligent-Tiering would add monitoring fees for data with a known pattern, and Glacier Flexible Retrieval costs more for no benefit. Same-Region Replication does not give a second Region."
  },
@@ -114,11 +114,11 @@
   },
   {
    "q": "What does Replication Time Control promise?",
-   "a": "Most objects in seconds and 99.99 percent within 15 minutes, with an SLA, metrics and events, at extra cost."
+   "a": "RTC targets 99.99 percent of new objects within 15 minutes. The monthly SLA commits to 99.9 percent for each replication Region pair. RTC adds metrics, events and charges."
   },
   {
    "q": "What request rates does S3 support per prefix?",
-   "a": "At least 3,500 PUT, COPY, POST and DELETE and 5,500 GET and HEAD per second per prefix, with no limit on prefixes (four prefixes give about 22,000 GETs per second)."
+   "a": "At least 3,500 PUT, COPY, POST and DELETE and 11,000 GET and HEAD requests per second per partitioned prefix. Four equally loaded, independently partitioned prefixes can support at least 44,000 reads per second once traffic has scaled."
   },
   {
    "q": "When is multipart upload recommended and required?",
@@ -164,7 +164,7 @@
    "explain": "Unpredictable access with no retrieval fees and no tuning is Intelligent-Tiering: it moves objects automatically and never charges retrieval. Standard-IA and Glacier Instant charge per GB retrieved, and a fixed rule would mis-handle objects that stay hot. One Zone-IA is for re-creatable data and also charges retrieval."
   },
   {
-   "q": "A regulator requires that every object uploaded to a bucket in eu-west-1 is replicated to a bucket in eu-central-1 within 15 minutes, with proof of replication performance. Which configuration meets this?",
+   "q": "A regulator requires that at least 99.9 percent of eligible new objects uploaded to a bucket in eu-west-1 are replicated to a bucket in eu-central-1 within 15 minutes over each billing month, with proof of replication performance. Which configuration meets this?",
    "options": [
     "Same-Region Replication with a Lambda function that copies objects",
     "Cross-Region Replication with S3 Replication Time Control on versioned buckets",
@@ -174,7 +174,7 @@
    "answer": [
     1
    ],
-   "explain": "RTC adds an SLA of 99.99 percent of objects within 15 minutes, with metrics and events, and both buckets must be versioned. Regular CRR has no time guarantee. SRR cannot reach another Region. Daily jobs cannot meet 15 minutes."
+   "explain": "RTC adds an SLA commitment to replicate 99.9 percent of eligible objects within 15 minutes per Region pair over a billing month, with metrics and events, and both buckets must be versioned. Regular CRR has no time guarantee. SRR cannot reach another Region. Daily jobs cannot meet 15 minutes."
   },
   {
    "q": "An application writes about 12,000 objects per second into a single prefix of an S3 bucket and receives 503 Slow Down responses. What should be done?",
@@ -236,7 +236,7 @@
    "heading": "What S3 is, and what it is not",
    "points": [
     "**Object storage**: an object is data plus metadata under a key, inside a bucket. Folders are only key prefixes. Buckets are Regional and have globally unique names.",
-    "Serverless, effectively unlimited, and you pay for storage used, requests and data out. A single object can be up to **50 TB** with multipart upload (older limit: 5 TB); a single PUT is limited to **5 GB**.",
+    "Serverless, effectively unlimited, and you pay for storage used, requests and data out. A single object can be up to **48.8 TiB** with multipart upload (about 53.7 TB, announced by AWS as 50 TB); a single PUT is limited to **5 GB**.",
     "**Strong read-after-write consistency** for new objects, overwrites, deletes and listings.",
     "You find objects by **key**. There is no built-in index, search or query by attribute.",
     "**Not a file system**: no POSIX semantics, no file locks, no native mount on EC2. (Mountpoint for S3 gives file-style access for read-heavy work, but not full POSIX.)",
@@ -448,13 +448,13 @@
      ],
      [
       "Archive Access",
-      "Configurable, 90 days up to about two years",
+      "Configurable, 90 to 730 inactive days",
       "Opt in",
       "Needs a restore, hours"
      ],
      [
       "Deep Archive Access",
-      "Configurable, 180 days up to about two years",
+      "Configurable, 180 to 730 inactive days",
       "Opt in",
       "Needs a restore, up to 12 hours"
      ]
@@ -734,7 +734,7 @@
     "Only objects written **after** the rule exists are replicated. Use **S3 Batch Replication** for existing objects.",
     "Delete markers can be replicated optionally; **deletes of a specific version are never replicated**, which blocks malicious deletes. Replicas are not replicated again (no chaining).",
     "The replica can use a different storage class, owner and KMS key.",
-    "**Replication Time Control (RTC)** replicates most objects within seconds and **99.99 percent within 15 minutes**, backed by an SLA, metrics and events. It costs extra and suits compliance and DR."
+    "**Replication Time Control (RTC)** replicates most objects within seconds and targets **99.99 percent within 15 minutes**. The monthly SLA commits to **99.9 percent within 15 minutes** for each Region pair. Metrics and events show replication performance. It costs extra and suits compliance and DR."
    ],
    "exam": "Requirement of 15 minutes means RTC. Existing objects means Batch Replication. Both buckets need versioning.",
    "arch": {
@@ -782,7 +782,7 @@
       "id": "rtc",
       "icon": "Res_Amazon-Simple-Storage-Service_S3-Replication-Time-Control",
       "label": "S3 RTC",
-      "sub": "99.99% within 15 min",
+      "sub": "99.9% SLA at 15 min",
       "x": 8.0,
       "y": 3.9
      },
@@ -855,7 +855,7 @@
      },
      {
       "title": "S3 Replication Time Control (S3 RTC)",
-      "text": "Add S3 RTC for compliance or disaster recovery when you need most objects replicated in seconds and 99.99% within 15 minutes backed by an SLA.",
+      "text": "Add S3 RTC for compliance or disaster recovery when you need most objects replicated in seconds and a monthly SLA of 99.9% within 15 minutes for the Region pair.",
       "nodes": [
        "src",
        "rtc",
@@ -1173,8 +1173,8 @@
    "heading": "Request rates and prefixes",
    "points": [
     "S3 scales automatically; first-byte latency is roughly **100 to 200 ms**.",
-    "Per **prefix** you get at least **3,500 PUT, COPY, POST and DELETE** and **5,500 GET and HEAD** requests per second. There is **no limit on the number of prefixes** in a bucket.",
-    "The prefix is the part of the key between the bucket name and the object name. Reads spread evenly over four prefixes can reach about **22,000 GET and HEAD requests per second**.",
+    "For a general purpose bucket, each **partitioned prefix** supports at least **3,500 PUT, COPY, POST and DELETE** or **11,000 GET and HEAD** requests per second. There is **no limit on the number of prefixes** in a bucket.",
+    "A prefix is a leading sequence of characters in an object key. Reads spread evenly over four independently partitioned prefixes can support at least **44,000 GET and HEAD requests per second** after S3 scales to the workload.",
     "Scale by spreading keys across prefixes and issuing parallel requests. Retry on **503 Slow Down** with exponential backoff.",
     "With **SSE-KMS**, every request calls KMS, and KMS request quotas can throttle you well before S3 does; **S3 Bucket Keys** cut those calls."
    ],
@@ -1202,7 +1202,7 @@
      ]
     ]
    },
-   "exam": "Throttling at 5,500 GET per second on one prefix means spread reads across more prefixes. Throttling on an SSE-KMS bucket may be KMS quotas, so use Bucket Keys."
+   "exam": "For persistent read throttling, distribute GETs across prefixes so S3 can scale them independently. Throttling on an SSE-KMS bucket may be KMS quotas, so use Bucket Keys."
   },
   {
    "heading": "Faster uploads and downloads",
@@ -2542,7 +2542,7 @@
       "EventBridge notifications"
      ],
      [
-      "More than 5,500 reads per second on one prefix",
+      "Sustained GET throttling on one prefix",
       "Spread across prefixes"
      ],
      [
