@@ -35,6 +35,35 @@ python -m http.server 5173
 
 Hoặc dùng CLI: `npx vercel` rồi `npx vercel --prod` trong thư mục này.
 
+## Deploy lên S3 + CloudFront
+
+Bucket `sapc03-studio` (ap-southeast-1) để private; CloudFront đọc bucket qua Origin Access Control (OAC), Default root object là `index.html`, viewer protocol "Redirect HTTP to HTTPS".
+
+Mỗi lần cập nhật:
+
+```powershell
+cd C:\SAP-C03\site; git pull; ./tools/deploy-s3.ps1 -Bucket sapc03-studio -DistributionId <DIST_ID>
+```
+
+Script [tools/deploy-s3.ps1](tools/deploy-s3.ps1) sẽ:
+- sync site lên S3 và xoá các file đã bỏ ở local. Không upload `.git`, `tools`, `README.md`, `vercel.json`;
+- đặt cache 1 ngày cho asset, `no-cache` cho `index.html` và `data/*.json`;
+- gửi invalidation `/*` nếu có `-DistributionId` (1.000 path invalidation miễn phí mỗi tháng).
+
+Tham số `-Profile <tên>` dùng khi cần chọn AWS CLI profile khác.
+
+Lấy Distribution ID:
+
+```powershell
+aws cloudfront list-distributions --query "DistributionList.Items[].[Id,DomainName,Origins.Items[0].DomainName]" --output table
+```
+
+Gõ tắt: thêm hàm vào profile PowerShell, rồi mở cửa sổ mới và chạy `Deploy-SapC03`:
+
+```powershell
+Add-Content $PROFILE "`nfunction Deploy-SapC03 { Set-Location C:\SAP-C03\site; git pull; ./tools/deploy-s3.ps1 -Bucket sapc03-studio -DistributionId <DIST_ID> }"
+```
+
 ## Nguồn
 
 - Nội dung tóm tắt từ slide khoá học SAP‑C03 của sthithapragna (github.com/sthithapragna/sthithapragna-new) và exam guide SAP‑C03 chính thức của AWS.
