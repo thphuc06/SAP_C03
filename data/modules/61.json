@@ -163,86 +163,94 @@
    },
    "exam": "More than 16,000 IOPS no longer forces io2: gp3 now reaches 80,000 (module 51). HDD never boots. Above 80,000 IOPS or sub-millisecond latency means io2 Block Express.",
    "arch": {
-    "title": "EBS attachment in one AZ",
+    "title": "EBS volumes in one Availability Zone",
     "slide": 312,
-    "caption": "EC2 attaches EBS volumes from the same Availability Zone.",
-    "w": 9,
-    "h": 5.8,
+    "caption": "Each EBS volume attaches to one EC2 instance in the same AZ, while a single instance can mount multiple volumes.",
+    "w": 13.0,
+    "h": 8.6,
     "groups": [
      {
       "kind": "az",
       "label": "us-east-1a",
-      "x": 0.65,
-      "y": 1.13,
-      "w": 7.8,
-      "h": 4.41
+      "x": 0.5,
+      "y": 0.4,
+      "w": 12.0,
+      "h": 7.8
      }
     ],
     "nodes": [
      {
       "id": "a",
       "icon": "Res_Amazon-EC2_Instance",
-      "label": "Instance A",
-      "x": 1.0,
-      "y": 1.6
+      "label": "EC2 instance A",
+      "x": 3.4,
+      "y": 2.2
      },
      {
       "id": "b",
       "icon": "Res_Amazon-EC2_Instance",
-      "label": "Instance B",
-      "x": 4.05,
-      "y": 1.6
+      "label": "EC2 instance B",
+      "x": 8.4,
+      "y": 2.2
      },
      {
       "id": "x",
-      "icon": "Amazon-Elastic-Block-Store",
-      "label": "Root volume",
-      "x": 1.0,
-      "y": 4.1
+      "icon": "Res_Amazon-Elastic-Block-Store_Volume",
+      "label": "EBS volume",
+      "sub": "10 GB",
+      "x": 2.6,
+      "y": 5.4
      },
      {
       "id": "y",
-      "icon": "Amazon-Elastic-Block-Store",
-      "label": "Data volume",
-      "x": 4.05,
-      "y": 4.1
+      "icon": "Res_Amazon-Elastic-Block-Store_Volume",
+      "label": "EBS volume",
+      "sub": "100 GB",
+      "x": 6.4,
+      "y": 5.4
      },
      {
       "id": "z",
-      "icon": "Amazon-Elastic-Block-Store",
-      "label": "Detached volume",
-      "x": 7.1,
-      "y": 4.1
+      "icon": "Res_Amazon-Elastic-Block-Store_Volume",
+      "label": "EBS volume",
+      "sub": "50 GB",
+      "x": 10.4,
+      "y": 5.4
      }
     ],
     "edges": [
      {
       "from": "x",
       "to": "a",
-      "label": "Attach volume"
+      "label": "Attach 10 GB",
+      "n": "1"
      },
      {
       "from": "y",
       "to": "b",
-      "label": "Attach volume"
+      "label": "Attach 100 GB",
+      "n": "2"
+     },
+     {
+      "from": "z",
+      "to": "b",
+      "label": "Attach 50 GB",
+      "route": "vh",
+      "n": "3"
+     }
+    ],
+    "notes": [
+     {
+      "x": 1.0,
+      "y": 7.1,
+      "w": 11.0,
+      "text": "Network-attached drives bound to one AZ (move via snapshot and restore). Use EBS-optimized instances for full throughput."
      }
     ],
     "steps": [
      {
-      "title": "Architecture overview",
-      "text": "EC2 attaches EBS volumes from the same Availability Zone.",
-      "nodes": [
-       "a",
-       "b",
-       "x",
-       "y",
-       "z"
-      ],
-      "edges": []
-     },
-     {
-      "title": "Attach volume",
-      "text": "The EBS volume and instance must be in the same AZ.",
+      "title": "Attach one volume to instance A",
+      "text": "The 10 GB EBS volume attaches as a block device to EC2 instance A in us-east-1a.",
       "nodes": [
        "a",
        "x"
@@ -252,14 +260,25 @@
       ]
      },
      {
-      "title": "Attach volume",
-      "text": "A separately attached volume can outlive the instance. An unattached volume remains a separate resource.",
+      "title": "Attach a primary data disk to instance B",
+      "text": "EC2 instance B mounts the 100 GB EBS volume within the same Availability Zone.",
       "nodes": [
        "b",
        "y"
       ],
       "edges": [
        "y-b"
+      ]
+     },
+     {
+      "title": "Mount multiple volumes on one instance",
+      "text": "The 50 GB EBS volume also attaches to instance B; each standard EBS volume attaches to one instance only, but one instance can hold several volumes.",
+      "nodes": [
+       "b",
+       "z"
+      ],
+      "edges": [
+       "z-b"
       ]
      }
     ]
@@ -375,89 +394,146 @@
    },
    "exam": "Only EBS snapshots and AMIs, automated by tag, means DLM. Many services, central governance or WORM vaults means AWS Backup (see module 39).",
    "arch": {
-    "title": "Automate snapshots with DLM",
+    "title": "Automate snapshots and AMIs with DLM",
     "slide": 315,
-    "caption": "A tag-based lifecycle policy selects resources and manages their snapshots.",
-    "w": 11.15,
-    "h": 5.8,
+    "caption": "Amazon Data Lifecycle Manager uses resource tags to schedule EBS snapshots and EBS-backed AMIs.",
+    "w": 13.0,
+    "h": 11.2,
     "nodes": [
      {
-      "id": "e",
-      "icon": "Amazon-Elastic-Block-Store",
-      "label": "Tagged volume",
-      "x": 1.0,
-      "y": 2.52
+      "id": "v1",
+      "icon": "Res_Amazon-Elastic-Block-Store_Volume",
+      "label": "EBS volume",
+      "sub": "Environment=Prod",
+      "x": 2.6,
+      "y": 3.6
      },
      {
-      "id": "p",
-      "icon": "Res_AWS-Identity-Access-Management_Permissions",
-      "label": "DLM policy",
-      "x": 3.75,
-      "y": 2.52
+      "id": "ec2",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "EC2 instance",
+      "sub": "Environment=Prod",
+      "x": 9.0,
+      "y": 1.0
      },
      {
-      "id": "s",
-      "icon": "Amazon-Elastic-Block-Store",
-      "label": "Snapshots",
-      "x": 6.5,
-      "y": 2.52
+      "id": "v2",
+      "icon": "Res_Amazon-Elastic-Block-Store_Volume",
+      "label": "EBS volumes",
+      "sub": "x2 attached",
+      "x": 9.0,
+      "y": 3.6
      },
      {
-      "id": "d",
-      "icon": "Amazon-Elastic-Block-Store",
-      "label": "Snapshot copy",
-      "x": 9.25,
-      "y": 2.52
+      "id": "dlm",
+      "icon": "Res_Amazon-Elastic-Block-Store_Amazon-Data-Lifecycle-Manager",
+      "label": "Data Lifecycle Manager",
+      "sub": "Tag-based policy",
+      "x": 5.8,
+      "y": 6.2
+     },
+     {
+      "id": "snap",
+      "icon": "Res_Amazon-Elastic-Block-Store_Snapshot",
+      "label": "EBS snapshots",
+      "sub": "Automated x3",
+      "x": 2.6,
+      "y": 9.2
+     },
+     {
+      "id": "ami",
+      "icon": "Res_Amazon-EC2_AMI",
+      "label": "EBS-backed AMI",
+      "sub": "Automated",
+      "x": 9.8,
+      "y": 9.2
      }
     ],
     "edges": [
      {
-      "from": "e",
-      "to": "p"
+      "from": "ec2",
+      "to": "v2",
+      "label": "Disks",
+      "n": "1"
      },
      {
-      "from": "p",
-      "to": "s",
-      "dash": true
+      "from": "v1",
+      "to": "dlm",
+      "label": "Match tag",
+      "n": "2"
      },
      {
-      "from": "s",
-      "to": "d",
-      "dash": true
+      "from": "v2",
+      "to": "dlm",
+      "label": "Match tag",
+      "n": "2"
+     },
+     {
+      "from": "dlm",
+      "to": "snap",
+      "label": "Create snapshots",
+      "n": "3"
+     },
+     {
+      "from": "dlm",
+      "to": "ami",
+      "label": "Create AMI",
+      "n": "4"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 1.0,
+      "w": 5.2,
+      "text": "Automates creation, retention, deletion, and cross-account copy. Cannot manage external snapshots or instance-store AMIs."
      }
     ],
     "steps": [
      {
-      "title": "Match tags",
-      "text": "The policy finds volumes or instances with the required tags.",
+      "title": "Identify tagged EC2 instances",
+      "text": "DLM discovers EC2 instances carrying the Environment=Prod tag along with their attached EBS volumes.",
       "nodes": [
-       "e",
-       "p"
+       "ec2",
+       "v2"
       ],
       "edges": [
-       "e-p"
+       "ec2-v2"
       ]
      },
      {
-      "title": "Schedule snapshots",
-      "text": "DLM creates and expires snapshots according to its retention settings.",
+      "title": "Match tagged volumes and instances",
+      "text": "Both standalone tagged EBS volumes and tagged EC2 instance volumes feed into the DLM lifecycle policy.",
       "nodes": [
-       "p",
-       "s"
+       "v1",
+       "v2",
+       "dlm"
       ],
       "edges": [
-       "p-s"
+       "v1-dlm",
+       "v2-dlm"
       ]
      },
      {
-      "title": "Copy to Region",
-      "text": "Configure a cross-Region copy when another location needs a recovery point.",
+      "title": "Automate EBS snapshots",
+      "text": "DLM schedules snapshot creation, enforces retention windows, deletes outdated copies, and supports cross-account copying.",
       "nodes": [
-       "d",
-       "s"
+       "dlm",
+       "snap"
       ],
       "edges": [
-       "s-d"
+       "dlm-snap"
+      ]
+     },
+     {
+      "title": "Automate EBS-backed AMIs",
+      "text": "Policies targeting EC2 instances also create and retire EBS-backed AMIs automatically (instance-store AMIs are not supported).",
+      "nodes": [
+       "dlm",
+       "ami"
+      ],
+      "edges": [
+       "dlm-ami"
       ]
      }
     ]
@@ -523,102 +599,117 @@
     "Instance store capacity is fixed by the instance type and cannot be resized. Where the type exposes multiple local devices, the guest can stripe them for capacity or throughput. Check the instance specification for disk sizes and counts."
    ],
    "arch": {
-    "title": "EBS Multi-Attach",
+    "title": "EBS Multi-Attach (io1 / io2)",
     "slide": 318,
-    "caption": "Several EC2 instances in one AZ can access the same eligible io1 or io2 volume.",
-    "w": 9,
-    "h": 5.8,
+    "caption": "One Provisioned IOPS SSD (io1/io2) volume attaches concurrently to multiple EC2 instances in the same AZ.",
+    "w": 11.4,
+    "h": 8.4,
     "groups": [
      {
       "kind": "az",
-      "label": "One AZ",
-      "x": 0.65,
-      "y": 1.13,
-      "w": 7.8,
-      "h": 4.41
+      "label": "Availability Zone 1",
+      "x": 0.5,
+      "y": 0.4,
+      "w": 10.4,
+      "h": 7.6
      }
     ],
     "nodes": [
      {
       "id": "a",
       "icon": "Res_Amazon-EC2_Instance",
-      "label": "Instance A",
-      "x": 1.0,
-      "y": 1.6
+      "label": "EC2 instance A",
+      "x": 2.2,
+      "y": 2.1
      },
      {
       "id": "b",
       "icon": "Res_Amazon-EC2_Instance",
-      "label": "Instance B",
-      "x": 4.05,
-      "y": 1.6
+      "label": "EC2 instance B",
+      "x": 5.7,
+      "y": 2.1
      },
      {
       "id": "c",
       "icon": "Res_Amazon-EC2_Instance",
-      "label": "Instance C",
-      "x": 7.1,
-      "y": 1.6
+      "label": "EC2 instance C",
+      "x": 9.2,
+      "y": 2.1
      },
      {
       "id": "e",
-      "icon": "Amazon-Elastic-Block-Store",
-      "label": "Multi-Attach volume",
-      "x": 4.05,
-      "y": 4.1
+      "icon": "Res_Amazon-Elastic-Block-Store_Volume",
+      "label": "io2 volume",
+      "sub": "Multi-Attach",
+      "x": 5.7,
+      "y": 5.1
      }
     ],
     "edges": [
      {
-      "from": "a",
-      "to": "e",
+      "from": "e",
+      "to": "a",
       "label": "Read and write",
-      "both": true
+      "both": true,
+      "route": "hv",
+      "n": "1"
      },
      {
-      "from": "b",
-      "to": "e",
-      "both": true
+      "from": "e",
+      "to": "b",
+      "label": "Concurrent I/O",
+      "both": true,
+      "n": "2"
      },
      {
-      "from": "c",
-      "to": "e",
+      "from": "e",
+      "to": "c",
       "label": "Same AZ",
-      "both": true
+      "both": true,
+      "route": "hv",
+      "n": "3"
+     }
+    ],
+    "notes": [
+     {
+      "x": 1.0,
+      "y": 6.9,
+      "w": 9.4,
+      "text": "Each instance gets full read/write permissions. Requires a cluster-aware file system (not XFS or ext4)."
      }
     ],
     "steps": [
      {
-      "title": "Read and write",
-      "text": "Each attached instance has access to the shared block device.",
+      "title": "Attach shared io2 volume",
+      "text": "Instance A mounts the io2 Multi-Attach volume with full read and write permissions.",
       "nodes": [
        "a",
        "e"
       ],
       "edges": [
-       "a-e"
+       "e-a"
       ]
      },
      {
-      "title": "Coordinate writers",
-      "text": "Use software or a clustered file system that coordinates writes.",
+      "title": "Coordinate concurrent writers",
+      "text": "Clustered Linux applications (such as Teradata) must coordinate concurrent writes using a cluster-aware file system.",
       "nodes": [
        "b",
        "e"
       ],
       "edges": [
-       "b-e"
+       "e-b"
       ]
      },
      {
-      "title": "Same AZ",
-      "text": "All participating instances and the eligible volume are in the same AZ.",
+      "title": "Confined to one Availability Zone",
+      "text": "All attached EC2 instances and the Multi-Attach volume reside in Availability Zone 1 for higher local availability.",
       "nodes": [
        "c",
        "e"
       ],
       "edges": [
-       "c-e"
+       "e-c"
       ]
      }
     ]
@@ -637,351 +728,374 @@
    "exam": "Linux shared file system across AZs with no capacity planning means EFS. Add redundant Direct Connect or VPN, and a mount target in each AZ, for resilient hybrid access.",
    "arch": [
     {
-     "title": "EFS mounts across AZs",
+     "title": "Amazon EFS across Availability Zones",
      "slide": 321,
-     "caption": "Linux clients use mount targets in their own subnets to reach the shared file system.",
-     "w": 9.93,
-     "h": 7.94,
+     "caption": "EC2 instances across multiple Availability Zones mount a shared regional EFS file system guarded by a Security Group.",
+     "w": 11.4,
+     "h": 8.8,
      "groups": [
       {
        "kind": "az",
-       "label": "AZ A",
-       "x": 0.65,
-       "y": 1.13,
-       "w": 1.7,
-       "h": 4.23
+       "label": "us-east-1a",
+       "x": 0.5,
+       "y": 0.4,
+       "w": 3.0,
+       "h": 2.9
       },
       {
        "kind": "az",
-       "label": "AZ B",
-       "x": 4.16,
-       "y": 1.13,
-       "w": 1.7,
-       "h": 4.23
+       "label": "us-east-1b",
+       "x": 4.2,
+       "y": 0.4,
+       "w": 3.0,
+       "h": 2.9
       },
       {
        "kind": "az",
-       "label": "AZ C",
-       "x": 7.68,
-       "y": 1.13,
-       "w": 1.7,
-       "h": 4.23
+       "label": "us-east-1c",
+       "x": 7.9,
+       "y": 0.4,
+       "w": 3.0,
+       "h": 2.9
       },
       {
-       "kind": "vpc",
-       "label": "EFS VPC",
-       "x": 0.47,
-       "y": 0.62,
-       "w": 9.09,
-       "h": 7.06
+       "kind": "box",
+       "label": "Security Group",
+       "x": 3.3,
+       "y": 4.4,
+       "w": 4.8,
+       "h": 2.7
       }
      ],
      "nodes": [
       {
        "id": "a",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "Client A",
-       "x": 1.0,
-       "y": 1.6
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "EC2 Instances",
+       "x": 2.0,
+       "y": 2.0
       },
       {
        "id": "b",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "Client B",
-       "x": 4.51,
-       "y": 1.6
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "EC2 Instances",
+       "x": 5.7,
+       "y": 2.0
       },
       {
        "id": "c",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "Client C",
-       "x": 8.03,
-       "y": 1.6
-      },
-      {
-       "id": "x",
-       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
-       "label": "Mount target A",
-       "x": 1.0,
-       "y": 3.92
-      },
-      {
-       "id": "y",
-       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
-       "label": "Mount target B",
-       "x": 4.51,
-       "y": 3.92
-      },
-      {
-       "id": "z",
-       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
-       "label": "Mount target C",
-       "x": 8.03,
-       "y": 3.92
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "EC2 Instances",
+       "x": 9.4,
+       "y": 2.0
       },
       {
        "id": "f",
        "icon": "Amazon-EFS",
-       "label": "Amazon EFS",
-       "x": 4.51,
-       "y": 6.24
+       "label": "EFS FileSystem",
+       "sub": "Managed NFS",
+       "x": 5.7,
+       "y": 5.8
       }
      ],
      "edges": [
       {
        "from": "a",
-       "to": "x",
-       "label": "NFS mount"
+       "to": "f",
+       "label": "NFS (AZ a)",
+       "both": true,
+       "route": "vh",
+       "n": "1"
       },
       {
        "from": "b",
-       "to": "y",
-       "label": "NFS mount"
+       "to": "f",
+       "label": "NFS (AZ b)",
+       "both": true,
+       "n": "2"
       },
       {
        "from": "c",
-       "to": "z",
-       "label": "NFS mount"
-      },
-      {
-       "from": "x",
        "to": "f",
-       "both": true
-      },
+       "label": "NFS (AZ c)",
+       "both": true,
+       "route": "vh",
+       "n": "3"
+      }
+     ],
+     "notes": [
       {
-       "from": "y",
-       "to": "f",
-       "both": true
-      },
-      {
-       "from": "z",
-       "to": "f",
-       "both": true
+       "x": 0.8,
+       "y": 7.7,
+       "w": 9.8,
+       "text": "Multi-AZ managed NFS mounted on many EC2 instances; also accessible from on-premises via Direct Connect or VPN."
       }
      ],
      "steps": [
       {
-       "title": "NFS mount",
-       "text": "A client connects through the mount target in its AZ.",
+       "title": "Mount from us-east-1a",
+       "text": "EC2 instances in us-east-1a mount the shared EFS file system over NFS.",
        "nodes": [
         "a",
-        "x"
+        "f"
        ],
        "edges": [
-        "a-x"
+        "a-f"
        ]
       },
       {
-       "title": "NFS mount",
-       "text": "A mount target in a second AZ provides another zone-local path.",
+       "title": "Mount from us-east-1b",
+       "text": "Instances in us-east-1b access the exact same POSIX namespace concurrently.",
        "nodes": [
         "b",
-        "y"
+        "f"
        ],
        "edges": [
-        "b-y"
+        "b-f"
        ]
       },
       {
-       "title": "NFS mount",
-       "text": "The third AZ can also mount the same file system.",
+       "title": "Mount from us-east-1c through Security Group",
+       "text": "Instances in us-east-1c connect through the EFS Security Group (TCP 2049), paying only per GB stored.",
        "nodes": [
         "c",
-        "z"
+        "f"
        ],
        "edges": [
-        "c-z"
-       ]
-      },
-      {
-       "title": "Shared files",
-       "text": "All selected clients operate on the same shared namespace.",
-       "nodes": [
-        "f",
-        "x"
-       ],
-       "edges": [
-        "x-f"
-       ]
-      },
-      {
-       "title": "Shared files",
-       "text": "Use security groups that allow NFS from authorized clients.",
-       "nodes": [
-        "f",
-        "y"
-       ],
-       "edges": [
-        "y-f"
-       ]
-      },
-      {
-       "title": "Shared files",
-       "text": "Consistency comes from shared storage rather than copying separate volumes.",
-       "nodes": [
-        "f",
-        "z"
-       ],
-       "edges": [
-        "z-f"
+        "c-f"
        ]
       }
      ]
     },
     {
-     "title": "EFS from external networks",
+     "title": "EFS from on-premises and peered VPCs",
      "slide": 325,
-     "caption": "NFS clients can reach an EFS mount target over hybrid connectivity or VPC peering.",
-     "w": 11.15,
-     "h": 5.8,
+     "caption": "On-premises servers mount EFS by mount-target IPv4 over redundant Direct Connect or Site-to-Site VPN; peered VPCs also connect.",
+     "w": 18.8,
+     "h": 8.6,
      "groups": [
       {
-       "kind": "onprem",
-       "label": "Data center",
-       "x": 0.65,
-       "y": 1.13,
-       "w": 1.7,
-       "h": 1.91
+       "kind": "cloud",
+       "label": "AWS Cloud",
+       "x": 6.6,
+       "y": 0.4,
+       "w": 6.0,
+       "h": 7.4
       },
       {
        "kind": "vpc",
-       "label": "File system VPC",
-       "x": 6.15,
-       "y": 1.13,
-       "w": 4.45,
-       "h": 1.91
+       "label": "VPC",
+       "x": 7.0,
+       "y": 1.2,
+       "w": 5.2,
+       "h": 6.2
       },
       {
        "kind": "vpc",
-       "label": "Peer VPC",
-       "x": 0.65,
-       "y": 3.63,
-       "w": 1.7,
-       "h": 1.91
+       "label": "Peered VPC",
+       "x": 15.6,
+       "y": 1.2,
+       "w": 2.8,
+       "h": 6.2
       }
      ],
      "nodes": [
       {
-       "id": "o",
+       "id": "srv",
        "icon": "Res_Server",
-       "label": "On-premises client",
-       "x": 1.0,
-       "y": 1.6
+       "label": "On-premises Server",
+       "sub": "Mount by IPv4",
+       "x": 1.3,
+       "y": 4.2
       },
       {
-       "id": "l",
-       "icon": "Res_Amazon-VPC_VPN-Connection",
-       "label": "VPN or DX",
-       "x": 3.75,
-       "y": 1.6
+       "id": "dx",
+       "icon": "AWS-Direct-Connect",
+       "label": "Direct Connect",
+       "sub": "DX redundancy",
+       "x": 4.3,
+       "y": 2.5
       },
       {
-       "id": "e",
+       "id": "vpn",
+       "icon": "AWS-Site-to-Site-VPN",
+       "label": "Site-to-Site VPN",
+       "sub": "OR / AND",
+       "x": 4.3,
+       "y": 5.9
+      },
+      {
+       "id": "eni1",
        "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
-       "label": "EFS mount target",
-       "x": 6.5,
-       "y": 1.6
+       "label": "ENI",
+       "sub": "Mount target 1",
+       "x": 8.2,
+       "y": 2.5
       },
       {
-       "id": "f",
+       "id": "eni2",
+       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
+       "label": "ENI",
+       "sub": "Mount target 2",
+       "x": 8.2,
+       "y": 4.2
+      },
+      {
+       "id": "eni3",
+       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
+       "label": "ENI",
+       "sub": "Mount target 3",
+       "x": 8.2,
+       "y": 5.9
+      },
+      {
+       "id": "efs",
        "icon": "Amazon-EFS",
        "label": "Amazon EFS",
-       "x": 9.25,
-       "y": 1.6
+       "x": 11.0,
+       "y": 4.2
       },
       {
-       "id": "p",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "Peered VPC client",
-       "x": 1.0,
-       "y": 4.1
-      },
-      {
-       "id": "k",
+       "id": "peer",
        "icon": "Res_Amazon-VPC_Peering-Connection",
        "label": "VPC peering",
-       "x": 3.75,
-       "y": 4.1
+       "x": 13.8,
+       "y": 4.2
+      },
+      {
+       "id": "ec2",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2",
+       "x": 17.0,
+       "y": 4.2
       }
      ],
      "edges": [
       {
-       "from": "o",
-       "to": "l"
+       "from": "srv",
+       "to": "dx",
+       "label": "Private NFS",
+       "both": true,
+       "route": "vh",
+       "n": "1"
       },
       {
-       "from": "l",
-       "to": "e"
+       "from": "srv",
+       "to": "vpn",
+       "label": "Backup tunnel",
+       "both": true,
+       "route": "vh"
       },
       {
-       "from": "p",
-       "to": "k"
+       "from": "dx",
+       "to": "eni1",
+       "label": "Direct Connect",
+       "both": true,
+       "n": "2"
       },
       {
-       "from": "k",
-       "to": "e",
-       "label": "Reach mount target"
-      },
-      {
-       "from": "e",
-       "to": "f",
+       "from": "vpn",
+       "to": "eni3",
+       "label": "Site-to-Site VPN",
        "both": true
+      },
+      {
+       "from": "eni1",
+       "to": "efs",
+       "label": "AZ 1 target",
+       "both": true,
+       "route": "hv",
+       "n": "3"
+      },
+      {
+       "from": "eni2",
+       "to": "efs",
+       "label": "AZ 2 target",
+       "both": true
+      },
+      {
+       "from": "eni3",
+       "to": "efs",
+       "label": "AZ 3 target",
+       "both": true,
+       "route": "hv"
+      },
+      {
+       "from": "efs",
+       "to": "peer",
+       "label": "Peer link",
+       "both": true,
+       "n": "4"
+      },
+      {
+       "from": "peer",
+       "to": "ec2",
+       "label": "Peered NFS",
+       "both": true
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.4,
+       "y": 0.6,
+       "w": 5.8,
+       "text": "Mount target by IPv4 (not DNS) from on-premises. Use DX/DX or DX/VPN for link redundancy and multiple ENIs for AZ redundancy."
       }
      ],
      "steps": [
       {
-       "title": "Private NFS traffic",
-       "text": "The on-premises client mounts across Direct Connect or Site-to-Site VPN.",
+       "title": "Connect on-premises via redundant DX / VPN",
+       "text": "The on-premises server mounts EFS by mount-target IPv4 address over redundant Direct Connect links or Direct Connect plus Site-to-Site VPN.",
        "nodes": [
-        "l",
-        "o"
+        "srv",
+        "dx",
+        "vpn"
        ],
        "edges": [
-        "o-l"
+        "srv-dx",
+        "srv-vpn"
        ]
       },
       {
-       "title": "Route to mount",
-       "text": "Allow the private route and NFS port at the mount target.",
+       "title": "Route into redundant mount target ENIs",
+       "text": "Traffic enters the file system VPC through redundant ENI mount targets placed across Availability Zones.",
        "nodes": [
-        "e",
-        "l"
+        "dx",
+        "vpn",
+        "eni1",
+        "eni3"
        ],
        "edges": [
-        "l-e"
+        "dx-eni1",
+        "vpn-eni3"
        ]
       },
       {
-       "title": "Peer routing",
-       "text": "A client in a peered VPC uses peering routing and the correct mount target address.",
+       "title": "Serve shared EFS namespace",
+       "text": "All three mount target ENIs provide highly available access to the Amazon EFS file system.",
        "nodes": [
-        "k",
-        "p"
+        "eni1",
+        "eni2",
+        "eni3",
+        "efs"
        ],
        "edges": [
-        "p-k"
+        "eni1-efs",
+        "eni2-efs",
+        "eni3-efs"
        ]
       },
       {
-       "title": "Reach mount target",
-       "text": "The peer reaches the file system through an allowed mount target.",
+       "title": "Mount from a peered VPC",
+       "text": "An EC2 instance in another VPC mounts the same Amazon EFS file system over a VPC peering connection.",
        "nodes": [
-        "e",
-        "k"
+        "efs",
+        "peer",
+        "ec2"
        ],
        "edges": [
-        "k-e"
-       ]
-      },
-      {
-       "title": "Shared namespace",
-       "text": "Mounting from a different network does not create a second file system.",
-       "nodes": [
-        "e",
-        "f"
-       ],
-       "edges": [
-        "e-f"
+        "efs-peer",
+        "peer-ec2"
        ]
       }
      ]
@@ -1026,77 +1140,134 @@
    ],
    "exam": "Cheaper cold files means a lifecycle policy to EFS IA. Dev or non-critical data means One Zone. Throughput independent of data size means Provisioned or Elastic.",
    "arch": {
-    "title": "EFS lifecycle tiers",
+    "title": "EFS Storage Classes and Lifecycle Policy",
     "slide": 324,
-    "caption": "Lifecycle management can move inactive files to a lower-cost EFS tier.",
-    "w": 9,
-    "h": 5.8,
+    "caption": "An EFS Lifecycle Policy automatically moves files not accessed for N days (such as 60 days) from EFS Standard to EFS IA.",
+    "w": 11.4,
+    "h": 9.4,
+    "groups": [
+     {
+      "kind": "box",
+      "label": "Amazon EFS File System",
+      "x": 0.6,
+      "y": 0.4,
+      "w": 10.2,
+      "h": 7.6
+     },
+     {
+      "kind": "box",
+      "label": "EFS Standard",
+      "x": 1.1,
+      "y": 1.1,
+      "w": 9.2,
+      "h": 2.7
+     },
+     {
+      "kind": "box",
+      "label": "EFS IA (Infrequent Access)",
+      "x": 1.1,
+      "y": 5.4,
+      "w": 9.2,
+      "h": 2.2
+     }
+    ],
     "nodes": [
      {
-      "id": "a",
-      "icon": "Amazon-EFS",
-      "label": "Standard files",
-      "x": 1.0,
-      "y": 2.52
+      "id": "f1",
+      "icon": "Res_Documents",
+      "label": "Active files",
+      "sub": "Frequent access",
+      "x": 6.4,
+      "y": 2.5
      },
      {
-      "id": "b",
-      "icon": "Amazon-EFS",
-      "label": "Infrequent Access",
-      "x": 4.05,
-      "y": 2.52
+      "id": "f2",
+      "icon": "Res_Documents",
+      "label": "Active files",
+      "sub": "Low latency",
+      "x": 8.9,
+      "y": 2.5
      },
      {
-      "id": "c",
-      "icon": "Amazon-EFS",
-      "label": "Archive files",
-      "x": 7.1,
-      "y": 2.52
+      "id": "stale",
+      "icon": "Res_Document",
+      "label": "Inactive file",
+      "sub": "No access 60 days",
+      "x": 3.0,
+      "y": 2.5
+     },
+     {
+      "id": "pol",
+      "icon": "Res_AWS-Identity-Access-Management_Permissions",
+      "label": "Lifecycle Policy",
+      "sub": "Move after N days",
+      "x": 7.6,
+      "y": 4.5
+     },
+     {
+      "id": "ia",
+      "icon": "Res_Document",
+      "label": "IA file",
+      "sub": "Lower storage cost",
+      "x": 3.0,
+      "y": 6.5
      }
     ],
     "edges": [
      {
-      "from": "a",
-      "to": "b",
-      "dash": true
+      "from": "stale",
+      "to": "ia",
+      "label": "Move to IA",
+      "n": "1"
      },
      {
-      "from": "b",
-      "to": "c",
-      "dash": true
+      "from": "pol",
+      "to": "ia",
+      "label": "Automates tiering",
+      "dash": true,
+      "route": "vh",
+      "n": "2"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 8.3,
+      "w": 10.2,
+      "text": "Regional (Multi-AZ) suits prod; One Zone suits dev (backups enabled by default, supports EFS One Zone-IA). IA charges per retrieval."
      }
     ],
     "steps": [
      {
-      "title": "Architecture overview",
-      "text": "Lifecycle management can move inactive files to a lower-cost EFS tier.",
+      "title": "Store hot files in EFS Standard",
+      "text": "Frequently accessed files stay in the EFS Standard storage tier with no per-retrieval fee.",
       "nodes": [
-       "a",
-       "b",
-       "c"
+       "f1",
+       "f2",
+       "stale"
       ],
       "edges": []
      },
      {
-      "title": "Transition inactive files",
-      "text": "After the configured idle period, EFS transitions eligible files to Infrequent Access.",
+      "title": "Move inactive files after 60 days",
+      "text": "A file that has not been accessed for the configured lifecycle threshold (for example, 60 days) transitions from EFS Standard to EFS IA.",
       "nodes": [
-       "a",
-       "b"
+       "stale",
+       "ia"
       ],
       "edges": [
-       "a-b"
+       "stale-ia"
       ]
      },
      {
-      "title": "Archive cold files",
-      "text": "A Regional file system can also use Archive for colder data.",
+      "title": "Enable EFS IA with a Lifecycle Policy",
+      "text": "The Lifecycle Policy automates tiering to lower storage cost while trading off a retrieval charge on infrequent reads.",
       "nodes": [
-       "b",
-       "c"
+       "pol",
+       "ia"
       ],
       "edges": [
-       "b-c"
+       "pol-ia"
       ]
      }
     ]
@@ -1143,175 +1314,285 @@
    "exam": "Per-application directory and forced user means an access point. Compliance copy in another Region means EFS Replication.",
    "arch": [
     {
-     "title": "EFS access points and POSIX isolation",
+     "title": "EFS Access Points and directory isolation",
      "slide": 326,
-     "caption": "Two applications share a file system with distinct POSIX identities and directory roots.",
-     "w": 9,
-     "h": 5.8,
+     "caption": "Each Access Point enforces a POSIX UID/GID and pins applications to a specific root directory inside the EFS file system.",
+     "w": 13.6,
+     "h": 10.6,
+     "groups": [
+      {
+       "kind": "box",
+       "label": "EFS File System",
+       "x": 0.8,
+       "y": 5.3,
+       "w": 12.0,
+       "h": 3.9
+      }
+     ],
      "nodes": [
       {
-       "id": "u",
+       "id": "u_an",
        "icon": "Res_Users",
        "label": "Analytics",
-       "x": 1.0,
-       "y": 1.6
+       "sub": "Users / Groups",
+       "x": 2.6,
+       "y": 1.1
       },
       {
-       "id": "x",
-       "icon": "Res_Amazon-VPC_Endpoints",
-       "label": "Analytics access point",
-       "x": 4.05,
-       "y": 1.6
+       "id": "perm",
+       "icon": "Res_AWS-Identity-Access-Management_Permissions",
+       "label": "Permissions",
+       "sub": "IAM & POSIX",
+       "x": 6.8,
+       "y": 1.1
       },
       {
-       "id": "f",
-       "icon": "Amazon-EFS",
-       "label": "Shared file system",
-       "x": 7.1,
-       "y": 1.6
-      },
-      {
-       "id": "d",
+       "id": "u_dev",
        "icon": "Res_Users",
        "label": "Developers",
-       "x": 1.0,
-       "y": 4.1
+       "sub": "Users / Groups",
+       "x": 11.0,
+       "y": 1.1
       },
       {
-       "id": "y",
-       "icon": "Res_Amazon-VPC_Endpoints",
-       "label": "Developer access point",
-       "x": 4.05,
-       "y": 4.1
+       "id": "ap2",
+       "icon": "Res_Amazon-Simple-Storage-Service_General-Access-Points",
+       "label": "Access Point 2",
+       "sub": "UID/GID 1002, /data",
+       "x": 2.6,
+       "y": 3.5
+      },
+      {
+       "id": "ap1",
+       "icon": "Res_Amazon-Simple-Storage-Service_General-Access-Points",
+       "label": "Access Point 1",
+       "sub": "UID/GID 1001, /config",
+       "x": 11.0,
+       "y": 3.5
+      },
+      {
+       "id": "root",
+       "icon": "Amazon-EFS",
+       "label": "Root (/)",
+       "x": 6.8,
+       "y": 6.2
+      },
+      {
+       "id": "d_data",
+       "icon": "Res_Folder",
+       "label": "/data",
+       "x": 2.6,
+       "y": 7.8
+      },
+      {
+       "id": "d_secret",
+       "icon": "Res_Folder",
+       "label": "/secret",
+       "sub": "Inaccessible",
+       "x": 6.8,
+       "y": 7.9
+      },
+      {
+       "id": "d_config",
+       "icon": "Res_Folder",
+       "label": "/config",
+       "x": 11.0,
+       "y": 7.8
       }
      ],
      "edges": [
       {
-       "from": "u",
-       "to": "x"
+       "from": "u_an",
+       "to": "ap2",
+       "label": "/ = /data",
+       "n": "1"
       },
       {
-       "from": "x",
-       "to": "f"
+       "from": "u_dev",
+       "to": "ap1",
+       "label": "/ = /config",
+       "n": "2"
       },
       {
-       "from": "d",
-       "to": "y"
+       "from": "perm",
+       "to": "ap2",
+       "label": "Enforce POSIX",
+       "dash": true,
+       "route": "vh"
       },
       {
-       "from": "y",
-       "to": "f",
-       "label": "Restrict to directory"
+       "from": "perm",
+       "to": "ap1",
+       "label": "Enforce POSIX",
+       "dash": true,
+       "route": "vh"
+      },
+      {
+       "from": "ap2",
+       "to": "d_data",
+       "label": "Mount /data",
+       "n": "3"
+      },
+      {
+       "from": "ap1",
+       "to": "d_config",
+       "label": "Mount /config",
+       "n": "4"
+      },
+      {
+       "from": "root",
+       "to": "d_data",
+       "label": "Directory",
+       "route": "hv"
+      },
+      {
+       "from": "root",
+       "to": "d_secret",
+       "label": "Private dir"
+      },
+      {
+       "from": "root",
+       "to": "d_config",
+       "label": "Directory",
+       "route": "hv"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.8,
+       "y": 9.7,
+       "w": 12.0,
+       "text": "IAM policies can restrict NFS clients to specific Access Points; neither team can traverse up to / or access /secret."
       }
      ],
      "steps": [
       {
-       "title": "Mount data path",
-       "text": "The analytics access point presents its designated application root and POSIX identity.",
+       "title": "Map Analytics to Access Point 2",
+       "text": "Analytics users mount Access Point 2, which enforces POSIX UID 1002 and GID 1002 and maps root / to /data.",
        "nodes": [
-        "u",
-        "x"
+        "u_an",
+        "ap2",
+        "perm"
        ],
        "edges": [
-        "u-x"
+        "u_an-ap2",
+        "perm-ap2"
        ]
       },
       {
-       "title": "Restrict to directory",
-       "text": "The mount exposes only its configured directory tree.",
+       "title": "Map Developers to Access Point 1",
+       "text": "Developers mount Access Point 1, enforcing POSIX UID 1001 and GID 1001 and mapping root / to /config.",
        "nodes": [
-        "f",
-        "x"
+        "u_dev",
+        "ap1",
+        "perm"
        ],
        "edges": [
-        "x-f"
+        "u_dev-ap1",
+        "perm-ap1"
        ]
       },
       {
-       "title": "Mount config path",
-       "text": "The development clients use a separate access point with different identity attributes.",
+       "title": "Pin each group to its directory",
+       "text": "Access Point 2 lands directly in /data and Access Point 1 lands in /config inside the shared EFS file system.",
        "nodes": [
-        "d",
-        "y"
+        "ap2",
+        "d_data",
+        "ap1",
+        "d_config"
        ],
        "edges": [
-        "d-y"
+        "ap2-d_data",
+        "ap1-d_config"
        ]
       },
       {
-       "title": "Restrict to directory",
-       "text": "Apply appropriate IAM and POSIX permissions to the two access paths.",
+       "title": "Isolate restricted directories",
+       "text": "Because each Access Point overrides the root directory under /, the /secret directory remains completely isolated from both groups.",
        "nodes": [
-        "f",
-        "y"
+        "root",
+        "d_data",
+        "d_secret",
+        "d_config"
        ],
        "edges": [
-        "y-f"
+        "root-d_data",
+        "root-d_secret",
+        "root-d_config"
        ]
       }
      ]
     },
     {
-     "title": "Replicate EFS across Regions",
+     "title": "EFS Cross-Region Replication",
      "slide": 328,
-     "caption": "The source file system asynchronously copies its data to a read-only destination.",
-     "w": 9,
-     "h": 5.8,
+     "caption": "Continuously replicate an EFS file system from us-east-1 to eu-west-2 for disaster recovery and compliance.",
+     "w": 9.6,
+     "h": 9.2,
      "groups": [
       {
        "kind": "region",
-       "label": "Source Region",
-       "x": 0.65,
-       "y": 2.05,
-       "w": 1.7,
-       "h": 1.91
+       "label": "us-east-1 (Source)",
+       "x": 1.6,
+       "y": 0.4,
+       "w": 6.4,
+       "h": 2.8
       },
       {
        "kind": "region",
-       "label": "Recovery Region",
-       "x": 6.115,
-       "y": 2.05,
-       "w": 2.335,
-       "h": 1.91
+       "label": "eu-west-2 (Destination)",
+       "x": 1.6,
+       "y": 4.4,
+       "w": 6.4,
+       "h": 2.9
       }
      ],
      "nodes": [
       {
        "id": "a",
-       "icon": "Amazon-EFS",
-       "label": "Source file system",
-       "x": 1.0,
-       "y": 2.52
+       "icon": "Res_Amazon-Elastic-File-System_File-System",
+       "label": "EFS File System",
+       "sub": "Source",
+       "x": 4.8,
+       "y": 2.0
       },
       {
        "id": "b",
-       "icon": "Amazon-EFS",
-       "label": "Destination file system",
-       "x": 7.1,
-       "y": 2.52
+       "icon": "Res_Amazon-Elastic-File-System_File-System",
+       "label": "EFS File System",
+       "sub": "Destination",
+       "x": 4.8,
+       "y": 6.0
       }
      ],
      "edges": [
       {
        "from": "a",
        "to": "b",
-       "label": "Replicate asynchronously",
-       "dash": true
+       "label": "Replication",
+       "n": "1"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.6,
+       "y": 7.9,
+       "w": 8.4,
+       "text": "Works on new or existing file systems with RPO and RTO of minutes without impacting provisioned throughput."
       }
      ],
      "steps": [
       {
-       "title": "Architecture overview",
-       "text": "The source file system asynchronously copies its data to a read-only destination.",
+       "title": "Configure source file system",
+       "text": "Enable EFS replication on a new or existing EFS file system in us-east-1.",
        "nodes": [
-        "a",
-        "b"
+        "a"
        ],
        "edges": []
       },
       {
-       "title": "Replicate asynchronously",
-       "text": "Set up EFS Replication for compliance or disaster recovery. The destination is read-only while it remains a replica.",
+       "title": "Replicate across Regions",
+       "text": "AWS replicates file system objects asynchronously to eu-west-2 without consuming the source file system's provisioned throughput.",
        "nodes": [
         "a",
         "b"
@@ -1321,10 +1602,9 @@
        ]
       },
       {
-       "title": "Result",
-       "text": "The path connects Source file system to Destination file system within the displayed boundaries.",
+       "title": "Recover in destination Region",
+       "text": "Fail over to the eu-west-2 destination file system with RPO and RTO of minutes for business continuity and compliance.",
        "nodes": [
-        "a",
         "b"
        ],
        "edges": []
@@ -1408,226 +1688,370 @@
    "exam": "Temporary HPC processing from S3 at the lowest cost means Lustre scratch. Long-term processing means Persistent. Lustre is one AZ and Linux clients only.",
    "arch": [
     {
-     "title": "Scratch and persistent Lustre",
+     "title": "FSx for Lustre: Scratch vs Persistent",
      "slide": 349,
-     "caption": "Processing capacity and fault tolerance depend on the FSx for Lustre deployment type.",
-     "w": 9,
-     "h": 5.8,
+     "caption": "Compare Scratch (temporary, un-replicated, high burst) and Persistent (long-term, replicated within AZ) Lustre deployments.",
+     "w": 15.2,
+     "h": 12.6,
      "groups": [
       {
-       "kind": "az",
-       "label": "Processing AZ A",
-       "x": 0.65,
-       "y": 1.13,
-       "w": 4.75,
-       "h": 1.91
+       "kind": "region",
+       "label": "Region — Scratch File System",
+       "x": 0.4,
+       "y": 0.3,
+       "w": 14.4,
+       "h": 5.1
       },
       {
        "kind": "az",
-       "label": "Processing AZ B",
-       "x": 0.65,
-       "y": 3.63,
-       "w": 4.75,
-       "h": 1.91
+       "label": "Availability Zone 1",
+       "x": 0.8,
+       "y": 1.0,
+       "w": 8.2,
+       "h": 4.1
+      },
+      {
+       "kind": "az",
+       "label": "Availability Zone 2",
+       "x": 9.8,
+       "y": 1.0,
+       "w": 4.6,
+       "h": 2.0
+      },
+      {
+       "kind": "region",
+       "label": "Region — Persistent File System",
+       "x": 0.4,
+       "y": 5.7,
+       "w": 14.4,
+       "h": 5.1
+      },
+      {
+       "kind": "az",
+       "label": "Availability Zone 1",
+       "x": 0.8,
+       "y": 6.4,
+       "w": 8.2,
+       "h": 4.1
+      },
+      {
+       "kind": "az",
+       "label": "Availability Zone 2",
+       "x": 9.8,
+       "y": 6.4,
+       "w": 4.6,
+       "h": 2.0
       }
      ],
      "nodes": [
       {
-       "id": "c",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "Compute nodes",
-       "x": 1.0,
-       "y": 1.6
+       "id": "c1a",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "Compute instances",
+       "x": 2.3,
+       "y": 2.1
       },
       {
-       "id": "l",
+       "id": "e1",
+       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
+       "label": "ENI",
+       "x": 6.6,
+       "y": 2.1
+      },
+      {
+       "id": "c1b",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "Compute instances",
+       "x": 12.1,
+       "y": 2.1
+      },
+      {
+       "id": "f1",
        "icon": "Amazon-FSx-for-Lustre",
-       "label": "Scratch file system",
-       "x": 4.05,
-       "y": 1.6
-      },
-      {
-       "id": "s",
-       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
-       "label": "S3 repository",
-       "x": 7.1,
-       "y": 1.6
-      },
-      {
-       "id": "d",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "Compute nodes",
-       "x": 1.0,
+       "label": "FSx for Lustre",
+       "sub": "Scratch (no replication)",
+       "x": 6.6,
        "y": 4.1
       },
       {
-       "id": "p",
+       "id": "s1",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "S3 bucket",
+       "sub": "Optional repository",
+       "x": 12.1,
+       "y": 4.1
+      },
+      {
+       "id": "c2a",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "Compute instances",
+       "x": 2.3,
+       "y": 7.5
+      },
+      {
+       "id": "e2",
+       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
+       "label": "ENI",
+       "x": 6.6,
+       "y": 7.5
+      },
+      {
+       "id": "c2b",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "Compute instances",
+       "x": 12.1,
+       "y": 7.5
+      },
+      {
+       "id": "f2",
        "icon": "Amazon-FSx-for-Lustre",
-       "label": "Persistent file system",
-       "x": 4.05,
-       "y": 4.1
+       "label": "FSx for Lustre",
+       "sub": "Persistent (replicated)",
+       "x": 6.6,
+       "y": 9.5
       },
       {
-       "id": "t",
+       "id": "s2",
        "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
-       "label": "S3 repository",
-       "x": 7.1,
-       "y": 4.1
+       "label": "S3 bucket",
+       "sub": "Optional repository",
+       "x": 12.1,
+       "y": 9.5
       }
      ],
      "edges": [
       {
-       "from": "c",
-       "to": "l",
+       "from": "c1a",
+       "to": "e1",
+       "label": "Mount AZ 1",
+       "both": true,
+       "n": "1"
+      },
+      {
+       "from": "c1b",
+       "to": "e1",
+       "label": "Mount AZ 2",
        "both": true
       },
       {
-       "from": "l",
-       "to": "s",
+       "from": "e1",
+       "to": "f1",
+       "label": "Scratch I/O",
+       "n": "2"
+      },
+      {
+       "from": "f1",
+       "to": "s1",
+       "label": "Sync S3",
+       "both": true,
+       "n": "3"
+      },
+      {
+       "from": "c2a",
+       "to": "e2",
+       "label": "Mount AZ 1",
+       "both": true,
+       "n": "4"
+      },
+      {
+       "from": "c2b",
+       "to": "e2",
+       "label": "Mount AZ 2",
        "both": true
       },
       {
-       "from": "d",
-       "to": "p",
-       "both": true
+       "from": "e2",
+       "to": "f2",
+       "label": "Persistent I/O",
+       "n": "5"
       },
       {
-       "from": "p",
-       "to": "t",
-       "both": true
+       "from": "f2",
+       "to": "s2",
+       "label": "Sync S3",
+       "both": true,
+       "n": "6"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.4,
+       "y": 11.4,
+       "w": 14.4,
+       "text": "Scratch: temporary, no replication, 6x burst (200 MBps/TiB). Persistent: long-term, replicated in same AZ, replaces failed files in minutes."
       }
      ],
      "steps": [
       {
-       "title": "Mount scratch",
-       "text": "Scratch provides a temporary high-throughput Lustre file system without replicated file-server data.",
+       "title": "Compute connects via ENI (Scratch)",
+       "text": "Compute instances in Availability Zone 1 and Availability Zone 2 mount the Scratch file system through its ENI in AZ 1.",
        "nodes": [
-        "c",
-        "l"
+        "c1a",
+        "c1b",
+        "e1"
        ],
        "edges": [
-        "c-l"
+        "c1a-e1",
+        "c1b-e1"
        ]
       },
       {
-       "title": "Load or export",
-       "text": "A data repository association connects the file system to S3 when configured.",
+       "title": "Scratch file system for short-term bursts",
+       "text": "Scratch storage is un-replicated (data does not survive server failure) and bursts up to 200 MBps per TiB for cost-optimized short-term jobs.",
        "nodes": [
-        "l",
-        "s"
+        "e1",
+        "f1",
+        "s1"
        ],
        "edges": [
-        "l-s"
+        "e1-f1",
+        "f1-s1"
        ]
       },
       {
-       "title": "Mount persistent",
-       "text": "Persistent deployment replicates its storage within the AZ.",
+       "title": "Compute connects via ENI (Persistent)",
+       "text": "For long-term or sensitive workloads, compute across AZ 1 and AZ 2 mounts a Persistent FSx for Lustre file system via its ENI.",
        "nodes": [
-        "d",
-        "p"
+        "c2a",
+        "c2b",
+        "e2"
        ],
        "edges": [
-        "d-p"
+        "c2a-e2",
+        "c2b-e2"
        ]
       },
       {
-       "title": "Load or export",
-       "text": "Store long-lived inputs and results in the repository.",
+       "title": "Persistent in-AZ replication and S3 sync",
+       "text": "Persistent deployments replicate data within the same AZ, replace failed file servers within minutes, and optionally integrate with an S3 repository.",
        "nodes": [
-        "p",
-        "t"
+        "e2",
+        "f2",
+        "s2"
        ],
        "edges": [
-        "p-t"
+        "e2-f2",
+        "f2-s2"
        ]
       }
      ]
     },
     {
-     "title": "Lazy-load data from S3",
+     "title": "FSx for Lustre data lazy loading",
      "slide": 354,
-     "caption": "An S3 data repository association lets Lustre fetch objects on demand.",
-     "w": 11.15,
-     "h": 5.8,
+     "caption": "Processing jobs start immediately without a full S3 download; FSx for Lustre loads objects from S3 once on first read.",
+     "w": 11.4,
+     "h": 10.4,
      "nodes": [
       {
-       "id": "a",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "Worker A",
-       "x": 1.0,
-       "y": 1.95
+       "id": "c1",
+       "icon": "Res_Client",
+       "label": "Compute client 1",
+       "x": 2.1,
+       "y": 1.3
       },
       {
-       "id": "b",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "Worker B",
-       "x": 3.75,
-       "y": 2.52
+       "id": "c2",
+       "icon": "Res_Client",
+       "label": "Compute client 2",
+       "x": 5.7,
+       "y": 1.3
+      },
+      {
+       "id": "c3",
+       "icon": "Res_Client",
+       "label": "Compute client 3",
+       "x": 9.3,
+       "y": 1.3
       },
       {
        "id": "l",
        "icon": "Amazon-FSx-for-Lustre",
-       "label": "FSx for Lustre",
-       "x": 6.5,
-       "y": 2.52
+       "label": "Amazon FSx for Lustre",
+       "sub": "Caches loaded data",
+       "x": 5.7,
+       "y": 4.3
       },
       {
        "id": "s",
        "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
-       "label": "S3 bucket",
-       "x": 9.25,
-       "y": 2.52
+       "label": "S3 Bucket",
+       "sub": "Input dataset",
+       "x": 5.7,
+       "y": 7.7
       }
      ],
      "edges": [
       {
-       "from": "a",
+       "from": "s",
        "to": "l",
-       "route": "hv"
-      },
-      {
-       "from": "b",
-       "to": "l"
+       "label": "Lazy-load from S3",
+       "n": "1"
       },
       {
        "from": "l",
-       "to": "s",
+       "to": "c1",
+       "label": "Process data",
+       "both": true,
+       "route": "hv",
+       "n": "2"
+      },
+      {
+       "from": "l",
+       "to": "c2",
+       "label": "Shared read",
        "both": true
+      },
+      {
+       "from": "l",
+       "to": "c3",
+       "label": "Shared read",
+       "both": true,
+       "route": "hv"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.6,
+       "y": 9.4,
+       "w": 10.2,
+       "text": "Only accessed objects are loaded from S3 and cached once, lowering both latency and S3 request costs."
       }
      ],
      "steps": [
       {
-       "title": "Read input",
-       "text": "The workload opens the mounted Lustre path without downloading the entire data set first.",
+       "title": "Lazy-load dataset from S3 on demand",
+       "text": "Instead of pre-downloading the entire bucket, FSx for Lustre fetches objects from S3 only when first read and loads each object once.",
        "nodes": [
-        "a",
+        "s",
         "l"
        ],
        "edges": [
-        "a-l"
+        "s-l"
        ]
       },
       {
-       "title": "Shared mount",
-       "text": "Other workers use the same shared file system.",
-       "nodes": [
-        "b",
-        "l"
-       ],
-       "edges": [
-        "b-l"
-       ]
-      },
-      {
-       "title": "Fetch on demand",
-       "text": "Lustre retrieves the needed data from S3 and keeps loaded data available locally.",
+       "title": "Serve cached blocks to compute client 1",
+       "text": "The first processing node reads input files immediately at Lustre speeds without waiting for a bulk import.",
        "nodes": [
         "l",
-        "s"
+        "c1"
        ],
        "edges": [
-        "l-s"
+        "l-c1"
+       ]
+      },
+      {
+       "title": "Share across parallel compute clients",
+       "text": "Additional workers reuse the cached files in parallel, reducing repeated S3 requests and job latency.",
+       "nodes": [
+        "l",
+        "c2",
+        "c3"
+       ],
+       "edges": [
+        "l-c2",
+        "l-c3"
        ]
       }
      ]
@@ -1646,316 +2070,573 @@
    "exam": "To shrink FSx for Windows File Server, create a smaller file system and migrate with DataSync. A new deployment type is a new file system, not a setting.",
    "arch": [
     {
-     "title": "ONTAP clients and protocols",
+     "title": "Amazon FSx for NetApp ONTAP clients",
      "slide": 350,
-     "caption": "ONTAP serves file and block clients on premises and in AWS.",
-     "w": 11.15,
-     "h": 5.8,
+     "caption": "Managed NetApp ONTAP serves NFS, SMB, and iSCSI simultaneously to AWS compute, VDI, VMware, and on-premises servers.",
+     "w": 18.0,
+     "h": 9.4,
+     "groups": [
+      {
+       "kind": "box",
+       "label": "Supported Clients (Linux, Windows, macOS)",
+       "x": 0.5,
+       "y": 4.5,
+       "w": 17.0,
+       "h": 3.7
+      }
+     ],
      "nodes": [
       {
-       "id": "o",
-       "icon": "Res_Server",
-       "label": "On-premises hosts",
-       "x": 1.0,
-       "y": 2.52
-      },
-      {
-       "id": "e",
-       "icon": "Res_Amazon-EC2_Instances",
-       "label": "EC2 or containers",
-       "x": 3.75,
-       "y": 2.52
-      },
-      {
-       "id": "w",
-       "icon": "Amazon-WorkSpaces",
-       "label": "Windows desktops",
-       "x": 6.5,
-       "y": 2.52
-      },
-      {
-       "id": "a",
+       "id": "ontap",
        "icon": "Amazon-FSx-for-NetApp-ONTAP",
-       "label": "FSx for ONTAP",
-       "x": 9.25,
-       "y": 1.95
+       "label": "FSx for NetApp ONTAP",
+       "sub": "NFS, SMB, iSCSI",
+       "x": 9.0,
+       "y": 1.2
+      },
+      {
+       "id": "ec2",
+       "icon": "Amazon-EC2",
+       "label": "Amazon EC2",
+       "x": 1.5,
+       "y": 6.1
+      },
+      {
+       "id": "ecs",
+       "icon": "Amazon-Elastic-Container-Service",
+       "label": "Amazon ECS",
+       "x": 4.0,
+       "y": 6.8
+      },
+      {
+       "id": "eks",
+       "icon": "Amazon-Elastic-Kubernetes-Service",
+       "label": "Amazon EKS",
+       "x": 6.5,
+       "y": 6.1
+      },
+      {
+       "id": "vmw",
+       "icon": "Amazon-Elastic-VMware-Service",
+       "label": "VMware Cloud",
+       "sub": "on AWS",
+       "x": 9.0,
+       "y": 6.8
+      },
+      {
+       "id": "app",
+       "icon": "Res_Generic-Application",
+       "label": "AppStream 2.0",
+       "x": 11.5,
+       "y": 6.1
+      },
+      {
+       "id": "ws",
+       "icon": "Amazon-WorkSpaces",
+       "label": "WorkSpaces",
+       "x": 14.0,
+       "y": 6.8
+      },
+      {
+       "id": "onp",
+       "icon": "Res_Server",
+       "label": "On-premises",
+       "sub": "Linux/Win/macOS",
+       "x": 16.5,
+       "y": 6.1
       }
      ],
      "edges": [
       {
-       "from": "o",
-       "to": "a",
+       "from": "ontap",
+       "to": "ec2",
+       "label": "NFS / iSCSI",
        "both": true,
-       "route": "vh"
+       "route": "hv",
+       "n": "1"
       },
       {
-       "from": "e",
-       "to": "a",
-       "both": true,
-       "route": "vh"
-      },
-      {
-       "from": "w",
-       "to": "a",
+       "from": "ontap",
+       "to": "ecs",
+       "label": "NFS mount",
        "both": true
+      },
+      {
+       "from": "ontap",
+       "to": "eks",
+       "label": "CSI / NFS",
+       "both": true,
+       "route": "hv"
+      },
+      {
+       "from": "ontap",
+       "to": "vmw",
+       "label": "NFS / iSCSI",
+       "both": true,
+       "n": "2"
+      },
+      {
+       "from": "ontap",
+       "to": "app",
+       "label": "SMB share",
+       "both": true,
+       "route": "hv"
+      },
+      {
+       "from": "ontap",
+       "to": "ws",
+       "label": "SMB share",
+       "both": true
+      },
+      {
+       "from": "ontap",
+       "to": "onp",
+       "label": "Hybrid NAS",
+       "both": true,
+       "route": "hv",
+       "n": "3"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.5,
+       "y": 8.6,
+       "w": 17.0,
+       "text": "Storage shrinks or grows automatically with snapshots, replication, compression, deduplication, and point-in-time instantaneous cloning."
       }
      ],
      "steps": [
       {
-       "title": "NFS or SMB",
-       "text": "Support file clients over compatible private connectivity.",
+       "title": "Attach from EC2, ECS, and EKS",
+       "text": "Linux, Windows, and macOS workloads on EC2 instances and ECS/EKS containers mount ONTAP over NFS, SMB, or iSCSI.",
        "nodes": [
-        "a",
-        "o"
+        "ontap",
+        "ec2",
+        "ecs",
+        "eks"
        ],
        "edges": [
-        "o-a"
+        "ontap-ec2",
+        "ontap-ecs",
+        "ontap-eks"
        ]
       },
       {
-       "title": "NFS or iSCSI",
-       "text": "Workloads can mount an NFS export or use iSCSI for block access.",
+       "title": "Serve VMware Cloud and VDI desktops",
+       "text": "VMware Cloud on AWS, Amazon AppStream 2.0, and Amazon WorkSpaces share the same multi-protocol ONTAP file system.",
        "nodes": [
-        "a",
-        "e"
+        "ontap",
+        "vmw",
+        "app",
+        "ws"
        ],
        "edges": [
-        "e-a"
+        "ontap-vmw",
+        "ontap-app",
+        "ontap-ws"
        ]
       },
       {
-       "title": "SMB shares",
-       "text": "Windows clients use the configured SMB path.",
+       "title": "Migrate on-premises NAS and ONTAP",
+       "text": "On-premises servers connect seamlessly for hybrid access or migration, gaining auto-scaling capacity, deduplication, and instant cloning.",
        "nodes": [
-        "a",
-        "w"
+        "ontap",
+        "onp"
        ],
        "edges": [
-        "w-a"
+        "ontap-onp"
        ]
       }
      ]
     },
     {
-     "title": "OpenZFS NFS clients",
+     "title": "Amazon FSx for OpenZFS clients",
      "slide": 351,
-     "caption": "Native NFS clients can mount an OpenZFS file system from AWS or hybrid networks.",
-     "w": 11.15,
-     "h": 5.8,
+     "caption": "Managed OpenZFS serves NFS (v3, v4, v4.1, v4.2) to AWS compute, VDI, VMware, and on-premises servers at sub-millisecond latency.",
+     "w": 18.0,
+     "h": 9.4,
+     "groups": [
+      {
+       "kind": "box",
+       "label": "Supported Clients (Linux, Windows, macOS)",
+       "x": 0.5,
+       "y": 4.5,
+       "w": 17.0,
+       "h": 3.7
+      }
+     ],
      "nodes": [
       {
-       "id": "o",
-       "icon": "Res_Server",
-       "label": "On-premises hosts",
-       "x": 1.0,
-       "y": 2.52
-      },
-      {
-       "id": "e",
-       "icon": "Res_Amazon-EC2_Instances",
-       "label": "AWS workloads",
-       "x": 3.75,
-       "y": 2.52
-      },
-      {
-       "id": "w",
-       "icon": "Amazon-WorkSpaces",
-       "label": "NFS clients",
-       "x": 6.5,
-       "y": 2.52
-      },
-      {
-       "id": "a",
+       "id": "zfs",
        "icon": "Amazon-FSx-for-OpenZFS",
        "label": "FSx for OpenZFS",
-       "x": 9.25,
-       "y": 1.95
-      }
-     ],
-     "edges": [
-      {
-       "from": "o",
-       "to": "a",
-       "both": true,
-       "route": "vh"
+       "sub": "NFS v3, v4, v4.1, v4.2",
+       "x": 9.0,
+       "y": 1.2
       },
       {
-       "from": "e",
-       "to": "a",
-       "both": true,
-       "route": "vh"
+       "id": "ec2",
+       "icon": "Amazon-EC2",
+       "label": "Amazon EC2",
+       "x": 1.5,
+       "y": 6.1
       },
       {
-       "from": "w",
-       "to": "a",
-       "both": true
-      }
-     ],
-     "steps": [
-      {
-       "title": "NFS over hybrid",
-       "text": "Move an existing ZFS or Linux file workload using network connectivity.",
-       "nodes": [
-        "a",
-        "o"
-       ],
-       "edges": [
-        "o-a"
-       ]
+       "id": "ecs",
+       "icon": "Amazon-Elastic-Container-Service",
+       "label": "Amazon ECS",
+       "x": 4.0,
+       "y": 6.8
       },
       {
-       "title": "NFS mount",
-       "text": "OpenZFS supports NFS clients running on AWS compute.",
-       "nodes": [
-        "a",
-        "e"
-       ],
-       "edges": [
-        "e-a"
-       ]
-      },
-      {
-       "title": "Shared files",
-       "text": "Eligible endpoints use NFS v3 or a supported v4 variant.",
-       "nodes": [
-        "a",
-        "w"
-       ],
-       "edges": [
-        "w-a"
-       ]
-      }
-     ]
-    },
-    {
-     "title": "Migrate FSx Windows to Multi-AZ",
-     "slide": 352,
-     "caption": "Use DataSync to move the share to a new filesystem with the target deployment type.",
-     "w": 9,
-     "h": 5.8,
-     "nodes": [
-      {
-       "id": "a",
-       "icon": "Amazon-FSx-for-WFS",
-       "label": "Single-AZ FSx",
-       "x": 1.0,
-       "y": 2.52
-      },
-      {
-       "id": "s",
-       "icon": "AWS-DataSync",
-       "label": "AWS DataSync",
-       "x": 4.05,
-       "y": 2.52
-      },
-      {
-       "id": "b",
-       "icon": "Amazon-FSx-for-WFS",
-       "label": "Multi-AZ FSx",
-       "x": 7.1,
-       "y": 2.52
-      }
-     ],
-     "edges": [
-      {
-       "from": "a",
-       "to": "s"
-      },
-      {
-       "from": "s",
-       "to": "b",
-       "label": "Copy data"
-      }
-     ],
-     "steps": [
-      {
-       "title": "Architecture overview",
-       "text": "Use DataSync to move the share to a new filesystem with the target deployment type.",
-       "nodes": [
-        "a",
-        "s",
-        "b"
-       ],
-       "edges": []
-      },
-      {
-       "title": "Read source",
-       "text": "Configure a DataSync task with the source filesystem.",
-       "nodes": [
-        "a",
-        "s"
-       ],
-       "edges": [
-        "a-s"
-       ]
-      },
-      {
-       "title": "Copy data",
-       "text": "Create the Multi-AZ destination separately. A Windows backup restores to its original deployment type.",
-       "nodes": [
-        "b",
-        "s"
-       ],
-       "edges": [
-        "s-b"
-       ]
-      }
-     ]
-    },
-    {
-     "title": "Migrate into smaller FSx storage",
-     "slide": 353,
-     "caption": "Copy the current data into a smaller FSx for Windows file system before switching the application.",
-     "w": 11.15,
-     "h": 5.8,
-     "nodes": [
-      {
-       "id": "a",
-       "icon": "Amazon-FSx-for-WFS",
-       "label": "Old larger share",
-       "x": 1.0,
-       "y": 2.52
-      },
-      {
-       "id": "s",
-       "icon": "AWS-DataSync",
-       "label": "AWS DataSync",
-       "x": 3.75,
-       "y": 2.52
-      },
-      {
-       "id": "b",
-       "icon": "Amazon-FSx-for-WFS",
-       "label": "New smaller share",
+       "id": "eks",
+       "icon": "Amazon-Elastic-Kubernetes-Service",
+       "label": "Amazon EKS",
        "x": 6.5,
-       "y": 2.52
+       "y": 6.1
+      },
+      {
+       "id": "vmw",
+       "icon": "Amazon-Elastic-VMware-Service",
+       "label": "VMware Cloud",
+       "sub": "on AWS",
+       "x": 9.0,
+       "y": 6.8
+      },
+      {
+       "id": "app",
+       "icon": "Res_Generic-Application",
+       "label": "AppStream 2.0",
+       "x": 11.5,
+       "y": 6.1
+      },
+      {
+       "id": "ws",
+       "icon": "Amazon-WorkSpaces",
+       "label": "WorkSpaces",
+       "x": 14.0,
+       "y": 6.8
+      },
+      {
+       "id": "onp",
+       "icon": "Res_Server",
+       "label": "On-premises",
+       "sub": "Linux/Win/macOS",
+       "x": 16.5,
+       "y": 6.1
+      }
+     ],
+     "edges": [
+      {
+       "from": "zfs",
+       "to": "ec2",
+       "label": "NFS v3–v4.2",
+       "both": true,
+       "route": "hv",
+       "n": "1"
+      },
+      {
+       "from": "zfs",
+       "to": "ecs",
+       "label": "NFS mount",
+       "both": true
+      },
+      {
+       "from": "zfs",
+       "to": "eks",
+       "label": "NFS mount",
+       "both": true,
+       "route": "hv"
+      },
+      {
+       "from": "zfs",
+       "to": "vmw",
+       "label": "NFS datastore",
+       "both": true,
+       "n": "2"
+      },
+      {
+       "from": "zfs",
+       "to": "app",
+       "label": "NFS share",
+       "both": true,
+       "route": "hv"
+      },
+      {
+       "from": "zfs",
+       "to": "ws",
+       "label": "NFS share",
+       "both": true
+      },
+      {
+       "from": "zfs",
+       "to": "onp",
+       "label": "ZFS migration",
+       "both": true,
+       "route": "hv",
+       "n": "3"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.5,
+       "y": 8.6,
+       "w": 17.0,
+       "text": "Delivers up to 1,000,000 IOPS with < 0.5 ms latency; includes snapshots, compression, and point-in-time instantaneous cloning."
+      }
+     ],
+     "steps": [
+      {
+       "title": "Mount from EC2, ECS, and EKS",
+       "text": "Compute and container workloads mount FSx for OpenZFS over NFS v3, v4, v4.1, or v4.2 with sub-0.5 ms latency.",
+       "nodes": [
+        "zfs",
+        "ec2",
+        "ecs",
+        "eks"
+       ],
+       "edges": [
+        "zfs-ec2",
+        "zfs-ecs",
+        "zfs-eks"
+       ]
+      },
+      {
+       "title": "Serve VMware Cloud and VDI clients",
+       "text": "VMware Cloud on AWS, AppStream 2.0, and WorkSpaces connect over NFS for high-IOPS shared file workloads.",
+       "nodes": [
+        "zfs",
+        "vmw",
+        "app",
+        "ws"
+       ],
+       "edges": [
+        "zfs-vmw",
+        "zfs-app",
+        "zfs-ws"
+       ]
+      },
+      {
+       "title": "Move ZFS workloads from on-premises",
+       "text": "Lift-and-shift on-premises ZFS servers to AWS while preserving snapshots, compression, and instant point-in-time cloning.",
+       "nodes": [
+        "zfs",
+        "onp"
+       ],
+       "edges": [
+        "zfs-onp"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Migrate FSx for Windows from Single-AZ to Multi-AZ",
+     "slide": 352,
+     "caption": "Convert a Single-AZ FSx for Windows File Server to Multi-AZ either online with AWS DataSync or via Backup and Restore.",
+     "w": 12.6,
+     "h": 7.4,
+     "nodes": [
+      {
+       "id": "s1",
+       "icon": "Amazon-FSx-for-WFS",
+       "label": "FSx for Windows",
+       "sub": "Single-AZ",
+       "x": 1.9,
+       "y": 1.8
+      },
+      {
+       "id": "ds",
+       "icon": "AWS-DataSync",
+       "label": "AWS DataSync",
+       "sub": "Online sync",
+       "x": 6.3,
+       "y": 1.8
+      },
+      {
+       "id": "m1",
+       "icon": "Amazon-FSx-for-WFS",
+       "label": "FSx for Windows",
+       "sub": "Multi-AZ",
+       "x": 10.7,
+       "y": 1.8
+      },
+      {
+       "id": "s2",
+       "icon": "Amazon-FSx-for-WFS",
+       "label": "FSx for Windows",
+       "sub": "Single-AZ",
+       "x": 1.9,
+       "y": 5.2
+      },
+      {
+       "id": "bk",
+       "icon": "Res_AWS-Backup_Backup-Restore",
+       "label": "FSx Backup",
+       "sub": "Backup & restore",
+       "x": 6.3,
+       "y": 5.2
+      },
+      {
+       "id": "m2",
+       "icon": "Amazon-FSx-for-WFS",
+       "label": "FSx for Windows",
+       "sub": "Multi-AZ",
+       "x": 10.7,
+       "y": 5.2
+      }
+     ],
+     "edges": [
+      {
+       "from": "s1",
+       "to": "ds",
+       "label": "Read source",
+       "n": "1"
+      },
+      {
+       "from": "ds",
+       "to": "m1",
+       "label": "Sync Multi-AZ",
+       "n": "2"
+      },
+      {
+       "from": "s2",
+       "to": "bk",
+       "label": "Backup",
+       "n": "3"
+      },
+      {
+       "from": "bk",
+       "to": "m2",
+       "label": "Restore",
+       "n": "4"
+      }
+     ],
+     "steps": [
+      {
+       "title": "Option 1: Read Single-AZ share with DataSync",
+       "text": "Create a new Multi-AZ file system and configure AWS DataSync to read files, ACLs, and metadata from the Single-AZ source.",
+       "nodes": [
+        "s1",
+        "ds"
+       ],
+       "edges": [
+        "s1-ds"
+       ]
+      },
+      {
+       "title": "Option 1: Sync into Multi-AZ target",
+       "text": "DataSync copies data incrementally into the new Multi-AZ FSx for Windows file system to minimize cutover downtime.",
+       "nodes": [
+        "ds",
+        "m1"
+       ],
+       "edges": [
+        "ds-m1"
+       ]
+      },
+      {
+       "title": "Option 2: Take an FSx backup",
+       "text": "Alternatively, take a point-in-time backup of the existing Single-AZ FSx for Windows file system.",
+       "nodes": [
+        "s2",
+        "bk"
+       ],
+       "edges": [
+        "s2-bk"
+       ]
+      },
+      {
+       "title": "Option 2: Restore as a Multi-AZ file system",
+       "text": "Restore the backup directly into a new Multi-AZ FSx for Windows deployment of equal or larger capacity.",
+       "nodes": [
+        "bk",
+        "m2"
+       ],
+       "edges": [
+        "bk-m2"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Decrease FSx for Windows volume size",
+     "slide": 353,
+     "caption": "FSx storage can only grow and backups restore to the same size; sync into a smaller file system with DataSync and switch the app.",
+     "w": 12.6,
+     "h": 7.8,
+     "nodes": [
+      {
+       "id": "a",
+       "icon": "Amazon-FSx-for-WFS",
+       "label": "FSx for Windows",
+       "sub": "2 TB (old)",
+       "x": 2.0,
+       "y": 1.8
+      },
+      {
+       "id": "s",
+       "icon": "AWS-DataSync",
+       "label": "AWS DataSync",
+       "x": 6.3,
+       "y": 1.8
+      },
+      {
+       "id": "b",
+       "icon": "Amazon-FSx-for-WFS",
+       "label": "FSx for Windows",
+       "sub": "1 TB (new)",
+       "x": 10.6,
+       "y": 1.8
       },
       {
        "id": "u",
        "icon": "Res_Generic-Application",
        "label": "Application",
-       "x": 9.25,
-       "y": 2.52
+       "x": 6.3,
+       "y": 5.0
       }
      ],
      "edges": [
       {
        "from": "a",
-       "to": "s"
+       "to": "s",
+       "label": "Read 2 TB share",
+       "n": "1"
       },
       {
        "from": "s",
-       "to": "b"
+       "to": "b",
+       "label": "Sync to 1 TB",
+       "n": "2"
       },
       {
        "from": "u",
-       "to": "b"
+       "to": "a",
+       "label": "Detach old",
+       "dash": true,
+       "route": "hv",
+       "n": "3"
+      },
+      {
+       "from": "u",
+       "to": "b",
+       "label": "Migrate app",
+       "route": "hv",
+       "n": "4"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.8,
+       "y": 6.6,
+       "w": 11.0,
+       "text": "You cannot shrink an FSx volume in place, and restoring a backup requires at least the original size (2 TB)."
       }
      ],
      "steps": [
       {
-       "title": "Read source",
-       "text": "Select the source filesystem and verify its used capacity fits the target.",
+       "title": "Read data from the oversized 2 TB share",
+       "text": "Create a new smaller 1 TB FSx for Windows file system and point AWS DataSync at the existing 2 TB source.",
        "nodes": [
         "a",
         "s"
@@ -1965,22 +2646,33 @@
        ]
       },
       {
-       "title": "Transfer files",
-       "text": "DataSync copies the data and eligible metadata to the new share.",
+       "title": "Sync files into the 1 TB file system",
+       "text": "DataSync transfers the active dataset and NTFS permissions into the smaller 1 TB file system.",
        "nodes": [
-        "b",
-        "s"
+        "s",
+        "b"
        ],
        "edges": [
         "s-b"
        ]
       },
       {
-       "title": "Switch mount",
-       "text": "Point the workload at the new path after verification.",
+       "title": "Disconnect from the old 2 TB share",
+       "text": "Stop pointing the application at the old 2 TB file system once final incremental sync completes.",
        "nodes": [
-        "b",
-        "u"
+        "u",
+        "a"
+       ],
+       "edges": [
+        "u-a"
+       ]
+      },
+      {
+       "title": "Cut over application to 1 TB share",
+       "text": "Remount the application on the new 1 TB FSx file system and decommission the oversized share.",
+       "nodes": [
+        "u",
+        "b"
        ],
        "edges": [
         "u-b"
@@ -2022,367 +2714,504 @@
    "exam": "Scheduled, metadata-preserving copy to S3, EFS or FSx means DataSync. Continuous on-premises access with a local cache means S3 File Gateway (module 08). Slow link and huge volume means module 34.",
    "arch": [
     {
-     "title": "DataSync to AWS storage",
+     "title": "AWS DataSync from on-premises to AWS storage",
      "slide": 356,
-     "caption": "An on-premises agent reads NFS or SMB and transfers files to supported AWS storage.",
-     "w": 11.15,
-     "h": 7.94,
+     "caption": "An on-premises DataSync agent (or Snowcone with agent pre-installed) transfers NFS/SMB data over TLS to S3, EFS, or FSx.",
+     "w": 16.4,
+     "h": 9.4,
      "groups": [
       {
        "kind": "onprem",
-       "label": "Data center",
-       "x": 0.65,
-       "y": 1.13,
-       "w": 4.45,
-       "h": 1.91
+       "label": "On-Premises",
+       "x": 0.4,
+       "y": 0.5,
+       "w": 6.4,
+       "h": 7.4
       },
       {
        "kind": "region",
        "label": "AWS Region",
-       "x": 6.15,
-       "y": 1.13,
-       "w": 4.45,
-       "h": 6.55
+       "x": 8.4,
+       "y": 0.5,
+       "w": 7.6,
+       "h": 7.4
+      },
+      {
+       "kind": "box",
+       "label": "AWS Storage Resources",
+       "x": 12.2,
+       "y": 1.3,
+       "w": 3.4,
+       "h": 6.2
       }
      ],
      "nodes": [
       {
-       "id": "o",
+       "id": "srv",
        "icon": "Res_Server",
-       "label": "NFS or SMB",
-       "x": 1.0,
-       "y": 1.6
+       "label": "NFS or SMB Server",
+       "x": 1.7,
+       "y": 3.0
       },
       {
-       "id": "a",
+       "id": "agt",
+       "icon": "Res_AWS-Datasync_Agent",
+       "label": "DataSync Agent",
+       "x": 5.2,
+       "y": 3.0
+      },
+      {
+       "id": "snow",
+       "icon": "AWS-Snowball-Edge",
+       "label": "AWS Snowcone",
+       "sub": "Agent pre-installed",
+       "x": 5.2,
+       "y": 6.0
+      },
+      {
+       "id": "ds",
        "icon": "AWS-DataSync",
-       "label": "DataSync agent",
-       "x": 3.75,
-       "y": 1.6
+       "label": "AWS DataSync",
+       "x": 10.1,
+       "y": 4.4
       },
       {
-       "id": "d",
-       "icon": "AWS-DataSync",
-       "label": "DataSync task",
-       "x": 6.5,
-       "y": 1.6
-      },
-      {
-       "id": "b",
+       "id": "s3",
        "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
-       "label": "S3 bucket",
-       "x": 9.25,
-       "y": 1.6
+       "label": "Amazon S3",
+       "sub": "All 6 storage classes",
+       "x": 13.9,
+       "y": 2.4
       },
       {
-       "id": "e",
+       "id": "efs",
        "icon": "Amazon-EFS",
        "label": "Amazon EFS",
-       "x": 9.25,
-       "y": 3.92
+       "x": 13.9,
+       "y": 4.4
       },
       {
-       "id": "f",
+       "id": "fsx",
        "icon": "Amazon-FSx",
        "label": "Amazon FSx",
-       "x": 9.25,
-       "y": 6.24
+       "x": 13.9,
+       "y": 6.4
       }
      ],
      "edges": [
       {
-       "from": "a",
-       "to": "o",
+       "from": "srv",
+       "to": "agt",
+       "label": "NFS or SMB",
+       "both": true,
+       "n": "1"
+      },
+      {
+       "from": "agt",
+       "to": "ds",
+       "label": "TLS transfer",
+       "both": true,
+       "route": "hv",
+       "n": "2"
+      },
+      {
+       "from": "snow",
+       "to": "ds",
+       "label": "TLS (Snowcone)",
+       "both": true,
+       "route": "hv"
+      },
+      {
+       "from": "ds",
+       "to": "s3",
+       "label": "Sync S3",
+       "both": true,
+       "route": "vh",
+       "n": "3"
+      },
+      {
+       "from": "ds",
+       "to": "efs",
+       "label": "Sync EFS",
        "both": true
       },
       {
-       "from": "a",
-       "to": "d"
+       "from": "ds",
+       "to": "fsx",
+       "label": "Sync FSx",
+       "both": true,
+       "route": "vh"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.4,
+       "y": 8.2,
+       "w": 15.6,
+       "text": "Supports S3 Standard, Intelligent-Tiering, Standard-IA, One Zone-IA, Glacier, and Glacier Deep Archive, plus EFS and FSx."
+      }
+     ],
+     "steps": [
+      {
+       "title": "Read on-premises NFS or SMB server",
+       "text": "The DataSync agent connects locally to your on-premises NFS or SMB file server for bidirectional file discovery and reads.",
+       "nodes": [
+        "srv",
+        "agt"
+       ],
+       "edges": [
+        "srv-agt"
+       ]
       },
       {
-       "from": "d",
-       "to": "b"
+       "title": "Stream encrypted data over TLS",
+       "text": "The DataSync agent—or an AWS Snowcone device with the agent pre-installed—transfers data bidirectionally to AWS DataSync over TLS.",
+       "nodes": [
+        "agt",
+        "snow",
+        "ds"
+       ],
+       "edges": [
+        "agt-ds",
+        "snow-ds"
+       ]
       },
       {
-       "from": "d",
-       "to": "e",
-       "label": "Copy to EFS"
+       "title": "Write directly to S3 storage classes",
+       "text": "AWS DataSync writes directly to any S3 storage class from S3 Standard to Glacier Deep Archive.",
+       "nodes": [
+        "ds",
+        "s3"
+       ],
+       "edges": [
+        "ds-s3"
+       ]
       },
       {
-       "from": "d",
-       "to": "f",
-       "label": "Copy to FSx",
+       "title": "Sync to EFS or Amazon FSx",
+       "text": "DataSync also synchronizes files and metadata directly into Amazon EFS or Amazon FSx file systems.",
+       "nodes": [
+        "ds",
+        "efs",
+        "fsx"
+       ],
+       "edges": [
+        "ds-efs",
+        "ds-fsx"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Transfer between AWS storage services",
+     "slide": 357,
+     "caption": "AWS DataSync copies data and metadata bidirectionally between Amazon S3, Amazon EFS, and Amazon FSx without an agent.",
+     "w": 13.8,
+     "h": 8.4,
+     "groups": [
+      {
+       "kind": "box",
+       "label": "Source AWS Storage",
+       "x": 0.6,
+       "y": 0.5,
+       "w": 3.4,
+       "h": 7.2
+      },
+      {
+       "kind": "box",
+       "label": "Target AWS Storage",
+       "x": 9.8,
+       "y": 0.5,
+       "w": 3.4,
+       "h": 7.2
+      }
+     ],
+     "nodes": [
+      {
+       "id": "s3_a",
+       "icon": "Amazon-Simple-Storage-Service",
+       "label": "Amazon S3",
+       "x": 2.3,
+       "y": 2.0
+      },
+      {
+       "id": "efs_a",
+       "icon": "Amazon-EFS",
+       "label": "Amazon EFS",
+       "x": 2.3,
+       "y": 4.2
+      },
+      {
+       "id": "fsx_a",
+       "icon": "Amazon-FSx",
+       "label": "Amazon FSx",
+       "x": 2.3,
+       "y": 6.4
+      },
+      {
+       "id": "ds",
+       "icon": "AWS-DataSync",
+       "label": "AWS DataSync",
+       "sub": "Data & metadata",
+       "x": 6.9,
+       "y": 4.2
+      },
+      {
+       "id": "s3_b",
+       "icon": "Amazon-Simple-Storage-Service",
+       "label": "Amazon S3",
+       "x": 11.5,
+       "y": 2.0
+      },
+      {
+       "id": "efs_b",
+       "icon": "Amazon-EFS",
+       "label": "Amazon EFS",
+       "x": 11.5,
+       "y": 4.2
+      },
+      {
+       "id": "fsx_b",
+       "icon": "Amazon-FSx",
+       "label": "Amazon FSx",
+       "x": 11.5,
+       "y": 6.4
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3_a",
+       "to": "ds",
+       "label": "Read S3",
+       "both": true,
+       "route": "hv",
+       "n": "1"
+      },
+      {
+       "from": "efs_a",
+       "to": "ds",
+       "label": "Read EFS",
+       "both": true
+      },
+      {
+       "from": "fsx_a",
+       "to": "ds",
+       "label": "Read FSx",
+       "both": true,
+       "route": "hv"
+      },
+      {
+       "from": "ds",
+       "to": "s3_b",
+       "label": "Write S3",
+       "both": true,
+       "route": "vh",
+       "n": "2"
+      },
+      {
+       "from": "ds",
+       "to": "efs_b",
+       "label": "Write EFS",
+       "both": true
+      },
+      {
+       "from": "ds",
+       "to": "fsx_b",
+       "label": "Write FSx",
+       "both": true,
        "route": "vh"
       }
      ],
      "steps": [
       {
-       "title": "Read files",
-       "text": "The agent accesses the source NFS or SMB share using a configured location.",
+       "title": "Connect source AWS storage locations",
+       "text": "DataSync connects directly to Amazon S3, Amazon EFS, or Amazon FSx as a source location—no DataSync agent VM is needed.",
        "nodes": [
-        "a",
-        "o"
+        "s3_a",
+        "efs_a",
+        "fsx_a",
+        "ds"
        ],
        "edges": [
-        "a-o"
+        "s3_a-ds",
+        "efs_a-ds",
+        "fsx_a-ds"
        ]
       },
       {
-       "title": "Send over TLS",
-       "text": "DataSync carries data and supported metadata through the service.",
+       "title": "Copy data and metadata to S3",
+       "text": "DataSync transfers objects and file metadata into a target Amazon S3 bucket (same or different account/Region).",
        "nodes": [
-        "a",
-        "d"
+        "ds",
+        "s3_b"
        ],
        "edges": [
-        "a-d"
+        "ds-s3_b"
        ]
       },
       {
-       "title": "Copy to S3",
-       "text": "Choose the target storage class for the object copy.",
+       "title": "Copy data and metadata to EFS or FSx",
+       "text": "POSIX permissions, NTFS ACLs, and timestamps are preserved when copying between S3, EFS, and FSx targets.",
        "nodes": [
-        "b",
-        "d"
+        "ds",
+        "efs_b",
+        "fsx_b"
        ],
        "edges": [
-        "d-b"
-       ]
-      },
-      {
-       "title": "Copy to EFS",
-       "text": "For NFS file storage, choose an EFS location.",
-       "nodes": [
-        "d",
-        "e"
-       ],
-       "edges": [
-        "d-e"
-       ]
-      },
-      {
-       "title": "Copy to FSx",
-       "text": "Supported FSx file systems can also receive the files.",
-       "nodes": [
-        "d",
-        "f"
-       ],
-       "edges": [
-        "d-f"
+        "ds-efs_b",
+        "ds-fsx_b"
        ]
       }
      ]
     },
     {
-     "title": "Transfer between AWS stores",
-     "slide": 357,
-     "caption": "A managed DataSync task can copy between supported cloud storage locations.",
-     "w": 9,
-     "h": 5.8,
-     "nodes": [
-      {
-       "id": "a",
-       "icon": "Amazon-EFS",
-       "label": "Source EFS",
-       "x": 1.0,
-       "y": 1.6
-      },
-      {
-       "id": "b",
-       "icon": "AWS-DataSync",
-       "label": "AWS DataSync",
-       "x": 4.05,
-       "y": 1.6
-      },
-      {
-       "id": "c",
-       "icon": "Amazon-FSx",
-       "label": "Target FSx",
-       "x": 7.1,
-       "y": 1.6
-      },
-      {
-       "id": "x",
-       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
-       "label": "Source bucket",
-       "x": 1.0,
-       "y": 4.1
-      },
-      {
-       "id": "y",
-       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
-       "label": "Target bucket",
-       "x": 7.1,
-       "y": 4.1
-      }
-     ],
-     "edges": [
-      {
-       "from": "a",
-       "to": "b"
-      },
-      {
-       "from": "x",
-       "to": "b",
-       "label": "Alternate source"
-      },
-      {
-       "from": "b",
-       "to": "c"
-      },
-      {
-       "from": "b",
-       "to": "y",
-       "label": "Copy objects"
-      }
-     ],
-     "steps": [
-      {
-       "title": "Read source location",
-       "text": "Define the supported AWS file system as a DataSync location.",
-       "nodes": [
-        "a",
-        "b"
-       ],
-       "edges": [
-        "a-b"
-       ]
-      },
-      {
-       "title": "Alternate source",
-       "text": "Define a supported bucket as another possible source location.",
-       "nodes": [
-        "b",
-        "x"
-       ],
-       "edges": [
-        "x-b"
-       ]
-      },
-      {
-       "title": "Copy metadata",
-       "text": "The task copies supported file metadata along with data.",
-       "nodes": [
-        "b",
-        "c"
-       ],
-       "edges": [
-        "b-c"
-       ]
-      },
-      {
-       "title": "Copy objects",
-       "text": "The task can deliver to a supported object destination.",
-       "nodes": [
-        "b",
-        "y"
-       ],
-       "edges": [
-        "b-y"
-       ]
-      }
-     ]
-    },
-    {
-     "title": "DataSync through a private VIF",
+     "title": "DataSync over Direct Connect Private VIF vs Public VIF",
      "slide": 358,
-     "caption": "An on-premises agent reaches the DataSync service through an interface endpoint over Direct Connect.",
-     "w": 11.15,
-     "h": 5.8,
+     "caption": "Route DataSync traffic privately via a Direct Connect Private VIF, AWS PrivateLink, and an Interface VPC Endpoint—or via Public VIF.",
+     "w": 16.4,
+     "h": 8.0,
      "groups": [
       {
        "kind": "onprem",
-       "label": "Corporate data center",
-       "x": 0.65,
-       "y": 2.05,
-       "w": 1.7,
-       "h": 1.91
+       "label": "Corporate Data Center",
+       "x": 0.4,
+       "y": 1.1,
+       "w": 2.9,
+       "h": 4.2
+      },
+      {
+       "kind": "cloud",
+       "label": "AWS Cloud",
+       "x": 6.6,
+       "y": 0.5,
+       "w": 9.4,
+       "h": 6.9
       },
       {
        "kind": "vpc",
-       "label": "AWS VPC",
-       "x": 6.15,
-       "y": 2.05,
-       "w": 1.7,
-       "h": 1.91
+       "label": "VPC",
+       "x": 7.1,
+       "y": 3.8,
+       "w": 5.8,
+       "h": 3.2
       }
      ],
      "nodes": [
       {
-       "id": "o",
-       "icon": "AWS-DataSync",
-       "label": "DataSync agent",
-       "x": 1.0,
-       "y": 2.52
+       "id": "agt",
+       "icon": "Res_AWS-Datasync_Agent",
+       "label": "DataSync Agent",
+       "x": 1.85,
+       "y": 2.6
       },
       {
-       "id": "d",
+       "id": "dx",
        "icon": "AWS-Direct-Connect",
        "label": "Direct Connect",
-       "x": 3.75,
-       "y": 2.52
+       "x": 5.0,
+       "y": 2.6
       },
       {
-       "id": "l",
+       "id": "pl",
+       "icon": "AWS-PrivateLink",
+       "label": "PrivateLink",
+       "x": 8.5,
+       "y": 5.5
+      },
+      {
+       "id": "ep",
        "icon": "Res_Amazon-VPC_Endpoints",
-       "label": "Interface endpoint",
-       "x": 6.5,
-       "y": 2.52
+       "label": "Interface VPC Endpoint",
+       "x": 11.5,
+       "y": 5.5
       },
       {
-       "id": "a",
+       "id": "ds",
        "icon": "AWS-DataSync",
-       "label": "DataSync service",
-       "x": 9.25,
-       "y": 2.52
+       "label": "AWS DataSync",
+       "x": 14.5,
+       "y": 2.6
       }
      ],
      "edges": [
       {
-       "from": "o",
-       "to": "d"
+       "from": "agt",
+       "to": "dx",
+       "label": "Send data",
+       "n": "1"
       },
       {
-       "from": "d",
-       "to": "l"
+       "from": "dx",
+       "to": "ds",
+       "label": "Public VIF",
+       "dash": true
       },
       {
-       "from": "l",
-       "to": "a"
+       "from": "dx",
+       "to": "pl",
+       "label": "Private VIF",
+       "route": "vh",
+       "n": "2"
+      },
+      {
+       "from": "pl",
+       "to": "ep",
+       "label": "PrivateLink",
+       "n": "3"
+      },
+      {
+       "from": "ep",
+       "to": "ds",
+       "label": "Private access",
+       "route": "hv",
+       "n": "4"
       }
      ],
      "steps": [
       {
-       "title": "Private transfer",
-       "text": "The agent sends traffic over the customer's Direct Connect circuit.",
+       "title": "Send from Corporate Data Center",
+       "text": "The on-premises DataSync Agent sends transfer traffic onto AWS Direct Connect.",
        "nodes": [
-        "d",
-        "o"
+        "agt",
+        "dx"
        ],
        "edges": [
-        "o-d"
+        "agt-dx"
        ]
       },
       {
-       "title": "Private VIF",
-       "text": "Private routing reaches the interface endpoint.",
+       "title": "Optional Public VIF path",
+       "text": "A Direct Connect Public VIF reaches the AWS DataSync public endpoint directly without traversing a VPC.",
        "nodes": [
-        "d",
-        "l"
+        "dx",
+        "ds"
        ],
        "edges": [
-        "d-l"
+        "dx-ds"
        ]
       },
       {
-       "title": "Private service access",
-       "text": "The endpoint carries service traffic without requiring public internet egress.",
+       "title": "Traverse Private VIF and PrivateLink",
+       "text": "To keep transfers strictly private, traffic enters the VPC over a Private VIF and connects via AWS PrivateLink.",
        "nodes": [
-        "a",
-        "l"
+        "dx",
+        "pl",
+        "ep"
        ],
        "edges": [
-        "l-a"
+        "dx-pl",
+        "pl-ep"
+       ]
+      },
+      {
+       "title": "Reach AWS DataSync privately",
+       "text": "The Interface VPC Endpoint forwards traffic privately to the AWS DataSync service without using public IP addresses.",
+       "nodes": [
+        "ep",
+        "ds"
+       ],
+       "edges": [
+        "ep-ds"
        ]
       }
      ]
@@ -2425,255 +3254,466 @@
    "exam": "Partners need SFTP into S3, with existing directory logins and fixed IPs to allow-list, means a Transfer Family VPC internet-facing endpoint with Elastic IPs.",
    "arch": [
     {
-     "title": "Managed file transfer endpoints",
+     "title": "AWS Transfer Family architecture",
      "slide": 360,
-     "caption": "AWS Transfer Family presents supported file protocols in front of S3 and EFS.",
-     "w": 11.15,
-     "h": 5.8,
+     "caption": "Managed SFTP, FTPS, and VPC-only FTP endpoints authenticate users externally and use an IAM Role to access Amazon S3 or EFS.",
+     "w": 16.4,
+     "h": 9.0,
+     "groups": [
+      {
+       "kind": "box",
+       "label": "AWS Transfer Family",
+       "x": 6.8,
+       "y": 0.4,
+       "w": 3.4,
+       "h": 8.2
+      }
+     ],
      "nodes": [
+      {
+       "id": "idp",
+       "icon": "AWS-Directory-Service",
+       "label": "MS AD / LDAP",
+       "sub": "Identity provider",
+       "x": 3.4,
+       "y": 1.8
+      },
       {
        "id": "u",
        "icon": "Res_Users",
-       "label": "Trading partners",
-       "x": 1.0,
-       "y": 1.6
+       "label": "Users",
+       "sub": "FTP clients",
+       "x": 1.4,
+       "y": 4.6
       },
       {
-       "id": "t",
-       "icon": "AWS-Transfer-Family",
-       "label": "Transfer Family",
-       "x": 3.75,
-       "y": 1.6
+       "id": "r53",
+       "icon": "Amazon-Route-53",
+       "label": "Route 53",
+       "sub": "Optional DNS",
+       "x": 4.2,
+       "y": 4.6
       },
       {
-       "id": "p",
-       "icon": "AWS-Identity-and-Access-Management",
-       "label": "Identity provider",
-       "x": 6.5,
-       "y": 1.6
+       "id": "sftp",
+       "icon": "Res_AWS-Transfer-Family_AWS-SFTP",
+       "label": "Transfer for SFTP",
+       "x": 8.5,
+       "y": 1.8
       },
       {
-       "id": "b",
+       "id": "ftps",
+       "icon": "Res_AWS-Transfer-Family_AWS-FTPS",
+       "label": "Transfer for FTPS",
+       "x": 8.5,
+       "y": 4.6
+      },
+      {
+       "id": "ftp",
+       "icon": "Res_AWS-Transfer-Family_AWS-FTP",
+       "label": "Transfer for FTP",
+       "sub": "Only within VPC",
+       "x": 8.5,
+       "y": 7.3
+      },
+      {
+       "id": "role",
+       "icon": "Res_AWS-Identity-Access-Management_Role",
+       "label": "IAM Role",
+       "x": 12.2,
+       "y": 4.6
+      },
+      {
+       "id": "s3",
        "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
-       "label": "S3 bucket",
-       "x": 9.25,
-       "y": 2.17
+       "label": "Amazon S3",
+       "x": 15.0,
+       "y": 2.5
       },
       {
-       "id": "e",
+       "id": "efs",
        "icon": "Amazon-EFS",
        "label": "Amazon EFS",
-       "x": 9.25,
-       "y": 4.1
+       "x": 15.0,
+       "y": 6.7
       }
      ],
      "edges": [
       {
        "from": "u",
-       "to": "t"
+       "to": "r53",
+       "label": "Custom DNS",
+       "n": "1"
       },
       {
-       "from": "t",
-       "to": "p"
+       "from": "r53",
+       "to": "sftp",
+       "label": "SFTP",
+       "route": "hvh",
+       "n": "2"
       },
       {
-       "from": "t",
-       "to": "b",
+       "from": "r53",
+       "to": "ftps",
+       "label": "FTPS"
+      },
+      {
+       "from": "r53",
+       "to": "ftp",
+       "label": "FTP (VPC)",
+       "route": "hvh"
+      },
+      {
+       "from": "idp",
+       "to": "sftp",
+       "label": "Authenticate",
        "both": true,
-       "route": "vh"
+       "n": "3"
       },
       {
-       "from": "t",
-       "to": "e",
-       "label": "Mount file path",
-       "both": true
+       "from": "sftp",
+       "to": "role",
+       "label": "Assume role",
+       "route": "hv",
+       "n": "4"
+      },
+      {
+       "from": "ftps",
+       "to": "role",
+       "label": "Assume role"
+      },
+      {
+       "from": "ftp",
+       "to": "role",
+       "label": "Assume role",
+       "route": "hv"
+      },
+      {
+       "from": "role",
+       "to": "s3",
+       "label": "Access S3",
+       "route": "vh",
+       "n": "5"
+      },
+      {
+       "from": "role",
+       "to": "efs",
+       "label": "Access EFS",
+       "route": "vh"
       }
      ],
      "steps": [
       {
-       "title": "SFTP or FTPS",
-       "text": "The partner connects to the protocol listener and authenticates.",
+       "title": "Resolve optional Route 53 hostname",
+       "text": "Trading partners connect from standard FTP/SFTP clients, optionally resolving a custom domain name through Amazon Route 53.",
        "nodes": [
-        "t",
-        "u"
+        "u",
+        "r53"
        ],
        "edges": [
-        "u-t"
+        "u-r53"
        ]
       },
       {
-       "title": "Resolve identity",
-       "text": "Choose a supported service-managed, directory or custom identity setup.",
+       "title": "Connect to SFTP, FTPS, or VPC-only FTP",
+       "text": "Traffic arrives at the managed AWS Transfer Family server supporting SFTP, FTPS, or plain FTP (restricted to VPC-only access).",
        "nodes": [
-        "p",
-        "t"
+        "r53",
+        "sftp",
+        "ftps",
+        "ftp"
        ],
        "edges": [
-        "t-p"
+        "r53-sftp",
+        "r53-ftps",
+        "r53-ftp"
        ]
       },
       {
-       "title": "Read or write objects",
-       "text": "With S3 backing, the server maps user permissions and file paths to the allowed bucket prefixes.",
+       "title": "Authenticate users externally",
+       "text": "Transfer Family validates credentials against service-managed users, Microsoft Active Directory, LDAP, or a custom identity provider.",
        "nodes": [
-        "b",
-        "t"
+        "idp",
+        "sftp"
        ],
        "edges": [
-        "t-b"
+        "idp-sftp"
        ]
       },
       {
-       "title": "Mount file path",
-       "text": "With EFS backing, a mapped POSIX user can operate on the permitted file paths.",
+       "title": "Assume per-user IAM Role",
+       "text": "Each authenticated session assumes a scoped IAM Role defining exact bucket or directory permissions.",
        "nodes": [
-        "e",
-        "t"
+        "sftp",
+        "ftps",
+        "ftp",
+        "role"
        ],
        "edges": [
-        "t-e"
+        "sftp-role",
+        "ftps-role",
+        "ftp-role"
+       ]
+      },
+      {
+       "title": "Store files in Amazon S3 or EFS",
+       "text": "Using the assumed IAM Role, Transfer Family reads and writes objects in Amazon S3 or POSIX files in Amazon EFS.",
+       "nodes": [
+        "role",
+        "s3",
+        "efs"
+       ],
+       "edges": [
+        "role-s3",
+        "role-efs"
        ]
       }
      ]
     },
     {
-     "title": "Transfer Family endpoint options",
+     "title": "Transfer Family endpoint types",
      "slide": 361,
-     "caption": "Endpoint placement determines exposure, addressing and network access controls.",
-     "w": 9.93,
-     "h": 7.94,
+     "caption": "Compare Public, VPC Internal, and VPC Internet-facing Transfer Family endpoints for static IP and allowlist requirements.",
+     "w": 18.8,
+     "h": 13.0,
      "groups": [
       {
-       "kind": "vpc",
-       "label": "Private endpoint VPC",
-       "x": 4.16,
-       "y": 3.45,
-       "w": 1.7,
-       "h": 1.91
+       "kind": "cloud",
+       "label": "Public Endpoint (AWS Cloud)",
+       "x": 0.4,
+       "y": 4.1,
+       "w": 3.6,
+       "h": 3.5
       },
       {
        "kind": "vpc",
-       "label": "Internet-facing endpoint VPC",
-       "x": 4.16,
-       "y": 5.77,
-       "w": 5.22,
-       "h": 1.91
+       "label": "VPC — Internal Access",
+       "x": 4.6,
+       "y": 2.8,
+       "w": 5.4,
+       "h": 4.8
+      },
+      {
+       "kind": "onprem",
+       "label": "Corporate Data Center",
+       "x": 4.6,
+       "y": 8.7,
+       "w": 5.4,
+       "h": 2.5
+      },
+      {
+       "kind": "vpc",
+       "label": "VPC — Internet-facing",
+       "x": 10.8,
+       "y": 2.8,
+       "w": 7.6,
+       "h": 4.8
+      },
+      {
+       "kind": "onprem",
+       "label": "Corporate Data Center",
+       "x": 10.8,
+       "y": 8.7,
+       "w": 7.6,
+       "h": 2.5
       }
      ],
      "nodes": [
       {
-       "id": "i",
+       "id": "i1",
        "icon": "Res_Internet",
-       "label": "Public internet",
-       "x": 1.0,
-       "y": 1.6
+       "label": "Internet",
+       "x": 2.2,
+       "y": 1.0
       },
       {
-       "id": "a",
+       "id": "ep1",
+       "icon": "Res_AWS-Transfer-Family_AWS-SFTP",
+       "label": "Public Endpoint",
+       "sub": "AWS-managed IPs",
+       "x": 2.2,
+       "y": 6.0
+      },
+      {
+       "id": "ec2_2",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 Instance",
+       "x": 8.6,
+       "y": 4.1
+      },
+      {
+       "id": "ep2",
        "icon": "AWS-Transfer-Family",
-       "label": "Public endpoint",
-       "x": 4.51,
-       "y": 1.6
+       "label": "VPC Internal",
+       "sub": "SFTP, FTP, FTPS",
+       "x": 6.0,
+       "y": 6.3
       },
       {
-       "id": "o",
-       "icon": "Res_Office-building",
-       "label": "Corporate network",
-       "x": 1.0,
-       "y": 3.92
+       "id": "dc2",
+       "icon": "Res_Server",
+       "label": "On-prem Servers",
+       "sub": "x3 hosts",
+       "x": 6.0,
+       "y": 9.9
       },
       {
-       "id": "b",
-       "icon": "AWS-Transfer-Family",
-       "label": "VPC internal endpoint",
-       "x": 4.51,
-       "y": 3.92
-      },
-      {
-       "id": "p",
+       "id": "i3",
        "icon": "Res_Internet",
-       "label": "Partner internet",
-       "x": 1.0,
-       "y": 6.24
+       "label": "Internet",
+       "x": 17.0,
+       "y": 1.0
       },
       {
-       "id": "g",
-       "icon": "Res_Amazon-VPC_Internet-Gateway",
-       "label": "Internet gateway",
-       "x": 4.51,
-       "y": 6.24
+       "id": "ec2_3",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 Instance",
+       "x": 12.2,
+       "y": 4.1
       },
       {
-       "id": "c",
+       "id": "eip3",
+       "icon": "Res_Amazon-EC2_Elastic-IP-Address",
+       "label": "Elastic IP",
+       "sub": "Static public IP",
+       "x": 17.0,
+       "y": 4.1
+      },
+      {
+       "id": "ep3",
        "icon": "AWS-Transfer-Family",
-       "label": "VPC public endpoint",
-       "x": 8.03,
-       "y": 6.24
+       "label": "VPC Public",
+       "sub": "SFTP, FTPS",
+       "x": 14.6,
+       "y": 6.5
+      },
+      {
+       "id": "dc3",
+       "icon": "Res_Server",
+       "label": "On-prem Servers",
+       "sub": "x3 hosts",
+       "x": 14.6,
+       "y": 9.9
       }
      ],
      "edges": [
       {
-       "from": "i",
-       "to": "a",
-       "label": "Public DNS"
+       "from": "i1",
+       "to": "ep1",
+       "label": "DNS name",
+       "both": true,
+       "n": "1"
       },
       {
-       "from": "o",
-       "to": "b",
-       "label": "VPN or DX"
+       "from": "ec2_2",
+       "to": "ep2",
+       "label": "Private IP",
+       "both": true,
+       "route": "vh",
+       "n": "2"
       },
       {
-       "from": "p",
-       "to": "g"
+       "from": "ep2",
+       "to": "dc2",
+       "label": "VPN or DX",
+       "both": true,
+       "n": "3"
       },
       {
-       "from": "g",
-       "to": "c"
+       "from": "i3",
+       "to": "eip3",
+       "label": "Public traffic",
+       "both": true,
+       "n": "4"
+      },
+      {
+       "from": "eip3",
+       "to": "ep3",
+       "label": "Static EIP",
+       "both": true,
+       "route": "vh"
+      },
+      {
+       "from": "ec2_3",
+       "to": "ep3",
+       "label": "Private IP",
+       "both": true,
+       "route": "vh"
+      },
+      {
+       "from": "ep3",
+       "to": "dc3",
+       "label": "VPN or DX",
+       "both": true,
+       "n": "5"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.4,
+       "y": 11.9,
+       "w": 18.0,
+       "text": "Public: dynamic AWS IPs, no source-IP allowlists. VPC Internal: static private IPs + SGs/NACLs. VPC Internet-facing: EIPs + private IPs + SGs."
       }
      ],
      "steps": [
       {
-       "title": "Public DNS",
-       "text": "A public endpoint uses AWS-managed public addresses.",
+       "title": "Public Endpoint (AWS-managed IPs)",
+       "text": "Internet clients connect by DNS name to a public SFTP endpoint; AWS manages the IPs, so source-IP allowlisting is not supported.",
        "nodes": [
-        "a",
-        "i"
+        "i1",
+        "ep1"
        ],
        "edges": [
-        "i-a"
+        "i1-ep1"
        ]
       },
       {
-       "title": "VPN or DX",
-       "text": "An internal endpoint uses private addresses and VPC security controls.",
+       "title": "VPC Internal: EC2 private access",
+       "text": "VPC-hosted internal endpoints expose static private IPs with Security Groups and NACLs, supporting SFTP, FTP, and FTPS.",
        "nodes": [
-        "b",
-        "o"
+        "ec2_2",
+        "ep2"
        ],
        "edges": [
-        "o-b"
+        "ec2_2-ep2"
        ]
       },
       {
-       "title": "Allowlisted public IP",
-       "text": "An internet-facing VPC endpoint can use Elastic IPs.",
+       "title": "VPC Internal: Corporate Data Center via VPN/DX",
+       "text": "On-premises servers reach the internal VPC endpoint privately over Site-to-Site VPN or Direct Connect.",
        "nodes": [
-        "g",
-        "p"
+        "ep2",
+        "dc2"
        ],
        "edges": [
-        "p-g"
+        "ep2-dc2"
        ]
       },
       {
-       "title": "Private endpoint IP",
-       "text": "Security groups can restrict which partners can reach the listeners.",
+       "title": "VPC Internet-facing: Elastic IPs and Security Groups",
+       "text": "Assign static Elastic IPs to an internet-facing VPC endpoint (SFTP/FTPS) for partner IP allowlisting and Security Group filtering, while EC2 uses private IPs.",
        "nodes": [
-        "c",
-        "g"
+        "i3",
+        "eip3",
+        "ec2_3",
+        "ep3"
        ],
        "edges": [
-        "g-c"
+        "i3-eip3",
+        "eip3-ep3",
+        "ec2_3-ep3"
+       ]
+      },
+      {
+       "title": "VPC Internet-facing: Hybrid VPN/DX access",
+       "text": "Corporate data center hosts can also reach the same internet-facing VPC endpoint privately over VPN or Direct Connect.",
+       "nodes": [
+        "ep3",
+        "dc3"
+       ],
+       "edges": [
+        "ep3-dc3"
        ]
       }
      ]

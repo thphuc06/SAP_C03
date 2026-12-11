@@ -74,46 +74,60 @@
    "arch": {
     "title": "Classic Load Balancer request path",
     "slide": 232,
-    "caption": "The CLB listener forwards to registered EC2 instances.",
-    "w": 9,
-    "h": 5.8,
+    "caption": "A CLB listener receives client connections and forwards internal traffic to registered EC2 instances.",
+    "w": 11.2,
+    "h": 5.2,
     "nodes": [
      {
       "id": "u",
       "icon": "Res_Client",
       "label": "Client",
-      "x": 1.0,
-      "y": 2.52
+      "x": 1.6,
+      "y": 1.8
      },
      {
       "id": "l",
       "icon": "Res_Elastic-Load-Balancing_Classic-Load-Balancer",
       "label": "Classic Load Balancer",
-      "x": 4.05,
-      "y": 2.52
+      "sub": "Single SSL cert",
+      "x": 5.6,
+      "y": 1.8
      },
      {
       "id": "x",
       "icon": "Res_Amazon-EC2_Instance",
-      "label": "EC2 instance",
-      "x": 7.1,
-      "y": 2.52
+      "label": "EC2 Instance",
+      "sub": "Direct target",
+      "x": 9.6,
+      "y": 1.8
      }
     ],
     "edges": [
      {
       "from": "u",
-      "to": "l"
+      "to": "l",
+      "label": "Listener",
+      "n": "1"
      },
      {
       "from": "l",
-      "to": "x"
+      "to": "x",
+      "label": "Internal",
+      "n": "2"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 3.65,
+      "w": 10.0,
+      "text": "Health checks: HTTP (L7) or TCP (L4, incl. SSL). TCP-to-TCP pass-through supports 2-way SSL; prefer ALB with SNI for multiple certificates."
      }
     ],
     "steps": [
      {
       "title": "Architecture overview",
-      "text": "The CLB listener forwards to registered EC2 instances.",
+      "text": "Classic Load Balancer exposes a listener to clients and forwards requests directly to registered EC2 instances without target groups.",
       "nodes": [
        "u",
        "l",
@@ -122,19 +136,19 @@
       "edges": []
      },
      {
-      "title": "Listener connection",
-      "text": "The listener receives requests on its configured protocol.",
+      "title": "Client to CLB listener",
+      "text": "The listener terminates HTTP/HTTPS/SSL (one certificate per listener, or multiple SANs) or passes raw TCP through for 2-way SSL authentication.",
       "nodes": [
-       "l",
-       "u"
+       "u",
+       "l"
       ],
       "edges": [
        "u-l"
       ]
      },
      {
-      "title": "Healthy instance",
-      "text": "The CLB sends work to a registered instance that passes its health checks.",
+      "title": "Internal forwarding to healthy EC2",
+      "text": "CLB checks instances with HTTP (L7) or TCP/SSL (L4) health checks and forwards internal traffic only to healthy EC2 instances.",
       "nodes": [
        "l",
        "x"
@@ -161,104 +175,194 @@
    "arch": {
     "title": "ALB path routing",
     "slide": 234,
-    "caption": "One HTTPS listener sends different URL paths to different target groups.",
-    "w": 9,
-    "h": 5.8,
+    "caption": "An external Application Load Balancer routes /user and /search HTTP traffic to separate target groups with independent health checks.",
+    "w": 13.0,
+    "h": 10.7,
     "groups": [
      {
       "kind": "box",
-      "label": "Orders target group",
-      "x": 5.543,
-      "y": 1.13,
-      "w": 2.907,
-      "h": 1.91
+      "label": "External ALB (v2)",
+      "x": 4.2,
+      "y": 0.4,
+      "w": 2.8,
+      "h": 8.4
      },
      {
       "kind": "box",
-      "label": "Users target group",
-      "x": 5.686,
-      "y": 3.63,
-      "w": 2.764,
-      "h": 1.91
+      "label": "Target Group: Users",
+      "x": 8.6,
+      "y": 0.4,
+      "w": 3.8,
+      "h": 4.0
+     },
+     {
+      "kind": "box",
+      "label": "Target Group: Search",
+      "x": 8.6,
+      "y": 4.8,
+      "w": 3.8,
+      "h": 4.0
      }
     ],
     "nodes": [
      {
-      "id": "c",
-      "icon": "Res_Client",
-      "label": "Client",
-      "x": 1.0,
-      "y": 1.6
+      "id": "cu",
+      "icon": "Res_Internet",
+      "label": "WWW (/user)",
+      "x": 1.3,
+      "y": 2.4
      },
      {
-      "id": "l",
+      "id": "cs",
+      "icon": "Res_Internet",
+      "label": "WWW (/search)",
+      "x": 1.3,
+      "y": 6.7
+     },
+     {
+      "id": "alb",
       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
-      "label": "Application Load Balancer",
-      "x": 4.05,
-      "y": 1.6
+      "label": "External ALB",
+      "sub": "HTTP Layer 7",
+      "x": 5.6,
+      "y": 4.55
      },
      {
-      "id": "a",
-      "icon": "Res_Amazon-EC2_Instances",
-      "label": "Orders targets",
-      "x": 7.1,
-      "y": 1.6
+      "id": "u1",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "Users EC2 1",
+      "sub": "Health check",
+      "x": 10.5,
+      "y": 1.65
      },
      {
-      "id": "b",
-      "icon": "Res_Amazon-EC2_Instances",
-      "label": "Users targets",
-      "x": 7.1,
-      "y": 4.1
+      "id": "u2",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "Users EC2 2",
+      "sub": "Health check",
+      "x": 10.5,
+      "y": 3.45
+     },
+     {
+      "id": "s1",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "Search EC2 1",
+      "sub": "Health check",
+      "x": 10.5,
+      "y": 6.05
+     },
+     {
+      "id": "s2",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "Search EC2 2",
+      "sub": "Health check",
+      "x": 10.5,
+      "y": 7.85
      }
     ],
     "edges": [
      {
-      "from": "c",
-      "to": "l"
+      "from": "cu",
+      "to": "alb",
+      "label": "Route /user",
+      "n": "1",
+      "both": true,
+      "route": "hv"
      },
      {
-      "from": "l",
-      "to": "a"
+      "from": "cs",
+      "to": "alb",
+      "label": "Route /search",
+      "n": "2",
+      "both": true,
+      "route": "hv"
      },
      {
-      "from": "l",
-      "to": "b",
-      "label": "Users path"
+      "from": "alb",
+      "to": "u1",
+      "label": "HTTP",
+      "n": "3",
+      "both": true,
+      "route": "vh"
+     },
+     {
+      "from": "alb",
+      "to": "u2",
+      "label": "HTTP",
+      "both": true,
+      "route": "vh"
+     },
+     {
+      "from": "alb",
+      "to": "s1",
+      "label": "HTTP",
+      "n": "4",
+      "both": true,
+      "route": "vh"
+     },
+     {
+      "from": "alb",
+      "to": "s2",
+      "label": "HTTP",
+      "both": true,
+      "route": "vh"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.5,
+      "y": 9.55,
+      "w": 12.0,
+      "text": "Health checks are configured independently per target group so Users and Search services scale and fail separately."
      }
     ],
     "steps": [
      {
-      "title": "HTTPS request",
-      "text": "Clients share the same ALB and listener.",
+      "title": "Incoming /user traffic",
+      "text": "Clients reach the external Application Load Balancer on the /user URL path over HTTP/HTTPS.",
       "nodes": [
-       "c",
-       "l"
+       "cu",
+       "alb"
       ],
       "edges": [
-       "c-l"
+       "cu-alb"
       ]
      },
      {
-      "title": "Orders path",
-      "text": "A listener rule selects the orders target group.",
+      "title": "Forward to Users target group",
+      "text": "A Layer 7 listener rule forwards /user requests to healthy EC2 instances in the Users target group.",
       "nodes": [
-       "a",
-       "l"
+       "alb",
+       "u1",
+       "u2"
       ],
       "edges": [
-       "l-a"
+       "alb-u1",
+       "alb-u2"
       ]
      },
      {
-      "title": "Users path",
-      "text": "A different rule routes to the independently checked users group.",
+      "title": "Incoming /search traffic",
+      "text": "Requests for /search arrive at the same external ALB listener.",
       "nodes": [
-       "b",
-       "l"
+       "cs",
+       "alb"
       ],
       "edges": [
-       "l-b"
+       "cs-alb"
+      ]
+     },
+     {
+      "title": "Forward to Search target group",
+      "text": "A separate path rule routes /search traffic to the Search target group with its own health checks.",
+      "nodes": [
+       "alb",
+       "s1",
+       "s2"
+      ],
+      "edges": [
+       "alb-s1",
+       "alb-s2"
       ]
      }
     ]
@@ -310,102 +414,187 @@
    "arch": {
     "title": "NLB target configurations",
     "slide": 237,
-    "caption": "Different NLB target groups can contain instances, IP targets or an ALB.",
-    "w": 9.93,
-    "h": 7.94,
+    "caption": "Network Load Balancer target groups support EC2 instances, private IP addresses, or an Application Load Balancer.",
+    "w": 18.2,
+    "h": 8.4,
+    "groups": [
+     {
+      "kind": "box",
+      "label": "Target Group (EC2 Instances)",
+      "x": 0.4,
+      "y": 4.0,
+      "w": 5.8,
+      "h": 2.6
+     },
+     {
+      "kind": "box",
+      "label": "Target Group (IP Addresses)",
+      "x": 6.8,
+      "y": 4.0,
+      "w": 5.8,
+      "h": 2.6
+     },
+     {
+      "kind": "box",
+      "label": "Target Group (ALB)",
+      "x": 13.2,
+      "y": 4.0,
+      "w": 4.6,
+      "h": 2.6
+     }
+    ],
     "nodes": [
      {
-      "id": "i",
+      "id": "nlb1",
       "icon": "Res_Elastic-Load-Balancing_Network-Load-Balancer",
-      "label": "NLB A",
-      "x": 1.0,
-      "y": 1.6
+      "label": "Network Load Balancer",
+      "sub": "EC2 target group",
+      "x": 3.3,
+      "y": 1.15
      },
      {
-      "id": "a",
-      "icon": "Res_Amazon-EC2_Instances",
-      "label": "Instance targets",
-      "x": 8.03,
-      "y": 1.6
+      "id": "e1",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "EC2 Instance",
+      "sub": "i-1234567890abcdef0",
+      "x": 1.8,
+      "y": 5.45
      },
      {
-      "id": "j",
+      "id": "e2",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "EC2 Instance",
+      "sub": "i-1234567890abcdef0",
+      "x": 4.8,
+      "y": 5.45
+     },
+     {
+      "id": "nlb2",
       "icon": "Res_Elastic-Load-Balancing_Network-Load-Balancer",
-      "label": "NLB B",
-      "x": 1.0,
-      "y": 3.92
+      "label": "Network Load Balancer",
+      "sub": "IP target group",
+      "x": 9.7,
+      "y": 1.15
      },
      {
-      "id": "b",
-      "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
-      "label": "IP targets",
-      "x": 8.03,
-      "y": 3.92
+      "id": "ip1",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "VPC EC2 IP",
+      "sub": "192.168.1.118",
+      "x": 8.2,
+      "y": 5.45
      },
      {
-      "id": "k",
+      "id": "ip2",
+      "icon": "Res_Server",
+      "label": "Private Server IP",
+      "sub": "10.0.4.21",
+      "x": 11.2,
+      "y": 5.45
+     },
+     {
+      "id": "nlb3",
       "icon": "Res_Elastic-Load-Balancing_Network-Load-Balancer",
-      "label": "NLB C",
-      "x": 1.0,
-      "y": 6.24
+      "label": "Network Load Balancer",
+      "sub": "ALB target group",
+      "x": 15.5,
+      "y": 1.15
      },
      {
-      "id": "c",
+      "id": "alb",
       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
-      "label": "ALB target",
-      "x": 8.03,
-      "y": 6.24
+      "label": "Application Load Balancer",
+      "sub": "L7 target",
+      "x": 15.5,
+      "y": 5.45
      }
     ],
     "edges": [
      {
-      "from": "i",
-      "to": "a",
-      "label": "Instance target group"
+      "from": "nlb1",
+      "to": "e1",
+      "label": "EC2 ID"
      },
      {
-      "from": "j",
-      "to": "b",
-      "label": "IP target group"
+      "from": "nlb1",
+      "to": "e2",
+      "label": "EC2 ID"
      },
      {
-      "from": "k",
-      "to": "c",
-      "label": "ALB target group"
+      "from": "nlb2",
+      "to": "ip1",
+      "label": "IP"
+     },
+     {
+      "from": "nlb2",
+      "to": "ip2",
+      "label": "IP"
+     },
+     {
+      "from": "nlb3",
+      "to": "alb",
+      "label": "ALB target"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.4,
+      "y": 7.25,
+      "w": 17.4,
+      "text": "IP targets must be private IPs (VPC or reachable on-premises over VPN/Direct Connect). ALB targets pair static NLB IPs with Layer 7 routing."
      }
     ],
     "steps": [
      {
-      "title": "Instance target group",
-      "text": "Register EC2 instances directly.",
+      "title": "Three NLB target group types",
+      "text": "Each NLB target group registers one target type: EC2 instance IDs, private IP addresses, or an Application Load Balancer.",
       "nodes": [
-       "a",
-       "i"
+       "nlb1",
+       "nlb2",
+       "nlb3",
+       "e1",
+       "e2",
+       "ip1",
+       "ip2",
+       "alb"
+      ],
+      "edges": []
+     },
+     {
+      "title": "EC2 instance targets",
+      "text": "Register EC2 instances by instance ID (such as i-1234567890abcdef0) inside the VPC to preserve client source IPs.",
+      "nodes": [
+       "nlb1",
+       "e1",
+       "e2"
       ],
       "edges": [
-       "i-a"
+       "nlb1-e1",
+       "nlb1-e2"
       ]
      },
      {
-      "title": "IP target group",
-      "text": "IP targets can represent eligible private addresses, including reachable destinations beyond the local VPC.",
+      "title": "Private IP address targets",
+      "text": "Target private IPs such as 192.168.1.118 in AWS or 10.0.4.21 on-premises over VPN or Direct Connect; public IPs are not allowed.",
       "nodes": [
-       "b",
-       "j"
+       "nlb2",
+       "ip1",
+       "ip2"
       ],
       "edges": [
-       "j-b"
+       "nlb2-ip1",
+       "nlb2-ip2"
       ]
      },
      {
-      "title": "ALB target group",
-      "text": "An NLB can front an ALB using the supported same-account and VPC configuration.",
+      "title": "Application Load Balancer target",
+      "text": "Place an NLB in front of an ALB to combine static Elastic IPs and PrivateLink support with Layer 7 HTTP routing.",
       "nodes": [
-       "c",
-       "k"
+       "nlb3",
+       "alb"
       ],
       "edges": [
-       "k-c"
+       "nlb3-alb"
       ]
      }
     ]
@@ -453,203 +642,194 @@
    "arch": {
     "title": "Regional and zonal NLB DNS",
     "slide": 238,
-    "caption": "An NLB has a Regional name and AZ-specific names for its nodes.",
-    "w": 11.15,
-    "h": 7.94,
+    "caption": "The regional NLB DNS returns node IPs across all enabled AZs, while a zonal DNS prefix resolves only that AZ's node IP.",
+    "w": 16.6,
+    "h": 11.2,
     "groups": [
      {
-      "kind": "az",
-      "label": "AZ A",
-      "x": 6.15,
-      "y": 1.13,
-      "w": 4.45,
-      "h": 1.91
+      "kind": "region",
+      "label": "us-east-1",
+      "x": 0.3,
+      "y": 0.2,
+      "w": 16.0,
+      "h": 10.7
      },
      {
       "kind": "az",
-      "label": "AZ B",
-      "x": 6.15,
-      "y": 3.45,
-      "w": 4.45,
-      "h": 1.91
+      "label": "us-east-1a",
+      "x": 0.8,
+      "y": 4.9,
+      "w": 4.5,
+      "h": 5.5
      },
      {
       "kind": "az",
-      "label": "AZ C",
-      "x": 6.15,
-      "y": 5.77,
-      "w": 4.45,
-      "h": 1.91
+      "label": "us-east-1b",
+      "x": 6.05,
+      "y": 4.9,
+      "w": 4.5,
+      "h": 5.5
+     },
+     {
+      "kind": "az",
+      "label": "us-east-1c",
+      "x": 11.3,
+      "y": 4.9,
+      "w": 4.5,
+      "h": 5.5
      }
     ],
     "nodes": [
      {
-      "id": "c",
-      "icon": "Res_Client",
-      "label": "Client",
-      "x": 1.0,
-      "y": 1.6
+      "id": "n",
+      "icon": "Res_Elastic-Load-Balancing_Network-Load-Balancer",
+      "label": "NLB",
+      "sub": "Regional & Zonal DNS",
+      "x": 8.3,
+      "y": 2.7
      },
      {
-      "id": "r",
-      "icon": "Amazon-Route-53",
-      "label": "NLB DNS",
-      "x": 3.75,
-      "y": 1.6
+      "id": "ia",
+      "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
+      "label": "Node A ENI",
+      "sub": "IP: 172.31.7.90",
+      "x": 3.05,
+      "y": 6.15
+     },
+     {
+      "id": "ib",
+      "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
+      "label": "Node B ENI",
+      "sub": "IP: 172.31.27.8",
+      "x": 8.3,
+      "y": 6.15
+     },
+     {
+      "id": "ic",
+      "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
+      "label": "Node C ENI",
+      "sub": "IP: 172.31.44.7",
+      "x": 13.55,
+      "y": 6.15
      },
      {
       "id": "a",
-      "icon": "Res_Elastic-Load-Balancing_Network-Load-Balancer",
-      "label": "Node A",
-      "x": 6.5,
-      "y": 1.6
-     },
-     {
-      "id": "e",
       "icon": "Res_Amazon-EC2_Instance",
-      "label": "EC2 instance",
-      "x": 9.25,
-      "y": 1.6
+      "label": "EC2 Target A",
+      "x": 3.05,
+      "y": 8.95
      },
      {
       "id": "b",
-      "icon": "Res_Elastic-Load-Balancing_Network-Load-Balancer",
-      "label": "Node B",
-      "x": 6.5,
-      "y": 3.92
-     },
-     {
-      "id": "f",
       "icon": "Res_Amazon-EC2_Instance",
-      "label": "EC2 instance",
-      "x": 9.25,
-      "y": 3.92
+      "label": "EC2 Target B",
+      "x": 8.3,
+      "y": 8.95
      },
      {
-      "id": "d",
-      "icon": "Res_Elastic-Load-Balancing_Network-Load-Balancer",
-      "label": "Node C",
-      "x": 6.5,
-      "y": 6.24
-     },
-     {
-      "id": "g",
+      "id": "c",
       "icon": "Res_Amazon-EC2_Instance",
-      "label": "EC2 instance",
-      "x": 9.25,
-      "y": 6.24
+      "label": "EC2 Target C",
+      "x": 13.55,
+      "y": 8.95
      }
     ],
     "edges": [
      {
-      "from": "c",
-      "to": "r",
-      "label": "Resolve NLB"
+      "from": "n",
+      "to": "ia",
+      "label": "Regional / Zonal",
+      "n": "1",
+      "both": true,
+      "route": "hv"
      },
      {
-      "from": "r",
-      "to": "a"
+      "from": "n",
+      "to": "ib",
+      "label": "Regional DNS",
+      "n": "1",
+      "both": true
      },
      {
-      "from": "r",
+      "from": "n",
+      "to": "ic",
+      "label": "Regional DNS",
+      "n": "1",
+      "both": true,
+      "route": "hv"
+     },
+     {
+      "from": "ia",
+      "to": "a",
+      "label": "AZ traffic",
+      "n": "2",
+      "both": true
+     },
+     {
+      "from": "ib",
       "to": "b",
-      "label": "Regional answer"
+      "label": "AZ traffic",
+      "n": "2",
+      "both": true
      },
      {
-      "from": "r",
-      "to": "d",
-      "label": "Regional answer",
-      "route": "vh"
-     },
+      "from": "ic",
+      "to": "c",
+      "label": "AZ traffic",
+      "n": "2",
+      "both": true
+     }
+    ],
+    "notes": [
      {
-      "from": "a",
-      "to": "e"
-     },
-     {
-      "from": "b",
-      "to": "f"
-     },
-     {
-      "from": "d",
-      "to": "g"
+      "x": 0.8,
+      "y": 0.85,
+      "w": 15.0,
+      "text": "Regional: my-nlb-1234567890abcdef.elb.us-east-1.amazonaws.com (all AZs) | Zonal: us-east-1a.my-nlb-1234567890abcdef.elb.us-east-1.amazonaws.com (172.31.7.90)."
      }
     ],
     "steps": [
      {
-      "title": "Resolve NLB",
-      "text": "A Regional name can return addresses from the enabled AZs.",
+      "title": "Resolve regional NLB DNS",
+      "text": "Querying my-nlb-1234567890abcdef.elb.us-east-1.amazonaws.com returns node IPs across all enabled AZs (172.31.7.90, 172.31.27.8, 172.31.44.7).",
       "nodes": [
-       "c",
-       "r"
+       "n",
+       "ia",
+       "ib",
+       "ic"
       ],
       "edges": [
-       "c-r"
+       "n-ia",
+       "n-ib",
+       "n-ic"
       ]
      },
      {
-      "title": "Regional answer",
-      "text": "The answer may include the node in AZ A.",
+      "title": "Resolve zonal NLB DNS",
+      "text": "Prefixing us-east-1a returns only 172.31.7.90 so AZ-aware application logic minimizes latency and cross-AZ data transfer costs.",
       "nodes": [
+       "n",
+       "ia"
+      ],
+      "edges": [
+       "n-ia"
+      ]
+     },
+     {
+      "title": "Forward traffic to targets",
+      "text": "Each zonal ENI exchanges flows with targets in its Availability Zone when cross-zone load balancing is disabled.",
+      "nodes": [
+       "ia",
+       "ib",
+       "ic",
        "a",
-       "r"
-      ],
-      "edges": [
-       "r-a"
-      ]
-     },
-     {
-      "title": "Regional answer",
-      "text": "The node in AZ B is also eligible.",
-      "nodes": [
        "b",
-       "r"
+       "c"
       ],
       "edges": [
-       "r-b"
-      ]
-     },
-     {
-      "title": "Regional answer",
-      "text": "The node in AZ C is also eligible.",
-      "nodes": [
-       "d",
-       "r"
-      ],
-      "edges": [
-       "r-d"
-      ]
-     },
-     {
-      "title": "Zonal routing",
-      "text": "A zonal name can direct an AZ-aware client to its local node.",
-      "nodes": [
-       "a",
-       "e"
-      ],
-      "edges": [
-       "a-e"
-      ]
-     },
-     {
-      "title": "Local target",
-      "text": "With cross-zone disabled, each node serves targets in its own AZ.",
-      "nodes": [
-       "b",
-       "f"
-      ],
-      "edges": [
-       "b-f"
-      ]
-     },
-     {
-      "title": "Local target",
-      "text": "The application can choose the AZ-specific endpoint when needed.",
-      "nodes": [
-       "d",
-       "g"
-      ],
-      "edges": [
-       "d-g"
+       "ia-a",
+       "ib-b",
+       "ic-c"
       ]
      }
     ]
@@ -669,128 +849,173 @@
    "arch": {
     "title": "Inspect traffic through GWLB",
     "slide": 239,
-    "caption": "A gateway endpoint routes traffic to a fleet of inspection appliances and receives it back.",
-    "w": 11.15,
-    "h": 5.8,
+    "caption": "Route tables steer Layer 3 packets through Gateway Load Balancer to a target group of third-party security appliances over GENEVE port 6081.",
+    "w": 13.6,
+    "h": 10.5,
     "groups": [
      {
-      "kind": "vpc",
-      "label": "Application VPC",
-      "x": 3.4,
-      "y": 1.13,
-      "w": 1.7,
-      "h": 4.41
-     },
-     {
-      "kind": "vpc",
-      "label": "Security VPC",
-      "x": 6.15,
-      "y": 1.13,
-      "w": 4.45,
-      "h": 1.91
+      "kind": "asg",
+      "label": "Target Group: 3rd-Party Security Virtual Appliances",
+      "x": 1.4,
+      "y": 6.2,
+      "w": 10.8,
+      "h": 2.6
      }
     ],
     "nodes": [
      {
-      "id": "c",
+      "id": "u",
       "icon": "Res_Users",
       "label": "Users",
-      "x": 1.0,
-      "y": 1.6
+      "sub": "Source",
+      "x": 1.6,
+      "y": 1.25
      },
      {
-      "id": "p",
-      "icon": "Res_Amazon-VPC_Endpoints",
-      "label": "GWLB endpoint",
-      "x": 3.75,
-      "y": 1.6
-     },
-     {
-      "id": "g",
-      "icon": "Res_Elastic-Load-Balancing_Gateway-Load-Balancer",
-      "label": "Gateway Load Balancer",
-      "x": 6.5,
-      "y": 1.6
-     },
-     {
-      "id": "i",
-      "icon": "Res_Amazon-EC2_Instances",
-      "label": "Inspection appliances",
-      "x": 9.25,
-      "y": 1.6
+      "id": "rt",
+      "icon": "Res_Amazon-Route-53_Route-Table",
+      "label": "Route Table",
+      "sub": "Steers L3 packets",
+      "x": 5.0,
+      "y": 1.25
      },
      {
       "id": "a",
       "icon": "Res_Amazon-EC2_Instance",
       "label": "Application",
-      "x": 3.75,
-      "y": 4.1
+      "sub": "Destination",
+      "x": 11.6,
+      "y": 1.25
+     },
+     {
+      "id": "g",
+      "icon": "Res_Elastic-Load-Balancing_Gateway-Load-Balancer",
+      "label": "Gateway Load Balancer",
+      "sub": "Layer 3 · GENEVE 6081",
+      "x": 6.8,
+      "y": 3.45
+     },
+     {
+      "id": "ap1",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "Firewall",
+      "sub": "Virtual appliance",
+      "x": 3.1,
+      "y": 7.6
+     },
+     {
+      "id": "ap2",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "IDS / IPS",
+      "sub": "Virtual appliance",
+      "x": 6.8,
+      "y": 7.6
+     },
+     {
+      "id": "ap3",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "DPI Appliance",
+      "sub": "Virtual appliance",
+      "x": 10.5,
+      "y": 7.6
      }
     ],
     "edges": [
      {
-      "from": "c",
-      "to": "p"
+      "from": "u",
+      "to": "rt",
+      "label": "IP packets",
+      "n": "1"
      },
      {
-      "from": "p",
+      "from": "rt",
       "to": "g",
+      "label": "Traffic",
+      "n": "2",
+      "route": "vh"
+     },
+     {
+      "from": "g",
+      "to": "ap1",
+      "label": "GENEVE",
+      "n": "3",
       "both": true
      },
      {
       "from": "g",
-      "to": "i",
+      "to": "ap2",
+      "label": "GENEVE 6081",
       "both": true
      },
      {
-      "from": "p",
+      "from": "g",
+      "to": "ap3",
+      "label": "GENEVE",
+      "both": true
+     },
+     {
+      "from": "g",
       "to": "a",
-      "label": "Inspected traffic"
+      "label": "Inspected traffic",
+      "n": "4",
+      "route": "vh"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 9.35,
+      "w": 12.4,
+      "text": "GWLB combines a transparent network gateway and load balancer; target groups accept EC2 instances or private IPs (e.g., 192.168.1.118, 10.0.4.21)."
      }
     ],
     "steps": [
      {
-      "title": "Incoming traffic",
-      "text": "A route directs packets to the Gateway Load Balancer endpoint.",
+      "title": "Steer source traffic with route tables",
+      "text": "VPC route tables direct incoming Layer 3 IP packets from users toward the Gateway Load Balancer path.",
       "nodes": [
-       "c",
-       "p"
+       "u",
+       "rt"
       ],
       "edges": [
-       "c-p"
+       "u-rt"
       ]
      },
      {
-      "title": "PrivateLink hop",
-      "text": "The endpoint reaches the gateway load balancer in the appliance VPC.",
+      "title": "Single transparent entry and exit",
+      "text": "Gateway Load Balancer acts as a transparent bump-in-the-wire gateway and distributes flows across healthy appliances.",
+      "nodes": [
+       "rt",
+       "g"
+      ],
+      "edges": [
+       "rt-g"
+      ]
+     },
+     {
+      "title": "Inspect via GENEVE on UDP 6081",
+      "text": "GWLB encapsulates original IP packets in GENEVE (port 6081) to third-party firewall, IDS/IPS, or DPI appliances and receives inspected packets back.",
       "nodes": [
        "g",
-       "p"
+       "ap1",
+       "ap2",
+       "ap3"
       ],
       "edges": [
-       "p-g"
+       "g-ap1",
+       "g-ap2",
+       "g-ap3"
       ]
      },
      {
-      "title": "GENEVE 6081",
-      "text": "GWLB spreads inspection traffic across healthy appliance targets using GENEVE.",
+      "title": "Deliver inspected traffic to destination",
+      "text": "After passing inspection, GWLB forwards the traffic transparently to the destination application EC2 instance.",
       "nodes": [
        "g",
-       "i"
+       "a"
       ],
       "edges": [
-       "g-i"
-      ]
-     },
-     {
-      "title": "Inspected traffic",
-      "text": "Allowed packets continue to their intended destination.",
-      "nodes": [
-       "a",
-       "p"
-      ],
-      "edges": [
-       "p-a"
+       "g-a"
       ]
      }
     ]
@@ -836,159 +1061,268 @@
    "arch": {
     "title": "Cross-zone load balancing",
     "slide": 241,
-    "caption": "The same two AZs produce different distributions when balancing across zones is enabled.",
-    "w": 9,
-    "h": 5.8,
+    "caption": "With cross-zone enabled, every target receives 10% evenly; without it, AZ 1 targets receive 25% each while AZ 2 targets receive 6.25%.",
+    "w": 18.2,
+    "h": 11.4,
     "groups": [
      {
-      "kind": "az",
-      "label": "AZ A",
-      "x": 3.7,
-      "y": 1.13,
-      "w": 4.75,
-      "h": 1.91
+      "kind": "box",
+      "label": "With Cross-Zone Load Balancing",
+      "x": 0.3,
+      "y": 0.3,
+      "w": 8.5,
+      "h": 9.4
      },
      {
       "kind": "az",
-      "label": "AZ B",
-      "x": 3.7,
-      "y": 3.63,
-      "w": 4.75,
-      "h": 1.91
+      "label": "Availability Zone 1",
+      "x": 0.6,
+      "y": 4.1,
+      "w": 3.65,
+      "h": 5.3
+     },
+     {
+      "kind": "az",
+      "label": "Availability Zone 2",
+      "x": 4.85,
+      "y": 4.1,
+      "w": 3.65,
+      "h": 5.3
+     },
+     {
+      "kind": "box",
+      "label": "Without Cross-Zone Load Balancing",
+      "x": 9.4,
+      "y": 0.3,
+      "w": 8.5,
+      "h": 9.4
+     },
+     {
+      "kind": "az",
+      "label": "Availability Zone 1",
+      "x": 9.7,
+      "y": 4.1,
+      "w": 3.65,
+      "h": 5.3
+     },
+     {
+      "kind": "az",
+      "label": "Availability Zone 2",
+      "x": 13.95,
+      "y": 4.1,
+      "w": 3.65,
+      "h": 5.3
      }
     ],
     "nodes": [
      {
-      "id": "a",
+      "id": "c1",
       "icon": "Res_Client",
       "label": "Clients",
-      "x": 1.0,
-      "y": 1.6
+      "x": 4.55,
+      "y": 1.4
      },
      {
-      "id": "l",
+      "id": "l1",
       "icon": "Elastic-Load-Balancing",
-      "label": "AZ A node",
-      "x": 4.05,
-      "y": 1.6
+      "label": "ELB Node 1",
+      "x": 2.42,
+      "y": 5.05
      },
      {
-      "id": "s",
-      "icon": "Res_Amazon-EC2_Instances",
-      "label": "Two targets",
-      "x": 7.1,
-      "y": 1.6
-     },
-     {
-      "id": "m",
+      "id": "l2",
       "icon": "Elastic-Load-Balancing",
-      "label": "AZ B node",
-      "x": 4.05,
-      "y": 4.1
+      "label": "ELB Node 2",
+      "x": 6.68,
+      "y": 5.2
      },
      {
-      "id": "t",
+      "id": "t1",
       "icon": "Res_Amazon-EC2_Instances",
-      "label": "Eight targets",
-      "x": 7.1,
-      "y": 4.1
+      "label": "2 EC2 Instances",
+      "sub": "10% each",
+      "x": 2.42,
+      "y": 8.4
+     },
+     {
+      "id": "t2",
+      "icon": "Res_Amazon-EC2_Instances",
+      "label": "8 EC2 Instances",
+      "sub": "10% each",
+      "x": 6.68,
+      "y": 7.65
+     },
+     {
+      "id": "c2",
+      "icon": "Res_Client",
+      "label": "Clients",
+      "x": 13.65,
+      "y": 1.4
+     },
+     {
+      "id": "r1",
+      "icon": "Elastic-Load-Balancing",
+      "label": "ELB Node 1",
+      "x": 11.52,
+      "y": 5.15
+     },
+     {
+      "id": "r2",
+      "icon": "Elastic-Load-Balancing",
+      "label": "ELB Node 2",
+      "x": 15.78,
+      "y": 5.15
+     },
+     {
+      "id": "u1",
+      "icon": "Res_Amazon-EC2_Instances",
+      "label": "2 EC2 Instances",
+      "sub": "25% each",
+      "x": 11.52,
+      "y": 8.0
+     },
+     {
+      "id": "u2",
+      "icon": "Res_Amazon-EC2_Instances",
+      "label": "8 EC2 Instances",
+      "sub": "6.25% each",
+      "x": 15.78,
+      "y": 8.0
      }
     ],
     "edges": [
      {
-      "from": "a",
-      "to": "l"
+      "from": "c1",
+      "to": "l1",
+      "label": "50%",
+      "n": "1"
      },
      {
-      "from": "a",
-      "to": "m",
-      "label": "Half of traffic"
+      "from": "c1",
+      "to": "l2",
+      "label": "50%"
      },
      {
-      "from": "l",
-      "to": "s"
+      "from": "l1",
+      "to": "t1",
+      "label": "10% each",
+      "n": "2"
      },
      {
-      "from": "m",
-      "to": "t"
+      "from": "l2",
+      "to": "t2",
+      "label": "10% each"
      },
      {
-      "from": "l",
-      "to": "t",
-      "label": "Cross-zone traffic",
+      "from": "l1",
+      "to": "t2",
+      "label": "Cross-AZ",
       "dash": true
      },
      {
-      "from": "m",
-      "to": "s",
+      "from": "l2",
+      "to": "t1",
+      "label": "Cross-AZ",
       "dash": true
+     },
+     {
+      "from": "c2",
+      "to": "r1",
+      "label": "50%",
+      "n": "3"
+     },
+     {
+      "from": "c2",
+      "to": "r2",
+      "label": "50%"
+     },
+     {
+      "from": "r1",
+      "to": "u1",
+      "label": "25% each",
+      "n": "4"
+     },
+     {
+      "from": "r2",
+      "to": "u2",
+      "label": "6.25% each"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.3,
+      "y": 10.15,
+      "w": 17.6,
+      "text": "ALB enables cross-zone by default (no inter-AZ charge); NLB and GWLB disable it by default and charge for inter-AZ traffic when enabled."
      }
     ],
     "steps": [
      {
-      "title": "Half of traffic",
-      "text": "Start with half the requests arriving at each load balancer node.",
+      "title": "DNS splits traffic 50 / 50 across AZ nodes",
+      "text": "In both modes, clients distribute requests evenly (50% each) across the two Availability Zone load balancer nodes.",
       "nodes": [
-       "a",
-       "l"
+       "c1",
+       "l1",
+       "l2",
+       "c2",
+       "r1",
+       "r2"
       ],
       "edges": [
-       "a-l"
+       "c1-l1",
+       "c1-l2",
+       "c2-r1",
+       "c2-r2"
       ]
      },
      {
-      "title": "Half of traffic",
-      "text": "The second AZ receives the other half.",
+      "title": "With cross-zone: same-AZ paths",
+      "text": "Each load balancer node forwards part of its traffic to local instances in its own Availability Zone.",
       "nodes": [
-       "a",
-       "m"
+       "l1",
+       "l2",
+       "t1",
+       "t2"
       ],
       "edges": [
-       "a-m"
+       "l1-t1",
+       "l2-t2"
       ]
      },
      {
-      "title": "Same-zone traffic",
-      "text": "With cross-zone off, the two AZ A targets split their node's traffic.",
+      "title": "With cross-zone: balanced across all 10 targets",
+      "text": "Cross-zone forwarding spreads traffic across both AZs so all 10 registered EC2 instances receive 10% each.",
       "nodes": [
-       "l",
-       "s"
+       "l1",
+       "l2",
+       "t1",
+       "t2"
       ],
       "edges": [
-       "l-s"
+       "l1-t2",
+       "l2-t1"
       ]
      },
      {
-      "title": "Same-zone traffic",
-      "text": "The eight AZ B targets split their node's traffic.",
+      "title": "Without cross-zone: AZ 1 hotspot (25% each)",
+      "text": "Without cross-zone balancing, AZ 1's node splits its 50% share across only 2 instances, giving each 25% of total load.",
       "nodes": [
-       "m",
-       "t"
+       "r1",
+       "u1"
       ],
       "edges": [
-       "m-t"
+       "r1-u1"
       ]
      },
      {
-      "title": "Cross-zone traffic",
-      "text": "With cross-zone enabled, the AZ A node can serve all ten targets.",
+      "title": "Without cross-zone: AZ 2 diluted (6.25% each)",
+      "text": "AZ 2's node spreads its 50% share across 8 instances, leaving each instance with only 6.25% of total traffic.",
       "nodes": [
-       "l",
-       "t"
+       "r2",
+       "u2"
       ],
       "edges": [
-       "l-t"
-      ]
-     },
-     {
-      "title": "Cross-zone traffic",
-      "text": "The AZ B node can also send traffic across the zone boundary.",
-      "nodes": [
-       "m",
-       "s"
-      ],
-      "edges": [
-       "m-s"
+       "r2-u2"
       ]
      }
     ]
@@ -1033,220 +1367,321 @@
    "exam": "Uneven request durations: least outstanding requests. A TCP or UDP connection pinned to one target: NLB flow hash.",
    "arch": [
     {
-     "title": "Sticky sessions",
+     "title": "Sticky sessions (session affinity)",
      "slide": 243,
-     "caption": "A session cookie can keep related requests on a selected target.",
-     "w": 9,
-     "h": 5.8,
+     "caption": "Cookie-based stickiness pins repeat requests from the same client to the same EC2 instance behind an ALB or CLB.",
+     "w": 14.0,
+     "h": 9.3,
      "nodes": [
       {
-       "id": "u",
-       "icon": "Res_Users",
-       "label": "Client sessions",
-       "x": 1.0,
-       "y": 1.6
+       "id": "c1",
+       "icon": "Res_User",
+       "label": "Client 1",
+       "sub": "Cookie A",
+       "x": 2.0,
+       "y": 1.25
       },
       {
-       "id": "l",
+       "id": "c2",
+       "icon": "Res_User",
+       "label": "Client 2",
+       "sub": "Cookie B",
+       "x": 7.0,
+       "y": 1.25
+      },
+      {
+       "id": "c3",
+       "icon": "Res_User",
+       "label": "Client 3",
+       "sub": "Cookie B",
+       "x": 12.0,
+       "y": 1.25
+      },
+      {
+       "id": "alb",
        "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
-       "label": "Application Load Balancer",
-       "x": 4.05,
-       "y": 1.6
+       "label": "ALB / CLB",
+       "sub": "Session cookie",
+       "x": 7.0,
+       "y": 4.05
       },
       {
-       "id": "a",
+       "id": "e1",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Target A",
-       "x": 7.1,
-       "y": 1.6
+       "label": "EC2 Instance 1",
+       "sub": "Client 1 pinned",
+       "x": 3.5,
+       "y": 6.65
       },
       {
-       "id": "b",
+       "id": "e2",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Target B",
-       "x": 7.1,
-       "y": 4.1
+       "label": "EC2 Instance 2",
+       "sub": "Clients 2 & 3 pinned",
+       "x": 10.5,
+       "y": 6.65
       }
      ],
      "edges": [
       {
-       "from": "u",
-       "to": "l"
+       "from": "c1",
+       "to": "alb",
+       "label": "Repeat",
+       "n": "1"
       },
       {
-       "from": "l",
-       "to": "a"
+       "from": "c2",
+       "to": "alb",
+       "label": "Cookie"
       },
       {
-       "from": "l",
-       "to": "b",
-       "label": "Other clients"
+       "from": "c3",
+       "to": "alb",
+       "label": "Cookie"
+      },
+      {
+       "from": "alb",
+       "to": "e1",
+       "label": "Pin EC2 1",
+       "n": "2"
+      },
+      {
+       "from": "alb",
+       "to": "e2",
+       "label": "Pin EC2 2",
+       "n": "3"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.6,
+       "y": 8.25,
+       "w": 12.8,
+       "text": "Supported on ALB and CLB with configurable cookie expiration; preserves in-memory session state but can cause uneven load across targets."
       }
      ],
      "steps": [
       {
-       "title": "Send session cookie",
-       "text": "The client returns its stickiness cookie with later HTTP requests.",
+       "title": "Clients send session cookies",
+       "text": "After an initial response sets a stickiness cookie with a configurable expiration, clients include it on subsequent requests.",
        "nodes": [
-        "l",
-        "u"
+        "c1",
+        "c2",
+        "c3",
+        "alb"
        ],
        "edges": [
-        "u-l"
+        "c1-alb",
+        "c2-alb",
+        "c3-alb"
        ]
       },
       {
-       "title": "Pin session",
-       "text": "Requests for a sticky client continue to its selected healthy target.",
+       "title": "Client 1 pinned to EC2 Instance 1",
+       "text": "The load balancer always forwards Client 1's repeated requests to EC2 Instance 1 so local session data is not lost.",
        "nodes": [
-        "a",
-        "l"
+        "c1",
+        "alb",
+        "e1"
        ],
        "edges": [
-        "l-a"
+        "c1-alb",
+        "alb-e1"
        ]
       },
       {
-       "title": "Other clients",
-       "text": "Other connections may use another target even though the first session is pinned.",
+       "title": "Clients 2 and 3 pinned to EC2 Instance 2",
+       "text": "Other clients are pinned to their assigned targets, which can create load imbalance when some users generate heavier traffic.",
        "nodes": [
-        "b",
-        "l"
+        "c2",
+        "c3",
+        "alb",
+        "e2"
        ],
        "edges": [
-        "l-b"
+        "c2-alb",
+        "c3-alb",
+        "alb-e2"
        ]
       }
      ]
     },
     {
-     "title": "Route HTTP by outstanding work",
+     "title": "Least outstanding requests and round robin",
      "slide": 244,
-     "caption": "ALB distributes requests based on pending work or applies round-robin routing where configured.",
-     "w": 9.93,
-     "h": 7.94,
+     "caption": "ALB and CLB HTTP/HTTPS listeners can select the target with the fewest pending requests, while ALB and CLB TCP also support round robin.",
+     "w": 13.8,
+     "h": 8.9,
+     "groups": [
+      {
+       "kind": "box",
+       "label": "Load Balancer (ALB / CLB)",
+       "x": 4.2,
+       "y": 0.5,
+       "w": 3.4,
+       "h": 6.5
+      },
+      {
+       "kind": "box",
+       "label": "Target Group / Registered Instances",
+       "x": 9.4,
+       "y": 0.5,
+       "w": 3.8,
+       "h": 6.5
+      }
+     ],
      "nodes": [
       {
-       "id": "u",
-       "icon": "Res_Users",
-       "label": "Users",
-       "x": 1.0,
-       "y": 1.6
+       "id": "u1",
+       "icon": "Res_User",
+       "label": "Client 1",
+       "x": 1.4,
+       "y": 1.8
       },
       {
-       "id": "l",
+       "id": "u2",
+       "icon": "Res_User",
+       "label": "Client 2",
+       "x": 1.4,
+       "y": 3.85
+      },
+      {
+       "id": "u3",
+       "icon": "Res_User",
+       "label": "Client 3",
+       "x": 1.4,
+       "y": 5.9
+      },
+      {
+       "id": "alb",
        "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
-       "label": "Application Load Balancer",
-       "x": 4.51,
-       "y": 1.6
+       "label": "ALB",
+       "sub": "LOR or Round Robin",
+       "x": 5.9,
+       "y": 2.45
       },
       {
-       "id": "a",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "Target A",
-       "x": 8.03,
-       "y": 1.6
-      },
-      {
-       "id": "b",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "Target B",
-       "x": 8.03,
-       "y": 3.92
-      },
-      {
-       "id": "c",
+       "id": "clb",
        "icon": "Res_Elastic-Load-Balancing_Classic-Load-Balancer",
-       "label": "Classic Load Balancer",
-       "x": 4.51,
-       "y": 6.24
+       "label": "CLB",
+       "sub": "HTTP: LOR · TCP: RR",
+       "x": 5.9,
+       "y": 5.25
       },
       {
-       "id": "d",
+       "id": "e1",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Registered instance",
-       "x": 8.03,
-       "y": 6.24
+       "label": "EC2 Instance 1",
+       "sub": "2 pending",
+       "x": 11.3,
+       "y": 1.8
+      },
+      {
+       "id": "e2",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 Instance 2",
+       "sub": "1 pending (next)",
+       "x": 11.3,
+       "y": 3.85
+      },
+      {
+       "id": "e3",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 Instance 3",
+       "sub": "2 pending",
+       "x": 11.3,
+       "y": 5.9
       }
      ],
      "edges": [
       {
-       "from": "u",
-       "to": "l"
+       "from": "u1",
+       "to": "alb",
+       "label": "HTTP / HTTPS",
+       "n": "1",
+       "both": true
       },
       {
-       "from": "l",
-       "to": "a"
+       "from": "u2",
+       "to": "alb",
+       "label": "HTTP / HTTPS",
+       "both": true
       },
       {
-       "from": "l",
-       "to": "b",
-       "label": "Distribute requests"
+       "from": "u3",
+       "to": "clb",
+       "label": "HTTP / TCP",
+       "both": true
       },
       {
-       "from": "u",
-       "to": "c",
-       "label": "Classic listener"
+       "from": "alb",
+       "to": "e1",
+       "label": "Active work",
+       "both": true
       },
       {
-       "from": "c",
-       "to": "d"
+       "from": "alb",
+       "to": "e2",
+       "label": "Fewest pending",
+       "n": "2",
+       "both": true
+      },
+      {
+       "from": "clb",
+       "to": "e3",
+       "label": "Route request",
+       "both": true
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.5,
+       "y": 7.7,
+       "w": 12.8,
+       "text": "Least Outstanding Requests (ALB & CLB HTTP/HTTPS) routes to the least busy target; Round Robin (ALB & CLB TCP) rotates equally across targets."
       }
      ],
      "steps": [
       {
-       "title": "HTTP requests",
-       "text": "These requests arrive independently from the client.",
+       "title": "Clients connect to ALB or CLB",
+       "text": "Multiple clients maintain concurrent HTTP, HTTPS, or TCP request streams with the load balancer.",
        "nodes": [
-        "l",
-        "u"
+        "u1",
+        "u2",
+        "u3",
+        "alb",
+        "clb"
        ],
        "edges": [
-        "u-l"
+        "u1-alb",
+        "u2-alb",
+        "u3-clb"
        ]
       },
       {
-       "title": "Select less busy",
-       "text": "Least outstanding requests prioritizes a target with fewer in-flight requests.",
+       "title": "Least Outstanding Requests (LOR)",
+       "text": "For ALB and CLB HTTP/HTTPS listeners, the next request goes to the EC2 instance with the fewest unfinished requests (Instance 2).",
        "nodes": [
-        "a",
-        "l"
+        "alb",
+        "e1",
+        "e2"
        ],
        "edges": [
-        "l-a"
+        "alb-e1",
+        "alb-e2"
        ]
       },
       {
-       "title": "Distribute requests",
-       "text": "An ALB can also be configured to distribute requests in round-robin order.",
+       "title": "Round Robin rotation",
+       "text": "For ALB (default) and CLB TCP listeners, Round Robin distributes new requests equally across all registered instances in turn.",
        "nodes": [
-        "b",
-        "l"
+        "clb",
+        "e3",
+        "e1",
+        "e2"
        ],
        "edges": [
-        "l-b"
-       ]
-      },
-      {
-       "title": "Classic listener",
-       "text": "A Classic HTTP or HTTPS listener uses least outstanding requests. Its TCP listener follows round robin.",
-       "nodes": [
-        "c",
-        "u"
-       ],
-       "edges": [
-        "u-c"
-       ]
-      },
-      {
-       "title": "Route to instance",
-       "text": "The CLB forwards to its registered instances.",
-       "nodes": [
-        "c",
-        "d"
-       ],
-       "edges": [
-        "c-d"
+        "clb-e3"
        ]
       }
      ]
@@ -1254,110 +1689,181 @@
     {
      "title": "NLB flow hash",
      "slide": 246,
-     "caption": "An NLB hashes flow attributes and sends a flow to one healthy target.",
-     "w": 9.93,
-     "h": 7.94,
+     "caption": "Network Load Balancer hashes the 5-tuple and TCP sequence number to pin each TCP/UDP connection to a single target.",
+     "w": 15.6,
+     "h": 8.4,
+     "groups": [
+      {
+       "kind": "box",
+       "label": "Network Load Balancer",
+       "x": 3.6,
+       "y": 0.5,
+       "w": 6.8,
+       "h": 6.2
+      },
+      {
+       "kind": "box",
+       "label": "Target Group",
+       "x": 11.8,
+       "y": 0.5,
+       "w": 3.3,
+       "h": 6.2
+      }
+     ],
      "nodes": [
       {
-       "id": "u",
-       "icon": "Res_Users",
-       "label": "Client flows",
-       "x": 1.0,
-       "y": 1.6
+       "id": "u1",
+       "icon": "Res_User",
+       "label": "Client 1",
+       "x": 1.3,
+       "y": 1.8
       },
       {
-       "id": "l",
+       "id": "u2",
+       "icon": "Res_User",
+       "label": "Client 2",
+       "x": 1.3,
+       "y": 3.7
+      },
+      {
+       "id": "u3",
+       "icon": "Res_User",
+       "label": "Client 3",
+       "x": 1.3,
+       "y": 5.6
+      },
+      {
+       "id": "nlb",
        "icon": "Res_Elastic-Load-Balancing_Network-Load-Balancer",
-       "label": "Network Load Balancer",
-       "x": 4.51,
-       "y": 1.6
+       "label": "NLB",
+       "sub": "TCP / UDP",
+       "x": 5.0,
+       "y": 3.7
       },
       {
-       "id": "a",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "Target A",
-       "x": 8.03,
-       "y": 1.6
+       "id": "fh",
+       "icon": "Res_Gear",
+       "label": "Flow Hash Algorithm",
+       "sub": "Hash 8743b...",
+       "x": 8.8,
+       "y": 3.7
       },
       {
-       "id": "b",
+       "id": "e1",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Target B",
-       "x": 8.03,
-       "y": 3.92
+       "label": "EC2 Instance 1",
+       "x": 13.45,
+       "y": 1.8
       },
       {
-       "id": "c",
+       "id": "e2",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Target C",
-       "x": 8.03,
-       "y": 6.24
+       "label": "EC2 Instance 2",
+       "x": 13.45,
+       "y": 3.7
+      },
+      {
+       "id": "e3",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 Instance 3",
+       "x": 13.45,
+       "y": 5.6
       }
      ],
      "edges": [
       {
-       "from": "u",
-       "to": "l",
-       "label": "TCP or UDP"
+       "from": "u1",
+       "to": "nlb",
+       "label": "TCP / UDP",
+       "n": "1",
+       "both": true
       },
       {
-       "from": "l",
-       "to": "a"
+       "from": "u2",
+       "to": "nlb",
+       "label": "TCP / UDP",
+       "both": true
       },
       {
-       "from": "l",
-       "to": "b",
-       "label": "Pin connection"
+       "from": "u3",
+       "to": "nlb",
+       "label": "TCP / UDP",
+       "both": true
       },
       {
-       "from": "l",
-       "to": "c",
-       "label": "Distribute flows"
+       "from": "nlb",
+       "to": "fh",
+       "label": "5-tuple + seq",
+       "n": "2"
+      },
+      {
+       "from": "fh",
+       "to": "e1",
+       "label": "Hash target",
+       "n": "3",
+       "both": true
+      },
+      {
+       "from": "fh",
+       "to": "e2",
+       "label": "Pin flow",
+       "both": true
+      },
+      {
+       "from": "fh",
+       "to": "e3",
+       "label": "Pin flow",
+       "both": true
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.5,
+       "y": 7.25,
+       "w": 14.6,
+       "text": "Flow hash uses protocol, source/destination IP, source/destination port, and TCP sequence number; each connection stays pinned to one target for its lifetime."
       }
      ],
      "steps": [
       {
-       "title": "TCP or UDP",
-       "text": "Network flows reach the NLB listener.",
+       "title": "Incoming TCP or UDP flows",
+       "text": "Clients establish Layer 4 TCP or UDP connections with the Network Load Balancer.",
        "nodes": [
-        "l",
-        "u"
+        "u1",
+        "u2",
+        "u3",
+        "nlb"
        ],
        "edges": [
-        "u-l"
+        "u1-nlb",
+        "u2-nlb",
+        "u3-nlb"
        ]
       },
       {
-       "title": "Select flow target",
-       "text": "The hash uses protocol, addresses and ports, plus TCP sequence information for TCP.",
+       "title": "Compute flow hash",
+       "text": "NLB feeds protocol, source/destination IP, source/destination port, and TCP sequence number into the Flow Hash Algorithm.",
        "nodes": [
-        "a",
-        "l"
+        "nlb",
+        "fh"
        ],
        "edges": [
-        "l-a"
+        "nlb-fh"
        ]
       },
       {
-       "title": "Pin connection",
-       "text": "A TCP connection stays with its selected target for the connection's life.",
+       "title": "Pin connection to one target",
+       "text": "The resulting hash selects an EC2 target in the target group and keeps all packets of that flow on the same target for the life of the connection.",
        "nodes": [
-        "b",
-        "l"
+        "fh",
+        "e1",
+        "e2",
+        "e3"
        ],
        "edges": [
-        "l-b"
-       ]
-      },
-      {
-       "title": "Distribute flows",
-       "text": "Different flows can map to different targets.",
-       "nodes": [
-        "c",
-        "l"
-       ],
-       "edges": [
-        "l-c"
+        "fh-e1",
+        "fh-e2",
+        "fh-e3"
        ]
       }
      ]
@@ -1412,57 +1918,75 @@
     {
      "title": "API Gateway and AWS integration",
      "slide": 247,
-     "caption": "API Gateway handles API traffic and invokes application logic or an AWS service.",
-     "w": 11.15,
-     "h": 5.8,
+     "caption": "API Gateway exposes a REST API to clients, proxies requests to AWS Lambda, and backs operations with Amazon DynamoDB.",
+     "w": 13.4,
+     "h": 5.1,
      "nodes": [
       {
        "id": "c",
        "icon": "Res_Client",
        "label": "Client",
-       "x": 1.0,
-       "y": 2.52
+       "x": 1.4,
+       "y": 1.75
       },
       {
        "id": "p",
        "icon": "Amazon-API-Gateway",
-       "label": "API Gateway",
-       "x": 3.75,
-       "y": 2.52
+       "label": "Amazon API Gateway",
+       "sub": "29 s · 10 MB max",
+       "x": 4.9,
+       "y": 1.75
       },
       {
        "id": "f",
        "icon": "Res_AWS-Lambda_Lambda-Function",
-       "label": "Lambda function",
-       "x": 6.5,
-       "y": 2.52
+       "label": "AWS Lambda",
+       "x": 8.4,
+       "y": 1.75
       },
       {
        "id": "d",
        "icon": "Amazon-DynamoDB",
-       "label": "DynamoDB",
-       "x": 9.25,
-       "y": 2.52
+       "label": "Amazon DynamoDB",
+       "x": 11.9,
+       "y": 1.75
       }
      ],
      "edges": [
       {
        "from": "c",
-       "to": "p"
+       "to": "p",
+       "label": "REST API",
+       "n": "1",
+       "both": true
       },
       {
        "from": "p",
-       "to": "f"
+       "to": "f",
+       "label": "Proxy requests",
+       "n": "2",
+       "both": true
       },
       {
        "from": "f",
-       "to": "d"
+       "to": "d",
+       "label": "CRUD",
+       "n": "3",
+       "both": true
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.6,
+       "y": 3.55,
+       "w": 12.2,
+       "text": "Hard limits: 29-second integration timeout and 10 MB max payload size. Adds versioning, authorization, throttling, OpenAPI specs, and CORS."
       }
      ],
      "steps": [
       {
-       "title": "REST request",
-       "text": "The gateway is the service boundary for the published API.",
+       "title": "REST API call",
+       "text": "Clients send REST requests to API Gateway, which handles auth, API keys, throttling, CORS, and request/response transforms.",
        "nodes": [
         "c",
         "p"
@@ -1472,22 +1996,22 @@
        ]
       },
       {
-       "title": "Invoke integration",
-       "text": "A Lambda integration implements the back-end operation.",
+       "title": "Proxy requests to Lambda",
+       "text": "API Gateway proxies the request to AWS Lambda (subject to the 29-second timeout and 10 MB payload size limit) and returns the response.",
        "nodes": [
-        "f",
-        "p"
+        "p",
+        "f"
        ],
        "edges": [
         "p-f"
        ]
       },
       {
-       "title": "CRUD operations",
-       "text": "The function operates on DynamoDB using its own execution permissions.",
+       "title": "CRUD operations on DynamoDB",
+       "text": "Lambda reads and writes application items in Amazon DynamoDB to complete the serverless API flow.",
        "nodes": [
-        "d",
-        "f"
+        "f",
+        "d"
        ],
        "edges": [
         "f-d"
@@ -1498,83 +2022,137 @@
     {
      "title": "Separate API deployment stages",
      "slide": 248,
-     "caption": "Stages can reference different deployments and Lambda versions.",
-     "w": 9,
-     "h": 5.8,
+     "caption": "API Gateway Prod and Test stages invoke Lambda aliases that shift weighted traffic between Lambda versions V1 and V2.",
+     "w": 12.4,
+     "h": 7.4,
      "nodes": [
       {
-       "id": "d",
+       "id": "ps",
        "icon": "Amazon-API-Gateway",
-       "label": "Development stage",
-       "x": 1.0,
-       "y": 1.6
+       "label": "Prod Stage",
+       "sub": "API Gateway",
+       "x": 1.8,
+       "y": 1.55
       },
       {
-       "id": "a",
-       "icon": "Res_AWS-Lambda_Lambda-Function",
-       "label": "Dev function",
-       "x": 7.1,
-       "y": 1.6
-      },
-      {
-       "id": "p",
+       "id": "ts",
        "icon": "Amazon-API-Gateway",
-       "label": "Production stage",
-       "x": 1.0,
-       "y": 4.1
+       "label": "Test Stage",
+       "sub": "API Gateway",
+       "x": 1.8,
+       "y": 4.35
       },
       {
-       "id": "b",
+       "id": "pa",
        "icon": "Res_AWS-Lambda_Lambda-Function",
-       "label": "Prod function",
-       "x": 7.1,
-       "y": 4.1
+       "label": "PROD Alias",
+       "sub": "Weighted split",
+       "x": 6.2,
+       "y": 1.55
+      },
+      {
+       "id": "ta",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "TEST Alias",
+       "sub": "Full test traffic",
+       "x": 6.2,
+       "y": 4.35
+      },
+      {
+       "id": "v1",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Lambda V1",
+       "sub": "Stable version",
+       "x": 10.6,
+       "y": 1.55
+      },
+      {
+       "id": "v2",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "Lambda V2",
+       "sub": "New version",
+       "x": 10.6,
+       "y": 4.35
       }
      ],
      "edges": [
       {
-       "from": "d",
-       "to": "a",
-       "label": "Invoke dev"
+       "from": "ps",
+       "to": "pa",
+       "label": "Prod Stage",
+       "n": "1"
       },
       {
-       "from": "p",
-       "to": "b",
-       "label": "Invoke prod"
+       "from": "ts",
+       "to": "ta",
+       "label": "Test Stage"
+      },
+      {
+       "from": "pa",
+       "to": "v1",
+       "label": "95%",
+       "n": "2"
+      },
+      {
+       "from": "pa",
+       "to": "v2",
+       "label": "5%",
+       "n": "3",
+       "dash": true
+      },
+      {
+       "from": "ta",
+       "to": "v2",
+       "label": "100%"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.6,
+       "y": 6.15,
+       "w": 11.2,
+       "text": "API Gateway keeps deployment history per stage (dev, test, prod) so changes can be rolled back independently."
       }
      ],
      "steps": [
       {
-       "title": "Architecture overview",
-       "text": "Stages can reference different deployments and Lambda versions.",
+       "title": "Independent deployment stages",
+       "text": "Changes are deployed to named API Gateway stages such as Prod and Test, each mapped to its corresponding Lambda alias.",
        "nodes": [
-        "d",
-        "a",
-        "p",
-        "b"
-       ],
-       "edges": []
-      },
-      {
-       "title": "Invoke dev",
-       "text": "Test a changed deployment without affecting production traffic.",
-       "nodes": [
-        "a",
-        "d"
+        "ps",
+        "ts",
+        "pa",
+        "ta"
        ],
        "edges": [
-        "d-a"
+        "ps-pa",
+        "ts-ta"
        ]
       },
       {
-       "title": "Invoke prod",
-       "text": "The production stage keeps the configured production integration or alias.",
+       "title": "Prod alias canary split (95% / 5%)",
+       "text": "The PROD alias sends 95% of production invocations to stable Lambda V1 while shifting 5% to new Lambda V2.",
        "nodes": [
-        "b",
-        "p"
+        "pa",
+        "v1",
+        "v2"
        ],
        "edges": [
-        "p-b"
+        "pa-v1",
+        "pa-v2"
+       ]
+      },
+      {
+       "title": "Test stage validates V2 at 100%",
+       "text": "The Test stage points its TEST alias 100% to Lambda V2 so teams verify changes before expanding production traffic.",
+       "nodes": [
+        "ts",
+        "ta",
+        "v2"
+       ],
+       "edges": [
+        "ts-ta",
+        "ta-v2"
        ]
       }
      ]
@@ -1582,101 +2160,164 @@
     {
      "title": "Upload directly to S3",
      "slide": 250,
-     "caption": "An API can authorize an upload without proxying the file through API Gateway.",
-     "w": 11.15,
-     "h": 5.8,
+     "caption": "Proxying uploads through API Gateway hits the 10 MB payload limit; instead, request a Lambda-generated pre-signed URL and upload directly to S3.",
+     "w": 14.4,
+     "h": 9.9,
      "nodes": [
       {
-       "id": "c",
+       "id": "c1",
        "icon": "Res_Client",
-       "label": "Client",
-       "x": 1.0,
-       "y": 1.95
+       "label": "Client (Proxy)",
+       "sub": "Hits 10 MB limit",
+       "x": 1.8,
+       "y": 1.25
       },
       {
-       "id": "p",
+       "id": "p1",
        "icon": "Amazon-API-Gateway",
        "label": "API Gateway",
-       "x": 3.75,
-       "y": 2.52
+       "sub": "Proxies file",
+       "x": 6.6,
+       "y": 1.25
+      },
+      {
+       "id": "b1",
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "S3 Bucket",
+       "sub": "Fails >10 MB",
+       "x": 11.4,
+       "y": 1.25
+      },
+      {
+       "id": "c2",
+       "icon": "Res_Client",
+       "label": "Client Application",
+       "sub": "Recommended",
+       "x": 1.8,
+       "y": 4.15
+      },
+      {
+       "id": "p2",
+       "icon": "Amazon-API-Gateway",
+       "label": "API Gateway",
+       "sub": "URL endpoint",
+       "x": 6.6,
+       "y": 4.15
       },
       {
        "id": "f",
        "icon": "Res_AWS-Lambda_Lambda-Function",
-       "label": "Lambda function",
-       "x": 6.5,
-       "y": 2.52
+       "label": "AWS Lambda",
+       "sub": "Signs S3 URL",
+       "x": 11.4,
+       "y": 4.15
       },
       {
-       "id": "b",
+       "id": "b2",
        "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
-       "label": "S3 bucket",
-       "x": 9.25,
-       "y": 1.95
+       "label": "S3 Bucket",
+       "sub": "Direct upload",
+       "x": 11.4,
+       "y": 6.95
       }
      ],
      "edges": [
       {
-       "from": "c",
-       "to": "p"
+       "from": "c1",
+       "to": "p1",
+       "label": "Upload file",
+       "dash": true
       },
       {
-       "from": "p",
-       "to": "f"
+       "from": "p1",
+       "to": "b1",
+       "label": "Proxy (<=10 MB)",
+       "dash": true
+      },
+      {
+       "from": "c2",
+       "to": "p2",
+       "label": "Request / Forward URL",
+       "n": "1",
+       "both": true
+      },
+      {
+       "from": "p2",
+       "to": "f",
+       "label": "Invoke / Return URL",
+       "n": "2",
+       "both": true
       },
       {
        "from": "f",
-       "to": "c",
-       "route": "vh"
+       "to": "b2",
+       "label": "Sign URL",
+       "n": "3",
+       "both": true
       },
       {
-       "from": "c",
-       "to": "b"
+       "from": "c2",
+       "to": "b2",
+       "label": "Upload via pre-signed URL",
+       "n": "4",
+       "route": "vh"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.6,
+       "y": 8.75,
+       "w": 12.6,
+       "text": "Top path fails for payloads over 10 MB. Bottom path uses API Gateway + Lambda only for the control plane and streams large files directly to S3."
       }
      ],
      "steps": [
       {
-       "title": "Request upload URL",
-       "text": "Use the API for authorization and metadata.",
+       "title": "Anti-pattern: proxy through API Gateway",
+       "text": "Sending file uploads through API Gateway directly to S3 is constrained by API Gateway's 10 MB maximum payload limit.",
        "nodes": [
-        "c",
-        "p"
+        "c1",
+        "p1",
+        "b1"
        ],
        "edges": [
-        "c-p"
+        "c1-p1",
+        "p1-b1"
        ]
       },
       {
-       "title": "Generate URL",
-       "text": "Lambda creates a short-lived presigned upload URL using approved permissions.",
+       "title": "Request a pre-signed upload URL",
+       "text": "In the recommended architecture, the client asks API Gateway for permission to upload a file.",
        "nodes": [
+        "c2",
+        "p2"
+       ],
+       "edges": [
+        "c2-p2"
+       ]
+      },
+      {
+       "title": "Lambda generates the pre-signed S3 URL",
+       "text": "API Gateway invokes Lambda, which signs a short-lived S3 pre-signed URL and returns it through API Gateway to the client.",
+       "nodes": [
+        "p2",
         "f",
-        "p"
+        "b2"
        ],
        "edges": [
-        "p-f"
+        "p2-f",
+        "f-b2"
        ]
       },
       {
-       "title": "Return URL",
-       "text": "The browser receives the signed destination.",
+       "title": "Upload directly to S3",
+       "text": "The client uploads the file directly to S3 with the pre-signed URL, bypassing the 10 MB payload cap and 29-second API timeout.",
        "nodes": [
-        "c",
-        "f"
+        "c2",
+        "b2"
        ],
        "edges": [
-        "f-c"
-       ]
-      },
-      {
-       "title": "Upload object",
-       "text": "The file goes directly to S3 so the API Gateway payload quota does not limit the transfer.",
-       "nodes": [
-        "b",
-        "c"
-       ],
-       "edges": [
-        "c-b"
+        "c2-b2"
        ]
       }
      ]
@@ -1718,91 +2359,152 @@
    "arch": {
     "title": "Private REST API access",
     "slide": 260,
-    "caption": "A caller reaches a private REST API through an execute-api interface endpoint.",
-    "w": 9,
-    "h": 5.8,
+    "caption": "An EC2 instance in a private subnet calls a Private API Gateway through a VPC interface endpoint governed by endpoint and resource policies.",
+    "w": 11.4,
+    "h": 11.2,
     "groups": [
      {
-      "kind": "vpc",
-      "label": "Consumer VPC",
-      "x": 0.65,
-      "y": 2.05,
-      "w": 4.75,
-      "h": 1.91
+      "kind": "cloud",
+      "label": "AWS Cloud",
+      "x": 0.9,
+      "y": 0.35,
+      "w": 9.6,
+      "h": 2.45
      },
      {
-      "kind": "cloud",
-      "label": "AWS service",
-      "x": 6.75,
-      "y": 2.05,
-      "w": 1.7,
-      "h": 1.91
+      "kind": "vpc",
+      "label": "VPC",
+      "x": 0.9,
+      "y": 3.45,
+      "w": 9.6,
+      "h": 6.1
+     },
+     {
+      "kind": "private",
+      "label": "Private Subnet - B",
+      "x": 1.4,
+      "y": 4.25,
+      "w": 8.6,
+      "h": 4.95
      }
     ],
     "nodes": [
      {
-      "id": "c",
-      "icon": "Res_Amazon-EC2_Instance",
-      "label": "Private client",
-      "x": 1.0,
-      "y": 2.52
+      "id": "rp",
+      "icon": "Res_AWS-Identity-Access-Management_Permissions",
+      "label": "Resource Policy",
+      "sub": "aws:SourceVpc / Vpce",
+      "x": 3.2,
+      "y": 1.75
      },
      {
-      "id": "e",
-      "icon": "Res_Amazon-VPC_Endpoints",
-      "label": "execute-api endpoint",
-      "x": 4.05,
-      "y": 2.52
-     },
-     {
-      "id": "a",
+      "id": "api",
       "icon": "Amazon-API-Gateway",
-      "label": "Private REST API",
-      "x": 7.1,
-      "y": 2.52
+      "label": "Private API Gateway",
+      "x": 7.6,
+      "y": 1.75
+     },
+     {
+      "id": "ep",
+      "icon": "Res_AWS-Identity-Access-Management_Permissions",
+      "label": "Endpoint Policy",
+      "sub": "Controls VPCE access",
+      "x": 3.2,
+      "y": 5.45
+     },
+     {
+      "id": "vpce",
+      "icon": "Res_Amazon-VPC_Endpoints",
+      "label": "Interface Endpoint",
+      "sub": "execute-api",
+      "x": 7.6,
+      "y": 5.45
+     },
+     {
+      "id": "ec2",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "EC2 Instance",
+      "x": 7.6,
+      "y": 8.25
      }
     ],
     "edges": [
      {
-      "from": "c",
-      "to": "e"
+      "from": "ec2",
+      "to": "vpce",
+      "label": "Private call",
+      "n": "1"
      },
      {
-      "from": "e",
-      "to": "a"
+      "from": "ep",
+      "to": "vpce",
+      "label": "Governs endpoint",
+      "dash": true
+     },
+     {
+      "from": "vpce",
+      "to": "api",
+      "label": "PrivateLink",
+      "n": "2"
+     },
+     {
+      "from": "rp",
+      "to": "api",
+      "label": "Allows VPC / VPCE",
+      "dash": true
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 9.95,
+      "w": 10.2,
+      "text": "One VPC interface endpoint can reach multiple private APIs. Resource policies allow or deny VPCs/VPCEs (including cross-account) via aws:SourceVpc and aws:SourceVpce."
      }
     ],
     "steps": [
      {
-      "title": "Architecture overview",
-      "text": "A caller reaches a private REST API through an execute-api interface endpoint.",
+      "title": "EC2 calls the interface endpoint",
+      "text": "An EC2 instance in Private Subnet - B sends API traffic to the execute-api VPC Interface Endpoint without using the public internet.",
       "nodes": [
-       "c",
-       "e",
-       "a"
-      ],
-      "edges": []
-     },
-     {
-      "title": "Private DNS",
-      "text": "The caller resolves the API endpoint through its VPC configuration.",
-      "nodes": [
-       "c",
-       "e"
+       "ec2",
+       "vpce"
       ],
       "edges": [
-       "c-e"
+       "ec2-vpce"
       ]
      },
      {
-      "title": "Private invocation",
-      "text": "An interface endpoint carries the API traffic and the resource policy can scope access to the endpoint.",
+      "title": "Endpoint policy check",
+      "text": "The VPC Endpoint Policy controls which principals inside the VPC are allowed to invoke APIs through the interface endpoint.",
       "nodes": [
-       "a",
-       "e"
+       "ep",
+       "vpce"
       ],
       "edges": [
-       "e-a"
+       "ep-vpce"
+      ]
+     },
+     {
+      "title": "Private invocation to API Gateway",
+      "text": "The interface endpoint forwards the request privately over AWS PrivateLink to the Private API Gateway.",
+      "nodes": [
+       "vpce",
+       "api"
+      ],
+      "edges": [
+       "vpce-api"
+      ]
+     },
+     {
+      "title": "API Gateway resource policy enforcement",
+      "text": "A required resource policy allows or denies access from selected VPCs or VPC endpoints using aws:SourceVpc and aws:SourceVpce.",
+      "nodes": [
+       "rp",
+       "api"
+      ],
+      "edges": [
+       "rp-api"
       ]
      }
     ]
@@ -1822,60 +2524,76 @@
    "arch": {
     "title": "API Gateway response caching",
     "slide": 252,
-    "caption": "A configured stage cache can answer repeated requests without invoking the integration.",
-    "w": 11.15,
-    "h": 5.8,
+    "caption": "API Gateway checks its per-stage cache before invoking the backend, reducing repeated backend calls.",
+    "w": 10.8,
+    "h": 8.0,
     "nodes": [
      {
       "id": "c",
       "icon": "Res_Client",
       "label": "Client",
-      "x": 1.0,
-      "y": 2.52
+      "x": 3.1,
+      "y": 1.25
      },
      {
       "id": "p",
       "icon": "Amazon-API-Gateway",
       "label": "API Gateway",
-      "x": 3.75,
-      "y": 2.52
+      "sub": "Per-stage cache",
+      "x": 3.1,
+      "y": 3.95
      },
      {
       "id": "k",
-      "icon": "Amazon-ElastiCache",
-      "label": "Stage cache",
-      "x": 6.5,
-      "y": 2.52
+      "icon": "Res_Amazon-ElastiCache_Cache-Node",
+      "label": "Gateway Cache",
+      "sub": "TTL 300 s (0-3600 s)",
+      "x": 8.2,
+      "y": 3.95
      },
      {
       "id": "b",
       "icon": "Res_Generic-Application",
       "label": "Backend",
-      "x": 9.25,
-      "y": 1.95
+      "x": 3.1,
+      "y": 6.65
      }
     ],
     "edges": [
      {
       "from": "c",
-      "to": "p"
+      "to": "p",
+      "label": "API request",
+      "n": "1",
+      "both": true
      },
      {
       "from": "p",
       "to": "k",
+      "label": "Check cache",
+      "n": "2",
       "both": true
      },
      {
       "from": "p",
       "to": "b",
-      "both": true,
-      "route": "vh"
+      "label": "If cache miss",
+      "n": "3",
+      "both": true
+     }
+    ],
+    "notes": [
+     {
+      "x": 5.5,
+      "y": 5.75,
+      "w": 4.8,
+      "text": "Capacity 0.5-237 GB with optional encryption; override per method, flush entire stage, or bypass via Cache-Control: max-age=0 (requires IAM auth)."
      }
     ],
     "steps": [
      {
-      "title": "REST request",
-      "text": "A client calls a cache-enabled REST API method.",
+      "title": "Client sends API request",
+      "text": "A client calls a cached API Gateway stage; callers with IAM authorization may send Cache-Control: max-age=0 to invalidate an entry.",
       "nodes": [
        "c",
        "p"
@@ -1885,22 +2603,22 @@
       ]
      },
      {
-      "title": "Look up response",
-      "text": "The stage cache can return a matching entry without reaching the backend.",
+      "title": "Check Gateway cache",
+      "text": "API Gateway looks up the cached response (default TTL 300 s, range 0-3600 s, capacity 0.5-237 GB) and returns cache hits immediately.",
       "nodes": [
-       "k",
-       "p"
+       "p",
+       "k"
       ],
       "edges": [
        "p-k"
       ]
      },
      {
-      "title": "Forward cache miss",
-      "text": "The backend supplies the response when no valid cache entry exists.",
+      "title": "Call backend on cache miss",
+      "text": "On a miss, API Gateway invokes the backend, caches the response according to stage or method settings, and returns it to the client.",
       "nodes": [
-       "b",
-       "p"
+       "p",
+       "b"
       ],
       "edges": [
        "p-b"
@@ -2004,74 +2722,95 @@
    },
    "exam": "Existing OAuth or SAML identity: Lambda authoriser. Users in Cognito: user pool authoriser. Internal AWS callers: IAM.",
    "arch": {
-    "title": "API Gateway authentication choices",
+    "title": "API Gateway authentication",
     "slide": 255,
-    "caption": "IAM, Lambda authorizers and Cognito user pools validate different callers.",
-    "w": 9.93,
-    "h": 7.94,
+    "caption": "With Cognito User Pools, the client authenticates to get a token, passes it to API Gateway for built-in verification, and API Gateway forwards identity to the backend.",
+    "w": 11.4,
+    "h": 8.0,
     "nodes": [
      {
       "id": "c",
       "icon": "Res_Client",
       "label": "Client",
-      "x": 1.0,
-      "y": 1.6
+      "x": 8.2,
+      "y": 1.3
+     },
+     {
+      "id": "u",
+      "icon": "Amazon-Cognito",
+      "label": "Cognito User Pools",
+      "x": 2.8,
+      "y": 4.0
      },
      {
       "id": "p",
       "icon": "Amazon-API-Gateway",
       "label": "API Gateway",
-      "x": 4.51,
-      "y": 1.6
+      "x": 8.2,
+      "y": 4.0
      },
      {
-      "id": "r",
-      "icon": "AWS-Identity-and-Access-Management",
-      "label": "IAM auth",
-      "x": 8.03,
-      "y": 1.6
-     },
-     {
-      "id": "f",
+      "id": "b",
       "icon": "Res_AWS-Lambda_Lambda-Function",
-      "label": "Lambda authorizer",
-      "x": 8.03,
-      "y": 3.92
-     },
-     {
-      "id": "u",
-      "icon": "Amazon-Cognito",
-      "label": "Cognito user pool",
-      "x": 8.03,
-      "y": 6.24
+      "label": "Backend",
+      "x": 8.2,
+      "y": 6.7
      }
     ],
     "edges": [
      {
       "from": "c",
-      "to": "p"
+      "to": "u",
+      "label": "Auth + get token",
+      "n": "1",
+      "both": true,
+      "route": "hv"
      },
      {
-      "from": "p",
-      "to": "r",
-      "label": "Validate SigV4"
-     },
-     {
-      "from": "p",
-      "to": "f",
-      "label": "Custom decision"
+      "from": "c",
+      "to": "p",
+      "label": "Pass token",
+      "n": "2",
+      "both": true
      },
      {
       "from": "p",
       "to": "u",
-      "label": "Validate user token",
-      "route": "vh"
+      "label": "Verify token",
+      "n": "3",
+      "both": true
+     },
+     {
+      "from": "p",
+      "to": "b",
+      "label": "Pass identity",
+      "n": "4",
+      "both": true
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.6,
+      "y": 5.75,
+      "w": 5.0,
+      "text": "API Gateway also supports AWS_IAM (SigV4 headers for AWS infrastructure) and Lambda Authorizers (custom OAuth, SAML, or 3rd-party auth)."
      }
     ],
     "steps": [
      {
-      "title": "Authenticated request",
-      "text": "Clients send the required signature or token.",
+      "title": "Authenticate and obtain token",
+      "text": "The client signs in against Amazon Cognito User Pools and receives an identity/access JWT token.",
+      "nodes": [
+       "c",
+       "u"
+      ],
+      "edges": [
+       "c-u"
+      ]
+     },
+     {
+      "title": "Pass token to API Gateway",
+      "text": "The client includes the Cognito token on requests sent to Amazon API Gateway.",
       "nodes": [
        "c",
        "p"
@@ -2081,36 +2820,25 @@
       ]
      },
      {
-      "title": "Validate SigV4",
-      "text": "IAM evaluates signed AWS requests.",
-      "nodes": [
-       "p",
-       "r"
-      ],
-      "edges": [
-       "p-r"
-      ]
-     },
-     {
-      "title": "Custom decision",
-      "text": "A Lambda authorizer evaluates a token or request with custom logic.",
-      "nodes": [
-       "f",
-       "p"
-      ],
-      "edges": [
-       "p-f"
-      ]
-     },
-     {
-      "title": "Validate user token",
-      "text": "A Cognito authorizer validates tokens from the configured user pool.",
+      "title": "Built-in token verification",
+      "text": "API Gateway verifies the Cognito token out of the box (alternatives: AWS_IAM with SigV4 headers or a Lambda Authorizer for OAuth/SAML).",
       "nodes": [
        "p",
        "u"
       ],
       "edges": [
        "p-u"
+      ]
+     },
+     {
+      "title": "Forward identity to backend",
+      "text": "After validating the token, API Gateway passes the verified user identity to the Lambda backend and returns the response.",
+      "nodes": [
+       "p",
+       "b"
+      ],
+      "edges": [
+       "p-b"
       ]
      }
     ]
@@ -2129,166 +2857,181 @@
    "arch": {
     "title": "WebSocket chat delivery",
     "slide": 258,
-    "caption": "A persistent connection ID lets a backend send updates to a client.",
-    "w": 11.15,
-    "h": 5.8,
+    "caption": "API Gateway WebSocket API routes $connect, sendMessage, and $disconnect to Lambda, tracks connectionId in DynamoDB, and pushes replies via the @connections callback URL.",
+    "w": 15.2,
+    "h": 9.1,
     "nodes": [
      {
       "id": "u",
       "icon": "Res_Client",
-      "label": "Client A",
-      "x": 1.0,
-      "y": 1.6
+      "label": "Clients",
+      "sub": "Persistent wss://",
+      "x": 1.6,
+      "y": 3.5
      },
      {
       "id": "g",
       "icon": "Amazon-API-Gateway",
       "label": "WebSocket API",
-      "x": 3.75,
-      "y": 1.6
-     },
-     {
-      "id": "c",
-      "icon": "Res_AWS-Lambda_Lambda-Function",
-      "label": "Connect handler",
-      "x": 6.5,
-      "y": 1.6
-     },
-     {
-      "id": "d",
-      "icon": "Amazon-DynamoDB",
-      "label": "Connection IDs",
-      "x": 9.25,
-      "y": 1.6
-     },
-     {
-      "id": "v",
-      "icon": "Res_Client",
-      "label": "Client B",
-      "x": 1.0,
-      "y": 4.1
-     },
-     {
-      "id": "s",
-      "icon": "Res_AWS-Lambda_Lambda-Function",
-      "label": "Message handler",
-      "x": 6.5,
-      "y": 4.1
+      "sub": "execute-api/dev",
+      "x": 5.6,
+      "y": 3.5
      },
      {
       "id": "x",
       "icon": "Res_AWS-Lambda_Lambda-Function",
-      "label": "Disconnect handler",
-      "x": 9.25,
-      "y": 4.1
+      "label": "onDisconnect",
+      "sub": "$disconnect route",
+      "x": 5.6,
+      "y": 1.15
+     },
+     {
+      "id": "c",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "onConnect",
+      "sub": "$connect route",
+      "x": 9.8,
+      "y": 1.15
+     },
+     {
+      "id": "s",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "sendMessage",
+      "sub": "Custom route",
+      "x": 9.8,
+      "y": 3.5
+     },
+     {
+      "id": "d",
+      "icon": "Amazon-DynamoDB",
+      "label": "Amazon DynamoDB",
+      "sub": "connectionId table",
+      "x": 13.6,
+      "y": 2.3
+     },
+     {
+      "id": "cb",
+      "icon": "Res_Amazon-API-Gateway_Endpoint",
+      "label": "Connection URL",
+      "sub": "/@connections/{id}",
+      "x": 5.6,
+      "y": 6.15
      }
     ],
     "edges": [
      {
       "from": "u",
       "to": "g",
-      "label": "Connect",
-      "both": true
-     },
-     {
-      "from": "v",
-      "to": "g",
-      "label": "Connect",
-      "both": true
+      "label": "Send message",
+      "n": "1"
      },
      {
       "from": "g",
-      "to": "c"
+      "to": "c",
+      "label": "$connect",
+      "n": "2"
      },
      {
       "from": "c",
-      "to": "d"
-     },
-     {
-      "from": "g",
-      "to": "s",
-      "label": "Message route"
-     },
-     {
-      "from": "s",
-      "to": "g",
+      "to": "d",
+      "label": "Store ID",
+      "n": "3",
       "route": "hv"
      },
      {
       "from": "g",
-      "to": "x"
+      "to": "s",
+      "label": "Invoke + ID",
+      "n": "4"
+     },
+     {
+      "from": "s",
+      "to": "d",
+      "label": "Read IDs",
+      "route": "hv"
+     },
+     {
+      "from": "s",
+      "to": "cb",
+      "label": "POST (IAM SigV4)",
+      "n": "5",
+      "route": "vh"
+     },
+     {
+      "from": "cb",
+      "to": "u",
+      "label": "Push reply",
+      "n": "6",
+      "route": "hv"
+     },
+     {
+      "from": "g",
+      "to": "x",
+      "label": "$disconnect"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.5,
+      "y": 7.9,
+      "w": 14.2,
+      "text": "WebSocket URL: wss://abcdef.execute-api.us-west-1.amazonaws.com/dev. Server replies POST to .../@connections/{connectionId} signed with IAM SigV4."
      }
     ],
     "steps": [
      {
-      "title": "Connect",
-      "text": "The browser opens a persistent WebSocket connection.",
+      "title": "Persistent WebSocket connection",
+      "text": "Clients open a stateful two-way wss:// connection to API Gateway and send real-time messages.",
       "nodes": [
-       "g",
-       "u"
+       "u",
+       "g"
       ],
       "edges": [
        "u-g"
       ]
      },
      {
-      "title": "Connect",
-      "text": "Other users open independent connections to the same API.",
+      "title": "Store connectionId on $connect",
+      "text": "When a client connects, API Gateway triggers the onConnect Lambda to persist its connectionId in DynamoDB.",
       "nodes": [
        "g",
-       "v"
-      ],
-      "edges": [
-       "v-g"
-      ]
-     },
-     {
-      "title": "$connect",
-      "text": "A route integration records the generated connection ID.",
-      "nodes": [
-       "c",
-       "g"
-      ],
-      "edges": [
-       "g-c"
-      ]
-     },
-     {
-      "title": "Store connection ID",
-      "text": "Persist the ID so the back end can address that user later.",
-      "nodes": [
        "c",
        "d"
       ],
       "edges": [
+       "g-c",
        "c-d"
       ]
      },
      {
-      "title": "Message route",
-      "text": "A route invokes the integration for a client message.",
+      "title": "Process sendMessage route",
+      "text": "Incoming chat messages invoke the sendMessage Lambda with the sender's connectionId, which queries DynamoDB for target connections.",
       "nodes": [
        "g",
-       "s"
+       "s",
+       "d"
       ],
       "edges": [
-       "g-s"
+       "g-s",
+       "s-d"
       ]
      },
      {
-      "title": "@connections",
-      "text": "The server uses a signed HTTP POST to send data to the selected connection.",
+      "title": "Push replies via @connections callback",
+      "text": "Lambda sends an IAM SigV4-signed HTTP POST to the /@connections/{connectionId} callback URL so API Gateway pushes messages back to clients.",
       "nodes": [
-       "g",
-       "s"
+       "s",
+       "cb",
+       "u"
       ],
       "edges": [
-       "s-g"
+       "s-cb",
+       "cb-u"
       ]
      },
      {
-      "title": "$disconnect",
-      "text": "Remove the connection record when the session ends.",
+      "title": "Clean up on $disconnect",
+      "text": "When a client closes the socket, API Gateway invokes the onDisconnect Lambda to remove the stale connection.",
       "nodes": [
        "g",
        "x"
@@ -2317,154 +3060,226 @@
     {
      "title": "AppSync GraphQL resolvers",
      "slide": 262,
-     "caption": "AppSync routes a client operation to configured AWS and HTTP data sources.",
-     "w": 13.6,
-     "h": 6.67,
+     "caption": "AWS AppSync connects web, mobile, real-time dashboard, and offline sync clients to AWS data sources and HTTP/Lambda resolvers, logging to CloudWatch.",
+     "w": 15.6,
+     "h": 10.0,
+     "groups": [
+      {
+       "kind": "box",
+       "label": "Clients",
+       "x": 0.5,
+       "y": 0.7,
+       "w": 3.4,
+       "h": 8.0
+      },
+      {
+       "kind": "box",
+       "label": "GraphQL Schema & Resolvers",
+       "x": 5.4,
+       "y": 2.6,
+       "w": 3.4,
+       "h": 3.4
+      }
+     ],
      "nodes": [
       {
-       "id": "u",
+       "id": "cw",
        "icon": "Res_Client",
-       "label": "Client",
-       "x": 1.0,
-       "y": 1.6
+       "label": "Web Apps",
+       "x": 2.2,
+       "y": 1.95
+      },
+      {
+       "id": "cm",
+       "icon": "Res_Mobile-client",
+       "label": "Mobile Apps",
+       "x": 2.2,
+       "y": 3.75
+      },
+      {
+       "id": "cd",
+       "icon": "Res_Amazon-OpenSearch-Service_OpenSearch-Dashboards",
+       "label": "Dashboards",
+       "sub": "Real-time",
+       "x": 2.2,
+       "y": 5.55
+      },
+      {
+       "id": "co",
+       "icon": "Res_SDK",
+       "label": "Offline Sync",
+       "sub": "Local sync",
+       "x": 2.2,
+       "y": 7.35
       },
       {
        "id": "a",
        "icon": "AWS-AppSync",
        "label": "AWS AppSync",
-       "x": 3.67,
-       "y": 2.17
+       "sub": "GraphQL API",
+       "x": 7.1,
+       "y": 4.35
+      },
+      {
+       "id": "log",
+       "icon": "Amazon-CloudWatch",
+       "label": "CloudWatch",
+       "sub": "Metrics & Logs",
+       "x": 7.1,
+       "y": 8.3
       },
       {
        "id": "d",
        "icon": "Amazon-DynamoDB",
        "label": "DynamoDB",
-       "x": 6.35,
-       "y": 1.6
+       "x": 13.4,
+       "y": 1.35
       },
       {
        "id": "r",
        "icon": "Amazon-Aurora",
        "label": "Amazon Aurora",
-       "x": 9.02,
-       "y": 1.6
-      },
-      {
-       "id": "f",
-       "icon": "Res_AWS-Lambda_Lambda-Function",
-       "label": "Lambda function",
-       "x": 6.35,
-       "y": 4.97
+       "x": 13.4,
+       "y": 3.15
       },
       {
        "id": "o",
        "icon": "Amazon-OpenSearch-Service",
        "label": "OpenSearch Service",
-       "x": 9.02,
-       "y": 4.97
+       "sub": "Elasticsearch",
+       "x": 13.4,
+       "y": 4.95
+      },
+      {
+       "id": "f",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "AWS Lambda",
+       "sub": "Anything",
+       "x": 13.4,
+       "y": 6.75
       },
       {
        "id": "h",
        "icon": "Res_Generic-Application",
-       "label": "HTTP endpoint",
-       "x": 11.7,
-       "y": 4.97
+       "label": "HTTP Resolver",
+       "sub": "Public HTTP APIs",
+       "x": 13.4,
+       "y": 8.55
       }
      ],
      "edges": [
       {
-       "from": "u",
-       "to": "a"
+       "from": "cw",
+       "to": "a",
+       "label": "Web",
+       "n": "1",
+       "both": true
+      },
+      {
+       "from": "cm",
+       "to": "a",
+       "label": "Mobile",
+       "both": true
+      },
+      {
+       "from": "cd",
+       "to": "a",
+       "label": "Real-time",
+       "both": true
+      },
+      {
+       "from": "co",
+       "to": "a",
+       "label": "Offline",
+       "both": true
       },
       {
        "from": "a",
-       "to": "d"
+       "to": "log",
+       "label": "Metrics & Logs"
+      },
+      {
+       "from": "a",
+       "to": "d",
+       "label": "DynamoDB",
+       "n": "2"
       },
       {
        "from": "a",
        "to": "r",
-       "route": "hv"
+       "label": "Aurora"
+      },
+      {
+       "from": "a",
+       "to": "o",
+       "label": "Search"
       },
       {
        "from": "a",
        "to": "f",
-       "label": "Custom logic"
-      },
-      {
-       "from": "a",
-       "to": "o"
+       "label": "Lambda"
       },
       {
        "from": "a",
        "to": "h",
-       "label": "HTTP resolver"
+       "label": "HTTP"
       }
      ],
      "steps": [
       {
-       "title": "GraphQL operation",
-       "text": "A client sends the GraphQL query, mutation or subscription.",
+       "title": "Multi-platform and offline-capable clients",
+       "text": "Web apps, mobile apps, real-time dashboards, and offline-sync clients communicate bidirectionally with AppSync using GraphQL queries, mutations, and subscriptions.",
        "nodes": [
-        "a",
-        "u"
+        "cw",
+        "cm",
+        "cd",
+        "co",
+        "a"
        ],
        "edges": [
-        "u-a"
+        "cw-a",
+        "cm-a",
+        "cd-a",
+        "co-a"
        ]
       },
       {
-       "title": "DynamoDB resolver",
-       "text": "A resolver can read or write DynamoDB data.",
+       "title": "Native database and search resolvers",
+       "text": "AppSync GraphQL resolvers connect directly to DynamoDB, Amazon Aurora, and OpenSearch / Elasticsearch without custom glue code.",
        "nodes": [
         "a",
-        "d"
-       ],
-       "edges": [
-        "a-d"
-       ]
-      },
-      {
-       "title": "Database resolver",
-       "text": "A configured resolver can reach Aurora.",
-       "nodes": [
-        "a",
-        "r"
-       ],
-       "edges": [
-        "a-r"
-       ]
-      },
-      {
-       "title": "Custom logic",
-       "text": "Lambda handles custom computations or joins.",
-       "nodes": [
-        "a",
-        "f"
-       ],
-       "edges": [
-        "a-f"
-       ]
-      },
-      {
-       "title": "Search resolver",
-       "text": "OpenSearch provides search results.",
-       "nodes": [
-        "a",
+        "d",
+        "r",
         "o"
        ],
        "edges": [
+        "a-d",
+        "a-r",
         "a-o"
        ]
       },
       {
-       "title": "HTTP resolver",
-       "text": "A supported HTTP endpoint can provide another element of the response.",
+       "title": "Extensible Lambda and HTTP resolvers",
+       "text": "Use AWS Lambda resolvers to reach anything custom, or HTTP resolvers to call public HTTP APIs.",
        "nodes": [
         "a",
+        "f",
         "h"
        ],
        "edges": [
+        "a-f",
         "a-h"
+       ]
+      },
+      {
+       "title": "CloudWatch observability",
+       "text": "AppSync emits API metrics and execution logs directly to Amazon CloudWatch for monitoring and troubleshooting.",
+       "nodes": [
+        "a",
+        "log"
+       ],
+       "edges": [
+        "a-log"
        ]
       }
      ]
@@ -2472,108 +3287,136 @@
     {
      "title": "Cognito authorization in AppSync",
      "slide": 263,
-     "caption": "A user pool authenticates the client and the AppSync resolver uses separate data-source permissions.",
-     "w": 13.6,
-     "h": 6.67,
+     "caption": "Clients authenticate with Cognito User Pools, send a JWT to AppSync for @aws_auth group checks, and resolvers read DynamoDB with IAM permissions.",
+     "w": 11.4,
+     "h": 9.8,
      "nodes": [
       {
        "id": "u",
        "icon": "Res_Client",
        "label": "Client",
-       "x": 1.0,
-       "y": 2.96
+       "x": 3.0,
+       "y": 1.15
       },
       {
        "id": "c",
        "icon": "Amazon-Cognito",
-       "label": "User pool",
-       "x": 3.67,
-       "y": 2.96
+       "label": "Cognito",
+       "sub": "User Pools",
+       "x": 8.6,
+       "y": 3.65
       },
       {
        "id": "a",
        "icon": "AWS-AppSync",
        "label": "AWS AppSync",
-       "x": 6.35,
-       "y": 2.39
+       "sub": "@aws_auth groups",
+       "x": 3.0,
+       "y": 3.65
       },
       {
        "id": "r",
-       "icon": "Res_AWS-Identity-Access-Management_Role",
-       "label": "Resolver role",
-       "x": 9.02,
-       "y": 2.96
+       "icon": "Res_Gear",
+       "label": "Resolver",
+       "sub": "GraphQL resolver",
+       "x": 3.0,
+       "y": 6.15
       },
       {
        "id": "d",
        "icon": "Amazon-DynamoDB",
        "label": "DynamoDB",
-       "x": 11.7,
-       "y": 2.96
+       "x": 3.0,
+       "y": 8.6
       }
      ],
      "edges": [
       {
        "from": "u",
        "to": "c",
-       "both": true
+       "label": "Authenticate",
+       "n": "1",
+       "both": true,
+       "route": "hv"
       },
       {
        "from": "u",
        "to": "a",
-       "route": "vh"
+       "label": "JWT token",
+       "n": "2"
       },
       {
        "from": "a",
-       "to": "r"
+       "to": "c",
+       "label": "Authorize",
+       "n": "3",
+       "both": true
+      },
+      {
+       "from": "a",
+       "to": "r",
+       "label": "Resolve",
+       "n": "4"
       },
       {
        "from": "r",
-       "to": "d"
+       "to": "d",
+       "label": "IAM role",
+       "n": "5"
+      }
+     ],
+     "notes": [
+      {
+       "x": 5.1,
+       "y": 5.65,
+       "w": 4.4,
+       "text": "@aws_auth (cognito_groups): Query.posts allows Bloggers & Readers; Mutation.addPost allows Bloggers only."
       }
      ],
      "steps": [
       {
-       "title": "Authenticate user",
-       "text": "Cognito returns a token for the authenticated application user.",
+       "title": "Authenticate with Cognito User Pools",
+       "text": "The client authenticates against Amazon Cognito and receives a signed JWT carrying group membership claims.",
        "nodes": [
-        "c",
-        "u"
+        "u",
+        "c"
        ],
        "edges": [
         "u-c"
        ]
       },
       {
-       "title": "Send JWT",
-       "text": "AppSync authorizes the GraphQL operation using the token and schema rules.",
+       "title": "Send JWT token to AppSync",
+       "text": "The client sends its GraphQL query or mutation to AWS AppSync with the Cognito JWT token.",
        "nodes": [
-        "a",
-        "u"
+        "u",
+        "a"
        ],
        "edges": [
         "u-a"
        ]
       },
       {
-       "title": "Use IAM role",
-       "text": "The resolver uses the data-source role, independent of the end-user authentication mechanism.",
+       "title": "Authorize Cognito groups",
+       "text": "AppSync validates the token with Cognito and checks schema @aws_auth directives (for example Bloggers and Readers on Query, Bloggers only on Mutation).",
        "nodes": [
         "a",
-        "r"
+        "c"
        ],
        "edges": [
-        "a-r"
+        "a-c"
        ]
       },
       {
-       "title": "Read data",
-       "text": "The role grants only the database operations needed by the resolver.",
+       "title": "Execute resolver with IAM permission",
+       "text": "Once authorized, AppSync invokes the GraphQL resolver, which accesses Amazon DynamoDB using its IAM role permission.",
        "nodes": [
-        "d",
-        "r"
+        "a",
+        "r",
+        "d"
        ],
        "edges": [
+        "a-r",
         "r-d"
        ]
       }

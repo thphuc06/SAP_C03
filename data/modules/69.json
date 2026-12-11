@@ -107,159 +107,192 @@
    },
    "exam": "The alarm is the detector. EventBridge is the router. SNS is the notifier.",
    "arch": {
-    "title": "CloudWatch alarm actions",
+    "title": "CloudWatch alarm actions and events",
     "slide": 521,
-    "caption": "A CloudWatch alarm can act directly or publish state changes for broader automation.",
-    "w": 11.15,
-    "h": 5.8,
+    "caption": "One CloudWatch alarm drives native actions, SNS subscriptions, and EventBridge targets.",
+    "w": 18.0,
+    "h": 10.4,
+    "groups": [],
     "nodes": [
      {
-      "id": "a",
+      "id": "alarm",
       "icon": "Res_Amazon-CloudWatch_Alarm",
       "label": "CloudWatch alarm",
-      "x": 1.0,
-      "y": 2.17
+      "x": 4.4,
+      "y": 2.2
      },
      {
-      "id": "e",
-      "icon": "Res_Amazon-EC2_Instance",
-      "label": "EC2 instance",
-      "x": 3.75,
-      "y": 1.6
-     },
-     {
-      "id": "n",
-      "icon": "Amazon-Simple-Notification-Service",
-      "label": "SNS topic",
-      "x": 6.5,
-      "y": 1.6
-     },
-     {
-      "id": "g",
-      "icon": "Amazon-EC2-Auto-Scaling",
-      "label": "Auto Scaling group",
-      "x": 1.0,
-      "y": 4.1
-     },
-     {
-      "id": "b",
+      "id": "event",
       "icon": "Amazon-EventBridge",
       "label": "EventBridge",
-      "x": 3.75,
-      "y": 3.53
+      "x": 9.25,
+      "y": 2.1
      },
      {
-      "id": "q",
+      "id": "kds",
+      "icon": "Amazon-Kinesis-Data-Streams",
+      "label": "Kinesis",
+      "x": 15.65,
+      "y": 0.75
+     },
+     {
+      "id": "step",
+      "icon": "AWS-Step-Functions",
+      "label": "Step Functions",
+      "x": 15.65,
+      "y": 3.1
+     },
+     {
+      "id": "lambda",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "EventBridge Lambda",
+      "x": 15.65,
+      "y": 5.6
+     },
+     {
+      "id": "ec",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "EC2 action",
+      "x": 0.8,
+      "y": 6.5
+     },
+     {
+      "id": "asg",
+      "icon": "AWS-Auto-Scaling",
+      "label": "Auto Scaling",
+      "x": 3.7,
+      "y": 6.5
+     },
+     {
+      "id": "sns",
+      "icon": "Amazon-Simple-Notification-Service",
+      "label": "SNS topic",
+      "x": 7.55,
+      "y": 6.3
+     },
+     {
+      "id": "sqs",
       "icon": "Amazon-Simple-Queue-Service",
       "label": "SQS queue",
-      "x": 6.5,
-      "y": 4.1
+      "x": 11.4,
+      "y": 6.3
      },
      {
-      "id": "f",
+      "id": "fn",
       "icon": "Res_AWS-Lambda_Lambda-Function",
-      "label": "Lambda function",
-      "x": 9.25,
-      "y": 4.1
+      "label": "SNS Lambda",
+      "x": 11.4,
+      "y": 8.65
      }
     ],
     "edges": [
      {
-      "from": "a",
-      "to": "e"
-     },
-     {
-      "from": "a",
-      "to": "g"
-     },
-     {
-      "from": "a",
-      "to": "n",
-      "dash": true,
-      "route": "hv"
-     },
-     {
-      "from": "a",
-      "to": "b",
+      "from": "alarm",
+      "to": "event",
+      "label": "State change",
       "dash": true
      },
      {
-      "from": "b",
-      "to": "q",
+      "from": "alarm",
+      "to": "ec",
+      "label": "EC2 action",
+      "route": "hv"
+     },
+     {
+      "from": "alarm",
+      "to": "asg",
+      "label": "Scaling policy",
+      "route": "hv"
+     },
+     {
+      "from": "alarm",
+      "to": "sns",
+      "label": "Publish alarm",
       "dash": true
      },
      {
-      "from": "b",
-      "to": "f",
-      "dash": true,
-      "route": "hv"
+      "from": "event",
+      "to": "kds",
+      "label": "Put records",
+      "dash": true
+     },
+     {
+      "from": "event",
+      "to": "step",
+      "label": "Start workflow",
+      "dash": true
+     },
+     {
+      "from": "event",
+      "to": "lambda",
+      "label": "Invoke function",
+      "dash": true
+     },
+     {
+      "from": "sns",
+      "to": "sqs",
+      "label": "Queue notification",
+      "dash": true
+     },
+     {
+      "from": "sns",
+      "to": "fn",
+      "label": "Invoke subscriber",
+      "dash": true
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.3,
+      "y": 8.4,
+      "w": 6.4,
+      "text": "EC2 alarm actions include stop, terminate, reboot, and recover when supported."
      }
     ],
     "steps": [
      {
-      "title": "Recover or stop",
-      "text": "An EC2 action can respond to a supported alarm condition.",
+      "title": "Take direct alarm actions",
+      "text": "Configure the CloudWatch alarm to perform an eligible EC2 action or run an Auto Scaling policy.",
       "nodes": [
-       "a",
-       "e"
+       "alarm",
+       "ec",
+       "asg"
       ],
       "edges": [
-       "a-e"
+       "alarm-ec",
+       "alarm-asg"
       ]
      },
      {
-      "title": "Invoke scaling policy",
-      "text": "A scaling action changes the fleet's desired capacity.",
+      "title": "Publish an SNS notification",
+      "text": "The alarm sends a notification to SNS. Subscribers can buffer the notification in SQS or process it with Lambda.",
       "nodes": [
-       "a",
-       "g"
+       "alarm",
+       "sns",
+       "sqs",
+       "fn"
       ],
       "edges": [
-       "a-g"
+       "alarm-sns",
+       "sns-sqs",
+       "sns-fn"
       ]
      },
      {
-      "title": "Notify responders",
-      "text": "SNS delivers an alarm notification.",
+      "title": "Route the alarm event",
+      "text": "An EventBridge rule can route the state-change event into Kinesis, a Step Functions workflow or a separate Lambda function.",
       "nodes": [
-       "a",
-       "n"
+       "alarm",
+       "event",
+       "kds",
+       "step",
+       "lambda"
       ],
       "edges": [
-       "a-n"
-      ]
-     },
-     {
-      "title": "State change",
-      "text": "EventBridge receives alarm state changes for routing.",
-      "nodes": [
-       "a",
-       "b"
-      ],
-      "edges": [
-       "a-b"
-      ]
-     },
-     {
-      "title": "Enqueue action",
-      "text": "Use a queue for decoupled processing.",
-      "nodes": [
-       "b",
-       "q"
-      ],
-      "edges": [
-       "b-q"
-      ]
-     },
-     {
-      "title": "Run automation",
-      "text": "Use a function for approved response logic.",
-      "nodes": [
-       "b",
-       "f"
-      ],
-      "edges": [
-       "b-f"
+       "alarm-event",
+       "event-kds",
+       "event-step",
+       "event-lambda"
       ]
      }
     ]
@@ -281,7 +314,7 @@
     "title": "Synthetic availability checks",
     "slide": 522,
     "caption": "A canary probes an endpoint on a schedule and reports failures even with no real traffic.",
-    "w": 9,
+    "w": 11.4,
     "h": 5.8,
     "nodes": [
      {
@@ -295,22 +328,22 @@
       "id": "c",
       "icon": "Amazon-CloudWatch",
       "label": "Synthetics canary",
-      "x": 4.05,
-      "y": 1.6
+      "x": 3.49,
+      "y": 1.04
      },
      {
       "id": "a",
       "icon": "Res_Generic-Application",
       "label": "Monitored application",
-      "x": 7.1,
-      "y": 1.6
+      "x": 7.66,
+      "y": 2.16
      },
      {
       "id": "b",
       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
       "label": "Artifacts",
       "x": 4.05,
-      "y": 4.1
+      "y": 3.25
      },
      {
       "id": "m",
@@ -318,29 +351,59 @@
       "label": "CloudWatch alarm",
       "x": 7.1,
       "y": 4.1
+     },
+     {
+      "id": "ref0",
+      "icon": "Res_Amazon-CloudWatch_Synthetics",
+      "label": "Synthetics",
+      "x": 10.0,
+      "y": 4.3
+     },
+     {
+      "id": "ref4",
+      "icon": "Res_AWS-Lambda_Lambda-Function",
+      "label": "Lambda",
+      "x": 2.2,
+      "y": 4.3
      }
     ],
     "edges": [
      {
       "from": "e",
       "to": "c",
-      "dash": true
+      "dash": true,
+      "label": "Run on schedule",
+      "route": "vh"
      },
      {
       "from": "c",
       "to": "a",
-      "both": true
+      "both": true,
+      "label": "Run customer flow"
      },
      {
       "from": "c",
       "to": "b",
       "label": "Store artifacts",
-      "dash": true
+      "dash": true,
+      "route": "vh"
      },
      {
       "from": "c",
       "to": "m",
-      "dash": true
+      "dash": true,
+      "label": "Publish metric",
+      "route": "hv"
+     },
+     {
+      "from": "ref0",
+      "to": "m",
+      "label": "Forward request"
+     },
+     {
+      "from": "m",
+      "to": "ref4",
+      "label": "Invoke function"
      }
     ],
     "steps": [
@@ -349,7 +412,9 @@
       "text": "The canary repeatedly exercises the application or API.",
       "nodes": [
        "c",
-       "e"
+       "e",
+       "ref0",
+       "ref4"
       ],
       "edges": [
        "e-c"
@@ -386,6 +451,19 @@
       ],
       "edges": [
        "c-m"
+      ]
+     },
+     {
+      "title": "Related resources",
+      "text": "The forward request path connects Synthetics and CloudWatch alarm. The invoke function path connects CloudWatch alarm and Lambda.",
+      "nodes": [
+       "m",
+       "ref0",
+       "ref4"
+      ],
+      "edges": [
+       "ref0-m",
+       "m-ref4"
       ]
      }
     ]
@@ -599,7 +677,7 @@
        "icon": "Amazon-CloudWatch",
        "label": "Log group",
        "x": 1.0,
-       "y": 1.6
+       "y": 2.12
       },
       {
        "id": "p",
@@ -654,16 +732,20 @@
      "edges": [
       {
        "from": "l",
-       "to": "p"
+       "to": "p",
+       "label": "Match log events",
+       "route": "vh"
       },
       {
        "from": "p",
        "to": "f",
-       "dash": true
+       "dash": true,
+       "label": "Invoke Lambda"
       },
       {
        "from": "f",
-       "to": "o"
+       "to": "o",
+       "label": "Index logs"
       },
       {
        "from": "p",
@@ -674,18 +756,19 @@
       {
        "from": "h",
        "to": "b",
-       "dash": true
+       "dash": true,
+       "label": "Write archive"
       },
       {
        "from": "p",
        "to": "k",
        "label": "Send to stream",
-       "dash": true,
-       "route": "vh"
+       "dash": true
       },
       {
        "from": "k",
-       "to": "c"
+       "to": "c",
+       "label": "Read stream"
       }
      ],
      "steps": [
@@ -786,32 +869,32 @@
     "title": "Cross-account log aggregation",
     "slide": 529,
     "caption": "Several source log groups send events into a shared delivery and archive account.",
-    "w": 11.15,
-    "h": 7.94,
+    "w": 14.24,
+    "h": 9.38,
     "groups": [
      {
       "kind": "account",
       "label": "Source account A",
-      "x": 0.65,
-      "y": 1.13,
-      "w": 1.7,
-      "h": 1.91
+      "x": 0.49,
+      "y": 0.98,
+      "w": 2.35,
+      "h": 2.44
      },
      {
       "kind": "account",
       "label": "Source account B",
-      "x": 0.65,
-      "y": 3.45,
-      "w": 1.7,
-      "h": 4.23
+      "x": 0.49,
+      "y": 3.95,
+      "w": 2.35,
+      "h": 5.41
      },
      {
       "kind": "account",
       "label": "Log account",
-      "x": 3.4,
-      "y": 1.13,
-      "w": 7.2,
-      "h": 1.91
+      "x": 4.28,
+      "y": 0.98,
+      "w": 9.94,
+      "h": 2.44
      }
     ],
     "nodes": [
@@ -819,56 +902,58 @@
       "id": "a",
       "icon": "Amazon-CloudWatch",
       "label": "Log group A",
-      "x": 1.0,
-      "y": 1.6
+      "x": 1.16,
+      "y": 1.72
      },
      {
       "id": "k",
       "icon": "Amazon-Kinesis-Data-Streams",
       "label": "Central stream",
-      "x": 3.75,
-      "y": 1.6
+      "x": 5.73,
+      "y": 2.44
      },
      {
       "id": "h",
       "icon": "Amazon-Data-Firehose",
       "label": "Amazon Data Firehose",
-      "x": 6.5,
-      "y": 1.6
+      "x": 8.75,
+      "y": 0.64
      },
      {
       "id": "b",
       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
       "label": "Central archive",
-      "x": 9.25,
-      "y": 1.6
+      "x": 12.54,
+      "y": 1.72
      },
      {
       "id": "c",
       "icon": "Amazon-CloudWatch",
       "label": "Log group B",
-      "x": 1.0,
-      "y": 3.92
+      "x": 1.16,
+      "y": 4.69
      },
      {
       "id": "d",
       "icon": "Amazon-CloudWatch",
       "label": "Log group C",
-      "x": 1.0,
-      "y": 6.24
+      "x": 1.16,
+      "y": 7.66
      }
     ],
     "edges": [
      {
       "from": "a",
       "to": "k",
-      "dash": true
+      "dash": true,
+      "label": "Cross-account"
      },
      {
       "from": "c",
       "to": "k",
       "label": "Regional subscription",
-      "dash": true
+      "dash": true,
+      "route": "hv"
      },
      {
       "from": "d",
@@ -879,12 +964,15 @@
      },
      {
       "from": "k",
-      "to": "h"
+      "to": "h",
+      "label": "Read shared stream",
+      "route": "hv"
      },
      {
       "from": "h",
       "to": "b",
-      "dash": true
+      "dash": true,
+      "label": "Archive logs"
      }
     ],
     "steps": [
@@ -960,7 +1048,7 @@
     "title": "Configure the CloudWatch agent",
     "slide": 530,
     "caption": "Systems Manager installs the agent and distributes its configuration.",
-    "w": 11.15,
+    "w": 17.3,
     "h": 5.8,
     "nodes": [
      {
@@ -968,35 +1056,35 @@
       "icon": "Res_User",
       "label": "Operator",
       "x": 1.0,
-      "y": 1.6
+      "y": 2.45
      },
      {
       "id": "r",
       "icon": "Res_AWS-Systems-Manager_Run-Command",
       "label": "Run Command",
       "x": 3.75,
-      "y": 1.6
+      "y": 1.08
      },
      {
       "id": "h",
       "icon": "AWS-Systems-Manager",
       "label": "State Manager",
-      "x": 6.5,
-      "y": 2.17
+      "x": 5.94,
+      "y": 1.61
      },
      {
       "id": "e",
       "icon": "Res_Amazon-EC2_Instance",
       "label": "Managed instance",
-      "x": 9.25,
+      "x": 9.77,
       "y": 2.17
      },
      {
       "id": "p",
       "icon": "Res_AWS-Systems-Manager_Parameter-Store",
       "label": "Parameter Store",
-      "x": 6.5,
-      "y": 4.1
+      "x": 5.94,
+      "y": 3.54
      },
      {
       "id": "c",
@@ -1004,35 +1092,68 @@
       "label": "CloudWatch",
       "x": 9.25,
       "y": 4.1
+     },
+     {
+      "id": "ref2",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "EC2 instance",
+      "x": 13.9,
+      "y": 1.5
+     },
+     {
+      "id": "ref4",
+      "icon": "Res_Amazon-EC2_Instance",
+      "label": "EC2 instance",
+      "x": 15.85,
+      "y": 4.3
      }
     ],
     "edges": [
      {
       "from": "u",
-      "to": "r"
+      "to": "r",
+      "label": "Install agent",
+      "n": "1",
+      "route": "hv"
      },
      {
       "from": "u",
       "to": "h",
-      "route": "vh"
+      "label": "Enforce association"
      },
      {
       "from": "r",
       "to": "e",
-      "route": "hv"
+      "route": "hv",
+      "label": "Run installation",
+      "n": "2"
      },
      {
       "from": "h",
-      "to": "e"
+      "to": "e",
+      "label": "Apply state"
      },
      {
       "from": "p",
-      "to": "e"
+      "to": "e",
+      "label": "Read configuration"
      },
      {
       "from": "e",
       "to": "c",
-      "dash": true
+      "dash": true,
+      "label": "Publish telemetry",
+      "route": "vh"
+     },
+     {
+      "from": "h",
+      "to": "ref2",
+      "label": "Forward request"
+     },
+     {
+      "from": "p",
+      "to": "ref4",
+      "label": "Forward request"
      }
     ],
     "steps": [
@@ -1041,7 +1162,9 @@
       "text": "Use a Run Command document for a one-time install.",
       "nodes": [
        "r",
-       "u"
+       "u",
+       "ref2",
+       "ref4"
       ],
       "edges": [
        "u-r"
@@ -1101,6 +1224,20 @@
       "edges": [
        "e-c"
       ]
+     },
+     {
+      "title": "Related resources",
+      "text": "The forward request path connects State Manager and EC2 instance. The forward request path connects Parameter Store and EC2 instance.",
+      "nodes": [
+       "h",
+       "p",
+       "ref2",
+       "ref4"
+      ],
+      "edges": [
+       "h-ref2",
+       "p-ref4"
+      ]
      }
     ]
    }
@@ -1135,8 +1272,8 @@
       "id": "b",
       "icon": "Amazon-EventBridge",
       "label": "Event bus",
-      "x": 3.75,
-      "y": 1.6
+      "x": 3.19,
+      "y": 1.04
      },
      {
       "id": "r",
@@ -1170,16 +1307,23 @@
     "edges": [
      {
       "from": "a",
-      "to": "b"
+      "to": "b",
+      "label": "Send event",
+      "n": "1",
+      "route": "vh"
      },
      {
       "from": "b",
-      "to": "r"
+      "to": "r",
+      "label": "Evaluate pattern",
+      "n": "2",
+      "route": "hv"
      },
      {
       "from": "r",
       "to": "l",
-      "dash": true
+      "dash": true,
+      "label": "Invoke target"
      },
      {
       "from": "r",
@@ -1191,8 +1335,7 @@
       "from": "r",
       "to": "s",
       "label": "Start workflow",
-      "dash": true,
-      "route": "vh"
+      "dash": true
      }
     ],
     "steps": [
@@ -1305,95 +1448,101 @@
      "title": "Event bus archive and replay",
      "slide": 533,
      "caption": "Selected events can be retained and replayed to their source bus.",
-     "w": 11.15,
-     "h": 7.94,
+     "w": 13.2,
+     "h": 9.1,
      "nodes": [
       {
        "id": "a",
        "icon": "Res_Generic-Application",
        "label": "AWS events",
-       "x": 1.0,
-       "y": 1.6
+       "x": 1.16,
+       "y": 1.06
       },
       {
        "id": "b",
        "icon": "Amazon-EventBridge",
        "label": "Default bus",
-       "x": 3.75,
-       "y": 2.17
+       "x": 4.24,
+       "y": 2.45
       },
       {
        "id": "r",
        "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
        "label": "Event archive",
-       "x": 6.5,
-       "y": 1.6
+       "x": 8.75,
+       "y": 0.64
       },
       {
        "id": "t",
        "icon": "Res_Generic-Application",
        "label": "Event targets",
-       "x": 9.25,
-       "y": 1.6
+       "x": 11.83,
+       "y": 1.72
       },
       {
        "id": "c",
        "icon": "Res_Generic-Application",
        "label": "SaaS partner",
-       "x": 1.0,
-       "y": 3.92
+       "x": 1.16,
+       "y": 5.36
       },
       {
        "id": "p",
        "icon": "Amazon-EventBridge",
        "label": "Partner bus",
-       "x": 3.75,
-       "y": 3.92
+       "x": 6.13,
+       "y": 4.69
       },
       {
        "id": "d",
        "icon": "Res_Generic-Application",
        "label": "Custom application",
-       "x": 1.0,
-       "y": 6.24
+       "x": 1.16,
+       "y": 7.66
       },
       {
        "id": "k",
        "icon": "Amazon-EventBridge",
        "label": "Custom bus",
-       "x": 3.75,
-       "y": 6.24
+       "x": 4.96,
+       "y": 7.66
       }
      ],
      "edges": [
       {
        "from": "a",
-       "to": "b"
+       "to": "b",
+       "label": "Publish AWS events",
+       "route": "hv"
       },
       {
        "from": "c",
-       "to": "p"
+       "to": "p",
+       "label": "Publish partner events"
       },
       {
        "from": "d",
-       "to": "k"
+       "to": "k",
+       "label": "PutEvents"
       },
       {
        "from": "b",
        "to": "r",
-       "dash": true
+       "dash": true,
+       "label": "Archive events",
+       "route": "vh"
       },
       {
        "from": "r",
        "to": "b",
        "dash": true,
-       "route": "hv"
+       "label": "Replay time window"
       },
       {
        "from": "b",
        "to": "t",
        "dash": true,
-       "route": "hv"
+       "label": "Route matches"
       }
      ],
      "steps": [
@@ -1469,24 +1618,40 @@
      "title": "EventBridge centralized bus",
      "slide": 535,
      "caption": "A resource policy authorizes an account or organization to send cross-account events.",
-     "w": 9,
-     "h": 5.8,
+     "w": 11.6,
+     "h": 5.92,
      "groups": [
       {
        "kind": "account",
        "label": "Source account",
-       "x": 0.65,
-       "y": 2.05,
-       "w": 1.7,
-       "h": 1.91
+       "x": 0.67,
+       "y": 0.43,
+       "w": 2.35,
+       "h": 3.06
       },
       {
        "kind": "account",
        "label": "Logging account",
-       "x": 3.7,
-       "y": 2.05,
-       "w": 4.75,
-       "h": 1.91
+       "x": 4.88,
+       "y": 1.05,
+       "w": 6.55,
+       "h": 2.44
+      },
+      {
+       "kind": "account",
+       "label": "AWS Account",
+       "x": 0.49,
+       "y": 3.18,
+       "w": 2.54,
+       "h": 2.73
+      },
+      {
+       "kind": "account",
+       "label": "AWS Account",
+       "x": 9.04,
+       "y": 0.91,
+       "w": 2.54,
+       "h": 2.73
       }
      ],
      "nodes": [
@@ -1494,34 +1659,50 @@
        "id": "a",
        "icon": "Amazon-EventBridge",
        "label": "Source bus",
-       "x": 1.0,
-       "y": 2.52
+       "x": 1.34,
+       "y": 1.37
       },
       {
        "id": "b",
        "icon": "Amazon-EventBridge",
        "label": "Central event bus",
-       "x": 4.05,
-       "y": 2.52
+       "x": 5.55,
+       "y": 2.45
       },
       {
        "id": "l",
        "icon": "Res_AWS-Lambda_Lambda-Function",
        "label": "Lambda function",
-       "x": 7.1,
-       "y": 2.52
+       "x": 9.76,
+       "y": 1.79
+      },
+      {
+       "id": "ref0",
+       "icon": "Res_Amazon-EventBridge_Custom-Event-Bus",
+       "label": "Custom Event Bus",
+       "x": 1.2,
+       "y": 4.07
       }
      ],
      "edges": [
       {
        "from": "a",
        "to": "b",
-       "dash": true
+       "dash": true,
+       "label": "Forward bus events"
       },
       {
        "from": "b",
        "to": "l",
-       "dash": true
+       "dash": true,
+       "label": "Process forwarded events",
+       "route": "vh"
+      },
+      {
+       "from": "l",
+       "to": "ref0",
+       "label": "Forward request",
+       "route": "vh"
       }
      ],
      "steps": [
@@ -1531,7 +1712,8 @@
        "nodes": [
         "a",
         "b",
-        "l"
+        "l",
+        "ref0"
        ],
        "edges": []
       },
@@ -1556,6 +1738,17 @@
        "edges": [
         "b-l"
        ]
+      },
+      {
+       "title": "Related resources",
+       "text": "The forward request path connects Lambda function and Custom Event Bus.",
+       "nodes": [
+        "l",
+        "ref0"
+       ],
+       "edges": [
+        "l-ref0"
+       ]
       }
      ]
     }
@@ -1577,57 +1770,64 @@
     "title": "Trace service calls",
     "slide": 536,
     "caption": "X-Ray builds a service map from work performed across a distributed request.",
-    "w": 11.15,
-    "h": 5.8,
+    "w": 13.91,
+    "h": 6.6,
     "nodes": [
      {
       "id": "u",
       "icon": "Res_Client",
       "label": "Client",
-      "x": 1.0,
-      "y": 1.6
+      "x": 1.16,
+      "y": 0.64
      },
      {
       "id": "g",
       "icon": "Amazon-API-Gateway",
       "label": "API Gateway",
-      "x": 3.75,
-      "y": 1.6
+      "x": 4.24,
+      "y": 3.06
      },
      {
       "id": "l",
       "icon": "Res_AWS-Lambda_Lambda-Function",
       "label": "Lambda function",
-      "x": 6.5,
-      "y": 1.6
+      "x": 8.75,
+      "y": 1.3
      },
      {
       "id": "d",
       "icon": "Amazon-DynamoDB",
       "label": "DynamoDB",
-      "x": 9.25,
-      "y": 1.6
+      "x": 12.54,
+      "y": 1.97
      },
      {
       "id": "x",
       "icon": "AWS-X-Ray",
       "label": "AWS X-Ray",
-      "x": 6.5,
-      "y": 4.1
+      "x": 8.75,
+      "y": 5.17
      }
     ],
     "edges": [
      {
       "from": "u",
-      "to": "g"
+      "to": "g",
+      "label": "Client request",
+      "n": "1"
      },
      {
       "from": "g",
-      "to": "l"
+      "to": "l",
+      "label": "Propagate trace",
+      "n": "2"
      },
      {
       "from": "l",
-      "to": "d"
+      "to": "d",
+      "label": "Database subsegment",
+      "n": "3",
+      "route": "hv"
      },
      {
       "from": "l",
@@ -1737,78 +1937,83 @@
     "title": "AWS Health event notifications",
     "slide": 539,
     "caption": "An EventBridge rule reacts to service health and account-specific notifications.",
-    "w": 11.15,
-    "h": 5.8,
+    "w": 13.14,
+    "h": 5.98,
     "nodes": [
      {
       "id": "h",
       "icon": "AWS-Health-Dashboard",
       "label": "AWS Health",
-      "x": 1.0,
-      "y": 1.6
+      "x": 1.16,
+      "y": 2.74
      },
      {
       "id": "e",
       "icon": "Amazon-EventBridge",
       "label": "EventBridge",
-      "x": 3.75,
-      "y": 1.6
+      "x": 2.69,
+      "y": 0.64
      },
      {
       "id": "s",
       "icon": "Amazon-Simple-Notification-Service",
       "label": "SNS topic",
-      "x": 6.5,
-      "y": 1.6
+      "x": 7.26,
+      "y": 1.35
      },
      {
       "id": "m",
       "icon": "Res_Amazon-Simple-Notification-Service_Email-Notification",
       "label": "Email notification",
-      "x": 9.25,
-      "y": 1.6
+      "x": 11.77,
+      "y": 1.35
      },
      {
       "id": "l",
       "icon": "Res_AWS-Lambda_Lambda-Function",
       "label": "Lambda function",
-      "x": 6.5,
-      "y": 4.1
+      "x": 7.98,
+      "y": 4.55
      },
      {
       "id": "q",
       "icon": "Amazon-Simple-Queue-Service",
       "label": "SQS queue",
-      "x": 9.25,
-      "y": 4.1
+      "x": 11.77,
+      "y": 4.55
      }
     ],
     "edges": [
      {
       "from": "h",
       "to": "e",
-      "dash": true
+      "dash": true,
+      "label": "Publish aws.health"
      },
      {
       "from": "e",
       "to": "s",
-      "dash": true
+      "dash": true,
+      "label": "Publish notification"
      },
      {
       "from": "s",
       "to": "m",
-      "dash": true
+      "dash": true,
+      "label": "Notify operators"
      },
      {
       "from": "e",
       "to": "l",
       "label": "Run remediation",
-      "dash": true
+      "dash": true,
+      "route": "vh"
      },
      {
       "from": "e",
       "to": "q",
-      "dash": true
+      "dash": true,
+      "label": "Buffer event"
      }
     ],
     "steps": [

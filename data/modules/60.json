@@ -57,58 +57,71 @@
    "arch": {
     "title": "Route 53 A record",
     "slide": 265,
-    "caption": "The DNS lookup returns an IPv4 address that the client uses to reach the resource.",
-    "w": 9,
-    "h": 5.8,
+    "caption": "An A record maps example.com to the EC2 instance public IPv4 address 54.22.33.44 so the client can connect directly.",
+    "w": 13.6,
+    "h": 8.6,
+    "groups": [
+     {
+      "kind": "cloud",
+      "label": "AWS Cloud",
+      "x": 5.2,
+      "y": 4.6,
+      "w": 6.4,
+      "h": 3.5
+     }
+    ],
     "nodes": [
      {
       "id": "c",
       "icon": "Res_Client",
       "label": "Client",
-      "x": 1.0,
-      "y": 1.95
+      "x": 3.0,
+      "y": 2.4
      },
      {
       "id": "z",
       "icon": "Amazon-Route-53",
-      "label": "Hosted zone",
-      "x": 4.05,
-      "y": 2.52
+      "label": "Amazon Route 53",
+      "x": 10.6,
+      "y": 1.1
      },
      {
       "id": "e",
       "icon": "Res_Amazon-EC2_Instance",
-      "label": "EC2 instance",
-      "x": 7.1,
-      "y": 2.52
+      "label": "EC2 Instance",
+      "sub": "Public IP: 54.22.33.44",
+      "x": 8.4,
+      "y": 6.4
      }
     ],
     "edges": [
      {
       "from": "c",
       "to": "z",
-      "both": true
+      "label": "example.com?",
+      "n": "1",
+      "route": "hv"
+     },
+     {
+      "from": "z",
+      "to": "c",
+      "label": "54.22.33.44",
+      "n": "2",
+      "route": "hv"
      },
      {
       "from": "c",
       "to": "e",
-      "route": "hv"
+      "label": "Connect to IP",
+      "n": "3",
+      "route": "vh"
      }
     ],
+    "notes": [],
     "steps": [
      {
-      "title": "Architecture overview",
-      "text": "The DNS lookup returns an IPv4 address that the client uses to reach the resource.",
-      "nodes": [
-       "c",
-       "z",
-       "e"
-      ],
-      "edges": []
-     },
-     {
-      "title": "Query A record",
-      "text": "The resolver looks up the public name and receives an IPv4 address.",
+      "title": "Query the A record",
+      "text": "The client queries Amazon Route 53 to resolve the hostname example.com.",
       "nodes": [
        "c",
        "z"
@@ -118,8 +131,19 @@
       ]
      },
      {
-      "title": "Connect to address",
-      "text": "The actual application traffic flows directly to the address in the answer.",
+      "title": "Return the IPv4 address",
+      "text": "Route 53 returns the A record value 54.22.33.44 back to the client.",
+      "nodes": [
+       "z",
+       "c"
+      ],
+      "edges": [
+       "z-c"
+      ]
+     },
+     {
+      "title": "Connect directly to EC2",
+      "text": "The client uses 54.22.33.44 to open a direct connection to the EC2 instance in AWS Cloud; Route 53 stays out of the data path.",
       "nodes": [
        "c",
        "e"
@@ -192,206 +216,388 @@
    "exam": "Private zone answers nothing: check enableDnsHostnames and enableDnsSupport, and that the VPC is associated.",
    "arch": [
     {
-     "title": "Cached DNS answers",
+     "title": "DNS answers and TTL",
      "slide": 268,
-     "caption": "A resolver keeps a Route 53 answer for the record's TTL.",
-     "w": 9,
-     "h": 5.8,
+     "caption": "A DNS lookup supplies an IPv4 address and cache lifetime. HTTP traffic then goes straight to the web server.",
+     "w": 15.5,
+     "h": 8.5,
+     "groups": [],
      "nodes": [
+      {
+       "id": "cache",
+       "icon": "Res_Amazon-ElastiCache_Cache-Node",
+       "label": "Client DNS cache",
+       "x": 1.2,
+       "y": 3.9,
+       "sub": "Record TTL"
+      },
       {
        "id": "c",
        "icon": "Res_Client",
-       "label": "Client",
-       "x": 1.0,
-       "y": 1.95
+       "label": "HTTP client",
+       "x": 4.4,
+       "y": 3.9
       },
       {
        "id": "r",
        "icon": "Amazon-Route-53",
-       "label": "Authoritative DNS",
-       "x": 4.05,
-       "y": 2.52
+       "label": "Route 53",
+       "x": 12.1,
+       "y": 1.35
       },
       {
        "id": "e",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "EC2 instance",
-       "x": 7.1,
-       "y": 2.52
+       "icon": "Res_Server",
+       "label": "Web server",
+       "x": 12.1,
+       "y": 6.15,
+       "sub": "12.34.56.78"
       }
      ],
      "edges": [
       {
        "from": "c",
        "to": "r",
-       "both": true
+       "label": "DNS query",
+       "n": "1",
+       "route": "hv"
+      },
+      {
+       "from": "r",
+       "to": "c",
+       "label": "A record + TTL",
+       "n": "2"
+      },
+      {
+       "from": "c",
+       "to": "cache",
+       "label": "Cache answer",
+       "n": "3"
       },
       {
        "from": "c",
        "to": "e",
-       "route": "hv"
+       "label": "HTTP request",
+       "n": "4",
+       "route": "vh"
+      },
+      {
+       "from": "e",
+       "to": "c",
+       "label": "HTTP response",
+       "n": "5"
+      }
+     ],
+     "notes": [
+      {
+       "x": 6.2,
+       "y": 0.45,
+       "w": 4.5,
+       "text": "DNS name: myapp.example.com"
+      },
+      {
+       "x": 0.5,
+       "y": 6.75,
+       "w": 8.2,
+       "text": "24 h TTL reduces DNS traffic but can preserve stale answers longer. A 60 s TTL lets changes take effect sooner."
       }
      ],
      "steps": [
       {
-       "title": "Architecture overview",
-       "text": "A resolver keeps a Route 53 answer for the record's TTL.",
-       "nodes": [
-        "c",
-        "r",
-        "e"
-       ],
-       "edges": []
-      },
-      {
        "title": "Resolve hostname",
-       "text": "The DNS answer supplies the current address and TTL.",
+       "text": "Route 53 returns an A record for myapp.example.com. The reply pairs 12.34.56.78 with the record TTL.",
        "nodes": [
         "c",
         "r"
        ],
        "edges": [
-        "c-r"
+        "c-r",
+        "r-c"
        ]
       },
       {
-       "title": "Use cached answer",
-       "text": "The client can reuse a valid cached answer until the TTL expires.",
+       "title": "Cache the answer",
+       "text": "The resolver reuses the result until it expires. For alias records, you do not set the TTL on the alias itself.",
+       "nodes": [
+        "c",
+        "cache"
+       ],
+       "edges": [
+        "c-cache"
+       ]
+      },
+      {
+       "title": "Exchange HTTP traffic",
+       "text": "The address is used for the HTTP request and response. Route 53 handles DNS resolution outside the HTTP path.",
        "nodes": [
         "c",
         "e"
        ],
        "edges": [
-        "c-e"
+        "c-e",
+        "e-c"
        ]
       }
      ]
     },
     {
-     "title": "Public and private DNS zones",
+     "title": "Public and private hosted zones",
      "slide": 280,
-     "caption": "Public DNS answers are available on the internet while private hosted zones require association.",
-     "w": 9,
-     "h": 5.8,
+     "caption": "The public zone returns an external address or alias. The private zone resolves internal names for workloads in its associated VPC.",
+     "w": 18.0,
+     "h": 11.0,
      "groups": [
       {
        "kind": "vpc",
-       "label": "Associated VPC",
-       "x": 0.65,
-       "y": 3.06,
-       "w": 7.8,
-       "h": 2.48
+       "label": "Public workloads",
+       "x": 5.15,
+       "y": 6.35,
+       "w": 4.55,
+       "h": 3.15
+      },
+      {
+       "kind": "vpc",
+       "label": "Private workloads",
+       "x": 9.85,
+       "y": 0.35,
+       "w": 8.1,
+       "h": 9.4
       }
      ],
      "nodes": [
       {
        "id": "u",
        "icon": "Res_Client",
-       "label": "Public client",
-       "x": 1.0,
-       "y": 1.6
+       "label": "Internet client",
+       "x": 0.95,
+       "y": 2.32
       },
       {
        "id": "pub",
-       "icon": "Amazon-Route-53",
-       "label": "Public hosted zone",
-       "x": 4.05,
-       "y": 1.6
-      },
-      {
-       "id": "a",
-       "icon": "Elastic-Load-Balancing",
-       "label": "Public ALB",
-       "x": 7.1,
-       "y": 2.17
-      },
-      {
-       "id": "v",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "VPC client",
-       "x": 1.0,
-       "y": 3.53
-      },
-      {
-       "id": "priv",
-       "icon": "Amazon-Route-53",
-       "label": "Private hosted zone",
-       "x": 4.05,
-       "y": 4.1
+       "icon": "Res_Amazon-Route-53-Hosted-Zone",
+       "label": "Public zone",
+       "x": 5.15,
+       "y": 1.3
       },
       {
        "id": "b",
-       "icon": "Elastic-Load-Balancing",
-       "label": "Internal ALB",
-       "x": 7.1,
-       "y": 4.1
+       "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
+       "label": "S3 bucket",
+       "x": 0.8,
+       "y": 7.0
+      },
+      {
+       "id": "cf",
+       "icon": "Amazon-CloudFront",
+       "label": "CloudFront",
+       "x": 3.1,
+       "y": 7.8
+      },
+      {
+       "id": "pe",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Public EC2",
+       "x": 5.75,
+       "y": 7.1,
+       "sub": "Public IPv4"
+      },
+      {
+       "id": "elb",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "Application LB",
+       "x": 8.0,
+       "y": 7.8
+      },
+      {
+       "id": "priv",
+       "icon": "Res_Amazon-Route-53-Hosted-Zone",
+       "label": "Private zone",
+       "x": 12.63,
+       "y": 1.7
+      },
+      {
+       "id": "web",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Web tier",
+       "x": 10.35,
+       "y": 7.5,
+       "sub": "Private IPv4"
+      },
+      {
+       "id": "api",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "API tier",
+       "x": 13.3,
+       "y": 7.25,
+       "sub": "10.0.0.10"
+      },
+      {
+       "id": "db",
+       "icon": "Res_Amazon-Aurora_Amazon-RDS-Instance",
+       "label": "DB instance",
+       "x": 16.3,
+       "y": 4.0,
+       "sub": "10.0.0.35"
       }
      ],
      "edges": [
       {
        "from": "u",
        "to": "pub",
-       "both": true
+       "label": "example.com?",
+       "n": "1",
+       "route": "hv"
       },
       {
-       "from": "u",
-       "to": "a",
+       "from": "pub",
+       "to": "u",
+       "label": "54.22.33.44",
+       "n": "2"
+      },
+      {
+       "from": "pub",
+       "to": "b",
+       "label": "S3 alias"
+      },
+      {
+       "from": "pub",
+       "to": "cf",
+       "label": "CloudFront alias"
+      },
+      {
+       "from": "pub",
+       "to": "pe",
+       "label": "Public A record",
+       "route": "hv"
+      },
+      {
+       "from": "pub",
+       "to": "elb",
+       "label": "ALB alias"
+      },
+      {
+       "from": "web",
+       "to": "priv",
+       "label": "api.example.internal?",
+       "n": "1",
+       "route": "vhv"
+      },
+      {
+       "from": "priv",
+       "to": "web",
+       "label": "10.0.0.10",
+       "n": "2",
+       "route": "hv"
+      },
+      {
+       "from": "web",
+       "to": "api",
+       "label": "Call API",
+       "n": "3"
+      },
+      {
+       "from": "api",
+       "to": "priv",
+       "label": "db.example.internal?",
+       "n": "4",
        "route": "vh"
       },
       {
-       "from": "v",
-       "to": "priv",
-       "both": true
+       "from": "priv",
+       "to": "api",
+       "label": "10.0.0.35",
+       "n": "5",
+       "route": "vh"
       },
       {
-       "from": "v",
-       "to": "b",
-       "route": "hv"
+       "from": "api",
+       "to": "db",
+       "label": "Connect to database",
+       "n": "6"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.85,
+       "y": 9.95,
+       "w": 15.8,
+       "text": "Private names: webapp.example.internal → api.example.internal → db.example.internal. These records are available through the VPC resolver for the associated private hosted zone."
       }
      ],
      "steps": [
       {
-       "title": "Public lookup",
-       "text": "The external resolver obtains the authoritative public DNS answer.",
+       "title": "Look up public DNS",
+       "text": "The client resolves example.com through public DNS. The example A record returns 54.22.33.44.",
+       "nodes": [
+        "u",
+        "pub"
+       ],
+       "edges": [
+        "u-pub",
+        "pub-u"
+       ]
+      },
+      {
+       "title": "Compare public targets",
+       "text": "A public zone can return an address for internet-facing EC2 or alias supported S3 website, CloudFront, and Application Load Balancer targets.",
        "nodes": [
         "pub",
-        "u"
-       ],
-       "edges": [
-        "u-pub"
-       ]
-      },
-      {
-       "title": "Public connection",
-       "text": "The client can reach an internet-facing endpoint from the internet.",
-       "nodes": [
-        "a",
-        "u"
-       ],
-       "edges": [
-        "u-a"
-       ]
-      },
-      {
-       "title": "Private lookup",
-       "text": "A VPC resolver can resolve a private hosted zone associated with that VPC.",
-       "nodes": [
-        "priv",
-        "v"
-       ],
-       "edges": [
-        "v-priv"
-       ]
-      },
-      {
-       "title": "Private connection",
-       "text": "The returned address points to a private endpoint reachable in the VPC.",
-       "nodes": [
         "b",
-        "v"
+        "cf",
+        "pe",
+        "elb"
        ],
        "edges": [
-        "v-b"
+        "pub-b",
+        "pub-cf",
+        "pub-pe",
+        "pub-elb"
+       ]
+      },
+      {
+       "title": "Resolve the private API",
+       "text": "The web instance uses the private hosted zone to resolve api.example.internal to 10.0.0.10.",
+       "nodes": [
+        "web",
+        "priv"
+       ],
+       "edges": [
+        "web-priv",
+        "priv-web"
+       ]
+      },
+      {
+       "title": "Call the API",
+       "text": "The web tier connects to the API over the private VPC network.",
+       "nodes": [
+        "web",
+        "api"
+       ],
+       "edges": [
+        "web-api"
+       ]
+      },
+      {
+       "title": "Resolve the private database",
+       "text": "The API resolves db.example.internal. The private zone supplies 10.0.0.35.",
+       "nodes": [
+        "api",
+        "priv"
+       ],
+       "edges": [
+        "api-priv",
+        "priv-api"
+       ]
+      },
+      {
+       "title": "Connect to the database",
+       "text": "The API uses the private database address returned by DNS. Network routes and security controls still determine reachability.",
+       "nodes": [
+        "api",
+        "db"
+       ],
+       "edges": [
+        "api-db"
        ]
       }
      ]
@@ -464,87 +670,118 @@
     {
      "title": "Simple Route 53 records",
      "slide": 269,
-     "caption": "A simple record may return one or several addresses without a health-based routing decision.",
-     "w": 9,
-     "h": 5.8,
+     "caption": "Simple routing returns either a single IP address or multiple IP addresses in one record, from which the client picks one at random.",
+     "w": 14.8,
+     "h": 9.8,
+     "groups": [],
      "nodes": [
       {
-       "id": "c",
+       "id": "c1",
        "icon": "Res_Client",
-       "label": "Client",
-       "x": 1.0,
-       "y": 1.6
+       "label": "Client (Single Value)",
+       "x": 2.6,
+       "y": 2.3
       },
       {
-       "id": "r",
+       "id": "r1",
        "icon": "Amazon-Route-53",
-       "label": "Simple A record",
-       "x": 4.05,
-       "y": 1.6
+       "label": "Amazon Route 53",
+       "sub": "Single-value A record",
+       "x": 11.6,
+       "y": 1.0
       },
       {
-       "id": "a",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "Address A",
-       "x": 7.1,
-       "y": 1.6
+       "id": "c2",
+       "icon": "Res_Client",
+       "label": "Client (Multiple Value)",
+       "sub": "Chooses a random IP",
+       "x": 2.6,
+       "y": 6.5
       },
       {
-       "id": "b",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "Address B",
-       "x": 7.1,
-       "y": 4.1
+       "id": "r2",
+       "icon": "Amazon-Route-53",
+       "label": "Amazon Route 53",
+       "sub": "Multi-value A record",
+       "x": 11.6,
+       "y": 5.0
       }
      ],
      "edges": [
       {
-       "from": "c",
-       "to": "r",
-       "both": true
+       "from": "c1",
+       "to": "r1",
+       "label": "foo.example.com",
+       "n": "1",
+       "route": "hv"
       },
       {
-       "from": "r",
-       "to": "a"
+       "from": "r1",
+       "to": "c1",
+       "label": "A 11.22.33.44",
+       "n": "2",
+       "route": "hv"
       },
       {
-       "from": "r",
-       "to": "b",
-       "label": "Additional answer"
+       "from": "c2",
+       "to": "r2",
+       "label": "foo.example.com",
+       "n": "3",
+       "route": "hv"
+      },
+      {
+       "from": "r2",
+       "to": "c2",
+       "label": "3 A record IPs",
+       "n": "4",
+       "route": "hv"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.8,
+       "y": 8.4,
+       "w": 13.2,
+       "text": "Multiple-value record returns A 11.22.33.44, 55.66.77.88, and 99.11.22.33; the client randomly selects one. Simple records cannot be associated with health checks."
       }
      ],
      "steps": [
       {
-       "title": "DNS lookup",
-       "text": "Query the simple record for the hostname.",
+       "title": "Single-value lookup",
+       "text": "The client queries foo.example.com and receives a single A record value (11.22.33.44) pointing to one resource.",
        "nodes": [
-        "c",
-        "r"
+        "c1",
+        "r1"
        ],
        "edges": [
-        "c-r"
+        "c1-r1",
+        "r1-c1"
        ]
       },
       {
-       "title": "Return address",
-       "text": "A record with one address returns that address.",
+       "title": "Multiple-value lookup",
+       "text": "A simple record can also hold multiple IPv4 addresses (11.22.33.44, 55.66.77.88, 99.11.22.33) returned together in one DNS answer.",
        "nodes": [
-        "a",
-        "r"
+        "c2",
+        "r2"
        ],
        "edges": [
-        "r-a"
+        "c2-r2",
+        "r2-c2"
        ]
       },
       {
-       "title": "Additional answer",
-       "text": "When the same record has several values, the DNS response can supply alternatives for the client to choose.",
+       "title": "Client-side selection without health checks",
+       "text": "When multiple values are returned, the client picks one at random. Simple routing cannot attach Route 53 health checks.",
        "nodes": [
-        "b",
-        "r"
+        "c1",
+        "c2",
+        "r1",
+        "r2"
        ],
        "edges": [
-        "r-b"
+        "r1-c1",
+        "r2-c2"
        ]
       }
      ]
@@ -552,87 +789,107 @@
     {
      "title": "Weighted Route 53 routing",
      "slide": 270,
-     "caption": "Weighted records distribute DNS answers across endpoints in configured proportions.",
-     "w": 9.93,
-     "h": 7.94,
+     "caption": "Weighted routing distributes DNS answers in proportion to each record's relative weight (70%, 20%, and 10%).",
+     "w": 13.5,
+     "h": 9.6,
+     "groups": [],
      "nodes": [
       {
        "id": "r",
        "icon": "Amazon-Route-53",
-       "label": "Route 53",
-       "x": 1.0,
-       "y": 1.6
+       "label": "Amazon Route 53",
+       "x": 2.4,
+       "y": 3.8
       },
       {
        "id": "a",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Weight 70",
-       "x": 8.03,
-       "y": 1.6
+       "label": "EC2 Instance",
+       "sub": "Weight: 70",
+       "x": 10.6,
+       "y": 1.3
       },
       {
        "id": "b",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Weight 20",
-       "x": 8.03,
-       "y": 3.92
+       "label": "EC2 Instance",
+       "sub": "Weight: 20",
+       "x": 10.6,
+       "y": 3.8
       },
       {
        "id": "c",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Weight 10",
-       "x": 8.03,
-       "y": 6.24
+       "label": "EC2 Instance",
+       "sub": "Weight: 10",
+       "x": 10.6,
+       "y": 6.3
       }
      ],
      "edges": [
       {
        "from": "r",
        "to": "a",
-       "label": "Highest weight"
+       "label": "70%",
+       "route": "vh"
       },
       {
        "from": "r",
        "to": "b",
-       "label": "Lower weight"
+       "label": "20%"
       },
       {
        "from": "r",
        "to": "c",
-       "label": "Smallest weight"
+       "label": "10%",
+       "route": "vh"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.8,
+       "y": 8.2,
+       "w": 11.8,
+       "text": "Traffic share equals record weight divided by total weight. Supports health checks; ideal for cross-Region balancing and testing new application versions."
       }
      ],
      "steps": [
       {
-       "title": "Highest weight",
-       "text": "Route 53 favors this endpoint according to its relative weight.",
+       "title": "Route majority traffic to primary weight",
+       "text": "With weights 70, 20, and 10 (total 100), Route 53 returns the first EC2 target for 70% of DNS queries.",
        "nodes": [
-        "a",
-        "r"
+        "r",
+        "a"
        ],
        "edges": [
         "r-a"
        ]
       },
       {
-       "title": "Lower weight",
-       "text": "A smaller weight yields a smaller share of authoritative answers.",
+       "title": "Split remaining traffic by weight",
+       "text": "The second and third targets receive 20% and 10% of responses respectively; weights do not have to sum to 100.",
        "nodes": [
+        "r",
         "b",
-        "r"
+        "c"
        ],
        "edges": [
-        "r-b"
+        "r-b",
+        "r-c"
        ]
       },
       {
-       "title": "Smallest weight",
-       "text": "The proportions concern DNS answers, not a per-request load balancer.",
+       "title": "Combine with health checks",
+       "text": "Weighted records can use Route 53 health checks to stop returning an unhealthy target, and a weight of 0 pauses traffic to a record.",
        "nodes": [
-        "c",
-        "r"
+        "r",
+        "a",
+        "b",
+        "c"
        ],
        "edges": [
+        "r-a",
+        "r-b",
         "r-c"
        ]
       }
@@ -641,129 +898,159 @@
     {
      "title": "Latency routing to Regional endpoints",
      "slide": 271,
-     "caption": "Route 53 uses latency measurements to choose among configured Regional targets.",
-     "w": 9,
-     "h": 5.8,
-     "groups": [
-      {
-       "kind": "region",
-       "label": "Region A",
-       "x": 0.65,
-       "y": 3.63,
-       "w": 1.7,
-       "h": 1.91
-      },
-      {
-       "kind": "region",
-       "label": "Region B",
-       "x": 6.75,
-       "y": 3.63,
-       "w": 1.7,
-       "h": 1.91
-      }
-     ],
+     "caption": "Route 53 directs each user to the AWS Region with the lowest measured network latency—even across continents such as Germany to us-east-1.",
+     "w": 17.4,
+     "h": 9.2,
+     "groups": [],
      "nodes": [
       {
-       "id": "a",
-       "icon": "Res_Users",
-       "label": "Client A",
-       "x": 1.0,
-       "y": 1.6
+       "id": "u_na",
+       "icon": "Res_User",
+       "label": "North America",
+       "x": 1.6,
+       "y": 1.3
       },
       {
-       "id": "r",
-       "icon": "Amazon-Route-53",
-       "label": "Route 53",
-       "x": 4.05,
-       "y": 1.6
+       "id": "u_de",
+       "icon": "Res_User",
+       "label": "Germany",
+       "x": 7.0,
+       "y": 1.3
       },
       {
-       "id": "b",
-       "icon": "Res_Users",
-       "label": "Client B",
-       "x": 7.1,
-       "y": 1.6
+       "id": "u_sa",
+       "icon": "Res_User",
+       "label": "South America",
+       "x": 7.0,
+       "y": 6.0
       },
       {
-       "id": "x",
-       "icon": "Res_Amazon-EC2_Instances",
-       "label": "Region A endpoints",
-       "x": 1.0,
-       "y": 4.1
+       "id": "alb_us",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "ALB (us-east-1)",
+       "x": 3.5,
+       "y": 3.7
       },
       {
-       "id": "y",
-       "icon": "Res_Amazon-EC2_Instances",
-       "label": "Region B endpoints",
-       "x": 7.1,
-       "y": 4.1
+       "id": "u_n",
+       "icon": "Res_User",
+       "label": "North Asia",
+       "x": 10.6,
+       "y": 1.3
+      },
+      {
+       "id": "u_e",
+       "icon": "Res_User",
+       "label": "East Asia",
+       "x": 15.6,
+       "y": 1.3
+      },
+      {
+       "id": "u_s",
+       "icon": "Res_User",
+       "label": "South Asia",
+       "x": 10.6,
+       "y": 6.0
+      },
+      {
+       "id": "alb_ap",
+       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+       "label": "ALB (ap-southeast-1)",
+       "x": 15.2,
+       "y": 4.2
       }
      ],
      "edges": [
       {
-       "from": "a",
-       "to": "r",
-       "both": true
+       "from": "u_na",
+       "to": "alb_us",
+       "label": "Lowest latency"
       },
       {
-       "from": "b",
-       "to": "r",
-       "both": true
+       "from": "u_de",
+       "to": "alb_us",
+       "label": "Lowest latency"
       },
       {
-       "from": "r",
-       "to": "x",
-       "label": "Return Region A"
+       "from": "u_sa",
+       "to": "alb_us",
+       "label": "Lowest latency"
       },
       {
-       "from": "r",
-       "to": "y",
-       "label": "Return Region B"
+       "from": "u_n",
+       "to": "alb_ap",
+       "label": "Lowest latency"
+      },
+      {
+       "from": "u_e",
+       "to": "alb_ap",
+       "label": "Lowest latency"
+      },
+      {
+       "from": "u_s",
+       "to": "alb_ap",
+       "label": "Lowest latency",
+       "route": "hv"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.8,
+       "y": 7.7,
+       "w": 15.8,
+       "text": "Latency is measured between user networks and AWS Regions (e.g., Germany users may route to us-east-1 if latency is lowest). Supports Health Checks for automated failover."
       }
      ],
      "steps": [
       {
-       "title": "Resolve application",
-       "text": "Different request locations can receive different records.",
+       "title": "Measure latency to us-east-1",
+       "text": "Users in North America and South America reach the us-east-1 ALB with the lowest network latency.",
        "nodes": [
-        "a",
-        "r"
+        "u_na",
+        "u_sa",
+        "alb_us"
        ],
        "edges": [
-        "a-r"
+        "u_na-alb_us",
+        "u_sa-alb_us"
        ]
       },
       {
-       "title": "Resolve application",
-       "text": "Latency routing chooses from the configured Regions using observed latency.",
+       "title": "Cross-continent lowest-latency match",
+       "text": "Because routing evaluates latency rather than borders, users in Germany can be routed to us-east-1 if that AWS Region offers lower latency than ap-southeast-1.",
        "nodes": [
-        "b",
-        "r"
+        "u_de",
+        "alb_us"
        ],
        "edges": [
-        "b-r"
+        "u_de-alb_us"
        ]
       },
       {
-       "title": "Return Region A",
-       "text": "A client nearer to Region A by network latency can receive this address.",
+       "title": "Route Asia-Pacific users to ap-southeast-1",
+       "text": "Users across North, East, and South Asia experience the lowest latency to the ALB deployed in ap-southeast-1.",
        "nodes": [
-        "r",
-        "x"
+        "u_n",
+        "u_e",
+        "u_s",
+        "alb_ap"
        ],
        "edges": [
-        "r-x"
+        "u_n-alb_ap",
+        "u_e-alb_ap",
+        "u_s-alb_ap"
        ]
       },
       {
-       "title": "Return Region B",
-       "text": "A different client can receive the lower-latency Region B address.",
+       "title": "Pair with health checks for failover",
+       "text": "Attaching Route 53 health checks lets latency-based records automatically fail over to the next lowest-latency healthy Region.",
        "nodes": [
-        "r",
-        "y"
+        "alb_us",
+        "alb_ap"
        ],
        "edges": [
-        "r-y"
+        "u_na-alb_us",
+        "u_e-alb_ap"
        ]
       }
      ]
@@ -771,107 +1058,124 @@
     {
      "title": "DNS failover routing",
      "slide": 272,
-     "caption": "Route 53 returns the secondary record when the primary fails its health check.",
-     "w": 9,
-     "h": 5.8,
+     "caption": "Active-passive failover uses a mandatory Route 53 health check on the primary EC2 instance and shifts DNS responses to the secondary disaster-recovery instance on failure.",
+     "w": 15.0,
+     "h": 7.6,
+     "groups": [],
      "nodes": [
       {
        "id": "u",
        "icon": "Res_Client",
        "label": "Client",
-       "x": 1.0,
-       "y": 1.6
+       "x": 1.6,
+       "y": 3.7
       },
       {
        "id": "r",
        "icon": "Amazon-Route-53",
-       "label": "Route 53",
-       "x": 4.05,
+       "label": "Amazon Route 53",
+       "x": 5.8,
+       "y": 3.7
+      },
+      {
+       "id": "hc",
+       "icon": "Res_Amazon-Route-53_Readiness-Checks",
+       "label": "Health Check",
+       "sub": "Mandatory",
+       "x": 9.4,
        "y": 1.6
       },
       {
        "id": "p",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Primary",
-       "x": 7.1,
+       "label": "EC2 Instance",
+       "sub": "Primary",
+       "x": 13.0,
        "y": 1.6
-      },
-      {
-       "id": "a",
-       "icon": "Res_Amazon-CloudWatch_Alarm",
-       "label": "Health check",
-       "x": 4.05,
-       "y": 4.1
       },
       {
        "id": "s",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Secondary",
-       "x": 7.1,
-       "y": 4.1
+       "label": "EC2 Instance",
+       "sub": "Secondary (DR)",
+       "x": 13.0,
+       "y": 5.8
       }
      ],
      "edges": [
       {
        "from": "u",
        "to": "r",
-       "label": "DNS lookup",
-       "both": true
+       "label": "DNS Requests",
+       "n": "1"
       },
       {
-       "from": "a",
+       "from": "r",
+       "to": "hc",
+       "label": "Evaluate health",
+       "n": "2",
+       "route": "vh"
+      },
+      {
+       "from": "hc",
        "to": "p",
-       "label": "Check primary",
-       "both": true
+       "label": "Probe primary"
       },
       {
        "from": "r",
        "to": "p",
-       "label": "Primary answer"
+       "label": "Primary answer",
+       "n": "3",
+       "route": "hv"
       },
       {
        "from": "r",
        "to": "s",
-       "dash": true
+       "label": "Failover",
+       "dash": true,
+       "route": "vh"
       }
      ],
+     "notes": [],
      "steps": [
       {
-       "title": "DNS lookup",
-       "text": "The client resolves the failover record.",
+       "title": "Receive client DNS query",
+       "text": "Clients send DNS requests to Amazon Route 53 for the failover-configured record.",
        "nodes": [
-        "r",
-        "u"
+        "u",
+        "r"
        ],
        "edges": [
         "u-r"
        ]
       },
       {
-       "title": "Check primary",
-       "text": "The configured check determines whether the primary is eligible.",
+       "title": "Monitor primary with mandatory health check",
+       "text": "Active-passive failover requires a health check associated with the primary record to detect endpoint failures.",
        "nodes": [
-        "a",
+        "r",
+        "hc",
         "p"
        ],
        "edges": [
-        "a-p"
+        "r-hc",
+        "hc-p"
        ]
       },
       {
-       "title": "Primary answer",
-       "text": "Healthy primary endpoints are preferred.",
+       "title": "Serve primary while healthy",
+       "text": "While the health check passes, Route 53 returns the primary EC2 instance to clients.",
        "nodes": [
-        "p",
-        "r"
+        "r",
+        "p"
        ],
        "edges": [
         "r-p"
        ]
       },
       {
-       "title": "Secondary answer",
-       "text": "When the primary is unhealthy, DNS returns the secondary record.",
+       "title": "Fail over to secondary DR instance",
+       "text": "When the primary health check fails, Route 53 automatically returns the secondary disaster-recovery EC2 instance.",
        "nodes": [
         "r",
         "s"
@@ -885,135 +1189,164 @@
     {
      "title": "Geolocation routing boundaries",
      "slide": 273,
-     "caption": "DNS chooses records based on the request's geographic location.",
-     "w": 9,
-     "h": 5.8,
+     "caption": "Geolocation routing selects DNS records strictly by user location (such as Germany or France) and falls back to a Default record when no location matches.",
+     "w": 15.8,
+     "h": 9.6,
+     "groups": [],
      "nodes": [
       {
-       "id": "a",
+       "id": "u_de",
        "icon": "Res_Users",
-       "label": "Location A",
-       "x": 1.0,
-       "y": 1.6
+       "label": "Germany users",
+       "x": 1.8,
+       "y": 1.3
+      },
+      {
+       "id": "u_fr",
+       "icon": "Res_Users",
+       "label": "France users",
+       "x": 1.8,
+       "y": 3.8
+      },
+      {
+       "id": "u_other",
+       "icon": "Res_Users",
+       "label": "Other locations",
+       "x": 1.8,
+       "y": 6.3
       },
       {
        "id": "r",
        "icon": "Amazon-Route-53",
-       "label": "Route 53",
-       "x": 4.05,
-       "y": 1.6
+       "label": "Amazon Route 53",
+       "sub": "Geolocation policy",
+       "x": 7.6,
+       "y": 3.8
       },
       {
-       "id": "b",
-       "icon": "Res_Users",
-       "label": "Location B",
-       "x": 7.1,
-       "y": 1.6
-      },
-      {
-       "id": "x",
+       "id": "e_de",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Endpoint A",
-       "x": 1.0,
-       "y": 4.1
+       "label": "Germany endpoint",
+       "sub": "A 11.22.33.44",
+       "x": 13.6,
+       "y": 1.3
       },
       {
-       "id": "d",
+       "id": "e_fr",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "France endpoint",
+       "sub": "A 55.66.77.88",
+       "x": 13.6,
+       "y": 3.8
+      },
+      {
+       "id": "e_def",
        "icon": "Res_Amazon-EC2_Instance",
        "label": "Default endpoint",
-       "x": 4.05,
-       "y": 4.1
-      },
-      {
-       "id": "y",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "Endpoint B",
-       "x": 7.1,
-       "y": 4.1
+       "sub": "A 99.11.22.33",
+       "x": 13.6,
+       "y": 6.3
       }
      ],
      "edges": [
       {
-       "from": "a",
+       "from": "u_de",
        "to": "r",
-       "label": "Resolve name",
-       "both": true
+       "label": "DNS query",
+       "n": "1",
+       "route": "hv"
       },
       {
-       "from": "b",
+       "from": "u_fr",
        "to": "r",
-       "label": "Resolve name",
-       "both": true
+       "label": "DNS query"
+      },
+      {
+       "from": "u_other",
+       "to": "r",
+       "label": "DNS query",
+       "route": "hv"
       },
       {
        "from": "r",
-       "to": "x",
-       "label": "Location A answer"
+       "to": "e_de",
+       "label": "A 11.22.33.44",
+       "n": "2",
+       "route": "vh"
       },
       {
        "from": "r",
-       "to": "y",
-       "label": "Location B answer"
+       "to": "e_fr",
+       "label": "A 55.66.77.88"
       },
       {
        "from": "r",
-       "to": "d"
+       "to": "e_def",
+       "label": "Default 99.11.22.33",
+       "route": "vh"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.8,
+       "y": 8.2,
+       "w": 14.2,
+       "text": "Match by Continent, Country, or US State (most precise match wins)—distinct from latency routing. Use for localization and content restriction; supports health checks."
       }
      ],
      "steps": [
       {
-       "title": "Resolve name",
-       "text": "The request location can match a configured country, continent or US state.",
+       "title": "Match users in Germany",
+       "text": "Requests originating from Germany match the Germany geolocation record and receive A 11.22.33.44.",
        "nodes": [
-        "a",
-        "r"
+        "u_de",
+        "r",
+        "e_de"
        ],
        "edges": [
-        "a-r"
+        "u_de-r",
+        "r-e_de"
        ]
       },
       {
-       "title": "Resolve name",
-       "text": "Different geographic sources can match different records.",
+       "title": "Match users in France",
+       "text": "Requests originating from France match the France geolocation record and receive A 55.66.77.88.",
        "nodes": [
-        "b",
-        "r"
+        "u_fr",
+        "r",
+        "e_fr"
        ],
        "edges": [
-        "b-r"
+        "u_fr-r",
+        "r-e_fr"
        ]
       },
       {
-       "title": "Location A answer",
-       "text": "The geographically matching record is preferred.",
+       "title": "Fall back to the Default record",
+       "text": "Users in locations without a specific rule receive the Default record (A 99.11.22.33); always configure a Default record to avoid failed lookups.",
+       "nodes": [
+        "u_other",
+        "r",
+        "e_def"
+       ],
+       "edges": [
+        "u_other-r",
+        "r-e_def"
+       ]
+      },
+      {
+       "title": "Most-specific precedence",
+       "text": "When overlapping continent, country, or US state rules exist, Route 53 selects the most precise location and can combine rules with health checks.",
        "nodes": [
         "r",
-        "x"
+        "e_de",
+        "e_fr",
+        "e_def"
        ],
        "edges": [
-        "r-x"
-       ]
-      },
-      {
-       "title": "Location B answer",
-       "text": "Use a separate record when a population needs another destination.",
-       "nodes": [
-        "r",
-        "y"
-       ],
-       "edges": [
-        "r-y"
-       ]
-      },
-      {
-       "title": "Default answer",
-       "text": "A default record handles locations with no configured match.",
-       "nodes": [
-        "d",
-        "r"
-       ],
-       "edges": [
-        "r-d"
+        "r-e_de",
+        "r-e_fr",
+        "r-e_def"
        ]
       }
      ]
@@ -1034,127 +1367,153 @@
    "arch": {
     "title": "Geoproximity routing bias",
     "slide": 275,
-    "caption": "Geoproximity considers resource distance, and bias moves the boundary between resources.",
-    "w": 9,
-    "h": 5.8,
-    "groups": [
-     {
-      "kind": "region",
-      "label": "West resource location",
-      "x": 0.65,
-      "y": 1.13,
-      "w": 1.7,
-      "h": 1.91
-     },
-     {
-      "kind": "region",
-      "label": "East resource location",
-      "x": 5.114,
-      "y": 1.13,
-      "w": 3.336,
-      "h": 1.91
-     }
-    ],
+    "caption": "Geoproximity routes users to the nearest AWS Region at Bias 0, and raising us-east-1 to Bias 50 shifts the geographic boundary west to pull central-west users east.",
+    "w": 17.2,
+    "h": 9.2,
+    "groups": [],
     "nodes": [
      {
-      "id": "a",
-      "icon": "Elastic-Load-Balancing",
-      "label": "Western resource",
-      "x": 1.0,
-      "y": 1.6
-     },
-     {
-      "id": "r",
+      "id": "w",
       "icon": "Amazon-Route-53",
-      "label": "Geoproximity policy",
-      "x": 4.05,
+      "label": "us-west-1",
+      "sub": "Bias: 0",
+      "x": 1.6,
+      "y": 3.8
+     },
+     {
+      "id": "u1",
+      "icon": "Res_User",
+      "label": "Far-west user",
+      "x": 4.8,
       "y": 1.6
      },
      {
-      "id": "b",
-      "icon": "Elastic-Load-Balancing",
-      "label": "Eastern resource",
-      "x": 7.1,
+      "id": "u2",
+      "icon": "Res_User",
+      "label": "Central-west user",
+      "x": 8.6,
       "y": 1.6
      },
      {
-      "id": "x",
-      "icon": "Res_Users",
-      "label": "West-side users",
-      "x": 1.0,
-      "y": 4.1
+      "id": "u3",
+      "icon": "Res_User",
+      "label": "Central-east user",
+      "x": 8.6,
+      "y": 5.8
      },
      {
-      "id": "y",
-      "icon": "Res_Users",
-      "label": "East-side users",
-      "x": 7.1,
-      "y": 4.1
+      "id": "u4",
+      "icon": "Res_User",
+      "label": "Far-east user",
+      "x": 11.6,
+      "y": 3.8
+     },
+     {
+      "id": "e",
+      "icon": "Amazon-Route-53",
+      "label": "us-east-1",
+      "sub": "Bias: 0 → 50",
+      "x": 15.6,
+      "y": 3.8
      }
     ],
     "edges": [
      {
-      "from": "x",
-      "to": "r",
-      "both": true
+      "from": "u1",
+      "to": "w",
+      "label": "Bias 0",
+      "n": "1",
+      "route": "hv"
      },
      {
-      "from": "y",
-      "to": "r",
-      "both": true
+      "from": "u2",
+      "to": "w",
+      "label": "Bias 0",
+      "n": "2",
+      "route": "vh"
      },
      {
-      "from": "r",
-      "to": "a"
+      "from": "u2",
+      "to": "e",
+      "label": "Bias 50 shift",
+      "n": "3",
+      "dash": true,
+      "route": "hv"
      },
      {
-      "from": "r",
-      "to": "b"
+      "from": "u3",
+      "to": "e",
+      "label": "Bias 0 / 50",
+      "route": "hv"
+     },
+     {
+      "from": "u4",
+      "to": "e",
+      "label": "Bias 0 / 50"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.8,
+      "y": 7.6,
+      "w": 15.6,
+      "text": "Positive bias (+1 to +99) expands a Region's geographic reach; negative bias (-1 to -99) shrinks it. Raising us-east-1 from Bias 0 to Bias 50 moves the split line west."
      }
     ],
     "steps": [
      {
-      "title": "West request location",
-      "text": "Without bias, the request location and endpoint locations determine the boundary.",
+      "title": "Baseline split with Bias 0",
+      "text": "When both us-west-1 and us-east-1 have Bias 0, the boundary sits mid-country: the two western users route to us-west-1.",
       "nodes": [
-       "r",
-       "x"
+       "u1",
+       "u2",
+       "w"
       ],
       "edges": [
-       "x-r"
+       "u1-w",
+       "u2-w"
       ]
      },
      {
-      "title": "East request location",
-      "text": "The corresponding eastern endpoint can serve different users.",
+      "title": "Eastern users route to us-east-1",
+      "text": "The two eastern users are geographically closer to us-east-1 and route there at both Bias 0 and Bias 50.",
       "nodes": [
-       "r",
-       "y"
+       "u3",
+       "u4",
+       "e"
       ],
       "edges": [
-       "y-r"
+       "u3-e",
+       "u4-e"
       ]
      },
      {
-      "title": "West resource",
-      "text": "Increasing the western endpoint bias expands the area it serves.",
+      "title": "Increase us-east-1 bias to 50",
+      "text": "Setting Bias 50 on us-east-1 enlarges its geographic footprint, shifting the dividing line west so the central-west user now routes to us-east-1.",
       "nodes": [
-       "a",
-       "r"
+       "u2",
+       "e"
       ],
       "edges": [
-       "r-a"
+       "u2-e"
       ]
      },
      {
-      "title": "East resource",
-      "text": "Requests outside the biased western area go to another eligible resource.",
+      "title": "Balance capacity across Regions",
+      "text": "Adjusting geoproximity bias lets operators shift traffic between AWS Regions or custom coordinates without modifying client configurations.",
       "nodes": [
-       "b",
-       "r"
+       "w",
+       "e",
+       "u1",
+       "u2",
+       "u3",
+       "u4"
       ],
       "edges": [
-       "r-b"
+       "u1-w",
+       "u2-e",
+       "u3-e",
+       "u4-e"
       ]
      }
     ]
@@ -1199,89 +1558,204 @@
     {
      "title": "Public endpoint health checks",
      "slide": 282,
-     "caption": "Route 53 health checks determine whether an endpoint can answer a routing policy.",
-     "w": 9,
-     "h": 5.8,
+     "caption": "About 15 global Route 53 health checkers probe public regional ALBs (for example HTTP /health returning 200) to automate DNS failover between us-east-1 and eu-west-1.",
+     "w": 18.0,
+     "h": 12.0,
+     "groups": [
+      {
+       "kind": "region",
+       "label": "us-east-1",
+       "x": 1.0,
+       "y": 4.0,
+       "w": 6.8,
+       "h": 6.2
+      },
+      {
+       "kind": "asg",
+       "label": "Auto Scaling group",
+       "x": 1.6,
+       "y": 7.5,
+       "w": 5.6,
+       "h": 2.4
+      },
+      {
+       "kind": "region",
+       "label": "eu-west-1",
+       "x": 10.2,
+       "y": 4.0,
+       "w": 6.8,
+       "h": 6.2
+      },
+      {
+       "kind": "asg",
+       "label": "Auto Scaling group",
+       "x": 10.8,
+       "y": 7.5,
+       "w": 5.6,
+       "h": 2.4
+      }
+     ],
      "nodes": [
+      {
+       "id": "hc_us",
+       "icon": "Res_Amazon-Route-53_Readiness-Checks",
+       "label": "Health Check",
+       "sub": "us-east-1 probe",
+       "x": 2.6,
+       "y": 1.3
+      },
       {
        "id": "r",
        "icon": "Amazon-Route-53",
-       "label": "Route 53",
-       "x": 1.0,
-       "y": 1.6
+       "label": "Amazon Route 53",
+       "sub": "Latency / failover DNS",
+       "x": 9.0,
+       "y": 1.3
       },
       {
-       "id": "h",
-       "icon": "Res_Amazon-CloudWatch_Alarm",
-       "label": "Health probe",
-       "x": 4.05,
-       "y": 1.6
+       "id": "hc_gl",
+       "icon": "Res_Amazon-Route-53_Readiness-Checks",
+       "label": "Global Checkers (~15)",
+       "sub": "us-east-1, us-west-1, sa-east-1",
+       "x": 15.4,
+       "y": 1.3
       },
       {
-       "id": "p",
+       "id": "alb_us",
        "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
-       "label": "Primary endpoint",
-       "x": 7.1,
-       "y": 2.17
+       "label": "ALB",
+       "x": 4.4,
+       "y": 5.2
       },
       {
-       "id": "s",
+       "id": "ec2_us",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 Instance",
+       "x": 4.4,
+       "y": 8.9
+      },
+      {
+       "id": "alb_eu",
        "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
-       "label": "Secondary endpoint",
-       "x": 7.1,
-       "y": 4.1
+       "label": "ALB",
+       "x": 12.8,
+       "y": 5.2
+      },
+      {
+       "id": "ec2_eu",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 Instance",
+       "x": 12.8,
+       "y": 8.9
       }
      ],
      "edges": [
       {
-       "from": "h",
-       "to": "p",
-       "both": true
+       "from": "r",
+       "to": "alb_us",
+       "label": "DNS record",
+       "n": "1",
+       "route": "hv"
       },
       {
        "from": "r",
-       "to": "p",
+       "to": "alb_eu",
+       "label": "DNS failover",
+       "dash": true,
        "route": "vh"
       },
       {
-       "from": "r",
-       "to": "s",
-       "label": "Failover answer",
-       "dash": true
+       "from": "hc_us",
+       "to": "alb_us",
+       "label": "Probe us-east-1",
+       "route": "vh"
+      },
+      {
+       "from": "hc_gl",
+       "to": "alb_eu",
+       "label": "HTTP /health",
+       "n": "2",
+       "route": "hv"
+      },
+      {
+       "from": "alb_eu",
+       "to": "hc_gl",
+       "label": "200 code",
+       "n": "3",
+       "route": "hv"
+      },
+      {
+       "from": "alb_us",
+       "to": "ec2_us",
+       "label": "Targets"
+      },
+      {
+       "from": "alb_eu",
+       "to": "ec2_eu",
+       "label": "Targets"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.8,
+       "y": 10.7,
+       "w": 16.4,
+       "text": "HTTP checks only monitor public endpoints (2xx/3xx passes; optional text match in first 5120 bytes). Allow incoming Route 53 Health Checker IPs from ip-ranges.amazonaws.com/ip-ranges.json."
       }
      ],
      "steps": [
       {
-       "title": "Probe primary",
-       "text": "Public health-check addresses request the configured endpoint path.",
-       "nodes": [
-        "h",
-        "p"
-       ],
-       "edges": [
-        "h-p"
-       ]
-      },
-      {
-       "title": "Eligible response",
-       "text": "Route 53 returns the healthy primary record.",
-       "nodes": [
-        "p",
-        "r"
-       ],
-       "edges": [
-        "r-p"
-       ]
-      },
-      {
-       "title": "Failover answer",
-       "text": "If the primary fails the eligibility test, the secondary can answer.",
+       "title": "Associate DNS records with regional ALBs",
+       "text": "Route 53 routes traffic to public Application Load Balancers fronting Auto Scaling groups of EC2 instances in us-east-1 and eu-west-1.",
        "nodes": [
         "r",
-        "s"
+        "alb_us",
+        "ec2_us",
+        "alb_eu",
+        "ec2_eu"
        ],
        "edges": [
-        "r-s"
+        "r-alb_us",
+        "alb_us-ec2_us",
+        "alb_eu-ec2_eu"
+       ]
+      },
+      {
+       "title": "Global health checkers probe /health",
+       "text": "About 15 global health checkers (for example in us-east-1, us-west-1, and sa-east-1) send HTTP requests to /health on each public ALB.",
+       "nodes": [
+        "hc_us",
+        "hc_gl",
+        "alb_us",
+        "alb_eu"
+       ],
+       "edges": [
+        "hc_us-alb_us",
+        "hc_gl-alb_eu"
+       ]
+      },
+      {
+       "title": "Validate 2xx/3xx status and response body",
+       "text": "Checks pass when the endpoint returns a 2xx or 3xx status code (such as 200) and optionally matches expected text within the first 5120 bytes.",
+       "nodes": [
+        "alb_eu",
+        "hc_gl"
+       ],
+       "edges": [
+        "alb_eu-hc_gl"
+       ]
+      },
+      {
+       "title": "Automated DNS failover on unhealthy checks",
+       "text": "Health checks integrate with CloudWatch metrics; if a Region's endpoint fails health checks, Route 53 stops returning it and fails over to the healthy Region.",
+       "nodes": [
+        "r",
+        "alb_us",
+        "alb_eu"
+       ],
+       "edges": [
+        "r-alb_us",
+        "r-alb_eu"
        ]
       }
      ]
@@ -1289,161 +1763,167 @@
     {
      "title": "Calculated Route 53 health check",
      "slide": 283,
-     "caption": "A parent check combines outcomes from child checks.",
-     "w": 11.15,
-     "h": 5.8,
+     "caption": "A parent calculated health check inside Amazon Route 53 aggregates multiple child health checks (up to 256) using OR, AND, or NOT logic.",
+     "w": 15.2,
+     "h": 9.8,
+     "groups": [
+      {
+       "kind": "box",
+       "label": "Amazon Route 53",
+       "x": 1.2,
+       "y": 0.4,
+       "w": 12.8,
+       "h": 5.3
+      }
+     ],
      "nodes": [
       {
-       "id": "r",
-       "icon": "Amazon-Route-53",
-       "label": "Parent check",
-       "x": 1.0,
-       "y": 2.17
-      },
-      {
-       "id": "a",
-       "icon": "Res_Amazon-CloudWatch_Alarm",
-       "label": "Child A",
-       "x": 3.75,
+       "id": "p",
+       "icon": "Res_Amazon-Route-53_Readiness-Checks",
+       "label": "Health Check (Parent)",
+       "sub": "OR / AND / NOT",
+       "x": 7.6,
        "y": 1.6
       },
       {
-       "id": "b",
-       "icon": "Res_Amazon-CloudWatch_Alarm",
-       "label": "Child B",
-       "x": 6.5,
-       "y": 2.17
+       "id": "c1",
+       "icon": "Res_Amazon-Route-53_Readiness-Checks",
+       "label": "Health Check (Child)",
+       "x": 3.0,
+       "y": 4.4
       },
       {
-       "id": "c",
-       "icon": "Res_Amazon-CloudWatch_Alarm",
-       "label": "Child C",
-       "x": 9.25,
-       "y": 1.6
+       "id": "c2",
+       "icon": "Res_Amazon-Route-53_Readiness-Checks",
+       "label": "Health Check (Child)",
+       "x": 7.6,
+       "y": 4.4
       },
       {
-       "id": "e",
+       "id": "c3",
+       "icon": "Res_Amazon-Route-53_Readiness-Checks",
+       "label": "Health Check (Child)",
+       "x": 12.2,
+       "y": 4.4
+      },
+      {
+       "id": "e1",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Endpoint A",
-       "x": 3.75,
-       "y": 4.1
+       "label": "EC2 Instance",
+       "x": 3.0,
+       "y": 7.3
       },
       {
-       "id": "f",
+       "id": "e2",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Endpoint B",
-       "x": 6.5,
-       "y": 4.1
+       "label": "EC2 Instance",
+       "x": 7.6,
+       "y": 7.3
       },
       {
-       "id": "g",
+       "id": "e3",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Endpoint C",
-       "x": 9.25,
-       "y": 4.1
+       "label": "EC2 Instance",
+       "x": 12.2,
+       "y": 7.3
       }
      ],
      "edges": [
       {
-       "from": "a",
-       "to": "e",
-       "label": "Probe endpoint",
-       "both": true
+       "from": "p",
+       "to": "c1",
+       "label": "Evaluate child",
+       "n": "1",
+       "route": "hv"
       },
       {
-       "from": "b",
-       "to": "f",
-       "label": "Probe endpoint",
-       "both": true
+       "from": "p",
+       "to": "c2",
+       "label": "Evaluate child"
       },
       {
-       "from": "c",
-       "to": "g",
-       "label": "Probe endpoint",
-       "both": true
+       "from": "p",
+       "to": "c3",
+       "label": "Evaluate child",
+       "route": "hv"
       },
       {
-       "from": "a",
-       "to": "r",
-       "dash": true
+       "from": "c1",
+       "to": "e1",
+       "label": "monitor",
+       "n": "2"
       },
       {
-       "from": "b",
-       "to": "r",
-       "dash": true
+       "from": "c2",
+       "to": "e2",
+       "label": "monitor"
       },
       {
-       "from": "c",
-       "to": "r",
-       "dash": true,
-       "route": "hvh"
+       "from": "c3",
+       "to": "e3",
+       "label": "monitor"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.8,
+       "y": 8.7,
+       "w": 13.6,
+       "text": "Monitors up to 256 child checks and lets you set the minimum passing count—useful for performing website maintenance without triggering full failover."
       }
      ],
      "steps": [
       {
-       "title": "Probe endpoint",
-       "text": "Each child checks the health of its own endpoint.",
+       "title": "Child checks monitor individual EC2 endpoints",
+       "text": "Each child health check independently monitors its assigned EC2 instance.",
        "nodes": [
-        "a",
-        "e"
+        "c1",
+        "c2",
+        "c3",
+        "e1",
+        "e2",
+        "e3"
        ],
        "edges": [
-        "a-e"
+        "c1-e1",
+        "c2-e2",
+        "c3-e3"
        ]
       },
       {
-       "title": "Probe endpoint",
-       "text": "Independent probes distinguish individual failures.",
+       "title": "Parent aggregates child health checks",
+       "text": "The parent calculated health check inside Route 53 combines up to 256 child check states using OR, AND, or NOT conditions.",
        "nodes": [
-        "b",
-        "f"
+        "p",
+        "c1",
+        "c2",
+        "c3"
        ],
        "edges": [
-        "b-f"
+        "p-c1",
+        "p-c2",
+        "p-c3"
        ]
       },
       {
-       "title": "Probe endpoint",
-       "text": "You can maintain one endpoint without declaring the complete service unhealthy.",
+       "title": "Tolerate partial maintenance",
+       "text": "By specifying how many child checks must pass for the parent to remain healthy, you can patch one EC2 instance without marking the whole site unhealthy.",
        "nodes": [
-        "c",
-        "g"
+        "p",
+        "c1",
+        "c2",
+        "c3",
+        "e1",
+        "e2",
+        "e3"
        ],
        "edges": [
-        "c-g"
-       ]
-      },
-      {
-       "title": "Report health",
-       "text": "The parent evaluates child results against the configured healthy threshold.",
-       "nodes": [
-        "a",
-        "r"
-       ],
-       "edges": [
-        "a-r"
-       ]
-      },
-      {
-       "title": "Report health",
-       "text": "The results contribute to the overall status.",
-       "nodes": [
-        "b",
-        "r"
-       ],
-       "edges": [
-        "b-r"
-       ]
-      },
-      {
-       "title": "Report health",
-       "text": "A parent can combine up to 256 child checks.",
-       "nodes": [
-        "c",
-        "r"
-       ],
-       "edges": [
-        "c-r"
+        "p-c1",
+        "p-c2",
+        "p-c3",
+        "c1-e1",
+        "c2-e2",
+        "c3-e3"
        ]
       }
      ]
@@ -1465,96 +1945,109 @@
     {
      "title": "Health alarm for a private endpoint",
      "slide": 285,
-     "caption": "A Route 53 health check can evaluate a CloudWatch alarm for a service it cannot directly probe.",
-     "w": 11.15,
-     "h": 5.8,
+     "caption": "Because Route 53 health checkers are outside the VPC and cannot reach private endpoints, a CloudWatch Alarm monitors the private EC2 instance and the health checker monitors the alarm.",
+     "w": 14.4,
+     "h": 9.4,
      "groups": [
       {
        "kind": "vpc",
-       "label": "Private VPC",
-       "x": 0.65,
-       "y": 2.05,
-       "w": 1.7,
-       "h": 1.91
+       "label": "VPC",
+       "x": 6.4,
+       "y": 0.5,
+       "w": 7.0,
+       "h": 7.2
+      },
+      {
+       "kind": "private",
+       "label": "Private subnet",
+       "x": 7.4,
+       "y": 1.4,
+       "w": 5.0,
+       "h": 2.8
       }
      ],
      "nodes": [
       {
-       "id": "e",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "Private endpoint",
-       "x": 1.0,
-       "y": 2.52
+       "id": "hc",
+       "icon": "Res_Amazon-Route-53_Readiness-Checks",
+       "label": "Health Checker",
+       "sub": "us-east-1 (outside VPC)",
+       "x": 2.4,
+       "y": 4.4
       },
       {
-       "id": "m",
-       "icon": "Amazon-CloudWatch",
-       "label": "Health metric",
-       "x": 3.75,
-       "y": 2.52
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 Instance (T2)",
+       "x": 9.9,
+       "y": 2.8
       },
       {
        "id": "a",
        "icon": "Res_Amazon-CloudWatch_Alarm",
-       "label": "CloudWatch alarm",
-       "x": 6.5,
-       "y": 2.52
-      },
-      {
-       "id": "h",
-       "icon": "Amazon-Route-53",
-       "label": "Health check",
-       "x": 9.25,
-       "y": 2.52
+       "label": "CloudWatch Alarm",
+       "sub": "CloudWatch Metric",
+       "x": 9.9,
+       "y": 6.2
       }
      ],
      "edges": [
       {
-       "from": "e",
-       "to": "m"
-      },
-      {
-       "from": "m",
-       "to": "a"
-      },
-      {
        "from": "a",
-       "to": "h",
-       "dash": true
+       "to": "e",
+       "label": "monitor",
+       "n": "1"
+      },
+      {
+       "from": "hc",
+       "to": "a",
+       "label": "monitor",
+       "n": "2",
+       "route": "vh"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.8,
+       "y": 8.2,
+       "w": 12.8,
+       "text": "Route 53 health checkers sit outside your VPC and cannot access private VPC or on-premises endpoints directly; attach a CloudWatch Alarm to a metric and monitor the alarm."
       }
      ],
      "steps": [
       {
-       "title": "Publish health",
-       "text": "A private check or workload reports a suitable CloudWatch metric.",
+       "title": "Monitor private resource via CloudWatch Metric",
+       "text": "The private EC2 instance in the private subnet reports metrics evaluated by a CloudWatch Alarm.",
        "nodes": [
         "e",
-        "m"
+        "a"
        ],
        "edges": [
-        "e-m"
+        "a-e"
        ]
       },
       {
-       "title": "Evaluate signal",
-       "text": "The alarm maps metric data to a health state.",
+       "title": "Route 53 health checker monitors the alarm",
+       "text": "Because Route 53 health checkers operate outside the VPC, the health check inspects the CloudWatch Alarm state directly instead of probing the private IP.",
        "nodes": [
-        "a",
-        "m"
+        "hc",
+        "a"
        ],
        "edges": [
-        "m-a"
+        "hc-a"
        ]
       },
       {
-       "title": "Monitor alarm",
-       "text": "Route 53 evaluates the underlying data stream for the CloudWatch-alarm health check.",
+       "title": "Trigger private DNS failover",
+       "text": "If the CloudWatch Alarm enters ALARM state, the Route 53 health check turns unhealthy and drives automated DNS failover.",
        "nodes": [
+        "hc",
         "a",
-        "h"
+        "e"
        ],
        "edges": [
-        "a-h"
+        "a-e",
+        "hc-a"
        ]
       }
      ]
@@ -1562,203 +2055,214 @@
     {
      "title": "Promote a cross-Region RDS replica",
      "slide": 286,
-     "caption": "A health signal triggers promotion of the asynchronous replica and a DNS change.",
-     "w": 13.6,
-     "h": 6.67,
-     "groups": [
-      {
-       "kind": "region",
-       "label": "Primary Region",
-       "x": 0.65,
-       "y": 1.13,
-       "w": 4.37,
-       "h": 1.91
-      },
-      {
-       "kind": "region",
-       "label": "Standby Region",
-       "x": 0.65,
-       "y": 4.5,
-       "w": 1.7,
-       "h": 1.91
-      }
-     ],
+     "caption": "Route 53 monitors RDS Main in us-east-1 via an HTTP /health-db check or a CloudWatch Alarm, then triggers Lambda through CloudWatch Events (or SNS) to promote the us-west-2 read replica and update DNS.",
+     "w": 18.6,
+     "h": 10.6,
+     "groups": [],
      "nodes": [
       {
        "id": "p",
        "icon": "Amazon-RDS",
-       "label": "Primary DB",
-       "x": 1.0,
-       "y": 1.6
-      },
-      {
-       "id": "a",
-       "icon": "Res_Generic-Application",
-       "label": "Health endpoint",
-       "x": 3.67,
-       "y": 1.6
-      },
-      {
-       "id": "h",
-       "icon": "Amazon-Route-53",
-       "label": "Health check",
-       "x": 6.35,
-       "y": 1.6
-      },
-      {
-       "id": "al",
-       "icon": "Res_Amazon-CloudWatch_Alarm",
-       "label": "CloudWatch alarm",
-       "x": 9.02,
-       "y": 2.17
-      },
-      {
-       "id": "eb",
-       "icon": "Amazon-EventBridge",
-       "label": "EventBridge",
-       "x": 11.7,
-       "y": 1.6
+       "label": "RDS Main",
+       "sub": "us-east-1",
+       "x": 2.2,
+       "y": 1.8
       },
       {
        "id": "d",
        "icon": "Amazon-RDS",
-       "label": "Read replica",
-       "x": 1.0,
-       "y": 4.97
+       "label": "RDS Read Replica",
+       "sub": "us-west-2",
+       "x": 3.4,
+       "y": 6.8
       },
       {
-       "id": "f",
+       "id": "opt1",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "Option 1: EC2 (T2)",
+       "sub": "/health-db route",
+       "x": 7.6,
+       "y": 1.2
+      },
+      {
+       "id": "opt2",
+       "icon": "Res_Amazon-CloudWatch_Alarm",
+       "label": "Option 2: CW Alarm",
+       "x": 7.6,
+       "y": 4.0
+      },
+      {
+       "id": "hc",
+       "icon": "Res_Amazon-Route-53_Readiness-Checks",
+       "label": "Health check",
+       "x": 15.8,
+       "y": 1.8
+      },
+      {
+       "id": "al",
+       "icon": "Res_Amazon-CloudWatch_Alarm",
+       "label": "CW Alarm",
+       "sub": "Linked to Health Check",
+       "x": 15.8,
+       "y": 4.3
+      },
+      {
+       "id": "ev",
+       "icon": "Amazon-EventBridge",
+       "label": "CW Event / SNS",
+       "sub": "Linked to CW Alarm",
+       "x": 15.8,
+       "y": 6.8
+      },
+      {
+       "id": "fn",
        "icon": "Res_AWS-Lambda_Lambda-Function",
-       "label": "Promotion function",
-       "x": 11.7,
-       "y": 4.97
+       "label": "AWS Lambda",
+       "x": 9.4,
+       "y": 6.8
+      },
+      {
+       "id": "r53",
+       "icon": "Amazon-Route-53",
+       "label": "Amazon Route 53",
+       "x": 9.4,
+       "y": 9.3
       }
      ],
      "edges": [
       {
        "from": "p",
        "to": "d",
-       "label": "Replicate data",
-       "dash": true
-      },
-      {
-       "from": "h",
-       "to": "a",
-       "both": true
+       "label": "Async replication",
+       "dash": true,
+       "route": "hv"
       },
       {
        "from": "p",
-       "to": "al",
-       "dash": true,
-       "route": "vh"
+       "to": "opt1",
+       "label": "DB health route"
       },
       {
-       "from": "h",
+       "from": "p",
+       "to": "opt2",
+       "label": "DB metric"
+      },
+      {
+       "from": "hc",
+       "to": "opt1",
+       "label": "HTTP call",
+       "n": "1"
+      },
+      {
+       "from": "opt2",
+       "to": "hc",
+       "label": "Alarm status",
+       "route": "hv"
+      },
+      {
+       "from": "hc",
        "to": "al",
-       "dash": true
+       "label": "Health metric",
+       "n": "2"
       },
       {
        "from": "al",
-       "to": "eb",
-       "dash": true
+       "to": "ev",
+       "label": "State change",
+       "n": "3"
       },
       {
-       "from": "eb",
-       "to": "f",
-       "label": "Run promotion",
-       "dash": true
+       "from": "ev",
+       "to": "fn",
+       "label": "trigger",
+       "n": "4"
       },
       {
-       "from": "f",
+       "from": "fn",
        "to": "d",
-       "label": "Promote replica"
+       "label": "Promote Read Replica",
+       "n": "5"
       },
       {
-       "from": "f",
-       "to": "h",
+       "from": "fn",
+       "to": "r53",
        "label": "Update DNS",
-       "dash": true,
-       "route": "hv"
+       "n": "6"
       }
      ],
+     "notes": [],
      "steps": [
       {
-       "title": "Replicate data",
-       "text": "The read replica receives asynchronous changes, so recent writes may be lost in a failure.",
+       "title": "Maintain cross-Region read replica",
+       "text": "RDS Main in us-east-1 continuously replicates asynchronously to an RDS Read Replica in us-west-2.",
        "nodes": [
-        "d",
-        "p"
+        "p",
+        "d"
        ],
        "edges": [
         "p-d"
        ]
       },
       {
-       "title": "Check database route",
-       "text": "A public health route can report what the application observes about the database.",
+       "title": "Check primary DB health (Option 1 or Option 2)",
+       "text": "A Route 53 health check monitors database availability either via an HTTP call to an EC2 /health-db route (Option 1) or by watching a CloudWatch Alarm on the database (Option 2).",
        "nodes": [
-        "a",
-        "h"
+        "p",
+        "opt1",
+        "opt2",
+        "hc"
        ],
        "edges": [
-        "h-a"
+        "p-opt1",
+        "p-opt2",
+        "hc-opt1",
+        "opt2-hc"
        ]
       },
       {
-       "title": "Database metric",
-       "text": "Alternatively alarm on an appropriate private database signal.",
+       "title": "Alarm on unhealthy Route 53 check",
+       "text": "A CloudWatch Alarm linked to the Route 53 Health Check transitions to ALARM state when the primary database becomes unreachable.",
+       "nodes": [
+        "hc",
+        "al"
+       ],
+       "edges": [
+        "hc-al"
+       ]
+      },
+      {
+       "title": "Trigger Lambda via CloudWatch Events or SNS",
+       "text": "The alarm state change fires a CloudWatch Event rule (EventBridge) or SNS topic that invokes the failover Lambda function.",
        "nodes": [
         "al",
-        "p"
+        "ev",
+        "fn"
        ],
        "edges": [
-        "p-al"
+        "al-ev",
+        "ev-fn"
        ]
       },
       {
-       "title": "Metric alarm",
-       "text": "The health-check state can feed a CloudWatch alarm.",
+       "title": "Promote read replica in us-west-2",
+       "text": "Lambda calls the RDS API to promote the us-west-2 read replica into a standalone writable primary database.",
        "nodes": [
-        "al",
-        "h"
+        "fn",
+        "d"
        ],
        "edges": [
-        "h-al"
+        "fn-d"
        ]
       },
       {
-       "title": "State change",
-       "text": "Send the failure event to EventBridge or SNS.",
+       "title": "Update Route 53 DNS record",
+       "text": "Lambda updates the Route 53 DNS record so applications resolve the promoted us-west-2 database endpoint.",
        "nodes": [
-        "al",
-        "eb"
+        "fn",
+        "r53"
        ],
        "edges": [
-        "al-eb"
-       ]
-      },
-      {
-       "title": "Run promotion",
-       "text": "The automation starts promotion and waits for the endpoint to become writable.",
-       "nodes": [
-        "eb",
-        "f"
-       ],
-       "edges": [
-        "eb-f"
-       ]
-      },
-      {
-       "title": "Promote replica",
-       "text": "The replica becomes the writable database. Repoint the application endpoint after validation.",
-       "nodes": [
-        "d",
-        "f",
-        "h"
-       ],
-       "edges": [
-        "f-d",
-        "f-h"
+        "fn-r53"
        ]
       }
      ]
@@ -1808,147 +2312,243 @@
     {
      "title": "Hybrid DNS into AWS",
      "slide": 289,
-     "caption": "On-premises resolvers forward private hosted-zone queries to an inbound VPC Resolver endpoint.",
-     "w": 16,
-     "h": 7.84,
+     "caption": "On-premises DNS resolvers forward aws.private queries over VPN or Direct Connect to Route 53 Resolver Inbound Endpoint ENIs in Private Subnets 1 and 2 for Private Hosted Zone lookup.",
+     "w": 21.2,
+     "h": 12.8,
      "groups": [
       {
-       "kind": "onprem",
-       "label": "Data center",
-       "x": 0.65,
-       "y": 3.07,
-       "w": 4.32,
-       "h": 1.91
+       "kind": "region",
+       "label": "us-east-1",
+       "x": 0.4,
+       "y": 0.4,
+       "w": 12.6,
+       "h": 10.4
       },
       {
        "kind": "vpc",
-       "label": "AWS VPC",
-       "x": 8.51,
-       "y": 3.07,
-       "w": 6.94,
-       "h": 1.91
+       "label": "VPC",
+       "x": 3.4,
+       "y": 1.1,
+       "w": 9.2,
+       "h": 9.4
+      },
+      {
+       "kind": "private",
+       "label": "Private Subnet 1",
+       "x": 3.8,
+       "y": 3.4,
+       "w": 5.5,
+       "h": 2.4
+      },
+      {
+       "kind": "private",
+       "label": "Private Subnet 2",
+       "x": 3.8,
+       "y": 7.6,
+       "w": 5.5,
+       "h": 2.6
+      },
+      {
+       "kind": "onprem",
+       "label": "On-premises Data Center",
+       "x": 16.8,
+       "y": 0.4,
+       "w": 4.0,
+       "h": 10.4
       }
      ],
      "nodes": [
       {
-       "id": "u",
-       "icon": "Res_Server",
-       "label": "On-premises client",
-       "x": 1.0,
-       "y": 3.54
+       "id": "res",
+       "icon": "Res_Amazon-Route-53_Resolver",
+       "label": "Route 53 Resolver",
+       "sub": "IP: x.x.x.2",
+       "x": 1.9,
+       "y": 6.4
       },
       {
-       "id": "d",
-       "icon": "Res_Server",
-       "label": "Corporate resolver",
-       "x": 3.62,
-       "y": 3.54
+       "id": "phz",
+       "icon": "Res_Amazon-Route-53-Hosted-Zone",
+       "label": "Private Hosted Zone",
+       "sub": "aws.private",
+       "x": 9.2,
+       "y": 1.8
       },
       {
-       "id": "l",
+       "id": "ec2",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 Instance",
+       "sub": "app.aws.private",
+       "x": 5.6,
+       "y": 4.7
+      },
+      {
+       "id": "eni1",
+       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
+       "label": "ENI",
+       "sub": "10.0.0.10",
+       "x": 8.4,
+       "y": 4.7
+      },
+      {
+       "id": "eni2",
+       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
+       "label": "ENI",
+       "sub": "10.0.1.10",
+       "x": 8.4,
+       "y": 8.9
+      },
+      {
+       "id": "inb",
+       "icon": "Res_Amazon-VPC_Endpoints",
+       "label": "Inbound Endpoint",
+       "x": 11.3,
+       "y": 6.4
+      },
+      {
+       "id": "vpn",
        "icon": "Res_Amazon-VPC_VPN-Connection",
        "label": "VPN or DX",
-       "x": 6.24,
-       "y": 3.54
+       "x": 14.8,
+       "y": 6.4
       },
       {
-       "id": "e",
-       "icon": "Res_Amazon-VPC_Endpoints",
-       "label": "Inbound endpoint",
-       "x": 8.86,
-       "y": 3.54
+       "id": "odns",
+       "icon": "Res_Server",
+       "label": "DNS Resolvers",
+       "sub": "onpremise.private",
+       "x": 18.8,
+       "y": 3.5
       },
       {
-       "id": "r",
-       "icon": "Amazon-Route-53",
-       "label": "VPC Resolver",
-       "x": 11.48,
-       "y": 3.54
-      },
-      {
-       "id": "z",
-       "icon": "Amazon-Route-53",
-       "label": "Private hosted zone",
-       "x": 14.1,
-       "y": 3.54
+       "id": "srv",
+       "icon": "Res_Server",
+       "label": "Server",
+       "sub": "web.onpremise.private",
+       "x": 18.8,
+       "y": 8.4
       }
      ],
      "edges": [
       {
-       "from": "u",
-       "to": "d"
+       "from": "srv",
+       "to": "odns",
+       "label": "app.aws.private?",
+       "n": "1"
       },
       {
-       "from": "d",
-       "to": "l"
+       "from": "odns",
+       "to": "vpn",
+       "label": "Forward query",
+       "n": "2",
+       "route": "hv"
       },
       {
-       "from": "l",
-       "to": "e"
+       "from": "vpn",
+       "to": "inb",
+       "label": "To ENIs",
+       "n": "3"
       },
       {
-       "from": "e",
-       "to": "r"
+       "from": "inb",
+       "to": "eni1",
+       "label": "ENI 1",
+       "dash": true
       },
       {
-       "from": "r",
-       "to": "z"
+       "from": "inb",
+       "to": "eni2",
+       "label": "ENI 2",
+       "dash": true
+      },
+      {
+       "from": "inb",
+       "to": "res",
+       "label": "VPC Resolver",
+       "n": "4"
+      },
+      {
+       "from": "res",
+       "to": "phz",
+       "label": "lookup",
+       "n": "5",
+       "route": "vh"
+      },
+      {
+       "from": "phz",
+       "to": "ec2",
+       "label": "Record",
+       "dash": true
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.4,
+       "y": 11.4,
+       "w": 20.4,
+       "text": "On-premises forwarding rule: aws.private → 10.0.0.10, 10.0.1.10. Route 53 Resolver natively answers local EC2 DNS names, Private Hosted Zones, and public DNS."
       }
      ],
      "steps": [
       {
-       "title": "Private name query",
-       "text": "The corporate client queries its usual resolver.",
+       "title": "On-premises server queries an AWS domain",
+       "text": "The server web.onpremise.private queries its local corporate DNS resolvers for app.aws.private.",
        "nodes": [
-        "d",
-        "u"
+        "srv",
+        "odns"
        ],
        "edges": [
-        "u-d"
+        "srv-odns"
        ]
       },
       {
-       "title": "Forward AWS domain",
-       "text": "Conditional forwarding selects AWS for its private domain.",
+       "title": "Forward over VPN or Direct Connect",
+       "text": "Corporate DNS resolvers match the forwarding rule for aws.private and send the query over VPN or Direct Connect to the Inbound Endpoint IPs (10.0.0.10 and 10.0.1.10).",
        "nodes": [
-        "d",
-        "l"
+        "odns",
+        "vpn",
+        "inb"
        ],
        "edges": [
-        "d-l"
+        "odns-vpn",
+        "vpn-inb"
        ]
       },
       {
-       "title": "DNS over hybrid",
-       "text": "Send DNS to the endpoint addresses over Direct Connect or VPN.",
+       "title": "Receive query on Multi-AZ Inbound Endpoint ENIs",
+       "text": "The Resolver Inbound Endpoint uses redundant ENIs in Private Subnet 1 (10.0.0.10) and Private Subnet 2 (10.0.1.10) for high availability.",
        "nodes": [
-        "e",
-        "l"
+        "inb",
+        "eni1",
+        "eni2"
        ],
        "edges": [
-        "l-e"
+        "inb-eni1",
+        "inb-eni2"
        ]
       },
       {
-       "title": "Resolve in VPC",
-       "text": "The endpoint provides inbound access to the VPC resolver.",
+       "title": "Route query to Route 53 Resolver",
+       "text": "The Inbound Endpoint hands the query to the AWS Route 53 Resolver (VPC +2 address, x.x.x.2).",
        "nodes": [
-        "e",
-        "r"
+        "inb",
+        "res"
        ],
        "edges": [
-        "e-r"
+        "inb-res"
        ]
       },
       {
-       "title": "Find private record",
-       "text": "The hosted zone must be associated with the endpoint's VPC.",
+       "title": "Resolve record in Private Hosted Zone",
+       "text": "Route 53 Resolver looks up app.aws.private in the associated Private Hosted Zone and returns the EC2 instance's private IP to the on-premises resolver.",
        "nodes": [
-        "r",
-        "z"
+        "res",
+        "phz",
+        "ec2"
        ],
        "edges": [
-        "r-z"
+        "res-phz",
+        "phz-ec2"
        ]
       }
      ]
@@ -1956,126 +2556,237 @@
     {
      "title": "Hybrid DNS out of AWS",
      "slide": 290,
-     "caption": "A VPC Resolver outbound endpoint forwards matching queries to an on-premises DNS server.",
-     "w": 13.6,
-     "h": 6.67,
+     "caption": "Route 53 Resolver matches a Forwarding Rule for onprem.private and sends DNS queries through Outbound Endpoint ENIs over VPN, Direct Connect, or NAT Gateway to corporate DNS resolvers.",
+     "w": 21.2,
+     "h": 13.6,
      "groups": [
       {
+       "kind": "region",
+       "label": "us-east-1",
+       "x": 0.4,
+       "y": 0.4,
+       "w": 12.6,
+       "h": 11.2
+      },
+      {
        "kind": "vpc",
-       "label": "AWS VPC",
-       "x": 0.65,
-       "y": 2.49,
-       "w": 7.05,
-       "h": 1.91
+       "label": "VPC",
+       "x": 3.4,
+       "y": 1.1,
+       "w": 9.2,
+       "h": 10.2
+      },
+      {
+       "kind": "private",
+       "label": "Private Subnet 1",
+       "x": 3.8,
+       "y": 3.4,
+       "w": 5.5,
+       "h": 2.4
+      },
+      {
+       "kind": "private",
+       "label": "Private Subnet 2",
+       "x": 3.8,
+       "y": 8.3,
+       "w": 5.5,
+       "h": 2.6
       },
       {
        "kind": "onprem",
-       "label": "Data center",
-       "x": 11.35,
-       "y": 2.49,
-       "w": 1.7,
-       "h": 1.91
+       "label": "On-premises Data Center",
+       "x": 16.8,
+       "y": 0.4,
+       "w": 4.0,
+       "h": 11.2
       }
      ],
      "nodes": [
       {
-       "id": "u",
+       "id": "res",
+       "icon": "Res_Amazon-Route-53_Resolver",
+       "label": "Route 53 Resolver",
+       "sub": "IP: x.x.x.2",
+       "x": 1.9,
+       "y": 6.6
+      },
+      {
+       "id": "phz",
+       "icon": "Res_Amazon-Route-53-Hosted-Zone",
+       "label": "Private Hosted Zone",
+       "sub": "aws.private",
+       "x": 7.6,
+       "y": 1.9
+      },
+      {
+       "id": "ec2",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "VPC client",
-       "x": 1.0,
-       "y": 2.96
+       "label": "EC2 Instance",
+       "sub": "app.aws.private",
+       "x": 5.0,
+       "y": 4.6
       },
       {
-       "id": "r",
-       "icon": "Amazon-Route-53",
-       "label": "VPC Resolver",
-       "x": 3.67,
-       "y": 2.96
+       "id": "eni1",
+       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
+       "label": "ENI",
+       "sub": "10.0.0.20",
+       "x": 8.2,
+       "y": 4.6
       },
       {
-       "id": "e",
+       "id": "eni2",
+       "icon": "Res_Amazon-VPC_Elastic-Network-Interface",
+       "label": "ENI",
+       "sub": "10.0.1.20",
+       "x": 8.2,
+       "y": 9.6
+      },
+      {
+       "id": "out",
        "icon": "Res_Amazon-VPC_Endpoints",
-       "label": "Outbound endpoint",
-       "x": 6.35,
-       "y": 2.96
+       "label": "Outbound Endpoint",
+       "sub": "Forwarding Rules",
+       "x": 11.3,
+       "y": 6.6
       },
       {
-       "id": "l",
+       "id": "vpn",
        "icon": "Res_Amazon-VPC_VPN-Connection",
-       "label": "VPN or DX",
-       "x": 9.02,
-       "y": 2.96
+       "label": "VPN, DX, or NAT GW",
+       "x": 14.8,
+       "y": 6.6
       },
       {
-       "id": "d",
+       "id": "odns",
        "icon": "Res_Server",
-       "label": "Corporate resolver",
-       "x": 11.7,
-       "y": 2.96
+       "label": "DNS Resolvers",
+       "sub": "172.16.0.10",
+       "x": 18.8,
+       "y": 3.5
+      },
+      {
+       "id": "srv",
+       "icon": "Res_Server",
+       "label": "Server",
+       "sub": "web.onprem.private",
+       "x": 18.8,
+       "y": 9.0
       }
      ],
      "edges": [
       {
-       "from": "u",
-       "to": "r"
+       "from": "ec2",
+       "to": "res",
+       "label": "DNS query",
+       "n": "1",
+       "route": "hv"
       },
       {
-       "from": "r",
-       "to": "e"
+       "from": "res",
+       "to": "phz",
+       "label": "Auto-defined rule",
+       "dash": true,
+       "route": "vh"
       },
       {
-       "from": "e",
-       "to": "l"
+       "from": "res",
+       "to": "out",
+       "label": "Match rule",
+       "n": "2"
       },
       {
-       "from": "l",
-       "to": "d",
+       "from": "out",
+       "to": "eni1",
+       "label": "ENI 1",
+       "dash": true
+      },
+      {
+       "from": "out",
+       "to": "eni2",
+       "label": "ENI 2",
+       "dash": true
+      },
+      {
+       "from": "out",
+       "to": "vpn",
+       "label": "Forward",
+       "n": "3"
+      },
+      {
+       "from": "vpn",
+       "to": "odns",
+       "label": "DNS Query",
+       "n": "4",
+       "route": "vh",
        "both": true
+      },
+      {
+       "from": "odns",
+       "to": "srv",
+       "label": "Authoritative name",
+       "dash": true
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.4,
+       "y": 12.2,
+       "w": 20.4,
+       "text": "Forwarding Rule: onprem.private → 172.16.0.10. System Rules selectively override forwarding for subdomains (e.g., acme.example.com); Auto-defined rules cover compute.amazonaws.com and ec2.internal; most specific rule wins."
       }
      ],
      "steps": [
       {
-       "title": "Query private name",
-       "text": "The workload asks its VPC resolver for an on-premises name.",
+       "title": "EC2 instance queries an on-premises name",
+       "text": "The EC2 instance in Private Subnet 1 sends a DNS query for web.onprem.private to the VPC Route 53 Resolver (x.x.x.2).",
        "nodes": [
-        "r",
-        "u"
+        "ec2",
+        "res"
        ],
        "edges": [
-        "u-r"
+        "ec2-res"
        ]
       },
       {
-       "title": "Match forwarding rule",
-       "text": "A conditional rule chooses the outbound endpoint and target addresses.",
+       "title": "Evaluate Resolver Rules (most specific wins)",
+       "text": "Route 53 Resolver evaluates Auto-defined System Rules (aws.private, ec2.internal, compute.amazonaws.com), System Rules (subdomain overrides), and Forwarding Rules (onprem.private → 172.16.0.10).",
        "nodes": [
-        "e",
-        "r"
+        "res",
+        "phz",
+        "out"
        ],
        "edges": [
-        "r-e"
+        "res-phz",
+        "res-out"
        ]
       },
       {
-       "title": "Route DNS packets",
-       "text": "The endpoint uses the associated subnets and hybrid routes.",
+       "title": "Egress via Multi-AZ Outbound Endpoint ENIs",
+       "text": "The matched Forwarding Rule sends the query through the Resolver Outbound Endpoint backed by ENIs in Private Subnet 1 (10.0.0.20) and Private Subnet 2 (10.0.1.20).",
        "nodes": [
-        "e",
-        "l"
+        "out",
+        "eni1",
+        "eni2"
        ],
        "edges": [
-        "e-l"
+        "out-eni1",
+        "out-eni2"
        ]
       },
       {
-       "title": "Resolve on premises",
-       "text": "The corporate DNS server answers the request through the configured route.",
+       "title": "Resolve at corporate DNS over VPN, DX, or NAT GW",
+       "text": "The Outbound Endpoint forwards the query across VPN, Direct Connect, or NAT Gateway to the on-premises DNS resolvers (172.16.0.10) to resolve web.onprem.private.",
        "nodes": [
-        "d",
-        "l"
+        "out",
+        "vpn",
+        "odns",
+        "srv"
        ],
        "edges": [
-        "l-d"
+        "out-vpn",
+        "vpn-odns",
+        "odns-srv"
        ]
       }
      ]
@@ -2098,114 +2809,152 @@
    "arch": {
     "title": "Global Accelerator anycast path",
     "slide": 292,
-    "caption": "Static anycast addresses direct transport connections onto the AWS network.",
-    "w": 9,
-    "h": 5.8,
-    "groups": [
-     {
-      "kind": "edge",
-      "label": "AWS edge",
-      "x": 3.7,
-      "y": 1.13,
-      "w": 1.7,
-      "h": 1.91
-     },
-     {
-      "kind": "region",
-      "label": "Region A",
-      "x": 6.75,
-      "y": 1.13,
-      "w": 1.7,
-      "h": 1.91
-     },
-     {
-      "kind": "region",
-      "label": "Region B",
-      "x": 6.75,
-      "y": 3.63,
-      "w": 1.7,
-      "h": 1.91
-     }
-    ],
+    "caption": "Global Accelerator assigns two Anycast IP addresses that route users in America, Europe, and Australia to their nearest AWS Edge Location and across the private AWS network to a Public ALB in India.",
+    "w": 16.0,
+    "h": 9.8,
+    "groups": [],
     "nodes": [
      {
-      "id": "u",
+      "id": "c_us",
       "icon": "Res_Client",
-      "label": "Client",
-      "x": 1.0,
+      "label": "America",
+      "x": 1.6,
       "y": 1.6
      },
      {
-      "id": "a",
-      "icon": "AWS-Global-Accelerator",
-      "label": "Anycast entry",
-      "x": 4.05,
+      "id": "e_us",
+      "icon": "Res_Amazon-CloudFront_Edge-Location",
+      "label": "Edge Location",
+      "sub": "Americas",
+      "x": 5.8,
       "y": 1.6
      },
      {
-      "id": "l",
+      "id": "c_au",
+      "icon": "Res_Client",
+      "label": "Australia",
+      "x": 1.6,
+      "y": 6.6
+     },
+     {
+      "id": "e_au",
+      "icon": "Res_Amazon-CloudFront_Edge-Location",
+      "label": "Edge Location",
+      "sub": "APAC",
+      "x": 5.8,
+      "y": 6.6
+     },
+     {
+      "id": "c_eu",
+      "icon": "Res_Client",
+      "label": "Europe",
+      "x": 13.6,
+      "y": 1.0
+     },
+     {
+      "id": "e_eu",
+      "icon": "Res_Amazon-CloudFront_Edge-Location",
+      "label": "Edge Location",
+      "sub": "Europe",
+      "x": 13.6,
+      "y": 3.5
+     },
+     {
+      "id": "alb",
       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
-      "label": "Region A ALB",
-      "x": 7.1,
-      "y": 1.6
-     },
-     {
-      "id": "b",
-      "icon": "Res_Elastic-Load-Balancing_Network-Load-Balancer",
-      "label": "Region B NLB",
-      "x": 7.1,
-      "y": 4.1
+      "label": "Public ALB",
+      "sub": "India",
+      "x": 13.6,
+      "y": 6.6
      }
     ],
     "edges": [
      {
-      "from": "u",
-      "to": "a",
-      "label": "TCP or UDP"
+      "from": "c_us",
+      "to": "e_us",
+      "label": "Anycast IP",
+      "n": "1"
      },
      {
-      "from": "a",
-      "to": "l"
+      "from": "e_us",
+      "to": "alb",
+      "label": "Private AWS",
+      "n": "2"
      },
      {
-      "from": "a",
-      "to": "b",
-      "label": "Regional failover",
-      "dash": true
+      "from": "c_au",
+      "to": "e_au",
+      "label": "Anycast IP"
+     },
+     {
+      "from": "e_au",
+      "to": "alb",
+      "label": "Private AWS"
+     },
+     {
+      "from": "c_eu",
+      "to": "e_eu",
+      "label": "Anycast IP"
+     },
+     {
+      "from": "e_eu",
+      "to": "alb",
+      "label": "Private AWS"
+     }
+    ],
+    "notes": [
+     {
+      "x": 0.8,
+      "y": 8.3,
+      "w": 14.4,
+      "text": "AWS Global Accelerator creates 2 static Anycast IP addresses that ingress traffic at the nearest Edge Location and traverse the internal AWS backbone to your application."
      }
     ],
     "steps": [
      {
-      "title": "TCP or UDP",
-      "text": "Clients connect to either fixed accelerator address.",
+      "title": "Connect via two static Anycast IPs",
+      "text": "Global users in America, Australia, and Europe connect to the two Anycast IP addresses provisioned by AWS Global Accelerator.",
       "nodes": [
-       "a",
-       "u"
+       "c_us",
+       "c_au",
+       "c_eu",
+       "e_us",
+       "e_au",
+       "e_eu"
       ],
       "edges": [
-       "u-a"
+       "c_us-e_us",
+       "c_au-e_au",
+       "c_eu-e_eu"
       ]
      },
      {
-      "title": "Healthy endpoint",
-      "text": "Traffic rides the AWS network to an eligible endpoint group.",
+      "title": "Enter the nearest AWS Edge Location",
+      "text": "Anycast routing directs each client onto the AWS network at the closest regional Edge Location rather than traversing the public internet to India.",
       "nodes": [
-       "a",
-       "l"
+       "e_us",
+       "e_au",
+       "e_eu"
       ],
       "edges": [
-       "a-l"
+       "c_us-e_us",
+       "c_au-e_au",
+       "c_eu-e_eu"
       ]
      },
      {
-      "title": "Regional failover",
-      "text": "Health checks can move new traffic to another Region without changing DNS.",
+      "title": "Traverse the private AWS network to India",
+      "text": "Edge Locations forward traffic across the optimized internal AWS backbone directly to the Public ALB in India.",
       "nodes": [
-       "a",
-       "b"
+       "e_us",
+       "e_au",
+       "e_eu",
+       "alb"
       ],
       "edges": [
-       "a-b"
+       "e_us-alb",
+       "e_au-alb",
+       "e_eu-alb"
       ]
      }
     ]
@@ -2289,86 +3038,113 @@
     {
      "title": "Move an Elastic IP at failover",
      "slide": 296,
-     "caption": "A standby instance can take over the same public IPv4 address.",
-     "w": 9,
-     "h": 5.8,
+     "caption": "Clients connect to a public EC2 instance via a static Elastic IP; during disaster recovery, reassociating the Elastic IP to a standby instance shifts traffic transparently.",
+     "w": 14.2,
+     "h": 8.4,
+     "groups": [],
      "nodes": [
       {
        "id": "u",
-       "icon": "Res_Client",
-       "label": "Client",
-       "x": 1.0,
-       "y": 1.6
-      },
-      {
-       "id": "i",
-       "icon": "Res_Amazon-EC2_Elastic-IP-Address",
-       "label": "Elastic IP",
-       "x": 4.05,
-       "y": 1.6
+       "icon": "Res_User",
+       "label": "User",
+       "x": 1.8,
+       "y": 3.4
       },
       {
        "id": "a",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Primary instance",
-       "x": 7.1,
-       "y": 1.6
+       "label": "Public EC2 (T2)",
+       "x": 7.6,
+       "y": 2.2
+      },
+      {
+       "id": "i",
+       "icon": "Res_Amazon-EC2_Elastic-IP-Address",
+       "label": "Elastic IP Address",
+       "x": 12.2,
+       "y": 2.2
       },
       {
        "id": "b",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Standby instance",
-       "x": 7.1,
-       "y": 4.1
+       "label": "Standby Instance (T2)",
+       "x": 7.6,
+       "y": 5.8
       }
      ],
      "edges": [
       {
        "from": "u",
-       "to": "i"
+       "to": "a",
+       "label": "Access via Elastic IP",
+       "n": "1",
+       "route": "vh"
       },
       {
        "from": "i",
-       "to": "a"
+       "to": "a",
+       "label": "Associated"
       },
       {
        "from": "i",
        "to": "b",
-       "label": "Reassociate on failure",
-       "dash": true
+       "label": "Move EIP (DR)",
+       "n": "2",
+       "dash": true,
+       "route": "vh"
+      },
+      {
+       "from": "u",
+       "to": "b",
+       "label": "Failover traffic",
+       "n": "3",
+       "dash": true,
+       "route": "vh"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.8,
+       "y": 7.3,
+       "w": 12.6,
+       "text": "Quick, low-cost failover invisible to clients when a static public IP address is required; however, a single-instance pattern does not scale horizontally."
       }
      ],
      "steps": [
       {
-       "title": "Stable address",
-       "text": "Clients keep the same public Elastic IP.",
+       "title": "Serve traffic on Public EC2 with Elastic IP",
+       "text": "The user accesses the primary Public EC2 instance (T2) through its attached static Elastic IP address.",
        "nodes": [
-        "i",
-        "u"
-       ],
-       "edges": [
-        "u-i"
-       ]
-      },
-      {
-       "title": "Normal association",
-       "text": "During normal operation it points to the primary.",
-       "nodes": [
+        "u",
         "a",
         "i"
        ],
        "edges": [
+        "u-a",
         "i-a"
        ]
       },
       {
-       "title": "Reassociate on failure",
-       "text": "Move the Elastic IP to a healthy standby as part of the recovery procedure.",
+       "title": "Reassociate Elastic IP during DR",
+       "text": "If the primary instance fails, move the Elastic IP association to the standby T2 instance.",
        "nodes": [
+        "i",
+        "b"
+       ],
+       "edges": [
+        "i-b"
+       ]
+      },
+      {
+       "title": "Transparent client recovery without scaling",
+       "text": "Clients keep using the same static public IP without noticing the instance swap, though this single-server pattern cannot scale horizontally.",
+       "nodes": [
+        "u",
         "b",
         "i"
        ],
        "edges": [
+        "u-b",
         "i-b"
        ]
       }
@@ -2377,112 +3153,177 @@
     {
      "title": "DNS load balancing for EC2",
      "slide": 297,
-     "caption": "DNS can distribute answers, but cached addresses do not track instance changes immediately.",
-     "w": 9.93,
-     "h": 7.94,
+     "caption": "Clients resolve a multi-value A record (TTL 1 hour) in Route 53 and connect directly to stateless public M5 EC2 instances, risking stale-IP errors when an instance fails.",
+     "w": 15.8,
+     "h": 10.0,
+     "groups": [],
      "nodes": [
-      {
-       "id": "u",
-       "icon": "Res_Users",
-       "label": "Users",
-       "x": 1.0,
-       "y": 1.6
-      },
       {
        "id": "r",
        "icon": "Amazon-Route-53",
-       "label": "Route 53",
-       "x": 4.51,
-       "y": 1.6
+       "label": "Amazon Route 53",
+       "sub": "A Record, TTL 1h",
+       "x": 1.8,
+       "y": 4.0
+      },
+      {
+       "id": "u1",
+       "icon": "Res_Users",
+       "label": "Users (Group 1)",
+       "x": 7.4,
+       "y": 1.4
+      },
+      {
+       "id": "u2",
+       "icon": "Res_Users",
+       "label": "Users (Group 2)",
+       "x": 7.4,
+       "y": 4.0
+      },
+      {
+       "id": "u3",
+       "icon": "Res_Users",
+       "label": "Users (Group 3)",
+       "x": 7.4,
+       "y": 6.6
       },
       {
        "id": "a",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Target A",
-       "x": 8.03,
-       "y": 1.6
+       "label": "Public EC2 (M5)",
+       "sub": "Failed / stale TTL",
+       "x": 13.6,
+       "y": 1.4
       },
       {
        "id": "b",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Target B",
-       "x": 8.03,
-       "y": 3.92
+       "label": "Public EC2 (M5)",
+       "sub": "No Elastic IP",
+       "x": 13.6,
+       "y": 4.0
       },
       {
        "id": "c",
        "icon": "Res_Amazon-EC2_Instance",
-       "label": "Target C",
-       "x": 8.03,
-       "y": 6.24
+       "label": "Public EC2 (M5)",
+       "sub": "No Elastic IP",
+       "x": 13.6,
+       "y": 6.6
       }
      ],
      "edges": [
       {
-       "from": "u",
-       "to": "r",
-       "label": "Resolve hostname",
+       "from": "r",
+       "to": "u1",
+       "label": "DNS Query",
+       "n": "1",
+       "both": true,
+       "route": "vh"
+      },
+      {
+       "from": "r",
+       "to": "u2",
+       "label": "DNS Query",
        "both": true
       },
       {
        "from": "r",
+       "to": "u3",
+       "label": "DNS Query",
+       "both": true,
+       "route": "vh"
+      },
+      {
+       "from": "u1",
        "to": "a",
-       "label": "Return address"
+       "label": "Stale IP (1h TTL)",
+       "n": "3",
+       "dash": true,
+       "both": true
       },
       {
-       "from": "r",
+       "from": "u2",
        "to": "b",
-       "label": "Return address"
+       "label": "HTTP traffic",
+       "n": "2",
+       "both": true
       },
       {
-       "from": "r",
+       "from": "u3",
        "to": "c",
-       "label": "New target"
+       "label": "HTTP traffic",
+       "both": true
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.8,
+       "y": 8.6,
+       "w": 14.2,
+       "text": "DNS-based load balancing spreads traffic across multiple M5 instances without EIPs, but 1-hour TTL causes outdated records on failure, slow ramp-up for new instances, and client retry complexity."
       }
      ],
      "steps": [
       {
-       "title": "Resolve hostname",
-       "text": "The resolver can cache a returned address for its TTL.",
+       "title": "Resolve multi-value A record (TTL 1 hour)",
+       "text": "User groups query Route 53 and cache the returned public IPv4 addresses of the stateless M5 EC2 instances for the 1-hour TTL.",
        "nodes": [
         "r",
-        "u"
+        "u1",
+        "u2",
+        "u3"
        ],
        "edges": [
-        "u-r"
+        "r-u1",
+        "r-u2",
+        "r-u3"
        ]
       },
       {
-       "title": "Return address",
-       "text": "Route 53 can return a public instance IP.",
+       "title": "Send HTTP traffic directly to EC2 instances",
+       "text": "Clients connect directly to healthy public M5 instances without needing Elastic IPs.",
        "nodes": [
-        "a",
-        "r"
-       ],
-       "edges": [
-        "r-a"
-       ]
-      },
-      {
-       "title": "Return address",
-       "text": "A different DNS response can send client traffic to another instance.",
-       "nodes": [
+        "u2",
+        "u3",
         "b",
-        "r"
+        "c"
        ],
        "edges": [
-        "r-b"
+        "u2-b",
+        "u3-c"
        ]
       },
       {
-       "title": "New target",
-       "text": "New targets and removed addresses are not reflected in answers clients already cached.",
+       "title": "Cached TTL exposes clients to failed instances",
+       "text": "If an M5 instance goes down, clients holding the cached 1-hour DNS record continue sending traffic to the dead IP unless the client implements fallback logic.",
        "nodes": [
-        "c",
-        "r"
+        "u1",
+        "a"
        ],
        "edges": [
-        "r-c"
+        "u1-a"
+       ]
+      },
+      {
+       "title": "Slow scaling ramp-up due to DNS caching",
+       "text": "Adding a new EC2 instance does not attract full traffic until existing client DNS caches expire, motivating a load balancer in front of the fleet.",
+       "nodes": [
+        "r",
+        "u1",
+        "u2",
+        "u3",
+        "a",
+        "b",
+        "c"
+       ],
+       "edges": [
+        "r-u1",
+        "r-u2",
+        "r-u3",
+        "u1-a",
+        "u2-b",
+        "u3-c"
        ]
       }
      ]
@@ -2530,118 +3371,196 @@
     {
      "title": "ALB and elastic EC2 capacity",
      "slide": 299,
-     "caption": "A load balancer forwards to the healthy instances Auto Scaling manages.",
-     "w": 13.6,
-     "h": 6.67,
+     "caption": "Users resolve a Route 53 Alias record to a Multi-AZ Application Load Balancer that health-checks and balances traffic across EC2 M5 instances in an Auto Scaling group spanning three AZs.",
+     "w": 17.6,
+     "h": 11.4,
      "groups": [
+      {
+       "kind": "az",
+       "label": "Availability zone 1 to 3",
+       "x": 5.4,
+       "y": 2.4,
+       "w": 3.8,
+       "h": 6.6
+      },
       {
        "kind": "asg",
        "label": "Auto Scaling group",
-       "x": 10.286,
-       "y": 2.49,
-       "w": 2.764,
-       "h": 1.91
+       "x": 11.0,
+       "y": 0.4,
+       "w": 6.0,
+       "h": 9.4
+      },
+      {
+       "kind": "az",
+       "label": "Availability zone 1",
+       "x": 11.6,
+       "y": 1.3,
+       "w": 4.8,
+       "h": 2.4
+      },
+      {
+       "kind": "az",
+       "label": "Availability zone 2",
+       "x": 11.6,
+       "y": 4.1,
+       "w": 4.8,
+       "h": 2.4
+      },
+      {
+       "kind": "az",
+       "label": "Availability zone 3",
+       "x": 11.6,
+       "y": 6.9,
+       "w": 4.8,
+       "h": 2.4
       }
      ],
      "nodes": [
       {
+       "id": "r",
+       "icon": "Amazon-Route-53",
+       "label": "Amazon Route 53",
+       "sub": "Alias Record, TTL 1h",
+       "x": 2.0,
+       "y": 1.6
+      },
+      {
        "id": "u",
        "icon": "Res_Users",
        "label": "Users",
-       "x": 1.0,
-       "y": 2.96
-      },
-      {
-       "id": "r",
-       "icon": "Amazon-Route-53",
-       "label": "Route 53",
-       "x": 3.67,
-       "y": 2.96
+       "x": 2.0,
+       "y": 5.5
       },
       {
        "id": "a",
        "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
-       "label": "Application Load Balancer",
-       "x": 6.35,
-       "y": 2.39
+       "label": "ALB",
+       "sub": "Health Checks + Multi-AZ",
+       "x": 7.3,
+       "y": 5.5
       },
       {
-       "id": "s",
-       "icon": "Amazon-EC2-Auto-Scaling",
-       "label": "Auto Scaling group",
-       "x": 9.02,
-       "y": 2.96
-      },
-      {
-       "id": "y",
+       "id": "az1",
        "icon": "Res_Amazon-EC2_Instances",
-       "label": "EC2 instances",
-       "x": 11.7,
-       "y": 2.96
+       "label": "EC2 M5 (x2)",
+       "x": 14.0,
+       "y": 2.6
+      },
+      {
+       "id": "az2",
+       "icon": "Res_Amazon-EC2_Instances",
+       "label": "EC2 M5 (x2)",
+       "x": 14.0,
+       "y": 5.4
+      },
+      {
+       "id": "az3",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 M5 (x1)",
+       "x": 14.0,
+       "y": 8.2
       }
      ],
      "edges": [
       {
        "from": "u",
-       "to": "r"
+       "to": "r",
+       "label": "DNS Query",
+       "n": "1",
+       "both": true
       },
       {
-       "from": "r",
-       "to": "a"
+       "from": "u",
+       "to": "a",
+       "label": "HTTP traffic",
+       "n": "2"
       },
       {
        "from": "a",
-       "to": "y",
-       "route": "hv"
+       "to": "az1",
+       "label": "Healthy AZ 1",
+       "n": "3",
+       "both": true,
+       "route": "vh"
       },
       {
-       "from": "s",
-       "to": "y"
+       "from": "a",
+       "to": "az2",
+       "label": "Healthy AZ 2",
+       "both": true
+      },
+      {
+       "from": "a",
+       "to": "az3",
+       "label": "Healthy AZ 3",
+       "both": true,
+       "route": "vh"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.4,
+       "y": 10.2,
+       "w": 16.8,
+       "text": "Cross-Zone load balancing; CloudWatch drives scaling (target 40%–70% utilization). New instances enter service immediately; AMIs speed EC2 boot; pre-warm ALB for sudden spikes."
       }
      ],
      "steps": [
       {
-       "title": "Resolve alias",
-       "text": "Route 53 returns the ALB endpoint.",
+       "title": "Resolve Route 53 Alias record",
+       "text": "Users query Route 53 for the Alias record pointing to the Application Load Balancer.",
        "nodes": [
-        "r",
-        "u"
+        "u",
+        "r"
        ],
        "edges": [
         "u-r"
        ]
       },
       {
-       "title": "Return ALB address",
-       "text": "Clients connect to the ALB for HTTP operations.",
+       "title": "Send HTTP traffic to Multi-AZ ALB",
+       "text": "Users connect to the Multi-AZ ALB spanning Availability Zones 1 to 3, which performs continuous target health checks.",
        "nodes": [
-        "a",
-        "r"
+        "u",
+        "a"
        ],
        "edges": [
-        "r-a"
+        "u-a"
        ]
       },
       {
-       "title": "Healthy targets",
-       "text": "The target group distributes to registered healthy instances.",
+       "title": "Balance across healthy EC2 M5 targets",
+       "text": "With cross-zone load balancing, the ALB forwards traffic only to in-service M5 instances across AZ 1, AZ 2, and AZ 3.",
        "nodes": [
         "a",
-        "y"
+        "az1",
+        "az2",
+        "az3"
        ],
        "edges": [
-        "a-y"
+        "a-az1",
+        "a-az2",
+        "a-az3"
        ]
       },
       {
-       "title": "Adjust capacity",
-       "text": "The scaling group adds or removes EC2 targets independently.",
+       "title": "Scale capacity with ASG and CloudWatch",
+       "text": "CloudWatch metrics trigger Auto Scaling (typically 40%–70% target utilization); pre-baked AMIs reduce EC2 bootstrap lag, and pre-warming prepares the ALB for sudden demand spikes.",
        "nodes": [
-        "s",
-        "y"
+        "r",
+        "u",
+        "a",
+        "az1",
+        "az2",
+        "az3"
        ],
        "edges": [
-        "s-y"
+        "u-r",
+        "u-a",
+        "a-az1",
+        "a-az2",
+        "a-az3"
        ]
       }
      ]
@@ -2649,126 +3568,189 @@
     {
      "title": "ALB and ECS on EC2",
      "slide": 300,
-     "caption": "ALB listener rules send requests to ECS tasks, while an Auto Scaling group provides the hosts.",
-     "w": 13.6,
-     "h": 6.67,
+     "caption": "Route 53 directs users to a Multi-AZ ALB that routes with dynamic port mappings to Docker tasks running on ECS EC2 M5 instances backed by an Auto Scaling group across three AZs.",
+     "w": 17.6,
+     "h": 11.4,
      "groups": [
       {
-       "kind": "asg",
-       "label": "EC2 capacity",
-       "x": 8.67,
-       "y": 2.49,
-       "w": 1.7,
-       "h": 1.91
+       "kind": "az",
+       "label": "Availability zone 1 to 3",
+       "x": 5.4,
+       "y": 2.4,
+       "w": 3.8,
+       "h": 6.6
       },
       {
-       "kind": "box",
-       "label": "ECS cluster",
-       "x": 6.0,
-       "y": 1.98,
-       "w": 7.05,
-       "h": 2.57
+       "kind": "asg",
+       "label": "Auto Scaling group + ECS",
+       "x": 11.0,
+       "y": 0.4,
+       "w": 6.0,
+       "h": 9.4
+      },
+      {
+       "kind": "az",
+       "label": "Availability zone 1",
+       "x": 11.6,
+       "y": 1.3,
+       "w": 4.8,
+       "h": 2.4
+      },
+      {
+       "kind": "az",
+       "label": "Availability zone 2",
+       "x": 11.6,
+       "y": 4.1,
+       "w": 4.8,
+       "h": 2.4
+      },
+      {
+       "kind": "az",
+       "label": "Availability zone 3",
+       "x": 11.6,
+       "y": 6.9,
+       "w": 4.8,
+       "h": 2.4
       }
      ],
      "nodes": [
       {
-       "id": "a",
+       "id": "r",
+       "icon": "Amazon-Route-53",
+       "label": "Amazon Route 53",
+       "sub": "Alias Record, TTL 1h",
+       "x": 2.0,
+       "y": 1.6
+      },
+      {
+       "id": "u",
        "icon": "Res_Users",
        "label": "Users",
-       "x": 1.0,
-       "y": 2.96
+       "x": 2.0,
+       "y": 5.5
       },
       {
        "id": "l",
        "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
-       "label": "Application Load Balancer",
-       "x": 3.67,
-       "y": 2.39
+       "label": "ALB",
+       "sub": "Health Checks + Multi-AZ",
+       "x": 7.3,
+       "y": 5.5
       },
       {
-       "id": "s",
-       "icon": "Amazon-Elastic-Container-Service",
-       "label": "Amazon ECS",
-       "x": 6.35,
-       "y": 2.96
+       "id": "t1",
+       "icon": "Res_Amazon-Elastic-Container-Service_Task",
+       "label": "ECS tasks on M5",
+       "sub": "Docker x2",
+       "x": 14.0,
+       "y": 2.6
       },
       {
-       "id": "e",
-       "icon": "Res_Amazon-EC2_Instances",
-       "label": "EC2 instances",
-       "x": 9.02,
-       "y": 2.96
+       "id": "t2",
+       "icon": "Res_Amazon-Elastic-Container-Service_Task",
+       "sub": "Docker x2",
+       "x": 14.0,
+       "y": 5.4
       },
       {
-       "id": "t",
-       "icon": "Res_Generic-Application",
-       "label": "ECS tasks",
-       "x": 11.7,
-       "y": 2.96
+       "id": "t3",
+       "icon": "Res_Amazon-Elastic-Container-Service_Task",
+       "label": "ECS task on M5",
+       "sub": "Docker x1",
+       "x": 14.0,
+       "y": 8.2
       }
      ],
      "edges": [
       {
-       "from": "a",
-       "to": "l"
+       "from": "u",
+       "to": "r",
+       "label": "DNS Query",
+       "n": "1",
+       "both": true
+      },
+      {
+       "from": "u",
+       "to": "l",
+       "label": "HTTP traffic",
+       "n": "2"
       },
       {
        "from": "l",
-       "to": "t",
-       "route": "hv"
+       "to": "t1",
+       "label": "Dynamic port",
+       "n": "3",
+       "both": true,
+       "route": "vh"
       },
       {
-       "from": "s",
-       "to": "e"
+       "from": "l",
+       "to": "t2",
+       "label": "Dynamic port",
+       "both": true
       },
       {
-       "from": "e",
-       "to": "t"
+       "from": "l",
+       "to": "t3",
+       "label": "Dynamic port",
+       "both": true,
+       "route": "vh"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.4,
+       "y": 10.2,
+       "w": 16.8,
+       "text": "Runs Docker containers on EC2 instances with ALB dynamic port mappings. Retains ALB + ASG properties, but coordinating ECS service auto-scaling alongside EC2 ASG scaling is complex."
       }
      ],
      "steps": [
       {
-       "title": "Client traffic",
-       "text": "The ALB handles inbound application requests.",
+       "title": "Resolve Alias record to ALB",
+       "text": "Users resolve the Route 53 Alias record and send requests to the Multi-AZ Application Load Balancer.",
        "nodes": [
-        "a",
+        "u",
+        "r",
         "l"
        ],
        "edges": [
-        "a-l"
+        "u-r",
+        "u-l"
        ]
       },
       {
-       "title": "Registered tasks",
-       "text": "Dynamic port mapping permits multiple services on the same hosts.",
+       "title": "Route via dynamic port mappings",
+       "text": "The ALB forwards traffic to registered Docker tasks across AZ 1, AZ 2, and AZ 3 using dynamic host port mappings on each M5 EC2 instance.",
        "nodes": [
         "l",
-        "t"
+        "t1",
+        "t2",
+        "t3"
        ],
        "edges": [
-        "l-t"
+        "l-t1",
+        "l-t2",
+        "l-t3"
        ]
       },
       {
-       "title": "Schedule containers",
-       "text": "ECS places the tasks on cluster instances.",
+       "title": "Orchestrate dual scaling layers",
+       "text": "Unlike plain EC2 ASG, ECS on EC2 requires coordinating both ECS Service Auto Scaling (tasks) and EC2 Auto Scaling group capacity (hosts).",
        "nodes": [
-        "e",
-        "s"
+        "r",
+        "u",
+        "l",
+        "t1",
+        "t2",
+        "t3"
        ],
        "edges": [
-        "s-e"
-       ]
-      },
-      {
-       "title": "Run application",
-       "text": "The EC2 Auto Scaling group manages compute capacity separately from the ECS service.",
-       "nodes": [
-        "e",
-        "t"
-       ],
-       "edges": [
-        "e-t"
+        "u-r",
+        "u-l",
+        "l-t1",
+        "l-t2",
+        "l-t3"
        ]
       }
      ]
@@ -2776,108 +3758,182 @@
     {
      "title": "ALB and ECS on Fargate",
      "slide": 301,
-     "caption": "An ALB routes to the IP addresses of tasks that Fargate runs.",
-     "w": 13.6,
-     "h": 6.67,
+     "caption": "Route 53 routes users to a managed ALB forwarding traffic directly to serverless Docker tasks running on AWS Fargate with Service Auto Scaling across three Availability Zones.",
+     "w": 17.6,
+     "h": 11.4,
+     "groups": [
+      {
+       "kind": "asg",
+       "label": "Fargate + Service Auto Scaling",
+       "x": 11.0,
+       "y": 0.4,
+       "w": 6.0,
+       "h": 9.4
+      },
+      {
+       "kind": "az",
+       "label": "Availability zone 1",
+       "x": 11.6,
+       "y": 1.3,
+       "w": 4.8,
+       "h": 2.4
+      },
+      {
+       "kind": "az",
+       "label": "Availability zone 2",
+       "x": 11.6,
+       "y": 4.1,
+       "w": 4.8,
+       "h": 2.4
+      },
+      {
+       "kind": "az",
+       "label": "Availability zone 3",
+       "x": 11.6,
+       "y": 6.9,
+       "w": 4.8,
+       "h": 2.4
+      }
+     ],
      "nodes": [
+      {
+       "id": "r",
+       "icon": "Amazon-Route-53",
+       "label": "Amazon Route 53",
+       "sub": "Alias Record, TTL 1h",
+       "x": 2.0,
+       "y": 1.6
+      },
       {
        "id": "u",
        "icon": "Res_Users",
        "label": "Users",
-       "x": 1.0,
-       "y": 2.96
+       "x": 2.0,
+       "y": 5.5
       },
       {
        "id": "l",
        "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
-       "label": "Application Load Balancer",
-       "x": 3.67,
-       "y": 2.96
+       "label": "ALB",
+       "sub": "Managed load balancer",
+       "x": 7.0,
+       "y": 5.5
       },
       {
-       "id": "s",
-       "icon": "Amazon-Elastic-Container-Service",
-       "label": "Amazon ECS",
-       "x": 6.35,
-       "y": 2.96
-      },
-      {
-       "id": "f",
+       "id": "f1",
        "icon": "AWS-Fargate",
-       "label": "AWS Fargate",
-       "x": 9.02,
-       "y": 2.96
+       "label": "Fargate tasks",
+       "sub": "Docker x2",
+       "x": 14.0,
+       "y": 2.6
       },
       {
-       "id": "a",
-       "icon": "Res_Generic-Application",
+       "id": "f2",
+       "icon": "AWS-Fargate",
        "label": "Fargate tasks",
-       "x": 11.7,
-       "y": 2.39
+       "sub": "Docker x2",
+       "x": 14.0,
+       "y": 5.4
+      },
+      {
+       "id": "f3",
+       "icon": "AWS-Fargate",
+       "label": "Fargate task",
+       "sub": "Docker x1",
+       "x": 14.0,
+       "y": 8.2
       }
      ],
      "edges": [
       {
        "from": "u",
-       "to": "l"
+       "to": "r",
+       "label": "DNS Query",
+       "n": "1",
+       "both": true
       },
       {
-       "from": "s",
-       "to": "f"
-      },
-      {
-       "from": "f",
-       "to": "a"
+       "from": "u",
+       "to": "l",
+       "label": "HTTP traffic",
+       "n": "2"
       },
       {
        "from": "l",
-       "to": "a",
+       "to": "f1",
+       "label": "IP targets",
+       "n": "3",
+       "both": true,
        "route": "vh"
+      },
+      {
+       "from": "l",
+       "to": "f2",
+       "label": "IP targets",
+       "both": true
+      },
+      {
+       "from": "l",
+       "to": "f3",
+       "label": "IP targets",
+       "both": true,
+       "route": "vh"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.4,
+       "y": 10.2,
+       "w": 16.8,
+       "text": "Serverless Docker application tier: easy Service Auto Scaling and fast task launch with no EC2 instances to pre-provision; still bounded by ALB scaling during sudden traffic peaks."
       }
      ],
      "steps": [
       {
-       "title": "HTTP traffic",
-       "text": "Clients reach the ALB listener.",
+       "title": "Resolve Alias record to managed ALB",
+       "text": "Users resolve the Route 53 Alias record and send HTTP requests to the managed Application Load Balancer.",
        "nodes": [
-        "l",
-        "u"
+        "u",
+        "r",
+        "l"
        ],
        "edges": [
+        "u-r",
         "u-l"
        ]
       },
       {
-       "title": "Request tasks",
-       "text": "The ECS service sets desired task count and task definition.",
+       "title": "Distribute requests to serverless Fargate tasks",
+       "text": "The ALB forwards traffic directly to Fargate task ENI IP targets running Docker containers across AZ 1, AZ 2, and AZ 3.",
        "nodes": [
-        "f",
-        "s"
+        "l",
+        "f1",
+        "f2",
+        "f3"
        ],
        "edges": [
-        "s-f"
+        "l-f1",
+        "l-f2",
+        "l-f3"
        ]
       },
       {
-       "title": "Provide compute",
-       "text": "Fargate allocates compute for individual tasks.",
+       "title": "Fast serverless scaling without EC2 management",
+       "text": "Service Auto Scaling adds or removes Fargate tasks quickly without launching EC2 hosts, though sudden peaks can still require ALB pre-warming.",
        "nodes": [
-        "a",
-        "f"
+        "r",
+        "u",
+        "l",
+        "f1",
+        "f2",
+        "f3"
        ],
        "edges": [
-        "f-a"
-       ]
-      },
-      {
-       "title": "IP targets",
-       "text": "The target group registers task network-interface addresses.",
-       "nodes": [
-        "a",
-        "l"
-       ],
-       "edges": [
-        "l-a"
+        "u-r",
+        "u-l",
+        "l-f1",
+        "l-f2",
+        "l-f3"
        ]
       }
      ]
@@ -2885,58 +3941,86 @@
     {
      "title": "ALB with Lambda targets",
      "slide": 302,
-     "caption": "An ALB invokes Lambda and sends its result as the HTTP response.",
-     "w": 9,
-     "h": 5.8,
+     "caption": "Route 53 resolves to an Application Load Balancer that invokes AWS Lambda directly over HTTP/S for lightweight serverless endpoints or hybrid ECS + Lambda microservices.",
+     "w": 15.0,
+     "h": 8.4,
+     "groups": [],
      "nodes": [
+      {
+       "id": "r",
+       "icon": "Amazon-Route-53",
+       "label": "Amazon Route 53",
+       "sub": "Alias Record, TTL 1h",
+       "x": 2.2,
+       "y": 1.6
+      },
       {
        "id": "c",
        "icon": "Res_Users",
        "label": "Users",
-       "x": 1.0,
-       "y": 2.52
+       "x": 2.2,
+       "y": 5.0
       },
       {
        "id": "l",
        "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
-       "label": "Application Load Balancer",
-       "x": 4.05,
-       "y": 2.52
+       "label": "ALB",
+       "x": 7.6,
+       "y": 5.0
       },
       {
        "id": "f",
        "icon": "Res_AWS-Lambda_Lambda-Function",
-       "label": "Lambda function",
-       "x": 7.1,
-       "y": 2.52
+       "label": "AWS Lambda",
+       "x": 13.0,
+       "y": 5.0
       }
      ],
      "edges": [
       {
        "from": "c",
-       "to": "l",
+       "to": "r",
+       "label": "DNS Query",
+       "n": "1",
        "both": true
+      },
+      {
+       "from": "c",
+       "to": "l",
+       "label": "HTTP/S request",
+       "n": "2"
       },
       {
        "from": "l",
        "to": "f",
+       "label": "Invoke Lambda",
+       "n": "3",
        "both": true
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.8,
+       "y": 7.1,
+       "w": 13.4,
+       "text": "Simple HTTP/S exposure for Lambda runtimes with seamless scaling and WAF support without full API Gateway features; well suited to hybrid microservices (ECS + Lambda)."
       }
      ],
      "steps": [
       {
-       "title": "Architecture overview",
-       "text": "An ALB invokes Lambda and sends its result as the HTTP response.",
+       "title": "Resolve Route 53 Alias record",
+       "text": "Users resolve the Route 53 Alias record (TTL 1 hour) pointing to the Application Load Balancer.",
        "nodes": [
         "c",
-        "l",
-        "f"
+        "r"
        ],
-       "edges": []
+       "edges": [
+        "c-r"
+       ]
       },
       {
-       "title": "HTTP request",
-       "text": "Clients reuse the same listener for the application endpoint.",
+       "title": "Receive HTTP/S request at ALB",
+       "text": "The ALB terminates HTTP/S (and optionally integrates with AWS WAF) and matches path or host routing rules.",
        "nodes": [
         "c",
         "l"
@@ -2946,11 +4030,11 @@
        ]
       },
       {
-       "title": "Invoke Lambda",
-       "text": "Register the function in a Lambda target group and return a supported response structure.",
+       "title": "Invoke Lambda target directly",
+       "text": "The ALB invokes the registered Lambda function synchronously and returns its HTTP response, enabling hybrid architectures where some routes go to ECS and others to Lambda.",
        "nodes": [
-        "f",
-        "l"
+        "l",
+        "f"
        ],
        "edges": [
         "l-f"
@@ -2995,59 +4079,61 @@
     {
      "title": "API Gateway and Lambda",
      "slide": 303,
-     "caption": "A managed API front end handles access and invokes the serverless backend.",
-     "w": 9,
-     "h": 5.8,
+     "caption": "Clients call Amazon API Gateway backed by AWS Lambda for a fully serverless, pay-per-request API with authentication, rate limiting, caching, and X-Ray tracing.",
+     "w": 14.0,
+     "h": 6.8,
+     "groups": [],
      "nodes": [
       {
        "id": "c",
        "icon": "Res_Client",
        "label": "Client",
-       "x": 1.0,
-       "y": 2.52
+       "x": 2.0,
+       "y": 2.4
       },
       {
        "id": "p",
        "icon": "Amazon-API-Gateway",
-       "label": "API Gateway",
-       "x": 4.05,
-       "y": 2.52
+       "label": "Amazon API Gateway",
+       "x": 7.0,
+       "y": 2.4
       },
       {
        "id": "f",
        "icon": "Res_AWS-Lambda_Lambda-Function",
-       "label": "Lambda function",
-       "x": 7.1,
-       "y": 2.52
+       "label": "AWS Lambda",
+       "x": 12.0,
+       "y": 2.4
       }
      ],
      "edges": [
       {
        "from": "c",
        "to": "p",
-       "label": "REST request",
+       "label": "HTTPS API",
+       "n": "1",
        "both": true
       },
       {
        "from": "p",
        "to": "f",
+       "label": "Invoke Lambda",
+       "n": "2",
        "both": true
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.8,
+       "y": 4.9,
+       "w": 12.4,
+       "text": "Pay-per-request serverless scaling; soft limits 10,000 req/s (API Gateway) and 1,000 concurrent Lambda executions. Provides auth, rate limiting, caching, and X-Ray; watch for cold starts."
       }
      ],
      "steps": [
       {
-       "title": "Architecture overview",
-       "text": "A managed API front end handles access and invokes the serverless backend.",
-       "nodes": [
-        "c",
-        "p",
-        "f"
-       ],
-       "edges": []
-      },
-      {
-       "title": "REST request",
-       "text": "API Gateway handles client authentication, throttling and applicable caching.",
+       "title": "Authenticate and throttle at API Gateway",
+       "text": "Clients send HTTPS requests to Amazon API Gateway, which enforces authentication, rate limiting (10,000 req/s soft limit), caching, and X-Ray tracing.",
        "nodes": [
         "c",
         "p"
@@ -3057,13 +4143,26 @@
        ]
       },
       {
-       "title": "Proxy invocation",
-       "text": "Lambda runs custom application code subject to the API timeout and payload constraints.",
+       "title": "Invoke AWS Lambda",
+       "text": "API Gateway invokes AWS Lambda (1,000 concurrent executions soft limit) to execute serverless business logic.",
        "nodes": [
-        "f",
-        "p"
+        "p",
+        "f"
        ],
        "edges": [
+        "p-f"
+       ]
+      },
+      {
+       "title": "Return API response",
+       "text": "Lambda returns the response through API Gateway to the client; note that Lambda cold starts can add latency on sporadic traffic.",
+       "nodes": [
+        "c",
+        "p",
+        "f"
+       ],
+       "edges": [
+        "c-p",
         "p-f"
        ]
       }
@@ -3072,88 +4171,142 @@
     {
      "title": "Direct AWS service integration",
      "slide": 304,
-     "caption": "API Gateway can call AWS services without spending Lambda concurrency.",
-     "w": 9,
-     "h": 5.8,
+     "caption": "Replacing a pass-through Lambda function (OK) with a direct API Gateway AWS service proxy to SQS (BETTER) lowers latency and cost with no custom code or Lambda concurrency usage.",
+     "w": 16.4,
+     "h": 8.6,
+     "groups": [],
      "nodes": [
       {
-       "id": "c",
+       "id": "c1",
        "icon": "Res_Client",
-       "label": "Client",
-       "x": 1.0,
+       "label": "Client (OK)",
+       "x": 1.6,
        "y": 1.6
       },
       {
-       "id": "p",
+       "id": "p1",
        "icon": "Amazon-API-Gateway",
-       "label": "API Gateway",
-       "x": 4.05,
+       "label": "API Gateway (OK)",
+       "x": 5.8,
        "y": 1.6
       },
       {
-       "id": "s",
+       "id": "f1",
+       "icon": "Res_AWS-Lambda_Lambda-Function",
+       "label": "AWS Lambda",
+       "x": 10.2,
+       "y": 1.6
+      },
+      {
+       "id": "s1",
        "icon": "Amazon-Simple-Queue-Service",
-       "label": "SQS queue",
-       "x": 7.1,
+       "label": "SQS (OK)",
+       "x": 14.4,
        "y": 1.6
       },
       {
-       "id": "n",
-       "icon": "Amazon-Simple-Notification-Service",
-       "label": "SNS topic",
-       "x": 7.1,
-       "y": 4.1
+       "id": "c2",
+       "icon": "Res_Client",
+       "label": "Client (Better)",
+       "x": 2.4,
+       "y": 5.1
+      },
+      {
+       "id": "p2",
+       "icon": "Amazon-API-Gateway",
+       "label": "API Gateway (Better)",
+       "x": 7.6,
+       "y": 5.1
+      },
+      {
+       "id": "s2",
+       "icon": "Amazon-Simple-Queue-Service",
+       "label": "SQS (Better)",
+       "sub": "Direct AWS proxy",
+       "x": 13.0,
+       "y": 5.1
       }
      ],
      "edges": [
       {
-       "from": "c",
-       "to": "p",
-       "label": "REST request"
+       "from": "c1",
+       "to": "p1",
+       "label": "REST request",
+       "both": true
       },
       {
-       "from": "p",
-       "to": "s",
-       "label": "SendMessage"
+       "from": "p1",
+       "to": "f1",
+       "label": "Invoke",
+       "both": true
       },
       {
-       "from": "p",
-       "to": "n",
-       "label": "Publish"
+       "from": "f1",
+       "to": "s1",
+       "label": "PUT",
+       "both": true
+      },
+      {
+       "from": "c2",
+       "to": "p2",
+       "label": "REST request",
+       "n": "1",
+       "both": true
+      },
+      {
+       "from": "p2",
+       "to": "s2",
+       "label": "Direct proxy",
+       "n": "2",
+       "both": true
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.8,
+       "y": 7.1,
+       "w": 14.8,
+       "text": "Direct proxy (SQS, SNS, Step Functions) cuts latency, cost, custom code, and Lambda concurrency consumption. Remember API Gateway's 10 MB payload limit (a constraint for S3 proxy)."
       }
      ],
      "steps": [
       {
-       "title": "REST request",
-       "text": "The gateway validates the client request and maps the integration payload.",
+       "title": "OK pattern: API Gateway through Lambda to SQS",
+       "text": "Using Lambda solely to call SQS PUT works, but it adds execution latency, custom code to maintain, and consumes Lambda concurrency.",
        "nodes": [
-        "c",
-        "p"
+        "c1",
+        "p1",
+        "f1",
+        "s1"
        ],
        "edges": [
-        "c-p"
+        "c1-p1",
+        "p1-f1",
+        "f1-s1"
        ]
       },
       {
-       "title": "SendMessage",
-       "text": "Use an execution role authorized to call SQS.",
+       "title": "Better pattern: Direct API Gateway service proxy",
+       "text": "API Gateway integrates directly with AWS service APIs such as SQS, SNS, or Step Functions, exposing them securely without a Lambda layer.",
        "nodes": [
-        "p",
-        "s"
+        "c2",
+        "p2",
+        "s2"
        ],
        "edges": [
-        "p-s"
+        "c2-p2",
+        "p2-s2"
        ]
       },
       {
-       "title": "Publish",
-       "text": "Other services such as SNS can be reached through configured AWS service integrations.",
+       "title": "Check the 10 MB payload limit",
+       "text": "Direct integration lowers cost and latency, but API Gateway enforces a 10 MB payload ceiling—so large S3 uploads should use presigned URLs instead of proxying through API Gateway.",
        "nodes": [
-        "n",
-        "p"
+        "p2",
+        "s2"
        ],
        "edges": [
-        "p-n"
+        "p2-s2"
        ]
       }
      ]
@@ -3161,57 +4314,62 @@
     {
      "title": "API Gateway HTTP back end",
      "slide": 305,
-     "caption": "API Gateway exposes an HTTP backend through a managed API surface.",
-     "w": 11.15,
-     "h": 5.8,
+     "caption": "Amazon API Gateway fronts a custom HTTP server—such as an Application Load Balancer, on-premises service, or third-party HTTP endpoint—to add auth, rate control, API keys, and caching.",
+     "w": 14.0,
+     "h": 6.8,
+     "groups": [],
      "nodes": [
       {
        "id": "c",
        "icon": "Res_Client",
        "label": "Client",
-       "x": 1.0,
-       "y": 2.52
+       "x": 2.0,
+       "y": 2.4
       },
       {
        "id": "p",
        "icon": "Amazon-API-Gateway",
-       "label": "API Gateway",
-       "x": 3.75,
-       "y": 2.52
+       "label": "Amazon API Gateway",
+       "x": 7.0,
+       "y": 2.4
       },
       {
-       "id": "a",
-       "icon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
-       "label": "Application Load Balancer",
-       "x": 6.5,
-       "y": 2.52
-      },
-      {
-       "id": "e",
-       "icon": "Res_Amazon-EC2_Instances",
-       "label": "EC2 instances",
-       "x": 9.25,
-       "y": 2.52
+       "id": "h",
+       "icon": "Res_Server",
+       "label": "HTTP Server",
+       "sub": "ALB, on-prem, 3rd party",
+       "x": 12.0,
+       "y": 2.4
       }
      ],
      "edges": [
       {
        "from": "c",
-       "to": "p"
+       "to": "p",
+       "label": "API request",
+       "n": "1",
+       "both": true
       },
       {
        "from": "p",
-       "to": "a"
-      },
+       "to": "h",
+       "label": "HTTP integration",
+       "n": "2",
+       "both": true
+      }
+     ],
+     "notes": [
       {
-       "from": "a",
-       "to": "e"
+       "x": 0.8,
+       "y": 4.9,
+       "w": 12.4,
+       "text": "Applies API Gateway features (authentication, rate control, API keys, caching) in front of an on-premises service, Application Load Balancer, or third-party HTTP service."
       }
      ],
      "steps": [
       {
-       "title": "REST request",
-       "text": "The public API applies authorization and API management policies.",
+       "title": "Enforce API Gateway controls",
+       "text": "Clients call Amazon API Gateway first so authentication, API keys, rate limiting, and response caching are handled consistently.",
        "nodes": [
         "c",
         "p"
@@ -3221,25 +4379,27 @@
        ]
       },
       {
-       "title": "HTTP integration",
-       "text": "Send supported traffic to the existing HTTP backend.",
+       "title": "Forward via HTTP integration",
+       "text": "API Gateway proxies requests over HTTP/S to an Application Load Balancer, on-premises service, or third-party HTTP backend.",
        "nodes": [
-        "a",
-        "p"
+        "p",
+        "h"
        ],
        "edges": [
-        "p-a"
+        "p-h"
        ]
       },
       {
-       "title": "Load balance",
-       "text": "The ALB chooses a healthy application target.",
+       "title": "Return backend response",
+       "text": "The HTTP server's response passes back through API Gateway (and its optional cache) to the client.",
        "nodes": [
-        "a",
-        "e"
+        "c",
+        "p",
+        "h"
        ],
        "edges": [
-        "a-e"
+        "c-p",
+        "p-h"
        ]
       }
      ]
@@ -3260,76 +4420,91 @@
     {
      "title": "Outposts connects local and Regional operations",
      "slide": 306,
-     "caption": "AWS manages infrastructure on premises that uses the Regional service model.",
-     "w": 9,
-     "h": 5.8,
+     "caption": "AWS Outposts extends AWS Cloud infrastructure, APIs, and services into racks managed by AWS inside your corporate data center alongside on-premises servers.",
+     "w": 15.0,
+     "h": 8.6,
      "groups": [
+      {
+       "kind": "cloud",
+       "label": "AWS Cloud",
+       "x": 0.8,
+       "y": 0.6,
+       "w": 4.0,
+       "h": 6.2
+      },
       {
        "kind": "onprem",
        "label": "Corporate data center",
-       "x": 0.65,
-       "y": 2.05,
-       "w": 4.75,
-       "h": 1.91
-      },
-      {
-       "kind": "region",
-       "label": "AWS Region",
-       "x": 6.75,
-       "y": 2.05,
-       "w": 1.7,
-       "h": 1.91
+       "x": 9.2,
+       "y": 0.6,
+       "w": 5.0,
+       "h": 6.2
       }
      ],
      "nodes": [
       {
+       "id": "a",
+       "icon": "Res_Generic-Application",
+       "label": "AWS services",
+       "sub": "Console, CLI, APIs",
+       "x": 2.8,
+       "y": 4.8
+      },
+      {
        "id": "p",
        "icon": "Res_Server",
-       "label": "On-premises workload",
-       "x": 1.0,
-       "y": 2.52
+       "label": "On-prem servers",
+       "x": 11.7,
+       "y": 2.2
       },
       {
        "id": "x",
        "icon": "AWS-Outposts-rack",
-       "label": "AWS Outposts",
-       "x": 4.05,
-       "y": 2.52
-      },
-      {
-       "id": "a",
-       "icon": "Res_Generic-Application",
-       "label": "Regional AWS services",
-       "x": 7.1,
-       "y": 2.52
+       "label": "Outposts Racks",
+       "x": 11.7,
+       "y": 4.8
       }
      ],
      "edges": [
       {
-       "from": "p",
+       "from": "a",
        "to": "x",
+       "label": "Extension of AWS services",
+       "n": "1",
        "both": true
       },
       {
-       "from": "x",
-       "to": "a",
+       "from": "p",
+       "to": "x",
+       "label": "Local access",
+       "n": "2",
+       "dash": true,
        "both": true
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.8,
+       "y": 7.3,
+       "w": 13.4,
+       "text": "AWS sets up and manages Outposts Racks on premises using the same AWS APIs and tools as the cloud; the customer is responsible for physical security of the rack."
       }
      ],
      "steps": [
       {
-       "title": "Architecture overview",
-       "text": "AWS manages infrastructure on premises that uses the Regional service model.",
+       "title": "Extend AWS Cloud into the data center",
+       "text": "AWS installs and manages Outposts Racks on premises as a direct extension of AWS Cloud services, APIs, console, and CLI.",
        "nodes": [
-        "p",
-        "x",
-        "a"
+        "a",
+        "x"
        ],
-       "edges": []
+       "edges": [
+        "a-x"
+       ]
       },
       {
-       "title": "Local service access",
-       "text": "Local workloads use services available on the rack with familiar AWS APIs.",
+       "title": "Low-latency access for on-premises servers",
+       "text": "Existing on-premises servers interact locally with workloads running on the Outposts Racks.",
        "nodes": [
         "p",
         "x"
@@ -3339,14 +4514,16 @@
        ]
       },
       {
-       "title": "Service link",
-       "text": "The Outpost connects to its parent Region. The customer is responsible for the site and physical security.",
+       "title": "Shared physical security responsibility",
+       "text": "AWS manages the Outposts hardware and control plane, while you remain responsible for the physical security of the Outposts Rack in your facility.",
        "nodes": [
         "a",
+        "p",
         "x"
        ],
        "edges": [
-        "x-a"
+        "a-x",
+        "p-x"
        ]
       }
      ]
@@ -3354,87 +4531,97 @@
     {
      "title": "Local S3 on Outposts",
      "slide": 308,
-     "caption": "Applications write objects via an Outposts endpoint and can copy data to a Region using DataSync.",
-     "w": 13.6,
-     "h": 6.67,
+     "caption": "An EC2 instance in a VPC accesses S3 on Outposts locally via an S3 Access Point, while AWS DataSync syncs local objects to Amazon S3 in the AWS Region.",
+     "w": 15.6,
+     "h": 8.8,
      "groups": [
       {
-       "kind": "onprem",
-       "label": "Outposts site",
-       "x": 0.65,
-       "y": 2.49,
-       "w": 7.05,
-       "h": 1.91
-      },
-      {
-       "kind": "region",
-       "label": "AWS Region",
-       "x": 11.35,
-       "y": 2.49,
-       "w": 1.7,
-       "h": 1.91
+       "kind": "vpc",
+       "label": "VPC",
+       "x": 10.6,
+       "y": 0.6,
+       "w": 4.2,
+       "h": 3.2
       }
      ],
      "nodes": [
       {
-       "id": "e",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "EC2 instance",
-       "x": 1.0,
-       "y": 2.96
+       "id": "o",
+       "icon": "Amazon-S3-on-Outposts",
+       "label": "S3 on Outposts",
+       "sub": "S3 Outposts class",
+       "x": 2.2,
+       "y": 4.0
       },
       {
        "id": "p",
        "icon": "Res_Amazon-Simple-Storage-Service_General-Access-Points",
-       "label": "Outposts access point",
-       "x": 3.67,
-       "y": 2.96
+       "label": "S3 Access Point",
+       "x": 7.4,
+       "y": 2.3
       },
       {
-       "id": "o",
-       "icon": "Amazon-S3-on-Outposts",
-       "label": "S3 on Outposts",
-       "x": 6.35,
-       "y": 2.96
+       "id": "e",
+       "icon": "Res_Amazon-EC2_Instance",
+       "label": "EC2 Instance",
+       "x": 12.7,
+       "y": 2.3
       },
       {
        "id": "a",
        "icon": "AWS-DataSync",
-       "label": "AWS DataSync",
-       "x": 9.02,
-       "y": 2.96
+       "label": "DataSync",
+       "x": 7.4,
+       "y": 5.7
       },
       {
        "id": "s",
        "icon": "Res_Amazon-Simple-Storage-Service_Bucket",
-       "label": "Regional bucket",
-       "x": 11.7,
-       "y": 2.96
+       "label": "Amazon S3",
+       "x": 12.7,
+       "y": 5.7
       }
      ],
      "edges": [
       {
        "from": "e",
-       "to": "p"
+       "to": "p",
+       "label": "S3 API request",
+       "n": "1"
       },
       {
        "from": "p",
-       "to": "o"
+       "to": "o",
+       "label": "Local storage",
+       "n": "2",
+       "route": "hv"
       },
       {
        "from": "o",
-       "to": "a"
+       "to": "a",
+       "label": "sync",
+       "n": "3",
+       "route": "vh"
       },
       {
        "from": "a",
        "to": "s",
-       "dash": true
+       "label": "sync",
+       "n": "4"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.8,
+       "y": 7.5,
+       "w": 14.0,
+       "text": "Uses standard S3 APIs with storage class S3 Outposts and default SSE-S3 encryption to keep data close to on-premises applications and reduce transfers to AWS Regions."
       }
      ],
      "steps": [
       {
-       "title": "S3 API request",
-       "text": "The application uses an access point and Outposts endpoint for local S3 requests.",
+       "title": "Call S3 API through an S3 Access Point",
+       "text": "The EC2 instance in the VPC sends standard S3 API requests to the S3 on Outposts Access Point.",
        "nodes": [
         "e",
         "p"
@@ -3444,30 +4631,30 @@
        ]
       },
       {
-       "title": "Store on Outpost",
-       "text": "Data stays on the Outposts storage resource.",
+       "title": "Store and retrieve objects locally",
+       "text": "The Access Point reads and writes objects locally on S3 on Outposts using the S3 Outposts storage class with default SSE-S3 encryption.",
        "nodes": [
-        "o",
-        "p"
+        "p",
+        "o"
        ],
        "edges": [
         "p-o"
        ]
       },
       {
-       "title": "Read copy source",
-       "text": "Configure DataSync to read the supported source location.",
+       "title": "Sync local data to AWS DataSync",
+       "text": "When regional backup, archival, or analytics is needed, AWS DataSync reads objects from S3 on Outposts.",
        "nodes": [
-        "a",
-        "o"
+        "o",
+        "a"
        ],
        "edges": [
         "o-a"
        ]
       },
       {
-       "title": "Copy to Region",
-       "text": "DataSync transfers a separate copy to the Regional bucket.",
+       "title": "Replicate into Regional Amazon S3",
+       "text": "DataSync transfers the data into a Regional Amazon S3 bucket while routine on-premises operations stay local.",
        "nodes": [
         "a",
         "s"
@@ -3539,111 +4726,173 @@
     {
      "title": "Wavelength carrier path",
      "slide": 309,
-     "caption": "A mobile client reaches the application through the carrier network.",
-     "w": 11.15,
-     "h": 5.8,
+     "caption": "AWS Wavelength embeds compute inside telecom 5G networks via a Carrier Gateway for ultra-low latency while keeping a high-bandwidth link to the parent AWS Region.",
+     "w": 15.6,
+     "h": 12.6,
      "groups": [
       {
-       "kind": "edge",
-       "label": "Wavelength Zone",
-       "x": 6.15,
-       "y": 2.05,
-       "w": 1.7,
-       "h": 1.91
+       "kind": "region",
+       "label": "AWS Region",
+       "x": 2.4,
+       "y": 0.4,
+       "w": 10.8,
+       "h": 3.8
       },
       {
        "kind": "az",
-       "label": "Regional AZ",
-       "x": 8.9,
-       "y": 2.05,
-       "w": 1.7,
-       "h": 1.91
+       "label": "Availability Zone 1",
+       "x": 3.0,
+       "y": 1.2,
+       "w": 4.4,
+       "h": 2.6
       },
       {
-       "kind": "vpc",
-       "label": "Extended VPC",
-       "x": 3.4,
-       "y": 1.54,
-       "w": 7.38,
-       "h": 2.57
+       "kind": "az",
+       "label": "Availability Zone 2",
+       "x": 8.2,
+       "y": 1.2,
+       "w": 4.4,
+       "h": 2.6
+      },
+      {
+       "kind": "edge",
+       "label": "Wavelength Zone",
+       "x": 4.6,
+       "y": 5.0,
+       "w": 6.4,
+       "h": 3.0
       }
      ],
      "nodes": [
       {
-       "id": "c",
-       "icon": "Res_Mobile-client",
-       "label": "Mobile client",
-       "x": 1.0,
-       "y": 2.52
+       "id": "az1",
+       "icon": "Amazon-EC2",
+       "label": "Amazon EC2",
+       "sub": "AZ 1",
+       "x": 5.2,
+       "y": 2.5
       },
       {
-       "id": "g",
+       "id": "az2",
+       "icon": "Amazon-EC2",
+       "label": "Amazon EC2",
+       "sub": "AZ 2",
+       "x": 10.4,
+       "y": 2.5
+      },
+      {
+       "id": "wl",
+       "icon": "Amazon-EC2",
+       "label": "Wavelength EC2",
+       "sub": "EC2, EBS, VPC",
+       "x": 6.2,
+       "y": 6.6
+      },
+      {
+       "id": "cgw",
        "icon": "Res_Amazon-VPC_Carrier-Gateway",
-       "label": "Carrier gateway",
-       "x": 3.75,
-       "y": 2.52
+       "label": "Carrier Gateway",
+       "x": 9.4,
+       "y": 6.6
       },
       {
-       "id": "e",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "Wavelength instance",
-       "x": 6.5,
-       "y": 2.52
+       "id": "csp",
+       "icon": "Res_Internet",
+       "label": "Telecom 5G network",
+       "sub": "CSP network",
+       "x": 9.4,
+       "y": 9.5
       },
       {
-       "id": "r",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "Regional instances",
-       "x": 9.25,
-       "y": 2.52
+       "id": "mob",
+       "icon": "Res_Mobile-client",
+       "label": "Mobile device",
+       "x": 3.8,
+       "y": 9.5
       }
      ],
      "edges": [
       {
-       "from": "c",
-       "to": "g"
+       "from": "mob",
+       "to": "csp",
+       "label": "5G ultra-low latency",
+       "n": "1",
+       "both": true
       },
       {
-       "from": "g",
-       "to": "e"
+       "from": "csp",
+       "to": "cgw",
+       "label": "Carrier path",
+       "n": "2",
+       "both": true
       },
       {
-       "from": "e",
-       "to": "r"
+       "from": "cgw",
+       "to": "wl",
+       "label": "Edge traffic",
+       "n": "3",
+       "both": true
+      },
+      {
+       "from": "wl",
+       "to": "az1",
+       "label": "High-bandwidth link",
+       "n": "4",
+       "both": true,
+       "route": "vh"
+      },
+      {
+       "from": "az1",
+       "to": "az2",
+       "label": "Regional services",
+       "dash": true,
+       "both": true
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.6,
+       "y": 11.2,
+       "w": 14.4,
+       "text": "Traffic stays inside the Communication Service Provider's 5G network (no extra service agreements) for Smart Cities, AR/VR, Connected Vehicles, and Real-time Gaming."
       }
      ],
      "steps": [
       {
-       "title": "Carrier network",
-       "text": "Client traffic enters from the telecommunications provider's network.",
+       "title": "Mobile traffic stays inside telecom 5G network",
+       "text": "Mobile devices connect over the Communication Service Provider's 5G network without exiting onto the public internet.",
        "nodes": [
-        "c",
-        "g"
+        "mob",
+        "csp"
        ],
        "edges": [
-        "c-g"
+        "mob-csp"
        ]
       },
       {
-       "title": "Wavelength traffic",
-       "text": "A carrier gateway reaches the workload within the Wavelength Zone.",
+       "title": "Enter Wavelength Zone via Carrier Gateway",
+       "text": "The Carrier Gateway connects the telecom carrier network directly into the Wavelength Zone embedded inside the carrier data center.",
        "nodes": [
-        "e",
-        "g"
+        "csp",
+        "cgw",
+        "wl"
        ],
        "edges": [
-        "g-e"
+        "csp-cgw",
+        "cgw-wl"
        ]
       },
       {
-       "title": "Regional services",
-       "text": "The extended VPC permits communication with workloads in the parent Region.",
+       "title": "Connect back to the parent AWS Region",
+       "text": "Wavelength workloads (EC2, EBS, VPC) maintain a high-bandwidth, secure connection to Availability Zones 1 and 2 in the parent AWS Region for broader Regional services.",
        "nodes": [
-        "e",
-        "r"
+        "wl",
+        "az1",
+        "az2"
        ],
        "edges": [
-        "e-r"
+        "wl-az1",
+        "az1-az2"
        ]
       }
      ]
@@ -3651,115 +4900,162 @@
     {
      "title": "Local Zone regional extension",
      "slide": 310,
-     "caption": "A Local Zone places the application close to its users while staying connected to its parent Region.",
-     "w": 11.15,
-     "h": 5.8,
+     "caption": "An AWS Local Zone such as Boston extends a VPC from parent Region us-east-1 into a local private subnet closer to end users for latency-sensitive workloads.",
+     "w": 15.6,
+     "h": 11.4,
      "groups": [
       {
-       "kind": "az",
-       "label": "Local Zone",
-       "x": 3.4,
-       "y": 2.05,
-       "w": 1.7,
-       "h": 1.91
-      },
-      {
-       "kind": "az",
-       "label": "AZ A",
-       "x": 6.15,
-       "y": 2.05,
-       "w": 1.7,
-       "h": 1.91
-      },
-      {
-       "kind": "az",
-       "label": "AZ B",
-       "x": 8.9,
-       "y": 2.05,
-       "w": 1.7,
-       "h": 1.91
+       "kind": "region",
+       "label": "Region us-east-1",
+       "x": 0.6,
+       "y": 0.4,
+       "w": 14.4,
+       "h": 4.8
       },
       {
        "kind": "vpc",
        "label": "Extended VPC",
-       "x": 3.22,
-       "y": 1.54,
-       "w": 7.56,
-       "h": 2.57
+       "x": 1.1,
+       "y": 1.8,
+       "w": 13.4,
+       "h": 7.9
+      },
+      {
+       "kind": "az",
+       "label": "Availability Zone 1",
+       "x": 1.6,
+       "y": 1.0,
+       "w": 4.8,
+       "h": 3.8
+      },
+      {
+       "kind": "private",
+       "label": "Private Subnet",
+       "x": 2.0,
+       "y": 2.4,
+       "w": 4.0,
+       "h": 2.1
+      },
+      {
+       "kind": "az",
+       "label": "Availability Zone 2",
+       "x": 9.2,
+       "y": 1.0,
+       "w": 4.8,
+       "h": 3.8
+      },
+      {
+       "kind": "private",
+       "label": "Private Subnet",
+       "x": 9.6,
+       "y": 2.4,
+       "w": 4.0,
+       "h": 2.1
+      },
+      {
+       "kind": "edge",
+       "label": "Local Zone (Boston)",
+       "x": 5.8,
+       "y": 5.9,
+       "w": 4.0,
+       "h": 3.4
+      },
+      {
+       "kind": "private",
+       "label": "Private Subnet",
+       "x": 6.1,
+       "y": 6.8,
+       "w": 3.4,
+       "h": 2.2
       }
      ],
      "nodes": [
       {
-       "id": "u",
-       "icon": "Res_Users",
-       "label": "Users",
-       "x": 1.0,
-       "y": 2.52
-      },
-      {
-       "id": "e",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "Local Zone app",
-       "x": 3.75,
-       "y": 2.52
-      },
-      {
        "id": "a",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "Regional AZ A",
-       "x": 6.5,
-       "y": 2.52
+       "icon": "Amazon-EC2",
+       "label": "Amazon EC2",
+       "sub": "AZ 1 Private",
+       "x": 3.8,
+       "y": 3.5
       },
       {
        "id": "b",
-       "icon": "Res_Amazon-EC2_Instance",
-       "label": "Regional AZ B",
-       "x": 9.25,
-       "y": 2.52
+       "icon": "Amazon-EC2",
+       "label": "Amazon EC2",
+       "sub": "AZ 2 Private",
+       "x": 11.8,
+       "y": 3.5
+      },
+      {
+       "id": "lz",
+       "icon": "Amazon-EC2",
+       "label": "Amazon EC2",
+       "sub": "Boston Local Zone",
+       "x": 7.8,
+       "y": 8.0
       }
      ],
      "edges": [
       {
-       "from": "u",
-       "to": "e"
+       "from": "lz",
+       "to": "a",
+       "label": "VPC extension",
+       "n": "1",
+       "both": true,
+       "route": "hv"
       },
       {
-       "from": "e",
-       "to": "a"
+       "from": "lz",
+       "to": "b",
+       "label": "Regional services",
+       "n": "2",
+       "both": true,
+       "route": "hv"
+      }
+     ],
+     "notes": [
+      {
+       "x": 0.6,
+       "y": 10.1,
+       "w": 14.4,
+       "text": "Extension of Region us-east-1 (e.g., Boston, Chicago, Dallas, Houston, Miami) supporting EC2, RDS, ECS, EBS, ElastiCache, and Direct Connect close to end users."
       }
      ],
      "steps": [
       {
-       "title": "Architecture overview",
-       "text": "A Local Zone places the application close to its users while staying connected to its parent Region.",
+       "title": "Run Regional subnets in us-east-1",
+       "text": "The VPC spans Private Subnets across Availability Zone 1 and Availability Zone 2 in the parent AWS Region (us-east-1).",
        "nodes": [
-        "u",
-        "e",
         "a",
         "b"
        ],
-       "edges": []
-      },
-      {
-       "title": "Local access",
-       "text": "Place latency-sensitive compute near users in a Local Zone.",
-       "nodes": [
-        "e",
-        "u"
-       ],
        "edges": [
-        "u-e"
+        "lz-a",
+        "lz-b"
        ]
       },
       {
-       "title": "Use Regional services",
-       "text": "The extended VPC retains access to resources in the parent Region.",
+       "title": "Extend the VPC into Local Zone (Boston)",
+       "text": "A Local Zone adds a Private Subnet inside the same VPC in a metro location (such as Boston) to run latency-sensitive compute, storage, and databases closer to end users.",
        "nodes": [
-        "a",
-        "e"
+        "lz",
+        "a"
        ],
        "edges": [
-        "e-a"
+        "lz-a"
+       ]
+      },
+      {
+       "title": "Access parent Region services privately",
+       "text": "Workloads in the Local Zone communicate seamlessly over the extended VPC with services running across AZ 1 and AZ 2 in us-east-1.",
+       "nodes": [
+        "lz",
+        "a",
+        "b"
+       ],
+       "edges": [
+        "lz-a",
+        "lz-b"
        ]
       }
      ]
