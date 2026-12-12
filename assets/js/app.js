@@ -813,15 +813,19 @@ const dashIcons={
   flash:'<rect x="6" y="4" width="14" height="16" rx="2"/><path d="M3 7v10m9-9-2 5h5l-2 3"/>',
   exam:'<rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 9h6m-6 4h6m-6 4h3"/>',
   calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-12 5 2 2 4-4"/>',
-  arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',
-  pause:'<path d="M9 5v14m6-14v14"/>',
-  play:'<path d="m9 5 10 7-10 7z"/>'
+  arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>'
 };
 const dashIcon=name=>`<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${dashIcons[name]}</svg>`;
 const actionTile=(href,icon,title,detail)=>`<a class="overview-action" href="${href}"><span class="overview-icon">${dashIcon(icon)}</span><span><b>${esc(title)}</b><small>${esc(detail)}</small></span>${IC.chev}</a>`;
+// Topic strip under the overview title: each topic carries the icon of a service that stands for it.
 const overviewTopics=[
-  'Well-Architected Framework','Cost Optimization','High Availability','Multi-Account Governance',
-  'Disaster Recovery','Infrastructure as Code','Hybrid Networking','Event-Driven Architecture'
+  ['Well-Architected Framework','AWS-Well-Architected-Tool'],['Cost Optimization','AWS-Cost-Explorer'],
+  ['High Availability','Elastic-Load-Balancing'],['Multi-Account Governance','AWS-Organizations'],
+  ['Disaster Recovery','AWS-Elastic-Disaster-Recovery'],['Infrastructure as Code','AWS-CloudFormation'],
+  ['Hybrid Networking','AWS-Direct-Connect'],['Event-Driven Architecture','Amazon-EventBridge'],
+  ['Serverless','AWS-Lambda'],['Least Privilege','AWS-Identity-and-Access-Management'],
+  ['Encryption Everywhere','AWS-Key-Management-Service'],['Observability','Amazon-CloudWatch'],
+  ['Migration at Scale','AWS-Application-Migration-Service'],['Generative AI','Amazon-Bedrock']
 ];
 
 function home(I){
@@ -850,7 +854,7 @@ function home(I){
     ...(wrong?[['#x-wrong','exam','Review mistakes',`${wrong} saved question${wrong===1?'':'s'}`]]:[]),
     ['#plan','calendar','Study plan',plan&&!plan.past?planCountdown(plan.left):'Plan around your exam date']
   ];
-  const topics=overviewTopics.map(topic=>`<li>${topic}</li>`).join('');
+  const topics=overviewTopics.map(([topic,icon])=>`<li>${ico(icon)}<span>${esc(topic)}</span></li>`).join('');
   const domains=[1,2,3,4,5];
   app.innerHTML=`<div class="wrap overview">
     <header class="overview-hero">
@@ -860,7 +864,6 @@ function home(I){
         ${started?`<p class="overview-progress">${done} of ${total} lessons complete</p>`:''}</div>
       <div class="overview-topics" aria-label="Topics covered">
         <div class="overview-topics-window"><div class="overview-topics-track"><ul>${topics}</ul><ul aria-hidden="true">${topics}</ul></div></div>
-        <button type="button" class="overview-topics-pause" aria-label="Pause scrolling topics" aria-pressed="false">${dashIcon('pause')}</button>
       </div>
     </header>
     ${started?`<section class="overview-resume" aria-labelledby="overview-next"><div class="overview-resume-icon">${dashIcon(main.kind)}</div><div class="overview-resume-copy"><p>${main.label}</p><h2 id="overview-next">${esc(main.title)}</h2><span>${esc(main.sub)}</span></div><a class="btn overview-primary" href="${main.href}">${main.button} ${dashIcon('arrow')}</a></section>`:
@@ -882,18 +885,6 @@ function home(I){
     </div>
     ${hasData()&&(!S.bk||Date.now()-S.bk>7*DAY)?`<div class="overview-backup"><button class="overview-link" id="bkn">Download a backup</button></div>`:''}
   </div>`;
-  const ticker=$('.overview-topics'),pause=$('.overview-topics-pause',ticker);
-  const setScrollingPaused=paused=>{
-    ticker.classList.toggle('paused',paused);
-    pause.setAttribute('aria-pressed',String(paused));
-    pause.innerHTML=dashIcon(paused?'play':'pause');
-  };
-  setScrollingPaused(sessionStorage.getItem('home-topics-paused')==='true');
-  pause.onclick=()=>{
-    const paused=pause.getAttribute('aria-pressed')!=='true';
-    setScrollingPaused(paused);
-    sessionStorage.setItem('home-topics-paused',String(paused));
-  };
   $('#bkn')?.addEventListener('click',()=>{backupNow();$('.overview-backup').remove()});
   if(hasPlan){
     const redraw=()=>todayCard(I,buildPlan(I));
