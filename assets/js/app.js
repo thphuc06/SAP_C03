@@ -517,6 +517,7 @@ async function tRender(){
 const dgColor=(I,d)=>{const m=d.m&&lessonOf(I,d.m);return m?DOM[m.domain].c:'#8C4FFF'};
 function pickChat(){const A=AI();if(T.chat&&(T.chat.msgs.length||T.chat.m===(CUR.m||null)))return;T.chat=A.chats.find(x=>x.m===(CUR.m||null))||newChat(CUR.m)}
 function tOpen(v,prefill){const el=$('#tutor');if(v===undefined)v=el.hidden;if(v)sidePanels('tutor');const inside=el.contains(document.activeElement);el.hidden=!v;document.body.classList.toggle('topen',v);$('#tfab').setAttribute('aria-expanded',v);
+  lessonSheet?.layout();
   if(v){nudge(false);pickChat();tRender();if(prefill){$('#tin').value=prefill}setTimeout(()=>$('#tin').focus(),30)}else if(inside)$('#tfab').focus()}
 /* floating launcher + an occasional, page-aware offer of help */
 const FAB_ICO='<svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 8a4 4 0 0 1 4-4h14a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-8.5L9 26.5V22a4 4 0 0 1-4-4z" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/><path d="M11 16.5 16 9.5l5 7M11 16.5h10" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/><circle cx="16" cy="9.5" r="2" fill="#fff"/><circle cx="11" cy="16.5" r="2" fill="#fff"/><circle cx="21" cy="16.5" r="2" fill="#fff"/><path d="M27.5 1.2l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" fill="#fff"/></svg>';
@@ -687,7 +688,48 @@ function setupLessonSheet(m){
     <button aria-label="Close notes">${icon('M6 6l12 12 M18 6L6 18')}</button></header>
     <div class="noptions" hidden><button>Send to notes board</button><button>Copy as Markdown</button><button class="danger">Clear note</button></div>
     <div class="nscroll"><div class="nedit"></div><p class="small mute">Tip: select text in the lesson to highlight it, add a note or make a flashcard. Use the pencil next to a heading to note a whole section.</p></div>`;
+  panel.insertAdjacentHTML('beforeend','<div class="nresize" role="separator" tabindex="0" aria-label="Notes width" aria-orientation="vertical" aria-controls="nsheet" title="Drag to resize · Double-click to reset"></div>');
   body.append(dock,panel);
+  const grip=$('.nresize',panel),minimum=340;
+  let preferred=Number(sessionStorage.getItem('notes-width'))||0,drag=null;
+  function maximum(){
+    const reserve=body.classList.contains('topen')&&innerWidth>=1700?880:320;
+    return Math.max(minimum,Math.min(1100,document.documentElement.clientWidth-reserve));
+  }
+  function layout(){
+    const max=maximum(),expanded=body.classList.contains('nwide');
+    const normal=preferred||Math.min(760,Math.max(420,innerWidth/2));
+    const width=expanded?Math.min(1100,innerWidth*.8,innerWidth<1180?Infinity:max):Math.max(minimum,Math.min(normal,max));
+    body.style.setProperty('--sheet',width+'px');
+    grip.setAttribute('aria-valuemin',minimum);
+    grip.setAttribute('aria-valuemax',Math.round(Math.max(max,width)));
+    grip.setAttribute('aria-valuenow',Math.round(width));
+    grip.setAttribute('aria-valuetext',Math.round(width)+' pixels');
+  }
+  function setWidth(width){
+    preferred=Math.max(minimum,Math.min(maximum(),Math.round(width)));
+    if(body.classList.contains('nwide'))wide(false);else layout();
+  }
+  grip.onpointerdown=e=>{
+    if(e.button!==0||!e.isPrimary)return;
+    e.preventDefault();grip.setPointerCapture(e.pointerId);
+    drag={id:e.pointerId,x:e.clientX,width:panel.getBoundingClientRect().width};
+    body.classList.add('nresizing');
+  };
+  grip.onpointermove=e=>{
+    if(drag?.id===e.pointerId&&e.clientX!==drag.x)setWidth(drag.width+e.clientX-drag.x);
+  };
+  grip.onlostpointercapture=()=>{
+    drag=null;body.classList.remove('nresizing');
+    sessionStorage.setItem('notes-width',preferred);
+  };
+  grip.ondblclick=()=>{preferred=0;sessionStorage.removeItem('notes-width');wide(false)};
+  grip.onkeydown=e=>{
+    const step=e.shiftKey?50:10;
+    const widths={ArrowLeft:panel.offsetWidth-step,ArrowRight:panel.offsetWidth+step,Home:minimum,End:maximum()};
+    if(!Object.hasOwn(widths,e.key))return;
+    e.preventDefault();setWidth(widths[e.key]);sessionStorage.setItem('notes-width',preferred);
+  };
   const [notes,complete,all]=$$('button',dock),[more,expand,close,board,copy,clear]=$$('button',panel);
   const options=$('.noptions',panel),status=$('small',panel),edit=$('.nedit',panel);
   let timer,editor;
@@ -719,6 +761,7 @@ function setupLessonSheet(m){
   }
   function wide(v){
     body.classList.toggle('nwide',v);sessionStorage.setItem('notes-wide',+v);
+    layout();
     expand.title=v?'Restore':'Expand';expand.setAttribute('aria-label',expand.title);expand.setAttribute('aria-pressed',v);
   }
   function label(btn,text){btn.setAttribute('aria-label',text);$('span',btn).textContent=text}
@@ -752,15 +795,15 @@ function setupLessonSheet(m){
     }
   }
   const outside=e=>{if(!more.contains(e.target)&&!options.contains(e.target))menu(false)};
-  const resize=()=>{if(!panel.hidden)sidePanels('notes')};
+  const resize=()=>{if(!panel.hidden)sidePanels('notes');layout()};
   const flush=()=>{if(timer)try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
-  lessonSheet={open,sync:key=>{if(key===id){editor?.set(S.notes[id]);preview()}}};
+  lessonSheet={open,layout,sync:key=>{if(key===id){editor?.set(S.notes[id]);preview()}}};
   update();preview();wide(sessionStorage.getItem('notes-wide')==='1');
   if(sessionStorage.getItem('notes-open')==='1')open(true,false);
   document.addEventListener('keydown',key);document.addEventListener('click',outside);addEventListener('resize',resize);addEventListener('pagehide',flush);
   onLeave(()=>{
     document.removeEventListener('keydown',key);document.removeEventListener('click',outside);removeEventListener('resize',resize);removeEventListener('pagehide',flush);
-    clearTimeout(timer);editor?.destroy();panel.remove();dock.remove();body.classList.remove('nopen','nwide');lessonSheet=null;
+    clearTimeout(timer);editor?.destroy();panel.remove();dock.remove();body.classList.remove('nopen','nwide','nresizing');body.style.removeProperty('--sheet');lessonSheet=null;
   });
 }
 
