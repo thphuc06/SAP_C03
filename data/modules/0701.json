@@ -261,7 +261,7 @@
    "answer": [
     1
    ],
-   "explain": "B đúng vì fan-out một lần và đệm riêng khi một nhóm ngừng. A bộ lọc trùng bị từ chối. C worker tranh message. D nơi nhận ngừng lâu không có backlog riêng."
+   "explain": "B fans out once and gives each group its own buffer if a group goes offline. A uses duplicate filters that the service rejects. C makes workers compete for messages. D leaves a destination without its own backlog during a long outage."
   },
   {
    "q": "A trading platform must publish order events so that several downstream services each receive every event, in the order each product's events occurred, with no duplicates. Which design meets this?",
@@ -274,7 +274,7 @@
    "answer": [
     1
    ],
-   "explain": "B có fan-out, thứ tự và dedup trong phạm vi FIFO, phía consumer xử lý lặp an toàn. A không giữ thứ tự. C không giao mỗi event cho mọi service. D dedup không phục hồi thứ tự đã đảo."
+   "explain": "B provides FIFO fan-out, ordering, and deduplication, with idempotent processing on the consumer side. A does not preserve order. C does not deliver each event to every service. D's deduplication cannot restore events that arrived out of order."
   },
   {
    "q": "A consumer reads messages from an SQS queue and occasionally hits a malformed message that makes it fail repeatedly. These messages block nothing but keep reappearing, and engineers want to inspect them, fix the code, and then reprocess them without writing replay tooling. What should be configured?",
@@ -287,7 +287,7 @@
    "answer": [
     1
    ],
-   "explain": "B giữ item lỗi và replay bằng redrive. A vẫn lặp lại việc nhận. C cần viết replay. D mất dữ liệu để kiểm."
+   "explain": "B keeps failed items and lets you replay them with redrive. A keeps retrying delivery. C requires custom replay code. D discards the data you need to inspect."
   },
   {
    "q": "A loan application workflow calls several services, then waits up to 30 days for a manager's approval before continuing, and must never run a step twice. Which orchestration should be used?",
@@ -300,7 +300,7 @@
    "answer": [
     1
    ],
-   "explain": "B chờ tới 30 ngày và Standard có ngữ nghĩa exactly-once ở workflow nếu không cấu hình retry. A Express quá ngắn. C và D phải tự giữ trạng thái với giao lại có thể lặp bước."
+   "explain": "B can wait up to 30 days, and Standard gives the workflow exactly-once execution semantics when retries are not configured. A's Express timeout is too short. C and D require custom state management, and redelivery can repeat steps."
   },
   {
    "q": "A bank runs an application on premises that uses IBM MQ over JMS and MQTT. It is moving to AWS within a short window and cannot rewrite the messaging code. The solution must be highly available across AZs. The clients use portable JMS and standard MQTT, and the team can change provider configuration and libraries. What should the architect choose?",
@@ -313,7 +313,7 @@
    "answer": [
     2
    ],
-   "explain": "C phù hợp vì ActiveMQ hỗ trợ JMS và MQTT chuẩn và có active/standby nhiều AZ. A và B đổi giao diện messaging. D giữ client nhưng broker chỉ ở một AZ."
+   "explain": "C uses ActiveMQ, which supports standard JMS and MQTT and has an active/standby deployment across Availability Zones. A and B change the messaging interface. D keeps the clients but runs the broker in one Availability Zone."
   },
   {
    "q": "A Lambda function with a 60-second timeout is triggered by an SQS standard queue configured with a 30-second visibility timeout. Monitoring shows many messages processed twice, and some end up in the DLQ even though the function succeeds. What should be changed?",
@@ -326,7 +326,7 @@
    "answer": [
     1
    ],
-   "explain": "B giữ message ẩn đủ lúc xử lý và retry poll, cộng thêm batch window nếu dùng. A và C không sửa khoảng visibility. D Lambda poll SQS dùng redrive của source queue, không phải destination async."
+   "explain": "B keeps the message hidden long enough to allow processing and polling retries, with time for the batch window if used. A and C do not change the visibility timeout. D uses an asynchronous destination, while Lambda polling a queue uses the source queue's redrive policy."
   },
   {
    "q": "A payments system uses a Lambda function that reads an SQS standard queue. The function runs for 1 second and the visibility timeout is 5 minutes, but occasionally a payment is made twice. Which solution fixes the root cause?",
@@ -339,7 +339,7 @@
    "answer": [
     1
    ],
-   "explain": "B ngăn hai worker cùng xử lý và giữ một thao tác cả khi payment đã thành công trước timeout. A không loại bỏ giao trùng. C dedup của queue không xử lý side effect khi retry. D vẫn có thể gọi lại."
+   "explain": "B prevents simultaneous processing by two workers and keeps the operation idempotent if payment succeeds before the timeout. A does not rule out duplicate delivery. C's queue deduplication does not cover side effects on retry. D can still call the payment operation again."
   },
   {
    "q": "A company has 40,000 active shipments at once, and each shipment's events must be processed in order. The SQS FIFO queue uses the fixed message group ID \"status-updates\", and the backlog grows every afternoon while Lambda concurrency is low. Which change clears the backlog while preserving the required ordering?",
@@ -352,7 +352,7 @@
    "answer": [
     0
    ],
-   "explain": "A bảo toàn thứ tự từng shipment, tăng độ song song. B và C vẫn nối đuôi một group. D sort từng batch không giữ thứ tự sau giao lại."
+   "explain": "A preserves ordering within each shipment and increases parallelism. B and C still serialize all work in one group. D sorts only within each batch and does not preserve order after redelivery."
   },
   {
    "q": "2,000 trucks each send telemetry readings every second. Three teams (routing, maintenance, data science) consume independently, readings from each truck must be processed in order, and data science must reprocess the previous 7 days of data. Which design fits?",
@@ -365,7 +365,7 @@
    "answer": [
     3
    ],
-   "explain": "D có thứ tự theo truck khi publish đúng thứ tự và đọc lại theo consumer. A replay không bảo đảm thứ tự truck. B retention không sửa ordering. C message đã xóa không replay được."
+   "explain": "D preserves ordering per truck when events are published in order and lets each consumer replay data. A does not guarantee replay order per truck. B's retention setting does not change ordering. C cannot replay messages that have been deleted."
   },
   {
    "q": "A platform account publishes events to a custom bus in eu-west-1. A team in another account, in the same Region, owns an SQS queue and wants these events without creating or managing any EventBridge resources, with the LEAST operational overhead. Which solution?",
@@ -378,7 +378,7 @@
    "answer": [
     0
    ],
-   "explain": "A chỉ cần rule gửi trực tiếp cùng Region với quyền hai phía. B bắt account nhận quản EventBridge. C thêm code và role path. D thêm topic và subscription."
+   "explain": "A uses a rule for direct delivery within the same Region, with permissions on both sides. B makes the recipient account manage EventBridge. C adds code and a role path. D adds a topic and subscription."
   },
   {
    "q": "Order services publish to a custom bus in us-east-1, and a rule already forwards every event to a bus of the same name in us-west-2. During an EventBridge impairment in us-east-1, producers received errors and orders were lost. The business wants publishing to continue automatically in a future impairment and to return to us-east-1 automatically afterwards. What should be implemented?",
@@ -391,7 +391,7 @@
    "answer": [
     2
    ],
-   "explain": "C đổi nơi nhận cả khi publish chính lỗi, replication hỗ trợ quay lại. A chỉ xử lý sau khi primary nhận event. B không đi khỏi Region lỗi. D tạo hai đường publish thay vì failover và failback tự động một endpoint."
+   "explain": "C can switch destinations when publishing to the primary fails, and replication supports switching back. A works only after the primary receives the event. B stays in the failed Region. D requires two publishing paths instead of automatic failover and failback behind one endpoint."
   },
   {
    "q": "A booking website runs on an EC2 Auto Scaling group behind an ALB with sticky sessions, and shopping carts are held in instance memory. After scale-in events and deployments, customers lose their carts and are logged out. The company wants to keep scaling aggressively. Which change prevents the lost sessions?",
@@ -404,7 +404,7 @@
    "answer": [
     1
    ],
-   "explain": "B dữ liệu còn khi target thay. A giữ kết nối trong thời gian drain nhưng không chuyển state. C target mất vẫn mất cart. D giảm churn không loại bỏ mất phiên."
+   "explain": "B preserves data when targets change. A keeps connections during draining but does not move state. C loses the cart if its target fails. D reduces target churn but does not prevent session loss."
   },
   {
    "q": "A customer portal runs active-active in eu-west-1 and us-east-1 with Route 53 latency routing. Users update session data constantly; changes must be visible in the other Region within about a second, and sessions must survive a node failure. Which session store meets these requirements?",
@@ -417,7 +417,7 @@
    "answer": [
     2
    ],
-   "explain": "C hỗ trợ ghi hai nơi, replication thường dưới một giây và lưu đa AZ. A Region phụ không ghi trực tiếp. B không chia cập nhật. D replication object không nhắm độ trễ cập nhật phiên này."
+   "explain": "C accepts writes in both Regions, typically replicates changes in under a second, and stores data across Availability Zones. A does not allow writes directly to the secondary Region. B does not share updates. D's object replication is not designed for this session update latency."
   },
   {
    "q": "A claims workflow validates a claim, waits for a surveyor's report (up to three weeks), then pays through a payments API that is not idempotent. Auditors need the execution history. Which approach is correct?",
@@ -430,7 +430,7 @@
    "answer": [
     3
    ],
-   "explain": "D hỗ trợ chờ dài và lịch sử thực thi. Xác minh thanh toán trước khi xử lý lại kết quả không rõ. A và B quá ngắn. C phải tự giữ trạng thái và lịch sử quy trình."
+   "explain": "D supports long waits and execution history. Verify payment status before reprocessing an uncertain result. A and B time out too quickly. C requires custom workflow state and history."
   },
   {
    "q": "A team owns a Python onboarding process deployed as Lambda functions. It must pause for up to 7 days while a customer uploads documents. The team wants the whole workflow in its existing codebase and test suite, does not want to learn Amazon States Language, and must not pay for compute while waiting. Which solution needs the LEAST change?",
@@ -443,7 +443,7 @@
    "answer": [
     1
    ],
-   "explain": "B giữ cùng code Python và checkpoint chờ. A đổi sang ASL. C và D phải tự nối trạng thái và trả tiền cho các lượt poll."
+   "explain": "B keeps the Python code and checkpoints progress while waiting. A converts the workflow to ASL. C and D require custom state coordination and incur charges for each poll."
   },
   {
    "q": "A live tracking page receives shipment positions through an API Gateway WebSocket API, and dispatchers keep the page open all day. The page stops updating roughly every 2 hours, and quiet shipments stop updating after about 10 minutes without a position change. What should be done?",
@@ -456,7 +456,7 @@
    "answer": [
     2
    ],
-   "explain": "C xử lý cả idle lẫn trần kết nối. A đổi thông lượng thay vì thời lượng. B Lambda timeout không đổi vòng đời socket. D đổi mô hình push thành nhiều request poll."
+   "explain": "C handles both the idle timeout and the maximum connection duration. A changes throughput rather than duration. B's Lambda timeout does not change the socket lifecycle. D replaces push with repeated polling."
   }
  ],
  "sections": [

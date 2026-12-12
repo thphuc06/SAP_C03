@@ -33,11 +33,34 @@ const flagI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 
 /* ============ state ============ */
 const KEY='sapc03-v1';
-let S;
-try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-S = Object.assign({done:{},srs:{},notes:{},board:null,exams:{},plan:{},run:null,wrong:{},seen:{},hl:{},sn:{},my:[],bk:0},S||{});
+const freshState=()=>({done:{},srs:{},notes:{},board:null,exams:{},plan:{},run:null,wrong:{},seen:{},hl:{},sn:{},my:[],bk:0});
+const isRecord=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+let S,savedState;
+try{savedState=localStorage.getItem(KEY);S=JSON.parse(savedState)}catch(e){}
+S={...freshState(),...(isRecord(S)?S:{})};
 let saveT;
-const save=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}},150)};
+function persist(state){
+  try{
+    if(localStorage.getItem(KEY)!==savedState){
+      $('#save-conflict').hidden=false;
+      return false;
+    }
+    const serialised=JSON.stringify(state);
+    localStorage.setItem(KEY,serialised);
+    savedState=serialised;
+    return true;
+  }catch(e){return false}
+}
+function saveNow(){
+  clearTimeout(saveT);saveT=null;
+  if(persist(S))return true;
+  if($('#save-conflict').hidden)toast('Unable to save progress in this browser.');
+  return false;
+}
+const flushSave=()=>{if(saveT)saveNow()};
+const save=()=>{clearTimeout(saveT);saveT=setTimeout(flushSave,150)};
+addEventListener('pagehide',flushSave);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flushSave()});
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),1800)};
 
 /* ============ data ============ */
@@ -76,31 +99,30 @@ function moveBoard(I,board){
   }
 }
 
-function migrateState(I,map){
+function migrateState(I,map,state){
   const done={},seen={},srs={},wrong={};
   for(const m of I.modules){
-    if(S.done[m.id]||m.from.every(id=>S.done[id])){
-      done[m.id]=S.done[m.id]||Math.max(...m.from.map(id=>S.done[id]));
+    if(state.done[m.id]||(m.from.length&&m.from.every(id=>state.done[id]))){
+      done[m.id]=state.done[m.id]||Math.max(...m.from.map(id=>state.done[id]));
     }
-    const last=Math.max(S.seen[m.id]||0,...m.from.map(id=>S.seen[id]||0));
+    const last=Math.max(state.seen[m.id]||0,...m.from.map(id=>state.seen[id]||0));
     if(last)seen[m.id]=last;
   }
-  for(const [id,review] of Object.entries(S.srs)){
+  for(const [id,review] of Object.entries(state.srs)){
     const target=map.cards[id]||id;
     if(!srs[target]||review.ivl>srs[target].ivl)srs[target]=review;
   }
-  for(const [key,at] of Object.entries(S.wrong)){
+  for(const [key,at] of Object.entries(state.wrong)){
     const id=key.startsWith('quiz:')&&map.quiz[key.slice(5)];
     const target=id?`quiz:${id}`:key;
     wrong[target]=Math.max(wrong[target]||0,at);
   }
-  moveBoard(I,S.board);
-  for(const q of S.run?.qs||[]){
+  moveBoard(I,state.board);
+  for(const q of state.run?.qs||[]){
     if(map.modules[q.module])q.module=map.modules[q.module];
     if(map.quiz[q.id])q.id=map.quiz[q.id];
   }
-  Object.assign(S,{done,notes:moveNotes(I,S.notes),seen,srs,wrong,mv:1});
-  save();
+  Object.assign(state,{done,notes:moveNotes(I,state.notes),seen,srs,wrong,mv:1});
 }
 const getMod=async id=>MODS[id]||(MODS[id]=await readData(`data/modules/${id}.json`));
 const getExam=async id=>{
@@ -141,38 +163,57 @@ const readiness=(I,d)=>{
 const app=$('#app');
 const routes={home,learn,cards,exam,notes,plan:planPage,library};
 let cleanup=[];
+let routeGeneration=0;
 const onLeave=f=>cleanup.push(f);
 async function route(){
+  const generation=++routeGeneration;
   cleanup.forEach(f=>{try{f()}catch(e){}});cleanup=[];
-  let h=(location.hash||'#home').slice(1),sec=null;
-  $('#links').classList.remove('open');
+  let h=(location.hash||'#home').slice(1),lessonView=false;
+  setMenu(false);
   try{
-    const legacy=h.match(/^m(\d{2})$/);
+    const legacy=h.match(/^m(\d{2})(\/s\d+)?$/);
     const [I,map]=await Promise.all([getIdx(),(S.mv!==1||legacy)?getMigration():null]);
-    if(S.mv!==1)migrateState(I,map);
+    if(generation!==routeGeneration)return;
+    if(S.mv!==1){migrateState(I,map,S);save()}
     if(legacy&&map.modules[legacy[1]]){
-      h=`m${map.modules[legacy[1]]}`;
+      h=`m${map.modules[legacy[1]]}${legacy[2]||''}`;
       history.replaceState(null,'',`#${h}`);
     }
-    $$('.nav a.l').forEach(a=>a.classList.toggle('on',h.startsWith(a.dataset.r)||(a.dataset.r==='learn'&&/^(m|d)\d/.test(h))||(a.dataset.r==='exam'&&h.startsWith('x-'))||(a.dataset.r==='home'&&h==='plan')));
+    $$('.nav a.l').forEach(a=>{
+      const route=a.dataset.r;
+      const active=h.split('/')[0]===route||(route==='learn'&&/^(m|d)\d/.test(h))||(route==='exam'&&h.startsWith('x-'))||(route==='home'&&h==='plan');
+      a.classList.toggle('on',active);
+      if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
+    });
     let m;CUR={page:h.split('/')[0]};
-    if((m=h.match(/^m(\d{4})(?:\/s(\d+))?$/))&&lessonNum(I,m[1])){CUR.m=m[1];sec=m[2];await lesson(I,m[1])}
+    if((m=h.match(/^m(\d{4})(?:\/s(\d+))?$/))&&lessonNum(I,m[1])){
+      CUR.m=m[1];lessonView=true;await lesson(I,m[1],m[2]==null?null:`s${m[2]}`);
+    }
+    else if(m=h.match(/^cards\/m(\d{4})(?:\/c([\w-]+))?$/)) cards(I,`m${m[1]}`,m[2]);
     else if(m=h.match(/^library(?:\/([\w-]+))?$/)) library(I,m[1]);
     else if(m=h.match(/^d(\d)$/)) domain(I,+m[1]);
-    else if(m=h.match(/^x-(\w+)$/)) await runExam(I,m[1]);
-    else (routes[h]||home)(I);
+    else if(m=h.match(/^x-(\w+)(?:\/(result|practice|timed))?$/)) await runExam(I,m[1],m[2]);
+    else (Object.hasOwn(routes,h)?routes[h]:home)(I);
+    if(generation!==routeGeneration)return;
     updDue(I);
-  }catch(e){console.error(e);app.innerHTML=`<div class="wrap sec"><div class="empty">Could not load this content. ${esc(e.message)}</div></div>`}
+  }catch(e){if(generation!==routeGeneration)return;console.error(e);app.innerHTML=`<div class="wrap sec"><div class="empty">Could not load this content. ${esc(e.message)}</div></div>`}
   app.firstElementChild?.classList.add('view');
-  window.scrollTo(0,0);
+  if(!lessonView)window.scrollTo({top:0,behavior:'instant'});
   reveal();
-  if(sec!=null)setTimeout(()=>document.getElementById('s'+sec)?.scrollIntoView({behavior:'smooth'}),80);
   if(!$('#tutor').hidden&&!T.busy){pickChat();tRender()}
 }
 addEventListener('hashchange',route);
 const updDue=I=>{const n=dueCount(I);const b=$('#due');b.hidden=!n;b.textContent=n};
-const reveal=()=>{const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.remove('pre');io.unobserve(e.target)}}),{threshold:0,rootMargin:'0px 0px -8% 0px'});
-  $$('.reveal',app).forEach((e,i)=>{e.classList.add('pre');io.observe(e)});onLeave(()=>io.disconnect())};
+// Cards and lesson sections rise in as they scroll into view. Items that arrive together are
+// staggered (70 ms apart, at most 420 ms) so a fresh page builds up instead of popping in.
+const REVEAL='.reveal,.overview-hero-actions,.overview-domains li,.overview-today,.overview-action,.overview-resume,.exitem,.arch.lib,.nbm,.lesson-view .s';
+const reveal=()=>{const io=new IntersectionObserver(es=>{
+    es.filter(e=>e.isIntersecting).forEach((e,k)=>{const t=e.target;io.unobserve(t);
+      t.style.setProperty('--d',Math.min(k*70,420)+'ms');t.classList.remove('pre');t.classList.add('in');
+      const done=ev=>{if(ev.target!==t)return;t.removeEventListener('animationend',done);t.classList.remove('in');t.style.removeProperty('--d')};
+      t.addEventListener('animationend',done)})},
+    {threshold:0,rootMargin:'0px 0px -8% 0px'});
+  $$(REVEAL,app).forEach(e=>{e.classList.add('reveal','pre');io.observe(e)});onLeave(()=>io.disconnect())};
 
 /* ============ PLANNER ============ */
 const PL=()=>S.pl||(S.pl={exam:'',days:[1,2,3,4,5,6],review:7,tasks:[]});
@@ -185,118 +226,200 @@ const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const ranOn=(id,d)=>(S.exams[id]||[]).some(r=>ymd(new Date(r.at))>=d);
 const IC={chev:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
   x:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'};
-// Spread the unfinished lessons over the study days left, keep the last days for review.
-// Today's lessons are frozen once computed, so finishing one does not pull the next into today.
+const PLAN_BUDGETS=[30,60,90,120,180];
+const LESSON_MIN=30;
+const PLAN_LIMIT=2;
+const planBudget=p=>PLAN_BUDGETS.includes(p.minutes)?p.minutes:60;
+const lessonFor=(I,id)=>I.modules.find(m=>m.id===id);
+const remainingLessons=I=>I.modules.filter(m=>!S.done[m.id]);
+const recentLesson=I=>remainingLessons(I).filter(m=>S.seen[m.id]).sort((a,b)=>S.seen[b.id]-S.seen[a.id])[0];
+const planCountdown=left=>left===0?'Exam today':`${left} day${left===1?'':'s'} to the exam`;
+
 function buildPlan(I){
-  const p=PL();if(!p.exam)return null;
-  const td=today(),left=dDiff(td,p.exam);if(left<0)return{past:true,p,left};
-  const P0=S.plan[td]||(S.plan[td]={});
-  const R=[1,2,3,4,5].map(d=>readiness(I,d)),weak=[1,2,3,4,5].sort((a,b)=>R[a-1]-R[b-1]);
-  const rv=Math.min(p.review,left),revStart=addD(p.exam,-rv);
-  const all=[];for(let d=td;d<p.exam;d=addD(d,1))all.push(d);
-  let study=all.filter(d=>d<revStart&&p.days.includes(pday(d).getDay())),warn='';
-  const undone=I.modules.filter(m=>!S.done[m.id]).map(m=>m.id);
-  if(!study.length&&all.length&&undone.length){study=all.filter(d=>p.days.includes(pday(d).getDay()));if(!study.length)study=all.slice();warn='There are not enough study days before the review window, so lessons run into it.'}
-  const days={};all.forEach(d=>days[d]={d,les:[],ex:[],rev:d>=revStart});
-  let pool=undone,sd=study;
-  if(Array.isArray(P0.L)&&days[td]){days[td].les=P0.L.slice();pool=undone.filter(id=>!P0.L.includes(id));sd=study.filter(d=>d!==td)}
-  const k=sd.length,n=pool.length;
-  sd.forEach((d,i)=>{days[d].les=pool.slice(Math.floor(i*n/k),Math.floor((i+1)*n/k))});
-  if(!k&&n&&all.length)days[all[all.length-1]].les.push(...pool);
-  if(!Array.isArray(P0.L)&&days[td]){P0.L=days[td].les.slice();save()}
-  // a domain's practice exam goes on the first study day after its last lesson is scheduled
-  const lessonDays=all.filter(d=>days[d].les.length);
-  [1,2,3,4,5].forEach(dm=>{if(ranOn('d'+dm,'0000-00-00')&&!I.modules.some(m=>m.domain===dm&&!S.done[m.id]))return;
-    const last=lessonDays.filter(d=>days[d].les.some(id=>I.modules.find(m=>m.id===id)?.domain===dm)).pop();if(!last)return;
-    const after=all.find(d=>d>last&&!days[d].rev&&p.days.includes(pday(d).getDay()))||last;days[after].ex.push('d'+dm)});
-  // review window: mocks, wrong answers, weakest domains; the last day stays light
-  const cyc=['mock','wrong','d'+weak[0],'mock2','hard','d'+weak[1],'wrong','mix'];
-  const rd=all.filter(d=>d>=revStart);
-  rd.forEach((d,i)=>{const x=(i===rd.length-1&&rd.length>1)?'light':cyc[i%cyc.length];if(x==='hard'||x==='light')days[d][x]=1;else days[d].ex.push(x)});
-  return{p,td,left,rv,revStart,days:all.map(d=>days[d]),perDay:k?n/k:0,undone:undone.length,warn,next:pool[0]};
+  const p=PL(),td=today(),budget=planBudget(p);
+  if(!p.exam||!Number.isFinite(pday(p.exam).getTime()))return null;
+  const left=dDiff(td,p.exam);
+  if(left<0)return {past:true,p,left};
+  const scheduled=S.plan[td]||{};
+  const days=Array.from({length:left},(_,i)=>{
+    const d=addD(td,i);
+    return {d,les:[],ex:[],review:false,study:p.days.includes(pday(d).getDay())};
+  });
+  const study=days.filter(day=>day.study);
+  const review=study.filter(day=>dDiff(day.d,p.exam)<=p.review);
+  const lessons=remainingLessons(I).filter(m=>!scheduled['L'+m.id]);
+  const dailyLessons=Math.min(PLAN_LIMIT,Math.floor(budget/LESSON_MIN));
+  // In a short schedule, keep up to two review sessions and spend the rest on coverage.
+  const squeezed=lessons.length>(study.length-review.length)*dailyLessons;
+  const reserve=squeezed?Math.min(review.length,Math.floor(study.length/4),2):review.length;
+  const reviewDays=reserve?review.slice(-reserve):[];
+  reviewDays.forEach(day=>{day.review=true});
+  const lessonDays=study.filter(day=>!day.review);
+
+  const todayPlan=days[0];
+  const fixed=Array.isArray(scheduled.L2)&&todayPlan?.study;
+  if(fixed){
+    todayPlan.les=scheduled.L2.filter(id=>lessonFor(I,id)).slice(0,dailyLessons);
+    todayPlan.ex=scheduled.X2?.slice(0,PLAN_LIMIT-todayPlan.les.length)||[];
+    todayPlan.light=!!scheduled.light2;
+  }
+  const fixedLessons=new Set(todayPlan?.les);
+  const pending=lessons.filter(m=>!fixedLessons.has(m.id));
+  const available=lessonDays.filter(day=>!fixed||day!==todayPlan);
+  const capacity=available.length*dailyLessons;
+  if(pending.length>capacity){
+    const recent=recentLesson(I)?.id;
+    pending.sort((a,b)=>Number(b.id===recent)-Number(a.id===recent)||DOM[b.domain].w-DOM[a.domain].w);
+  }
+  const assigned=pending.slice(0,capacity);
+  let cursor=0;
+  available.forEach((day,i)=>{
+    const n=Math.min(dailyLessons,Math.ceil((assigned.length-cursor)/(available.length-i)));
+    day.les=assigned.slice(cursor,cursor+n).map(m=>m.id);
+    cursor+=n;
+  });
+
+  const unfinished=remainingLessons(I);
+  const reviewPool=[
+    ...(['mock','mock2'].filter(id=>!S.exams[id]?.length)),
+    ...(Object.keys(S.wrong).length?['wrong']:[]),
+    ...[1,2,5,3,4].filter(d=>!S.exams['d'+d]?.length&&!unfinished.some(m=>m.domain===d)).map(d=>'d'+d),
+    'mix'
+  ];
+  const examMinutes=id=>id==='wrong'?Math.max(10,Object.keys(S.wrong).length*3):EXAMS[id].min;
+  const booked=new Set(todayPlan?.ex);
+  const reviewWork=reviewDays.filter(day=>!fixed||day!==todayPlan);
+  reviewWork.forEach(day=>{
+    const finalDay=dDiff(day.d,p.exam)===1&&(reviewDays.length>1||budget<EXAMS.mock.min);
+    const choice=!finalDay&&reviewPool.find(id=>!booked.has(id)&&examMinutes(id)<=budget);
+    if(choice){
+      day.ex.push(choice);
+      booked.add(choice);
+    }else day.light=true;
+  });
+  if(todayPlan?.study&&!fixed){
+    const P=S.plan[td]||(S.plan[td]={});
+    Object.assign(P,{L2:todayPlan.les.slice(),X2:todayPlan.ex.slice(),light2:!!todayPlan.light});
+    save();
+  }
+  return {p,td,left,days,budget,unscheduled:pending.length-assigned.length,undone:unfinished.length,reviewCount:reviewDays.length};
 }
+
 function dayItems(I,day){
-  const P=S.plan[day.d]||{},its=[],mod=id=>I.modules.find(m=>m.id===id);
-  day.les.forEach(id=>{const m=mod(id);if(m)its.push({k:'L'+id,t:`Lesson ${m.num}: ${m.title}`,sub:`Lesson · ${m.domain?`Domain ${m.domain}`:'Exam strategy'}`,href:`#m${id}`,done:!!S.done[id]||!!P['L'+id],lock:!!S.done[id],c:DOM[m.domain].c})});
-  day.ex.forEach(id=>{const E=EXAMS[id];if(!E)return;its.push({k:'X'+id,t:id==='wrong'?'Redo the questions you got wrong':E.t,sub:id==='wrong'?`Practice · ${Object.keys(S.wrong).length} questions saved`:`Practice exam · ${E.min} min`,href:`#x-${id}`,done:ranOn(id,day.d)||!!P['X'+id],c:/^d\d$/.test(id)?DOM[+id[1]].c:'var(--mute)'})});
-  if(day.hard)its.push({k:'hard',t:'Review your hard flashcards',sub:'Flashcards',href:'#cards',cf:'hard',done:!!P.hard});
-  if(day.light)its.push({k:'light',t:'Light review of traps and hard cards, then rest',sub:'Day before the exam',href:'#cards',cf:'hard',done:!!P.light});
-  return its;
+  if(!day)return [];
+  const P=S.plan[day.d]||{},items=[];
+  day.les.forEach(id=>{
+    const m=lessonFor(I,id);
+    if(m)items.push({k:'L'+id,t:m.title,sub:`Lesson ${m.num} · about ${LESSON_MIN} min`,href:`#m${id}`,done:!!S.done[id]||!!P['L'+id],lock:!!S.done[id],c:DOM[m.domain].c});
+  });
+  day.ex.forEach(id=>{
+    const E=EXAMS[id];if(!E)return;
+    items.push({k:'X'+id,t:E.t,sub:id==='wrong'?`About ${Math.max(10,Object.keys(S.wrong).length*3)} min`:`Up to ${E.min} min`,href:`#x-${id}`,done:ranOn(id,day.d)||!!P['X'+id],lock:ranOn(id,day.d),c:DOM[E.d].c});
+  });
+  if(day.light)items.push({k:'light',t:'Review key flashcards',sub:'10 min',href:'#cards',done:!!P.light});
+  return items;
 }
 const taskItems=d=>PL().tasks.filter(t=>t.d===d).map(t=>({k:'T'+t.id,t:t.t,sub:'Your task',done:!!t.done,task:t.id}));
-const taskRow=(x,day)=>`<li class="task${x.done?' done':''}" style="--tc:${x.c||'var(--acc)'}"><label class="tck"><input type="checkbox" data-k="${x.k}" data-day="${day}"${x.task?` data-task="${x.task}"`:''}${x.done?' checked':''}${x.lock?' disabled title="Completed in the lesson"':''}><span class="tx"><b>${esc(x.t)}</b><small>${esc(x.sub)}</small></span></label>${x.href?`<a class="go" href="${x.href}"${x.cf?` data-cf="${x.cf}"`:''} aria-label="Open ${esc(x.t)}">${IC.chev}</a>`:''}${x.task?`<button type="button" class="go" data-del="${x.task}" aria-label="Delete task ${esc(x.t)}">${IC.x}</button>`:''}</li>`;
+const taskRow=(x,day)=>`<li class="task${x.done?' done':''}" style="--tc:${x.c||'var(--acc)'}"><label class="tck"><input type="checkbox" data-k="${x.k}" data-day="${day}"${x.task?` data-task="${x.task}"`:''}${x.done?' checked':''}${x.lock?' disabled':''}><span class="tx"><b>${esc(x.t)}</b><small>${esc(x.sub)}</small></span></label>${x.href?`<a class="go" href="${x.href}" aria-label="Open ${esc(x.t)}">${IC.chev}</a>`:''}${x.task?`<button type="button" class="go" data-del="${x.task}" aria-label="Delete task ${esc(x.t)}">${IC.x}</button>`:''}</li>`;
 function bindTasks(root,redraw){
-  root.addEventListener('change',e=>{const i=e.target;if(!i.dataset?.k)return;
+  root.addEventListener('change',e=>{
+    const i=e.target;if(!i.dataset?.k)return;
     if(i.dataset.task){const t=PL().tasks.find(t=>t.id===i.dataset.task);if(t)t.done=i.checked}
     else{const P=S.plan[i.dataset.day]||(S.plan[i.dataset.day]={});P[i.dataset.k]=i.checked}
-    i.closest('.task').classList.toggle('done',i.checked);save();redraw?.(true)});
-  root.addEventListener('click',e=>{const g=e.target.closest('[data-cf]');if(g)sessionStorage.setItem('cf',g.dataset.cf);
-    const d=e.target.closest('[data-del]');if(d){PL().tasks=PL().tasks.filter(t=>t.id!==d.dataset.del);save();redraw?.()}});
+    i.closest('.task').classList.toggle('done',i.checked);save();
+    redraw();
+    root.querySelector(`[data-k="${CSS.escape(i.dataset.k)}"][data-day="${i.dataset.day}"]`)?.focus();
+  });
+  root.addEventListener('click',e=>{
+    const d=e.target.closest('[data-del]');if(!d)return;
+    PL().tasks=PL().tasks.filter(t=>t.id!==d.dataset.del);save();redraw();
+    (root.querySelector('[data-del]')||$('#ptt')||$('#overview-plan-link'))?.focus();
+  });
 }
 const addTask=(d,t)=>{t=t.trim();if(!t)return false;PL().tasks.push({id:uid(),d,t,done:false});save();return true};
-// the "Today" card on the overview page
-function todayCard(I){
+
+function todayCard(I,plan){
   const el=$('#pcard');if(!el)return;
-  const plan=buildPlan(I),td=today(),P=S.plan[td]||(S.plan[td]={}),dues=dueCount(I);
-  let base=[],note='';
-  if(plan&&!plan.past){
-    if(plan.left===0)note='Exam day. Read each stem twice and trust your preparation.';
-    else{const day=plan.days[0];base=dayItems(I,day);
-      if(!day.les.length&&!day.rev)note='No new lessons today. Keep your flashcards going.';
-      if(day.les.length&&day.les.every(id=>S.done[id])&&plan.next){const m=I.modules.find(x=>x.id===plan.next);base.push({k:'ahead',t:`Ahead of plan? Start lesson ${m.num}: ${m.title}`,sub:'Optional',href:`#m${m.id}`,done:false,c:DOM[m.domain].c})}}
-  }else{
-    const next=I.modules.find(m=>!S.done[m.id])||I.modules[0];
-    const R=[1,2,3,4,5].map(d=>readiness(I,d)),weak=[1,2,3,4,5].sort((a,b)=>R[a-1]-R[b-1])[0];
-    base=[{k:'L'+next.id,t:`Lesson ${next.num}: ${next.title}`,sub:`Next lesson · ${next.domain?`Domain ${next.domain}`:'Exam strategy'}`,href:`#m${next.id}`,done:!!P['L'+next.id],c:DOM[next.domain].c},
-      {k:'Xd'+weak,t:`Domain ${weak} practice exam`,sub:'Your weakest domain so far',href:`#x-d${weak}`,done:ranOn('d'+weak,td)||!!P['Xd'+weak],c:DOM[weak].c}];
-  }
-  const nL=base.filter(x=>x.k[0]==='L').length;
-  base.splice(nL,0,{k:'card',t:dues?`Review ${dues} due flashcard${dues>1?'s':''}`:'No flashcards due',sub:'Spaced repetition',href:'#cards',done:(dues===0&&Object.keys(S.srs).length>0)||!!P.card,c:'var(--acc)'});
-  const its=[...base,...taskItems(td)],dn=its.filter(x=>x.done).length;
-  el.innerHTML=`<div class="phead"><div><h3>Study plan</h3><div class="mute small">${fmtD(td,{weekday:'long',day:'numeric',month:'long'})}${plan&&!plan.past?` · <b class="cd">${plan.left?`${plan.left} day${plan.left>1?'s':''} to the exam`:'exam today'}</b>`:''}</div></div><span class="pcount" aria-label="${dn} of ${its.length} done">${dn}/${its.length}</span></div>
-    <div class="pbar"><i style="width:${its.length?dn/its.length*100:0}%"></i></div>
-    ${note?`<p class="mute small" style="margin:10px 0 0">${note}</p>`:''}
-    <ul class="tasks">${its.map(x=>taskRow(x,td)).join('')}</ul>
-    <form class="tadd" id="tadd"><input type="text" maxlength="140" placeholder="Add a task for today…" aria-label="Add a task for today"><button type="submit">Add</button></form>
-    <a class="plink" href="#plan">${plan&&!plan.past?'See the full schedule':'Set your exam date to get a day-by-day plan'} ${IC.chev}</a>`;
-  $('#tadd',el).onsubmit=e=>{e.preventDefault();if(addTask(td,$('input',e.target).value)){todayCard(I);$('#tadd input')?.focus()}};
+  const td=today(),items=[...dayItems(I,plan?.days?.[0]),...taskItems(td)],done=items.filter(x=>x.done).length;
+  const active=plan&&!plan.past;
+  el.hidden=!items.length&&!active;
+  if(el.hidden)return;
+  el.innerHTML=`<div class="overview-heading"><div><h2>Today's plan</h2><p>${active?planCountdown(plan.left):fmtD(td)}</p></div><a class="overview-link" id="overview-plan-link" href="#plan">Study plan ${IC.chev}</a></div>
+    ${items.length?`<ul class="tasks">${items.slice(0,3).map(x=>taskRow(x,td)).join('')}</ul>${items.length>3?`<a class="overview-link more-tasks" href="#plan">See all ${items.length} tasks ${IC.chev}</a>`:''}<p class="overview-task-progress">${done} of ${items.length} complete</p>`:
+      `<p class="overview-task-progress">${plan.left===0?'Your scheduled study sessions are finished.':"You have no scheduled tasks today."}</p>`}`;
 }
+
 function planPage(I){
   const p=PL(),td=today();
-  app.innerHTML=`<div class="wrap sec"><div class="crumb"><a href="#home">Overview</a><span>/</span><span>Study plan</span></div>
-    <h1>Study plan</h1><p class="lead">Pick your exam date and the days you can study. Unfinished lessons are spread over the days left, with a weekly domain practice exam, and the final days are kept for mocks and review. The plan rebalances itself if you fall behind or move ahead.</p>
-    <div class="card plset"><div class="pf"><label for="pxd">Exam date</label><input type="date" id="pxd" min="${td}" value="${p.exam}"></div>
-      <div class="pf"><span class="lbl" id="pdl">Study days</span><div class="wdays" role="group" aria-labelledby="pdl">${[1,2,3,4,5,6,0].map(w=>`<button type="button" class="pill${p.days.includes(w)?' on':''}" data-w="${w}" aria-pressed="${p.days.includes(w)}">${WD[w]}</button>`).join('')}</div></div>
-      <div class="pf"><label for="prv">Review before the exam</label><select id="prv">${[0,3,5,7,10,14].map(v=>`<option value="${v}"${v===p.review?' selected':''}>${v?`${v} days`:'None'}</option>`).join('')}</select></div></div>
-    <div id="psum"></div>
-    <h2 style="margin-top:36px">Schedule</h2>
-    <form class="tadd" id="ptadd"><input type="date" id="ptd" min="${td}" value="${td}" aria-label="Task date"><input type="text" id="ptt" maxlength="140" placeholder="Add your own task…" aria-label="Task"><button type="submit" class="pri">Add task</button></form>
-    <div id="psched"></div></div>`;
-  const draw=()=>{const plan=buildPlan(I);
-    const stat=(b,s)=>`<div><b>${b}</b><span>${s}</span></div>`;
-    $('#psum').innerHTML=!plan?`<div class="empty" style="margin-top:20px">Set an exam date above to build the plan. Until then the overview suggests your next lesson each day.</div>`
-      :plan.past?`<div class="empty" style="margin-top:20px">That exam date has passed. Pick a new one.</div>`
-      :`<div class="stats" style="margin-top:22px">${stat(plan.left,`day${plan.left===1?'':'s'} to the exam`)}${stat(plan.undone,'lessons to go')}${stat(plan.perDay?(Math.round(plan.perDay*10)/10):'—','lessons per study day')}${stat(plan.rv?fmtD(plan.revStart,{day:'numeric',month:'short'}):'—','review starts')}</div>${plan.warn?`<p class="warn small">${plan.warn}</p>`:''}`;
+  let shown=14;
+  app.innerHTML=`<div class="wrap sec study-plan"><div class="crumb"><a href="#home">Overview</a><span>/</span><span>Study plan</span></div>
+    <h1>Study plan</h1><p class="lead">Choose when you can study. Your schedule balances lesson coverage and review within the time you have.</p>
+    <div class="card plset"><div class="pf"><label for="pxd">Exam date</label><input type="date" id="pxd" min="${td}" value="${esc(p.exam)}"></div>
+      <div class="pf"><label for="pmin">Time per study day</label><select id="pmin">${PLAN_BUDGETS.map(v=>`<option value="${v}"${v===planBudget(p)?' selected':''}>${v} min</option>`).join('')}</select></div>
+      <div class="pf"><label for="prv">Review window</label><select id="prv">${[0,3,5,7,10,14].map(v=>`<option value="${v}"${v===p.review?' selected':''}>${v?`Final ${v} days`:'None'}</option>`).join('')}</select></div>
+      <div class="pf plan-weekdays"><span class="lbl" id="pdl">Study days</span><div class="wdays" role="group" aria-labelledby="pdl">${[1,2,3,4,5,6,0].map(w=>`<button type="button" class="pill${p.days.includes(w)?' on':''}" data-w="${w}" aria-pressed="${p.days.includes(w)}">${WD[w]}</button>`).join('')}</div></div></div>
+    <div id="psum" aria-live="polite"></div>
+    <section class="study-schedule" aria-labelledby="schedule-title">
+      <div class="overview-heading"><h2 id="schedule-title">Schedule</h2><button class="btn" type="button" id="ptoggle" aria-expanded="false" aria-controls="ptadd">Add a task</button></div>
+      <form class="tadd" id="ptadd" hidden><input type="date" id="ptd" min="${td}" value="${td}" aria-label="Task date" required><input type="text" id="ptt" maxlength="140" placeholder="Task name" aria-label="Task name" required><button type="submit" class="pri">Add task</button></form>
+      <div id="psched"></div><button class="btn" type="button" id="pmore" hidden>Show more days</button>
+    </section></div>`;
+  const draw=()=>{
+    const plan=buildPlan(I);
+    $('#psum').innerHTML=!plan?`<p class="study-status">Set your exam date to schedule lessons and review.</p>`
+      :plan.past?`<p class="study-status">Your exam date has passed. Pick a new date to rebuild the schedule.</p>`
+      :`<div class="study-status"><b>${planCountdown(plan.left)}</b><span>${plan.undone} lessons remaining</span><span>${plan.reviewCount} review session${plan.reviewCount===1?'':'s'}</span></div>
+        ${plan.unscheduled?`<p class="study-shortfall"><b>${plan.unscheduled} ${plan.unscheduled===1?'lesson sits':'lessons sit'} outside this schedule.</b> ${plan.left?`${plan.days.some(day=>day.les.length)?'The scheduled lessons focus on higher-weight domains. ':''}${plan.budget<PLAN_LIMIT*LESSON_MIN?'Increase your daily study time or choose more study days.':'Choose more study days to fit additional lessons.'}`:'Open Lessons or Flashcards if you have time for a quick review.'}</p>`:''}`;
     const days=plan&&!plan.past?plan.days:[];
-    const tdays=[...new Set(PL().tasks.map(t=>t.d))].filter(d=>d>=td&&!days.some(x=>x.d===d)&&(!plan||plan.past||d!==plan.p.exam)).map(d=>({d,les:[],ex:[]}));
-    const list=[...days,...tdays].sort((a,b)=>a.d<b.d?-1:1);
-    let wkey='',h='';
-    list.forEach(day=>{const x=pday(day.d);x.setDate(x.getDate()-((x.getDay()+6)%7));const w=ymd(x);
-      if(w!==wkey){if(wkey)h+='</div>';wkey=w;h+=`<h3 class="pwk">Week of ${fmtD(w,{day:'numeric',month:'short'})}</h3><div class="pweek">`}
-      const its=[...dayItems(I,day),...taskItems(day.d)];
-      h+=`<div class="pday${day.d===td?' now':''}${its.length?'':' rest'}"><div class="pdh"><b>${day.d===td?'Today':fmtD(day.d,{weekday:'long'})}</b><span class="mute small">${fmtD(day.d,{day:'numeric',month:'short'})}</span>${day.rev?'<span class="tag">Review</span>':''}${its.length?'':'<span class="mute small">Rest day</span>'}</div>${its.length?`<ul class="tasks">${its.map(x=>taskRow(x,day.d)).join('')}</ul>`:''}</div>`});
-    if(wkey)h+='</div>';
-    if(plan&&!plan.past)h+=`<div class="pday exam"><div class="pdh"><b>${fmtD(plan.p.exam,{weekday:'long'})}</b><span class="mute small">${fmtD(plan.p.exam,{day:'numeric',month:'short'})}</span><span class="tag">Exam day</span></div></div>`;
-    $('#psched').innerHTML=h||'<p class="mute">Nothing scheduled yet.</p>'};
-  const reset=()=>{delete S.plan[td]?.L;save();draw()};
+    const byDate=new Map(days.map(day=>[day.d,day]));
+    const examDate=plan&&!plan.past?plan.p.exam:'';
+    if(examDate)byDate.set(examDate,{d:examDate,exam:true,les:[],ex:[]});
+    for(const {d} of PL().tasks)if(d>=td&&!byDate.has(d))byDate.set(d,{d,les:[],ex:[]});
+    const list=[...byDate.values()].sort((a,b)=>a.d.localeCompare(b.d));
+    let wkey='',html='';
+    list.slice(0,shown).forEach(day=>{
+      const date=pday(day.d);date.setDate(date.getDate()-((date.getDay()+6)%7));const week=ymd(date);
+      if(week!==wkey){if(wkey)html+='</div>';wkey=week;html+=`<h3 class="pwk">Week of ${fmtD(week,{day:'numeric',month:'short'})}</h3><div class="pweek">`}
+      const tasks=[...dayItems(I,day),...taskItems(day.d)];
+      const type=day.exam?'Exam day':day.review?'Review':tasks.length?'':day.study?'Open session':'Rest day';
+      html+=`<div class="pday${day.d===td?' now':''}${tasks.length?'':' rest'}${day.exam?' exam':''}"><div class="pdh"><b>${day.d===td?'Today':fmtD(day.d,{weekday:'long'})}</b><span class="mute small">${fmtD(day.d,{day:'numeric',month:'short'})}</span>${type?`<span class="plan-day-type">${type}</span>`:''}</div>${tasks.length?`<ul class="tasks">${tasks.map(x=>taskRow(x,day.d)).join('')}</ul>`:''}</div>`;
+    });
+    if(wkey)html+='</div>';
+    $('#psched').innerHTML=html||'<p class="mute">Nothing scheduled yet.</p>';
+    $('#pmore').hidden=shown>=list.length;
+  };
+  const reset=()=>{
+    const day=S.plan[td];
+    if(day){delete day.L2;delete day.X2;delete day.light2}
+    shown=14;save();draw();
+  };
   $('#pxd').onchange=e=>{p.exam=e.target.value;reset()};
   $('#prv').onchange=e=>{p.review=+e.target.value;reset()};
-  $('.wdays').onclick=e=>{const b=e.target.closest('[data-w]');if(!b)return;const w=+b.dataset.w,on=p.days.includes(w);if(on&&p.days.length===1)return toast('Keep at least one study day');
-    p.days=on?p.days.filter(x=>x!==w):[...p.days,w];b.classList.toggle('on',!on);b.setAttribute('aria-pressed',String(!on));reset()};
-  $('#ptadd').onsubmit=e=>{e.preventDefault();const d=$('#ptd').value||td;if(addTask(d,$('#ptt').value)){$('#ptt').value='';draw();toast(`Task added for ${d===td?'today':fmtD(d)}`)}};
+  $('#pmin').onchange=e=>{p.minutes=+e.target.value;reset()};
+  $('.wdays').onclick=e=>{
+    const b=e.target.closest('[data-w]');if(!b)return;
+    const w=+b.dataset.w,on=p.days.includes(w);
+    if(on&&p.days.length===1){toast('Keep at least one study day');return}
+    p.days=on?p.days.filter(x=>x!==w):[...p.days,w];
+    b.classList.toggle('on',!on);b.setAttribute('aria-pressed',String(!on));reset();
+  };
+  $('#ptoggle').onclick=e=>{
+    const form=$('#ptadd');
+    form.hidden=!form.hidden;e.target.setAttribute('aria-expanded',String(!form.hidden));
+    if(!form.hidden)$('#ptt').focus();
+  };
+  $('#ptadd').onsubmit=e=>{
+    e.preventDefault();const d=$('#ptd').value;
+    if(addTask(d,$('#ptt').value)){$('#ptt').value='';draw();toast(`Task added for ${d===td?'today':fmtD(d)}`)}
+  };
+  $('#pmore').onclick=()=>{
+    const existing=$$('.pday').length;shown+=14;draw();
+    const next=$$('.pday')[existing];next.tabIndex=-1;next.focus();
+  };
   bindTasks($('#psched'),draw);
   draw();
 }
+
 
 /* ============ TUTOR (Claude) ============ */
 // The page runs the agent loop: /api/chat streams one model response at a time, and tools
@@ -306,7 +429,7 @@ const API='https://d2ytznf49zmjg2.cloudfront.net/api/chat';
 const AKEY='sapc03-ai-key';
 const AI=()=>S.ai||(S.ai={chats:[],dg:[],spend:null});
 let CUR={};
-const T={chat:null,busy:false,ctl:null,live:null,err:'',cancel:null};
+const T={chat:null,review:null,busy:false,ctl:null,live:null,err:'',cancel:null};
 const TN={web_search:'Searching AWS documentation',search_lessons:'Searching the lessons',get_progress:'Reading your progress',find_icons:'Picking icons',draft_diagram:'Drawing the diagram',save_note:'Drafting a note',create_flashcards:'Drafting flashcards'};
 const tIco={chat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>',plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',send:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
@@ -422,13 +545,34 @@ async function runTool(I,c,u){
   }catch(e){console.error(e);return r([`The tool failed: ${e.message}`,1])}}
 
 /* ---- network ---- */
-async function callApi(msgs,on){
-  const body=JSON.stringify({messages:msgs}),buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body));
-  const sha=[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
-  T.ctl=new AbortController();let r;
-  try{r=await fetch(API,{method:'POST',headers:{'content-type':'application/json','x-chat-key':localStorage.getItem(AKEY)||'','x-amz-content-sha256':sha},body,signal:T.ctl.signal})}
-  catch(e){if(e.name==='AbortError')return null;throw new Error('Could not reach the tutor service. Check your connection and try again.')}
-  if(!r.ok){let m=`The tutor service answered ${r.status}.`;try{m=(await r.json()).error||m}catch(e){}if(r.status===401)localStorage.removeItem(AKEY);throw new Error(m)}
+async function callApi(msgs,on,mode){
+  const ctl=new AbortController();
+  T.ctl=ctl;
+  const post=async payload=>{
+    const body=JSON.stringify(payload),buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body));
+    const sha=[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+    try{return await fetch(API,{method:'POST',headers:{'content-type':'application/json','x-chat-key':localStorage.getItem(AKEY)||'','x-amz-content-sha256':sha},body,signal:ctl.signal})}
+    catch(e){if(e.name==='AbortError')throw e;throw new Error('Could not reach the tutor service. Check your connection and try again.')}
+  };
+  const requireOK=async r=>{
+    if(r.ok)return;
+    let m=`The tutor service answered ${r.status}.`;
+    try{m=(await r.json()).error||m}catch(e){}
+    if(r.status===401)localStorage.removeItem(AKEY);
+    throw new Error(m);
+  };
+  let r;
+  try{
+    if(mode==='exam_review'){
+      // An old deployment rejects this request before contacting Claude.
+      const check=await post({capability:'exam_review'});
+      if(check.status===400)throw new Error('Exam review is unavailable on the tutor service.');
+      await requireOK(check);
+      if((await check.json()).exam_review!==1)throw new Error('Exam review is unavailable on the tutor service.');
+    }
+    r=await post({messages:msgs,...(mode?{mode}:{})});
+    await requireOK(r);
+  }catch(e){if(e.name==='AbortError')return null;throw e}
   const rd=r.body.getReader(),dec=new TextDecoder();let b='',fin=null;
   try{for(;;){const {value,done}=await rd.read();if(done)break;b+=dec.decode(value,{stream:true});let k;
     while((k=b.indexOf('\n\n'))>=0){const line=b.slice(0,k);b=b.slice(k+2);if(!line.startsWith('data: '))continue;const ev=JSON.parse(line.slice(6));
@@ -439,8 +583,73 @@ async function callApi(msgs,on){
 /* ---- conversation ---- */
 const newChat=m=>({id:'c-'+uid(),m:m||null,title:'',at:Date.now(),msgs:[],usd:0});
 const pageCtx=I=>{const m=CUR.m&&lessonOf(I,CUR.m);return `<page_context>Today is ${today()}. ${m?`The user is reading Lesson ${m.num} · ${m.title} (lesson_id ${m.id}).`:`The user is on the ${CUR.page||'overview'} page.`}</page_context>`};
+const reviewText=(value,max)=>String(value??'').replace(/\s+/g,' ').trim().slice(0,max);
+function examReviewData(review){
+  const misses=new Map();
+  for(const row of review.missed){
+    const group=misses.get(row.domain)||[];
+    group.push(row);misses.set(row.domain,group);
+  }
+  const chosen=[];
+  for(let i=0;chosen.length<10&&i<review.missed.length;i++){
+    for(const group of misses.values()){
+      if(group[i])chosen.push(group[i]);
+      if(chosen.length===10)break;
+    }
+  }
+  return {
+    title:reviewText(review.title,100),mode:review.mode==='exam'?'exam':'practice',correct:review.c,total:review.t,seconds:review.sec,
+    domains:Object.entries(review.by).map(([d,v])=>({domain:+d,name:DOM[d]?.n,correct:v.c,total:v.t})),
+    missedCount:review.t-review.c,
+    missedExamples:chosen.map(row=>{
+      const choices=indices=>(Array.isArray(indices)?indices:[indices]).slice(0,5)
+        .filter(i=>Number.isInteger(i)&&typeof row.options?.[i]==='string')
+        .map(i=>`${String.fromCharCode(65+i)}. ${reviewText(row.options[i],320)}`);
+      return {number:row.n,domain:row.domain,question:reviewText(row.question,800),selected:choices(row.selected),correct:choices(row.answer),
+        explanation:reviewText(row.explain,800),lesson:row.lesson&&/^\d{4}$/.test(row.lesson.id)?{
+          title:reviewText(row.lesson.title,100),number:row.lesson.num,link:`#m${row.lesson.id}`}:null};
+    }),
+  };
+}
+function openExamReview(review){
+  if(T.busy){tOpen(true);toast('Finish or stop the current tutor response first');return}
+  const prior=AI().chats.find(c=>c.reviewId===review.id);
+  T.review=prior?null:{id:review.id,data:examReviewData(review)};
+  if(prior)T.chat=prior;
+  T.err='';tOpen(true);
+}
+async function runExamReview(question=''){
+  if(T.busy||!localStorage.getItem(AKEY))return;
+  const pending=T.review,c=T.chat;
+  const prompt=pending?{...pending.data,question}: {question,history:c.msgs.slice(-6).map(m=>({
+    role:m.role,text:reviewText(m.content.map(b=>b.text).join('\n'),3500),
+  }))};
+  if(pending)pending.question=question;
+  T.busy=true;T.err='';T.live={text:'',status:'Reviewing this attempt'};tRender();
+  try{
+    const f=await callApi([{role:'user',content:JSON.stringify(prompt)}],liveEv,'exam_review');
+    if(!f)return;
+    const A=AI();A.spend={m:today().slice(0,7),usd:f.month,cap:f.cap};save();
+    if(f.stop==='refusal')throw new Error('Claude declined to review this attempt.');
+    const content=f.message.content.filter(b=>b.type==='text'&&b.text.trim()).map(b=>({type:'text',text:b.text}));
+    if(!content.length)throw new Error('Claude returned an empty review.');
+    const chat=pending?newChat():c;
+    if(question)chat.msgs.push({role:'user',content:[{type:'text',text:question}]});
+    chat.msgs.push({role:'assistant',content});chat.at=Date.now();chat.usd+=f.usd||0;
+    if(pending){
+      Object.assign(chat,{title:`Review · ${pending.data.title}`,reviewId:pending.id});
+      A.chats.unshift(chat);A.chats.splice(30);T.chat=chat;T.review=null;
+    }else $('#tin').value='';
+    save();
+    if(f.stop==='max_tokens')T.err='The review stopped at its length limit.';
+  }catch(e){T.err=e.message||'Could not review this attempt.'}
+  finally{T.busy=false;T.live=null;T.ctl=null;tRender()}
+}
 async function ask(text){
-  if(T.busy||!text.trim())return;const I=await getIdx(),c=T.chat,A=AI();
+  if(T.busy||T.review||!localStorage.getItem(AKEY)||!text.trim())return;
+  if(T.chat?.reviewId)return runExamReview(reviewText(text,1000));
+  const I=await getIdx(),c=T.chat,A=AI();
+  if(T.busy||T.review||c.reviewId)return;
   if(!A.chats.includes(c)){A.chats.unshift(c);A.chats.splice(30)}
   if(!c.title)c.title=text.trim().replace(/\s+/g,' ').slice(0,70);
   c.msgs.push({role:'user',content:[{type:'text',text:pageCtx(I)},{type:'text',text:text.trim()}]});c.at=Date.now();save();
@@ -491,25 +700,42 @@ function aiHTML(c,g,last){
   h=h.replace(/\u0001(\d+)\u0002/g,(m,n)=>`<sup class="cn"><button type="button" data-cn="${n}" aria-label="Source ${n}">${n}</button></sup>`);
   const hasText=g.b.some(b=>b.type==='text'&&b.text.trim());
   if(src.length)h+=`<ol class="tsrc"><li class="tsh">Sources</li>${src.map((x,i)=>`<li data-n="${i+1}" value="${i+1}"><a href="${esc(x.u)}"${x.web?' target="_blank" rel="noopener"':''}>${esc(x.title)}</a><div class="tu">${x.web?esc(x.u):`SAP-C03 Studio · ${esc(x.u)}`}</div>${x.q.map(q=>`<q>${esc(q.length>220?q.slice(0,217)+'…':q)}</q>`).join('')}</li>`).join('')}</ol>`;
-  else if(hasText&&!(last&&T.busy))h+=`<p class="tnos">No sources were cited in this answer.</p>`;
+  else if(hasText&&!c.reviewId&&!(last&&T.busy))h+=`<p class="tnos">No sources were cited in this answer.</p>`;
   return `<div class="tmsg ai">${h}</div>`}
 const tChips=I=>{const m=CUR.m&&lessonOf(I,CUR.m);return m?[`What are the exam traps in Lesson ${m.num}?`,`Quiz me with 3 scenario questions on Lesson ${m.num}`,`Draw the main architecture of Lesson ${m.num}`,`Summarize Lesson ${m.num} into my notes`,`Make 5 flashcards for Lesson ${m.num}`]
   :['Where am I weakest, and what should I study next?','Compare Transit Gateway, VPC peering and PrivateLink','Draw a multi-Region active-passive DR architecture','What changed in SAP-C03 versus C02?']};
 async function tRender(){
   const box=$('#tlog');if(!box||$('#tutor').hidden)return;const I=await getIdx(),A=AI(),c=T.chat;
+  if($('#tutor').hidden||!c)return;
   // chat picker
   const list=A.chats.includes(c)?A.chats:[c,...A.chats],lab=x=>{const m=x.m&&lessonOf(I,x.m);return `${m?`${m.num} · `:''}${x.title||'New chat'}`};
   $('#tsel').innerHTML=list.map(x=>`<option value="${x.id}"${x===c?' selected':''}>${esc(lab(x).slice(0,60))}</option>`).join('');
   const sp=A.spend;$('#tspend').textContent=sp&&sp.m===today().slice(0,7)?`$${sp.usd.toFixed(2)} of $${sp.cap} used this month`:'';
-  $('#tdel').hidden=!A.chats.includes(c);
-  $('#tsend').innerHTML=T.busy?tIco.stop:tIco.send;$('#tsend').setAttribute('aria-label',T.busy?'Stop':'Send');$('#tin').disabled=false;
-  if(!localStorage.getItem(AKEY)){box.innerHTML=`<form class="tpass" id="tpass"><h4>Unlock the tutor</h4><p class="mute small">Enter the passcode you stored in AWS. It stays in this browser only.</p>${T.err?`<p class="terr">${esc(T.err)}</p>`:''}<input type="password" id="tpw" autocomplete="current-password" aria-label="Passcode" required><button class="pri">Unlock</button></form>`;
-    $('#tpass').onsubmit=e=>{e.preventDefault();localStorage.setItem(AKEY,$('#tpw').value.trim());T.err='';tRender()};$('#tin').disabled=true;return}
+  const locked=!localStorage.getItem(AKEY),restricted=locked||!!T.review;
+  $('#tdel').hidden=!!T.review||!A.chats.includes(c);
+  $('#tnew').disabled=$('#tsel').disabled=$('#tlock').disabled=T.busy;
+  $('#tform').style.display=restricted?'none':'';
+  $('#tsend').innerHTML=T.busy?tIco.stop:tIco.send;$('#tsend').setAttribute('aria-label',T.busy?'Stop':'Send');$('#tin').disabled=restricted;
+  if(locked){box.innerHTML=`<form class="tpass" id="tpass"><h4>${T.review?'Unlock to review this attempt':'Unlock the tutor'}</h4>${T.err?`<p class="terr">${esc(T.err)}</p>`:''}<input type="password" id="tpw" autocomplete="current-password" aria-label="Passcode" required><button class="pri">Unlock</button></form>`;
+    $('#tpass').onsubmit=async e=>{e.preventDefault();const key=$('#tpw').value.trim();if(!key)return;
+      localStorage.setItem(AKEY,key);T.err='';await tRender();($('#treview')||$('#tin')).focus()};return}
+  if(T.review){
+    const {data}=T.review,examples=data.missedExamples.length;
+    box.innerHTML=`<div class="tempty"><h4>${esc(data.title)}</h4><p>${data.correct}/${data.total} correct</p>
+      <p class="mute small">Send the attempt summary${examples?` and ${examples} of ${data.missedCount} missed ${data.missedCount===1?'question':'questions'}`:''} to Claude Sonnet 5.5.</p>
+      ${T.err?`<p class="terr">${esc(T.err)}</p>`:''}
+      ${T.busy?'<button type="button" id="tstop">Stop review</button>':`<form id="treviewform" class="tpass"><label for="treviewq" class="mute small">Question (optional)</label>
+      <input type="text" id="treviewq" maxlength="1000" value="${esc(T.review.question||'')}"><div class="row"><button class="pri" id="treview">Run Claude review</button><button type="button" class="small" id="tcancelreview">Cancel</button></div></form>`}</div>
+      ${T.busy?'<div class="tmsg ai live" id="tlive" role="status"></div>':''}`;
+    if(T.busy){$('#tstop').onclick=()=>T.ctl?.abort();liveDraw()}
+    else{$('#treviewform').onsubmit=e=>{e.preventDefault();runExamReview(reviewText($('#treviewq').value,1000))};$('#tcancelreview').onclick=()=>{T.review=null;T.err='';tRender()}}
+    return;
+  }
   const gs=tGroups(c);
   if(!gs.length&&!T.busy){const m=CUR.m&&lessonOf(I,CUR.m);box.innerHTML=`<div class="tempty"><h4>${m?`Ask about Lesson ${esc(m.num)}`:'Ask your SAP-C03 tutor'}</h4><p class="mute small">Answers cite the lessons and official AWS pages. The tutor can draft notes, flashcards and architecture diagrams for you to keep.</p>${T.err?`<p class="terr">${esc(T.err)}</p>`:''}<div class="tchips">${tChips(I).map(t=>`<button type="button" class="small" data-q="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>`;
     $$('[data-q]',box).forEach(b=>b.onclick=()=>ask(b.dataset.q));return}
   box.innerHTML=gs.map((g,i)=>g.k==='u'?`<div class="tmsg u">${esc(g.t)}</div>`:aiHTML(c,g,i===gs.length-1)).join('')
-    +(T.busy?`<div class="tmsg ai live" id="tlive"></div>`:'')+(T.err?`<div class="terr">${esc(T.err)} <button type="button" class="small" id="tretry">Retry</button></div>`:'');
+    +(T.busy?`<div class="tmsg ai live" id="tlive"></div>`:'')+(T.err?`<div class="terr">${esc(T.err)} ${c.reviewId?'':'<button type="button" class="small" id="tretry">Retry</button>'}</div>`:'');
   liveDraw();
   $$('.tdgm',box).forEach((el,k)=>{const d=A.dg.find(y=>y.id===el.dataset.dg);if(d)drawArch(el,d.a,dgColor(I,d),`t${k}`)});
   $('#tretry')?.addEventListener('click',()=>{T.err='';const last=c.msgs[c.msgs.length-1];if(last?.role==='user')agent(I,c);else tRender()});
@@ -518,35 +744,24 @@ const dgColor=(I,d)=>{const m=d.m&&lessonOf(I,d.m);return m?DOM[m.domain].c:'#8C
 function pickChat(){const A=AI();if(T.chat&&(T.chat.msgs.length||T.chat.m===(CUR.m||null)))return;T.chat=A.chats.find(x=>x.m===(CUR.m||null))||newChat(CUR.m)}
 function tOpen(v,prefill){const el=$('#tutor');if(v===undefined)v=el.hidden;if(v)sidePanels('tutor');const inside=el.contains(document.activeElement);el.hidden=!v;document.body.classList.toggle('topen',v);$('#tfab').setAttribute('aria-expanded',v);
   lessonSheet?.layout();
-  if(v){nudge(false);pickChat();tRender();if(prefill){$('#tin').value=prefill}setTimeout(()=>$('#tin').focus(),30)}else if(inside)$('#tfab').focus()}
-/* floating launcher + an occasional, page-aware offer of help */
+  if(v){
+    if(prefill&&!T.busy){T.review=null;if(T.chat?.reviewId)T.chat=newChat(CUR.m);T.err='';$('#tin').value=prefill}
+    pickChat();tRender().then(()=>{
+      const target=$('#tpw')||$('#treview')||($('#tin').disabled?$('#tx'):$('#tin'));
+      if(!el.hidden)target.focus();
+    });
+  }else if(inside)$('#tfab').focus()}
+function explainLessonSection(lesson,index,heading){
+  if(T.busy){tOpen(true);toast('Finish or stop the current tutor response first');return}
+  T.chat=newChat(lesson.id);
+  tOpen(true,`Explain “${heading}” from [Lesson ${lesson.num}](#m${lesson.id}/s${index}). What is the main AWS design decision and the exam trap to remember? Cite this section.`);
+}
+/* floating tutor launcher */
 const FAB_ICO='<svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 8a4 4 0 0 1 4-4h14a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-8.5L9 26.5V22a4 4 0 0 1-4-4z" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/><path d="M11 16.5 16 9.5l5 7M11 16.5h10" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/><circle cx="16" cy="9.5" r="2" fill="#fff"/><circle cx="11" cy="16.5" r="2" fill="#fff"/><circle cx="21" cy="16.5" r="2" fill="#fff"/><path d="M27.5 1.2l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" fill="#fff"/></svg>';
-const NUDGE={off:'sapc03-nudge-off',n:'sapc03-nudge-n',first:30e3,every:5*60e3,snooze:15*60e3,show:15e3,max:3};
-let nudgeAt=Date.now()+NUDGE.first,nudgeHide=0;
-async function nudgeText(){const p=CUR.page;
-  if(CUR.m){const m=lessonOf(await getIdx(),CUR.m);if(m)return `Stuck on Lesson ${m.num}? I can explain it, quiz you, or draw its architecture.`}
-  if(p==='cards')return 'Keep missing the same card? Ask me why the answer is right, with sources.';
-  if(p==='exam')return 'Got a question wrong? I can walk you through the reasoning.';
-  if(p==='library')return 'Describe an architecture and I will draw it with AWS icons.';
-  return 'Ask me anything about the SAP-C03 exam. Every answer comes with sources.'}
-function nudge(v){const el=$('#tnudge');if(!el)return;clearTimeout(nudgeHide);
-  if(!v){el.hidden=true;return}
-  nudgeText().then(t=>{$('#tnt').textContent=t;el.hidden=false;$('#tfab').classList.remove('ping');void $('#tfab').offsetWidth;$('#tfab').classList.add('ping');
-    sessionStorage.setItem(NUDGE.n,String(+(sessionStorage.getItem(NUDGE.n)||0)+1));nudgeHide=setTimeout(()=>nudge(false),NUDGE.show)})}
-function nudgeTick(){if(Date.now()<nudgeAt)return;nudgeAt=Date.now()+NUDGE.every;
-  const busy=!$('#tutor').hidden||document.body.classList.contains('nopen')||document.hidden||localStorage.getItem(NUDGE.off)||+(sessionStorage.getItem(NUDGE.n)||0)>=NUDGE.max
-    ||(CUR.page==='exam'&&S.run)||$('.sdlg.on,.sdlg[open]')||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'');
-  if(!busy)nudge(true)}
 function fabInit(){
-  document.body.insertAdjacentHTML('beforeend',`<div class="tfabw"><div class="tnudge" id="tnudge" role="status" hidden>
-  <button type="button" class="tnb" id="tnb"><b>Need any help?</b><span id="tnt"></span></button>
-  <button type="button" class="tnx" id="tnx" aria-label="Dismiss">${tIco.x}</button>
-  <button type="button" class="linkbtn" id="tnoff">Don't show this again</button></div>
+  document.body.insertAdjacentHTML('beforeend',`<div class="tfabw">
   <button type="button" class="tfab" id="tfab" title="Ask the AI tutor" aria-label="Open the AI tutor" aria-expanded="false">${FAB_ICO}<span class="tfl">Ask AI tutor</span></button></div>`);
-  $('#tfab').onclick=()=>tOpen();$('#tnb').onclick=()=>tOpen(true);
-  $('#tnx').onclick=()=>{nudge(false);nudgeAt=Date.now()+NUDGE.snooze};
-  $('#tnoff').onclick=()=>{localStorage.setItem(NUDGE.off,'1');nudge(false);toast('OK, the tutor will stay quiet. It is still in the corner.')};
-  setInterval(nudgeTick,5e3)}
+  $('#tfab').onclick=()=>tOpen()}
 function tInit(){
   document.body.insertAdjacentHTML('beforeend',`<aside class="tutor" id="tutor" aria-label="Study tutor" hidden>
   <div class="thead"><b>Tutor</b><select id="tsel" aria-label="Conversation"></select><button type="button" class="iconbtn sm" id="tnew" title="New chat" aria-label="New chat">${tIco.plus}</button><button type="button" class="iconbtn sm" id="tx" aria-label="Close tutor">${tIco.x}</button></div>
@@ -554,11 +769,11 @@ function tInit(){
   <form class="tform" id="tform"><textarea id="tin" rows="2" placeholder="Ask about AWS or this lesson, or ask for a diagram…" aria-label="Message"></textarea><button class="pri" id="tsend" aria-label="Send">${tIco.send}</button></form>
   <div class="tfoot"><span id="tspend"></span><span class="spacer"></span><button type="button" class="linkbtn" id="tdel">Delete chat</button><button type="button" class="linkbtn" id="tlock">Change passcode</button></div></aside>`);
   fabInit();$('#tx').onclick=()=>tOpen(false);
-  $('#tnew').onclick=()=>{if(T.busy)return;T.chat=newChat(CUR.m);T.err='';tRender();$('#tin').focus()};
-  $('#tsel').onchange=e=>{if(T.busy)return;T.chat=AI().chats.find(x=>x.id===e.target.value)||T.chat;T.err='';tRender()};
+  $('#tnew').onclick=async()=>{if(T.busy)return;T.review=null;T.chat=newChat(CUR.m);T.err='';await tRender();($('#tpw')||$('#tin')).focus()};
+  $('#tsel').onchange=e=>{if(T.busy)return;T.review=null;T.chat=AI().chats.find(x=>x.id===e.target.value)||T.chat;T.err='';tRender()};
   $('#tdel').onclick=()=>{if(T.busy||!confirm('Delete this conversation? Diagrams it drew stay in the library.'))return;const A=AI();A.chats=A.chats.filter(x=>x!==T.chat);save();T.chat=null;pickChat();tRender()};
   $('#tlock').onclick=()=>{localStorage.removeItem(AKEY);T.err='';tRender()};
-  $('#tform').onsubmit=e=>{e.preventDefault();if(T.busy){T.stop=true;T.ctl?.abort();T.cancel?.();return}const t=$('#tin').value;if(!t.trim())return;$('#tin').value='';ask(t)};
+  $('#tform').onsubmit=e=>{e.preventDefault();if(T.busy){T.stop=true;T.ctl?.abort();T.cancel?.();return}const t=$('#tin').value;if(!t.trim())return;if(!T.chat?.reviewId)$('#tin').value='';ask(t)};
   $('#tin').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#tform').requestSubmit()}};
   $('#tlog').addEventListener('click',e=>{const b=e.target.closest('[data-cn]');if(b){const li=$(`.tsrc li[data-n="${b.dataset.cn}"]`,b.closest('.tmsg'));if(li){li.scrollIntoView({block:'nearest',behavior:'smooth'});li.classList.add('hit');setTimeout(()=>li.classList.remove('hit'),1400)}return}
     const a=e.target.closest('a[href^="#"]');if(a&&innerWidth<700)tOpen(false)});
@@ -572,9 +787,9 @@ function library(I,focus){
     <div class="abody"><p class="mute small acap">${d.a.caption?md(d.a.caption)+' · ':''}${m?`<a href="#m${m.id}">Lesson ${esc(m.num)} · ${esc(m.title)}</a> · `:''}${new Date(d.at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}${d.v>1?` · version ${d.v}`:''}</p>
     ${st.length?`<div class="story astory"><div class="steps">${st.map((x,j)=>`<div class="step" data-s="${j}"><small>Step ${j+1}</small><h3>${esc(x.title)}</h3><p>${md(x.text)}</p></div>`).join('')}</div><div class="stage"><svg role="img" aria-label="${esc(d.a.title)}"></svg></div></div>`:`<div class="stage astatic"><svg role="img" aria-label="${esc(d.a.title)}"></svg></div>`}</div></div>`};
   app.innerHTML=`<div class="wrap sec"><div class="crumb"><a href="#home">Overview</a> / Diagram library</div><h2>Diagram library</h2>
-    <p class="lead">Architecture diagrams you drafted with the tutor, drawn with the same AWS icons as the lessons. Ask the tutor for a diagram from any page and it lands here.</p>
+    <p class="lead">Explore the architecture diagrams you saved with the tutor, or open a lesson to explore its built-in diagrams.</p>
     <div class="row" style="margin:18px 0"><button class="pri" id="lnew">${tIco.chat} Draft a diagram with the tutor</button><span class="mute small">${D.length} saved</span></div>
-    ${D.length?D.map(card).join(''):`<div class="empty">No diagrams yet. Open the tutor and ask, for example, “Draw a hub-and-spoke network with Transit Gateway and centralized egress”.</div>`}</div>`;
+    ${D.length?D.map(card).join(''):`<div class="empty">No saved diagrams yet. <a href="#learn">Browse lesson diagrams</a>.</div>`}</div>`;
   $$('.arch.lib',app).forEach((el,k)=>{const d=D.find(y=>y.id===el.dataset.dg);drawArch(el,d.a,dgColor(I,d),`l${k}`)});
   $('#lnew').onclick=()=>tOpen(true,'Draw an architecture diagram of ');
   app.onclick=async e=>{const b=e.target.closest('[data-act]');if(!b)return;const el=b.closest('[data-dg]'),d=D.find(y=>y.id===el.dataset.dg);if(!d)return;
@@ -593,54 +808,107 @@ async function downloadSvg(el,d){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}));a.download=`${d.a.title.replace(/[^\w-]+/g,'-').replace(/^-|-$/g,'')||'diagram'}.svg`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 
 /* ============ HOME ============ */
+const dashIcons={
+  lesson:'<path d="M12 5.5c-2.8-2-5.8-2-9-1v14c3.2-1 6.2-1 9 1 2.8-2 5.8-2 9-1v-14c-3.2-1-6.2-1-9 1Zm0 0v14"/>',
+  flash:'<rect x="6" y="4" width="14" height="16" rx="2"/><path d="M3 7v10m9-9-2 5h5l-2 3"/>',
+  exam:'<rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 9h6m-6 4h6m-6 4h3"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-12 5 2 2 4-4"/>',
+  arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',
+  pause:'<path d="M9 5v14m6-14v14"/>',
+  play:'<path d="m9 5 10 7-10 7z"/>'
+};
+const dashIcon=name=>`<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${dashIcons[name]}</svg>`;
+const actionTile=(href,icon,title,detail)=>`<a class="overview-action" href="${href}"><span class="overview-icon">${dashIcon(icon)}</span><span><b>${esc(title)}</b><small>${esc(detail)}</small></span>${IC.chev}</a>`;
+const overviewTopics=[
+  'Well-Architected Framework','Cost Optimization','High Availability','Multi-Account Governance',
+  'Disaster Recovery','Infrastructure as Code','Hybrid Networking','Event-Driven Architecture'
+];
+
 function home(I){
-  const done=Object.keys(S.done).length, total=I.modules.length;
-  const dues=dueCount(I);
-  const R=[1,2,3,4,5].map(d=>readiness(I,d));
-  const overall=R.reduce((t,r,i)=>t+r*DOM[i+1].w,0)/100;
-  const next=I.modules.find(m=>!S.done[m.id])||I.modules[0];
-  const weak=[1,2,3,4,5].sort((a,b)=>R[a-1]-R[b-1])[0];
-  const lastRun=Object.entries(S.exams).flatMap(([id,r])=>r.map(x=>({...x,id}))).sort((a,b)=>b.at-a.at)[0];
-  // rings
-  let rs='';[86,74,62,50,38].forEach((r,i)=>{const L=2*Math.PI*r;rs+=`<circle cx="100" cy="100" r="${r}" fill="none" stroke="var(--soft)" stroke-width="9"/><circle cx="100" cy="100" r="${r}" fill="none" stroke="${DOM[i+1].c}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${L}" stroke-dashoffset="${L}" data-to="${L*(1-Math.max(.005,R[i]))}" transform="rotate(-90 100 100)" style="transition:stroke-dashoffset 1.3s cubic-bezier(.2,.7,.2,1) ${i*110}ms"/>`});
-  app.innerHTML=`<div>
-  <section class="wrap" style="padding-top:clamp(32px,6vw,72px)">
-    <h1>AWS Solutions Architect Professional prep</h1>
-    <p class="lead">${total} lessons in ${I.chapters.length} chapters. Track your readiness across the 5 domains of the SAP‑C03 exam.</p>
-    <div class="stats"><div><b>65 + 10</b><span>scored + unscored questions</span></div><div><b>180 min</b><span>exam time</span></div><div><b>750 / 1000</b><span>passing score (scale 100–1000)</span></div><div><b>5 domains</b><span>AI appears in every domain</span></div></div>
-    <div class="map">${[1,2,3,4,5].map(d=>{const D=DOM[d],ms=I.modules.filter(m=>m.domain===d),dn=ms.filter(m=>S.done[m.id]).length;
-      return `<a class="dcol reveal" href="#d${d}" style="--c:${D.c};--p:${Math.round(R[d-1]*100)}%;height:${42+D.w*2.3}%;transition-delay:${d*70}ms"><div class="fill" style="height:${Math.max(4,R[d-1]*100)}%"></div><div class="pct">${D.w}%</div><div class="nm">Domain ${d}<br>${D.n}</div><div class="pr">${dn}/${ms.length} lessons · ${Math.round(R[d-1]*100)}% ready</div><div class="ic">${D.ic.map(k=>ico(k)).join('')}</div></a>`}).join('')}</div>
-  </section>
-  <section class="wrap sec">
-    <h2>Today</h2>
-    ${hasData()&&(!S.bk||Date.now()-S.bk>7*DAY)?`<div class="card bkwarn" id="bkw"><div><b>${S.bk?`No backup for ${Math.floor((Date.now()-S.bk)/DAY)} days.`:'You have never backed up your progress.'}</b><div class="mute small">Progress is stored only in this browser. Clearing browsing data or switching devices loses it.</div></div><span class="spacer"></span><button class="pri" id="bkn">Download backup</button><a class="btn" href="#notes" id="bkm">Restore…</a></div>`:''}
-    <div class="today">
-      <div class="card plan reveal" id="pcard"></div>
-      <div class="card reveal"><div class="ring"><svg viewBox="0 0 200 200" id="rings">${rs}</svg><div><div class="big">${Math.round(overall*100)}%</div><div class="mute small">readiness, weighted by domain from lessons done, cards mastered and exam scores</div></div></div></div>
-      <div class="card reveal"><div class="big">${dues}</div><div class="mute small">cards due today</div>
-        <div class="bar" style="margin:14px 0 6px"><i style="width:${total?done/total*100:0}%"></i></div><div class="small mute">${done}/${total} lessons done</div>
-        ${lastRun?`<div class="small" style="margin-top:10px">Last exam: <b>${esc(EXAMS[lastRun.id]?.t||lastRun.id)}</b> · ${Math.round(lastRun.c/lastRun.t*100)}%</div>`:''}
-        <div class="row" style="margin-top:14px"><a class="btn pri" href="#m${next.id}">Continue lesson ${next.num}</a><a class="btn" href="#cards">Review cards</a></div></div>
+  const total=I.modules.length,remaining=remainingLessons(I),done=total-remaining.length;
+  const run=activeExamRun(),recent=recentLesson(I);
+  const plan=buildPlan(I),planToday=plan?.days?.[0],due=dueCount(I),wrong=Object.keys(S.wrong).length;
+  const scheduledLesson=planToday?.les.find(id=>!S.done[id]&&!S.plan[planToday.d]?.['L'+id]);
+  const next=recent||lessonFor(I,scheduledLesson)||remaining[0];
+  const started=done||recent||run||Object.keys(S.exams).length||Object.keys(S.srs).length||wrong;
+  const hasPlan=!!(plan&&!plan.past||taskItems(today()).length);
+  const nextLesson=next?`Lesson ${next.num} · ${next.title}`:'Revisit any topic';
+  const main=run?{
+    kind:'exam',label:run.mode==='learn'?'Practice in progress':'Timed exam in progress',title:EXAMS[run.id].t,sub:`${examAnswerCount(run)} of ${run.n||run.ans.length} questions answered`,
+    href:`#x-${run.id}`,button:run.mode==='learn'?'Resume practice':'Resume exam'
+  }:next?{
+    kind:'lesson',label:S.seen[next.id]?'Continue learning':'Next lesson',title:next.title,
+    sub:`Lesson ${next.num} · ${next.domain?`Domain ${next.domain}`:'Exam strategy'}`,href:`#m${next.id}`,button:S.seen[next.id]?'Resume lesson':'Open lesson'
+  }:due?{
+    kind:'flash',label:'Flashcard review',title:`${due} flashcard${due===1?'':'s'} due`,sub:'Keep what you’ve learned fresh.',href:'#cards',button:'Review cards'
+  }:{
+    kind:'exam',label:'Practice',title:'Apply what you’ve learned',sub:'Choose a domain practice set or a full mock exam.',href:'#exam',button:'Open practice exams'
+  };
+  const actions=[
+    ...(run&&next?[['#m'+next.id,'lesson','Continue learning',nextLesson]]:[]),
+    ...(main.kind==='flash'?[]:[['#cards','flash','Flashcards',due?`${due} due for review`:'Browse the review deck']]),
+    ...(wrong?[['#x-wrong','exam','Review mistakes',`${wrong} saved question${wrong===1?'':'s'}`]]:[]),
+    ['#plan','calendar','Study plan',plan&&!plan.past?planCountdown(plan.left):'Plan around your exam date']
+  ];
+  const topics=overviewTopics.map(topic=>`<li>${topic}</li>`).join('');
+  const domains=[1,2,3,4,5];
+  app.innerHTML=`<div class="wrap overview">
+    <header class="overview-hero">
+      <p class="overview-code">AWS SAP-C03</p>
+      <h1>AWS Solutions Architect Professional prep</h1>
+      <div class="overview-intro"><p>${total} lessons across ${I.chapters.length} chapters, with flashcards and practice exams.</p>
+        ${started?`<p class="overview-progress">${done} of ${total} lessons complete</p>`:''}</div>
+      <div class="overview-topics" aria-label="Topics covered">
+        <div class="overview-topics-window"><div class="overview-topics-track"><ul>${topics}</ul><ul aria-hidden="true">${topics}</ul></div></div>
+        <button type="button" class="overview-topics-pause" aria-label="Pause scrolling topics" aria-pressed="false">${dashIcon('pause')}</button>
+      </div>
+    </header>
+    ${started?`<section class="overview-resume" aria-labelledby="overview-next"><div class="overview-resume-icon">${dashIcon(main.kind)}</div><div class="overview-resume-copy"><p>${main.label}</p><h2 id="overview-next">${esc(main.title)}</h2><span>${esc(main.sub)}</span></div><a class="btn overview-primary" href="${main.href}">${main.button} ${dashIcon('arrow')}</a></section>`:
+    `<div class="overview-hero-actions"><a class="btn overview-primary" href="#m${I.modules[0].id}">Start first lesson ${dashIcon('arrow')}</a><a class="overview-link" href="#plan">Build a study plan ${IC.chev}</a></div>`}
+    <section class="overview-map" aria-labelledby="overview-domains"><div class="overview-heading"><h2 id="overview-domains">Exam domains</h2><a class="overview-link" href="#learn">All lessons ${IC.chev}</a></div>
+      <ul class="overview-domains" style="--domain-columns:${domains.map(d=>`${DOM[d].w}fr`).join(' ')}">${domains.map(d=>{
+        const D=DOM[d],ms=I.modules.filter(m=>m.domain===d),finished=ms.filter(m=>S.done[m.id]).length;
+        const coverage=ms.length?finished/ms.length*100:0;
+        return `<li data-weight="${D.w}" style="--domain-color:${D.c};--domain-height:${42+D.w*2.3}%;--domain-coverage:${coverage}%"><a href="#d${d}">
+          <span class="overview-domain-weight">${D.w}%</span><span class="overview-domain-title"><small>Domain ${d}</small><b>${D.n}</b></span>
+          <span class="overview-domain-count">${started?`${finished}/${ms.length} lessons complete`:`${ms.length} lessons`}</span>
+          <span class="overview-domain-icons" aria-hidden="true">${D.ic.map(k=>ico(k)).join('')}</span>${IC.chev}</a></li>`;
+      }).join('')}</ul>
+    </section>
+    <div class="overview-lower${hasPlan?' with-plan':''}">
+      ${hasPlan?`<section class="overview-today" id="pcard" aria-label="Today's study plan"></section>`:''}
+      <section aria-labelledby="overview-tools"><div class="overview-heading"><h2 id="overview-tools">${started?'Study tools':'Practice tools'}</h2></div>
+      <div class="overview-actions">${(started?actions:[['#cards','flash','Flashcards','Review key concepts'],['#exam','exam','Practice exams','Five domain sets and two full mocks']]).map(args=>actionTile(...args)).join('')}</div></section>
     </div>
-  </section>
-  <section class="wrap sec" style="padding-top:0">
-    <h2>How to use this site</h2>
-    <div class="grid3" style="margin-top:20px">
-      <div class="card reveal"><h4>1. Study lesson by lesson</h4><p class="mute small">Each lesson has the core idea, diagrams that follow your scroll, comparison tables, "on the exam" tips, a worked scenario and common traps. Click <b>Mark as completed</b> when you finish.</p></div>
-      <div class="card reveal"><h4>2. Review with flashcards</h4><p class="mute small">Cards from every lesson share one spaced-repetition deck. Rate Again / Hard / Good / Easy; hard cards come back sooner. Shortcuts: Space flips, 1–4 rates.</p></div>
-      <div class="card reveal"><h4>3. Practice exams and notes</h4><p class="mute small">A 40-question practice exam per domain and two timed 75-question mocks. Wrong answers are saved for review and can go straight to your notes.</p></div>
-    </div>
-  </section></div>`;
-  requestAnimationFrame(()=>requestAnimationFrame(()=>$$('#rings [data-to]').forEach(c=>c.style.strokeDashoffset=c.dataset.to)));
-  if($('#bkn')){$('#bkn').onclick=()=>{backupNow();$('#bkw').remove()};$('#bkm').onclick=()=>sessionStorage.setItem('ntab','data')}
-  todayCard(I);bindTasks($('#pcard'),()=>todayCard(I));
+    ${hasData()&&(!S.bk||Date.now()-S.bk>7*DAY)?`<div class="overview-backup"><button class="overview-link" id="bkn">Download a backup</button></div>`:''}
+  </div>`;
+  const ticker=$('.overview-topics'),pause=$('.overview-topics-pause',ticker);
+  const setScrollingPaused=paused=>{
+    ticker.classList.toggle('paused',paused);
+    pause.setAttribute('aria-pressed',String(paused));
+    pause.innerHTML=dashIcon(paused?'play':'pause');
+  };
+  setScrollingPaused(sessionStorage.getItem('home-topics-paused')==='true');
+  pause.onclick=()=>{
+    const paused=pause.getAttribute('aria-pressed')!=='true';
+    setScrollingPaused(paused);
+    sessionStorage.setItem('home-topics-paused',String(paused));
+  };
+  $('#bkn')?.addEventListener('click',()=>{backupNow();$('.overview-backup').remove()});
+  if(hasPlan){
+    const redraw=()=>todayCard(I,buildPlan(I));
+    todayCard(I,plan);
+    bindTasks($('#pcard'),redraw);
+  }
 }
+
 
 /* ============ LEARN ============ */
 const modCard=m=>`<a class="mod reveal" href="#m${m.id}" style="--c:${DOM[m.domain].c}"><div class="top"><span><span class="domain-dot" role="img" aria-label="${m.domain?`Domain ${m.domain}`:DOM[0].n}" title="${m.domain?`Domain ${m.domain}`:DOM[0].n}"></span>Lesson ${m.num}${m.c03?' <b class="dd">C03</b>':''}${m.task?` · Task ${m.task}`:''}</span><span class="done-dot ${S.done[m.id]?'on':''}">${S.done[m.id]?check:''}</span></div><div class="t">${esc(m.title)}</div>${false?`<div class="small mute">${esc(m.title)}</div>`:(m.core?`<div class="small mute">${esc(m.core.replace(/[*=`]/g,'').slice(0,110))}${m.core.length>110?'…':''}</div>`:'')}<div class="ic">${m.services.slice(0,6).map(k=>ico(k)).join('')}</div></a>`;
 const modGrid=ms=>`<div class="mods">${ms.map(modCard).join('')}</div>`;
 function learn(I){
-  app.innerHTML=`<div class="wrap sec"><h1>Lessons</h1><p class="lead">${I.modules.length} lessons in ${I.chapters.length} chapters. Completed lessons are ticked.</p>
+  const done=I.modules.filter(m=>S.done[m.id]).length;
+  app.innerHTML=`<div class="wrap sec"><h1>Lessons</h1><p class="lead">${done} of ${I.modules.length} lessons completed</p>
   ${I.chapters.map(chapter=>{
     const ms=I.modules.filter(m=>m.chapter===chapter.id);
     const done=ms.filter(m=>S.done[m.id]).length;
@@ -651,14 +919,14 @@ function learn(I){
 /* ============ DOMAIN ============ */
 function domain(I,d){
   const D=DOM[d];if(!D)return learn(I);
-  const ms=I.modules.filter(m=>m.domain===d), r=readiness(I,d);
+  const ms=I.modules.filter(m=>m.domain===d), done=ms.filter(m=>S.done[m.id]).length;
   const cs=I.cards.filter(c=>c.d===d);
   app.innerHTML=`<div class="wrap sec" style="--c:${D.c}">
     <div class="crumb"><a href="#learn">Lessons</a><span>/</span><span>Domain ${d}</span></div>
     <div class="dhead" style="margin-top:14px">${d?`<div class="pct">${D.w}%</div>`:''}<div><h1 style="font-size:clamp(28px,4vw,44px)">${d?`Domain ${d}: `:''}${D.n}</h1><div class="mute">${D.en}</div></div><span class="spacer"></span><div class="chips">${serviceChips(D.ic)}</div></div>
     ${D.t.length?`<div class="tasks">${D.t.map(t=>`<div>${esc(t)}</div>`).join('')}</div>`:''}
     <div class="grid3" style="margin-top:24px">
-      <div class="card"><div class="big">${Math.round(r*100)}%</div><div class="mute small">readiness</div><div class="bar" style="margin-top:10px"><i style="width:${r*100}%"></i></div></div>
+      <div class="card"><div class="big">${done}/${ms.length}</div><div class="mute small">lessons completed</div><div class="bar" style="margin-top:10px"><i style="width:${ms.length?done/ms.length*100:0}%"></i></div></div>
       <div class="card"><div class="big">${cs.filter(c=>mastered(c.id)).length}/${cs.length}</div><div class="mute small">flashcards mastered</div><a class="btn" style="margin-top:10px" href="#cards" data-d="${d}" id="dcards">Review this domain's cards</a></div>
       <div class="card"><div class="big">${I.exams.find(e=>e.id===`d${d}`)?.n??'—'}</div><div class="mute small">practice questions in this domain</div>${d?`<a class="btn pri" style="margin-top:10px" href="#x-d${d}">Take the Domain ${d} exam</a>`:''}</div>
     </div>
@@ -680,7 +948,7 @@ function setupLessonSheet(m){
   dock.className='ndock';dock.setAttribute('aria-label','Lesson tools');
   dock.innerHTML=`<button aria-label="Notes" aria-controls="nsheet" aria-expanded="false">${icon('M4 3h16v12l-6 6H4z M14 21v-6h6 M8 8h8 M8 12h4')}<span>Notes<small></small></span></button>
     <button>${check}<span></span></button>
-    ${diagrams.length?`<button id="atall">${icon('M9 3h6v5H9z M3 16h6v5H3z M15 16h6v5h-6z M12 8v4 M6 16v-4h12v4')}<span></span></button>`:''}`;
+    ${diagrams.length?`<button id="atall" aria-pressed="${!S.archOff}">${icon('M9 3h6v5H9z M3 16h6v5H3z M15 16h6v5h-6z M12 8v4 M6 16v-4h12v4')}<span></span></button>`:''}`;
   panel.className='nsheet';panel.id='nsheet';panel.hidden=true;panel.setAttribute('aria-label','Lesson notes');
   panel.innerHTML=`<header><b>Notes · Lesson ${esc(m.num)}</b><small class="mute" role="status">Saved</small><span class="spacer"></span>
     <button aria-label="Note options" aria-expanded="false">•••</button>
@@ -744,14 +1012,14 @@ function setupLessonSheet(m){
     }).join('\n').slice(0,120)||'No notes yet';
   }
   function changed(v){
-    S.notes[id]=v;save();preview();clearTimeout(timer);status.textContent='Saving…';
-    timer=setTimeout(()=>status.textContent='Saved',500);
+    S.notes[id]=v;preview();clearTimeout(timer);status.textContent='Saving…';
+    timer=setTimeout(flush,500);
   }
   function menu(v){options.hidden=!v;more.setAttribute('aria-expanded',v)}
   function open(v,focus=true){
     const restore=panel.contains(document.activeElement);
     if(v){
-      sidePanels('notes');nudge(false);
+      sidePanels('notes');
       editor??=NoteEditor.mount(edit,{value:S.notes[id]||'',onChange:changed});
     }else{menu(false);editor?.dismiss()}
     panel.hidden=!v;body.classList.toggle('nopen',v);notes.setAttribute('aria-expanded',v);
@@ -769,14 +1037,14 @@ function setupLessonSheet(m){
     const ok=!!S.done[id];
     done.className=ok?'':'pri';done.textContent=ok?'✓ Completed':'Mark as completed';
     complete.setAttribute('aria-pressed',ok);label(complete,ok?'Completed. Click to undo':'Mark as completed');
-    if(all)label(all,S.archOff?'Show all diagrams':'Hide all diagrams');
+    if(all){label(all,S.archOff?'Show all diagrams':'Hide all diagrams');all.setAttribute('aria-pressed',String(!S.archOff))}
   }
   done.onclick=complete.onclick=()=>{
     if(S.done[id])delete S.done[id];else{S.done[id]=Date.now();toast(`Lesson ${m.num} marked as completed`)}
     save();update();
   };
   function showDiagrams(){
-    diagrams.forEach(el=>{el.classList.toggle('off',!!S.archOff);const btn=$('.atog',el);if(btn)btn.textContent=S.archOff?'Show':'Hide'});
+    diagrams.forEach(el=>{el.classList.toggle('off',!!S.archOff);const btn=$('.atog',el);if(btn){btn.textContent=S.archOff?'Show':'Hide';btn.setAttribute('aria-expanded',String(!S.archOff))}});
   }
   showDiagrams();
   if(all)all.onclick=()=>{S.archOff=!S.archOff;save();update();showDiagrams()};
@@ -796,19 +1064,25 @@ function setupLessonSheet(m){
   }
   const outside=e=>{if(!more.contains(e.target)&&!options.contains(e.target))menu(false)};
   const resize=()=>{if(!panel.hidden)sidePanels('notes');layout()};
-  const flush=()=>{if(timer)try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+  function flush(){
+    if(!timer)return;
+    clearTimeout(timer);timer=null;
+    status.textContent=saveNow()?'Saved':'Unsaved';
+  }
   lessonSheet={open,layout,sync:key=>{if(key===id){editor?.set(S.notes[id]);preview()}}};
   update();preview();wide(sessionStorage.getItem('notes-wide')==='1');
   if(sessionStorage.getItem('notes-open')==='1')open(true,false);
   document.addEventListener('keydown',key);document.addEventListener('click',outside);addEventListener('resize',resize);addEventListener('pagehide',flush);
   onLeave(()=>{
     document.removeEventListener('keydown',key);document.removeEventListener('click',outside);removeEventListener('resize',resize);removeEventListener('pagehide',flush);
-    clearTimeout(timer);editor?.destroy();panel.remove();dock.remove();body.classList.remove('nopen','nwide','nresizing');body.style.removeProperty('--sheet');lessonSheet=null;
+    flush();editor?.destroy();panel.remove();dock.remove();body.classList.remove('nopen','nwide','nresizing');body.style.removeProperty('--sheet');lessonSheet=null;
   });
 }
 
-async function lesson(I,id){
+async function lesson(I,id,target){
+  const hash=location.hash;
   const m=await getMod(id), D=DOM[m.domain];
+  if(location.hash!==hash)return;
   const ix=I.modules.findIndex(x=>x.id===id), prev=I.modules[ix-1], next=I.modules[ix+1];
   const chapter=I.chapters.find(chapter=>chapter.id===m.chapter);
   S.seen[id]=Date.now();save();
@@ -834,7 +1108,7 @@ async function lesson(I,id){
     <div class="abody">${a.caption?`<p class="mute small acap">${md(a.caption)}</p>`:''}${st.length?`<div class="story astory"><div class="steps">${st.map((x,j)=>`<div class="step" data-s="${j}"><small>Step ${j+1}</small><h3>${esc(x.title)}</h3><p>${md(x.text)}</p></div>`).join('')}</div><div class="stage"><svg role="img" aria-label="${esc(a.title||'Architecture diagram')}"></svg></div></div>`:`<div class="stage astatic"><svg role="img" aria-label="${esc(a.title||'Architecture diagram')}"></svg></div>`}<div class="aimg" hidden></div></div></div>`};
   const paragraphs=text=>text?text.split('\n\n').map(p=>`<p>${md(p)}</p>`).join(''):'';
   const table=t=>`<div class="tbl"><table><thead><tr>${t.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r=>`<tr>${r.map(c=>`<td>${md(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-  const sec=(s,i)=>`<div class="s reveal" id="s${i}"><h3>${esc(s.heading)}</h3>${paragraphs(s.body)}
+  const sec=(s,i)=>`<div class="s" id="s${i}"><h3>${esc(s.heading)}</h3>${paragraphs(s.body)}
     ${s.services?.length?`<div class="chips">${serviceChips(s.services)}</div>`:''}
     ${s.points?.length?`<ul>${s.points.map(p=>`<li>${md(p)}</li>`).join('')}</ul>`:''}
     ${s.steps?.length?`<ol class="section-steps">${s.steps.map(step=>`<li>${ico(step.icon,'sm')}<b>${esc(step.title)}</b>${step.zone?` <span class="mute small">· ${esc(step.zone)}</span>`:''}<p>${md(step.text)}</p></li>`).join('')}</ol>`:''}
@@ -843,50 +1117,29 @@ async function lesson(I,id){
     ${s.exam?`<div class="exam">${flagI}<div><b>On the exam</b>${paragraphs(s.exam)}</div></div>`:''}</div>`;
   const flow=m.flow?.steps?.length>=2?m.flow:null;
   const tocItems=[...(flow?[['flow','Diagram']]:[]),...secs.map((s,i)=>[`s${i}`,s.heading]),...(m.example?[['ex','Scenario']]:[]),...(m.traps?.length?[['tr','Traps']]:[]),...(m.flashcards?.length?[['fc','Flashcards']]:[]),...(m.quiz?.length?[['qz','Quiz']]:[])];
-  app.innerHTML=`<div style="--c:${D.c}">
+  app.innerHTML=`<div class="lesson-view" style="--c:${D.c}">
   <div class="wrap lhead">
     <div class="crumb"><a href="#learn">Lessons</a><span>/</span><a href="#d${m.domain}">${m.domain?`Domain ${m.domain}`:'Exam strategy'}</a><span>/</span><span>Lesson ${m.num}${m.c03?' · C03':''}${m.task?` · Task ${m.task}`:''}</span></div>
-    <div class="row chapter-label">${ico(chapter.icon,'sm')}<span>${esc(chapterLabel(chapter))}</span></div>
-    <h1 style="margin-top:14px">${esc(m.title)}</h1>
-    ${false?`<div class="mute" style="margin-top:6px">${esc(m.title)}</div>`:`<div class="mute" style="margin-top:6px">${m.domain?`Domain ${m.domain} · ${DOM[m.domain].en}`:'Cross-cutting and exam technique'}</div>`}
+    <p class="chapter-label mute small">${esc(chapterLabel(chapter))}</p>
+    <h1>${esc(m.title)}</h1>
     ${m.core?`<p class="core">${md(m.core)}</p>`:''}
-    <div class="chips" style="margin-top:18px">${serviceChips(m.services)}</div>
-    <nav class="toc" id="toc" aria-label="Sections">${tocItems.map(([t,l])=>`<a href="#" data-t="${t}">${esc(l)}</a>`).join('')}</nav>
   </div>
+  <div class="wrap lesson-tools"><nav aria-label="Lesson contents"><details id="lesson-contents"><summary>Contents</summary><ol>${tocItems.map(([t,l])=>`<li><a href="#m${id}${t.startsWith('s')?'/'+t:''}" data-t="${t}">${esc(l)}</a></li>`).join('')}</ol></details></nav>${typeof explainLessonSection==='function'&&secs.length?'<button class="small" id="explain-section">Explain section</button>':''}</div>
   ${flow?`<section class="wrap" id="flow" style="padding-top:20px"><h2>${esc(flow.title||'Architecture flow')}</h2><p class="lead">Scroll down: the diagram follows each step. Click a step to jump to it.</p>
     <div class="story"><div class="steps">${flow.steps.map((s,i)=>`<div class="step" data-s="${i}"><small>Step ${i+1}${s.zone?` · ${esc(s.zone)}`:''}</small><h3>${esc(s.title)}</h3><p>${md(s.text)}</p></div>`).join('')}</div><div class="stage"><svg id="stage" role="img" aria-label="Architecture flow diagram"></svg></div></div></section>`:''}
   <div class="wrap lbody">
     <article id="art">
       ${secs.map(sec).join('')}
-      ${m.example?`<div class="s reveal" id="ex"><h3>Worked scenario</h3><div class="scen"><div class="q">${md(m.example.scenario)}</div><div class="a"><span class="mute small">Answer</span><div class="ans">${md(m.example.answer)}</div><div>${md(m.example.why)}</div></div></div></div>`:''}
-      ${m.traps?.length?`<div class="s reveal" id="tr"><h3>Common traps</h3><div class="traps">${m.traps.map((t,i)=>`<div class="sticky" style="background:${STICK[i%4]};--rt:${i%2?1:-1}deg"><span class="hand">Trap ${i+1}</span>${md(t)}</div>`).join('')}</div></div>`:''}
+      ${m.example?`<div class="s" id="ex"><h3>Worked scenario</h3><div class="scen"><div class="q">${md(m.example.scenario)}</div><div class="a"><span class="mute small">Answer</span><div class="ans">${md(m.example.answer)}</div><div>${md(m.example.why)}</div></div></div></div>`:''}
+      ${m.traps?.length?`<div class="s" id="tr"><h3>Common traps</h3><ul>${m.traps.map(t=>`<li>${md(t)}</li>`).join('')}</ul></div>`:''}
       ${m.flashcards?.length?`<div class="s" id="fc"><div class="row"><h3>Lesson flashcards</h3><span class="spacer"></span><span class="mute small" id="fcn"></span></div>
         <div class="flip" id="flip" tabindex="0" aria-label="Flashcard, click to flip"><div class="in"><div class="face"><div class="meta"><span>Question</span><span>Click or press Space to flip</span></div><div class="qq" id="fq"></div></div><div class="face back"><div class="meta"><span>Answer</span></div><div class="aa" id="fa"></div></div></div></div>
-        <div class="row" style="margin-top:12px"><button id="fp">← Prev</button><button id="ff">Flip</button><button id="fn">Next →</button><span class="spacer"></span><a class="btn" href="#cards" id="fall">Review with spaced repetition</a></div></div>`:''}
+        <div class="row" style="margin-top:12px"><button id="fp">← Prev</button><button id="ff">Flip</button><button id="fn">Next →</button><span class="spacer"></span><a class="btn" href="#cards/m${id}" id="fall">Review with spaced repetition</a></div></div>`:''}
       ${m.quiz?.length?`<div class="s" id="qz"><h3>Check your understanding</h3><div id="quiz"></div></div>`:''}
       <div class="row lesson-nav"><button id="done">Mark as completed</button>${prev?`<a class="btn" href="#m${prev.id}">← Lesson ${prev.num}</a>`:''}<span class="spacer"></span>${next?`<a class="btn pri" href="#m${next.id}">Lesson ${next.num}: ${esc(next.title)} →</a>`:''}</div>
     </article>
 
-  </div>
-  <nav class="rail" id="rail" aria-label="Lesson contents"><button type="button" class="rbtn" id="rbtn" aria-expanded="false" aria-controls="rpanel" aria-label="Lesson contents"><span class="ticks" aria-hidden="true">${tocItems.map(([t])=>`<i data-t="${t}"></i>`).join('')}</span><svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg></button>
-    <div class="rpanel" id="rpanel"><div class="rhead"><div><b>Contents</b><div class="mute small">${secs.length} sections · ${m.flashcards?.length||0} flashcards · ${m.quiz?.length||0} questions</div></div><span class="mute small" id="rpct">0%</span></div><div class="rbar"><i id="rbi"></i></div><div class="rlist" id="rlist">${tocItems.map(([t,l])=>`<a href="#" data-t="${t}">${esc(l)}</a>`).join('')}</div></div></nav></div>`;
-  // toc
-  const goSec=e=>{const a=e.target.closest('a[data-t]');if(!a)return;e.preventDefault();document.getElementById(a.dataset.t)?.scrollIntoView({behavior:'smooth'});if(a.closest('#rail'))railOpen(false)};
-  $('#toc').addEventListener('click',goSec);
-  // right-hand contents rail: hover on desktop, tap on touch
-  const rail=$('#rail'),rbtn=$('#rbtn');
-  const railOpen=v=>{rail.classList.toggle('open',v);rbtn.setAttribute('aria-expanded',String(v));if(v)$('#rlist a.on')?.scrollIntoView({block:'nearest'})};
-  rbtn.onclick=e=>{e.stopPropagation();railOpen(!rail.classList.contains('open'))};
-  $('#rlist').addEventListener('click',goSec);
-  rail.addEventListener('mouseenter',()=>{const a=$('#rlist a.on');if(a){const l=$('#rlist');l.scrollTop=a.offsetTop-l.clientHeight/2}});
-  rail.addEventListener('focusout',e=>{if(!rail.contains(e.relatedTarget))railOpen(false)});
-  const railDoc=e=>{if(!rail.contains(e.target))railOpen(false)},railKey=e=>{if(e.key==='Escape'&&rail.classList.contains('open')){railOpen(false);rbtn.focus()}};
-  document.addEventListener('click',railDoc);document.addEventListener('keydown',railKey);onLeave(()=>{document.removeEventListener('click',railDoc);document.removeEventListener('keydown',railKey)});
-  const tocIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){$$('#toc a,#rail [data-t]').forEach(a=>a.classList.toggle('on',a.dataset.t===e.target.id));const a=$(`#toc a[data-t="${e.target.id}"]`),tc=$('#toc');if(a&&tc){const ar=a.getBoundingClientRect(),tr=tc.getBoundingClientRect();tc.scrollTo({left:tc.scrollLeft+ar.left-tr.left-tc.clientWidth/2+ar.width/2,behavior:'smooth'})}}}),{rootMargin:'-30% 0px -60% 0px'});
-  $$('#art > .s, #flow').forEach(s=>tocIO.observe(s));onLeave(()=>tocIO.disconnect());
-  // reading progress
-  const pb=$('#pbar');const onSc=()=>{const h=document.documentElement;const pc=Math.min(100,h.scrollTop/(h.scrollHeight-h.clientHeight)*100);pb.style.width=pc+'%';$('#rbi').style.width=pc+'%';$('#rpct').textContent=Math.round(pc)+'%'};
-  addEventListener('scroll',onSc,{passive:true});onLeave(()=>{removeEventListener('scroll',onSc);pb.style.width=0});
+  </div></div>`;
   setupLessonSheet(m);
   // flow
   if(flow) drawFlow(flow,D.c);
@@ -900,11 +1153,82 @@ async function lesson(I,id){
     fl.onclick=()=>fl.classList.toggle('on');$('#ff').onclick=()=>fl.classList.toggle('on');
     $('#fn').onclick=()=>{fi=(fi+1)%m.flashcards.length;sh()};$('#fp').onclick=()=>{fi=(fi-1+m.flashcards.length)%m.flashcards.length;sh()};
     fl.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();fl.classList.toggle('on')}if(e.key==='ArrowRight')$('#fn').click();if(e.key==='ArrowLeft')$('#fp').click()};
-    $('#fall').onclick=()=>sessionStorage.setItem('cf','m'+id);sh()}
+    sh()}
   // quiz
   if(m.quiz?.length) $('#quiz').innerHTML=m.quiz.map((q,i)=>qBlock(q,i,`quiz:${id}-q${i}`)).join('');
   bindQuiz($('#quiz'));
   lessonNotes(I,m);
+  trackLessonPosition(m,target);
+}
+
+function trackLessonPosition(m,target){
+  const view=$('.lesson-view'), contents=$('#lesson-contents',view), links=$$('[data-t]',contents);
+  const sections=links.map(a=>document.getElementById(a.dataset.t));
+  const key=`sapc03-reading-${m.id}`, pb=$('#pbar');
+  const toolbar=$('.lesson-tools',view), nav=$('.nav');
+  const stickyTop=()=>nav.offsetHeight+toolbar.offsetHeight;
+  const readingLine=()=>stickyTop()+16;
+  const setStickyTop=()=>view.style.setProperty('--lesson-sticky-top',`${stickyTop()}px`);
+  const layoutObserver=new ResizeObserver(setStickyTop);
+  layoutObserver.observe(nav);layoutObserver.observe(toolbar);setStickyTop();
+  let pos,active=-1,frame,timer;
+  try{pos=JSON.parse(localStorage.getItem(key))}catch{}
+  const scrollToSection=(id,offset=0)=>{
+    const section=document.getElementById(id);
+    if(!section?.offsetParent)return false;
+    const rect=section.getBoundingClientRect();
+    window.scrollTo({top:scrollY+rect.top-readingLine()+Math.max(0,Math.min(offset,rect.height-1)),behavior:'instant'});
+    return true;
+  };
+  if(!scrollToSection(target)&&!scrollToSection(pos?.section,pos?.offset))window.scrollTo({top:pos?.y||0,behavior:'instant'});
+  const persist=()=>{
+    if(!pos)return;
+    try{localStorage.setItem(key,JSON.stringify(pos))}catch{}
+  };
+  const update=()=>{
+    frame=null;
+    const line=readingLine();
+    active=-1;
+    for(const [index,section] of sections.entries()){
+      if(section?.offsetParent&&section.getBoundingClientRect().top<=line+1)active=index;
+    }
+    links.forEach((a,i)=>i===active?a.setAttribute('aria-current','location'):a.removeAttribute('aria-current'));
+    const section=sections[active];
+    pos={y:scrollY,section:section?.id,offset:section?Math.max(0,line-section.getBoundingClientRect().top):0};
+    const height=document.documentElement.scrollHeight-document.documentElement.clientHeight;
+    pb.style.width=`${height>0?Math.min(100,scrollY/height*100):0}%`;
+    clearTimeout(timer);timer=setTimeout(persist,180);
+  };
+  const queue=()=>{frame??=requestAnimationFrame(update)};
+  const summary=$('summary',contents);
+  contents.addEventListener('click',e=>{
+    const a=e.target.closest('[data-t]');
+    if(!a||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+    e.preventDefault();contents.open=false;
+    if(a.dataset.t==='flow'&&$('#flow')?.classList.contains('off'))$('#atall')?.click();
+    if(scrollToSection(a.dataset.t)){
+      const heading=$('h2,h3',document.getElementById(a.dataset.t));
+      if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true})}
+    }
+    update();
+  });
+  const outside=e=>{if(!contents.contains(e.target))contents.open=false};
+  const escape=e=>{if(e.key==='Escape'&&contents.open){contents.open=false;summary.focus()}};
+  $('#explain-section',view)?.addEventListener('click',()=>{
+    const section=sections.slice(0,active+1).reverse().find(s=>/^s\d+$/.test(s.id));
+    const index=section?Number(section.id.slice(1)):0;
+    explainLessonSection(m,index,m.sections[index].heading);
+  });
+  addEventListener('scroll',queue,{passive:true});addEventListener('resize',queue);addEventListener('pagehide',persist);
+  document.addEventListener('click',outside);contents.addEventListener('keydown',escape);
+  update();
+  onLeave(()=>{
+    layoutObserver.disconnect();
+    if(frame!=null){cancelAnimationFrame(frame);update()}
+    clearTimeout(timer);persist();pb.style.width='';
+    removeEventListener('scroll',queue);removeEventListener('resize',queue);removeEventListener('pagehide',persist);
+    document.removeEventListener('click',outside);
+  });
 }
 
 /* architecture diagram (AWS-style): group boxes, grid-placed icons, routed and numbered edges, notes, step highlighting */
@@ -963,7 +1287,7 @@ function drawArch(el,a,color,uid){
     if(has&&!rm&&path?.getAttribute('d')){tok.setAttribute('opacity',1);tok.innerHTML=`<animateMotion dur="1.5s" repeatCount="indefinite"><mpath href="#${esc(path.id)}"/></animateMotion>`}else tok.setAttribute('opacity',0)};
   const ro=new ResizeObserver(draw);ro.observe(st);
   const sts=$$('.step',el);
-  const so=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){sts.forEach(x=>x.classList.toggle('on',x===e.target));set(+e.target.dataset.s)}}),{rootMargin:'-66% 0px -26% 0px'});
+  const so=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){sts.forEach(x=>x.classList.toggle('on',x===e.target));set(+e.target.dataset.s)}}),{rootMargin:matchMedia('(max-width:860px)').matches?'-76% 0px -14% 0px':'-66% 0px -26% 0px'});
   sts.forEach(x=>{so.observe(x);x.addEventListener('click',()=>{sts.forEach(y=>y.classList.toggle('on',y===x));set(+x.dataset.s)})});
   const tg=$('.atog',el);if(tg)tg.onclick=e=>{const off=el.classList.toggle('off');e.target.textContent=off?'Show':'Hide'};
   const bs=$('.aslide',el);if(bs&&a.slide){const src=`local/slides/p${String(a.slide).padStart(3,'0')}.png`;
@@ -1016,7 +1340,7 @@ function drawFlow(flow,color){
     const tok=$('.tok',st);if(!tok)return;tok.innerHTML='';
     if(s>0&&!rm){tok.setAttribute('opacity',1);tok.innerHTML=`<animateMotion dur="1.6s" repeatCount="indefinite" rotate="auto"><mpath href="#fe${s}"/></animateMotion>`}else tok.setAttribute('opacity',0)};
   const ro=new ResizeObserver(draw);ro.observe(st);
-  const so=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){$$('#flow .step').forEach(x=>x.classList.toggle('on',x===e.target));set(+e.target.dataset.s)}}),{rootMargin:matchMedia('(max-width:860px)').matches?'-62% 0px -30% 0px':'-45% 0px -45% 0px'});
+  const so=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){$$('#flow .step').forEach(x=>x.classList.toggle('on',x===e.target));set(+e.target.dataset.s)}}),{rootMargin:matchMedia('(max-width:860px)').matches?'-76% 0px -14% 0px':'-45% 0px -45% 0px'});
   $$('#flow .step').forEach(e=>so.observe(e));
   $$('#flow .step').forEach(e=>e.addEventListener('click',()=>set(+e.dataset.s)));
   onLeave(()=>{ro.disconnect();so.disconnect()});
@@ -1026,147 +1350,599 @@ function drawFlow(flow,color){
 /* quiz blocks (lesson) */
 function qBlock(q,i,key){
   const multi=q.answer.length>1;
-  return `<div class="card" style="margin-top:14px" data-key="${key}" data-ans="${q.answer.join(',')}" data-multi="${multi?1:0}">
-    <div class="qhead"><span>Question ${i+1}${multi?` · choose ${q.answer.length}`:''}</span></div>
-    <p style="margin:8px 0 2px">${md(q.q)}</p>
-    ${q.options.map((o,j)=>`<button class="opt" data-j="${j}"><i>${'ABCDEF'[j]}</i><span>${md(o)}</span></button>`).join('')}
-    ${multi?'<button class="pri chk" style="margin-top:10px">Check</button>':''}
-    <div class="why" hidden>${md(q.explain||'')}</div></div>`;
+  return `<div class="card lesson-question" data-key="${esc(key)}" data-ans="${q.answer.join(',')}" role="group" aria-labelledby="quiz-question-${i}">
+    <div class="qhead" id="quiz-question-${i}">Question ${i+1}${multi?` · Choose ${q.answer.length}`:''}</div>
+    <p>${md(q.q)}</p>
+    ${q.options.map((o,j)=>`<button type="button" class="opt" data-j="${j}"${multi?' aria-pressed="false"':''}><i>${'ABCDEF'[j]}</i><span>${md(o)}</span></button>`).join('')}
+    ${multi?'<button type="button" class="pri chk">Check answers</button><div class="quiz-message small" role="status"></div>':''}
+    <div class="why" tabindex="-1" hidden>${md(q.explain||'')}</div></div>`;
 }
 function bindQuiz(root){
   if(!root)return;
-  root.addEventListener('click',e=>{const o=e.target.closest('.opt'),c=e.target.closest('.chk'),box=e.target.closest('[data-ans]');if(!box||box.dataset.done)return;
-    const ans=box.dataset.ans.split(',').map(Number),multi=box.dataset.multi==='1';
-    if(o){if(multi){o.classList.toggle('sel');return}o.classList.add('sel')}
-    if(o&&!multi||c){const sel=$$('.opt.sel',box).map(x=>+x.dataset.j);if(multi&&sel.length!==ans.length)return toast(`Choose ${ans.length} answers`);
-      const ok=sel.length===ans.length&&sel.every(x=>ans.includes(x));
-      $$('.opt',box).forEach(x=>{const j=+x.dataset.j;x.classList.remove('sel');if(ans.includes(j))x.classList.add('ok');else if(sel.includes(j))x.classList.add('no')});
-      const w=$('.why',box);w.hidden=false;w.insertAdjacentHTML('afterbegin',`<b>${ok?'Correct.':'Not quite.'}</b> `);box.dataset.done=1;
-      if(ok)delete S.wrong[box.dataset.key];else S.wrong[box.dataset.key]=Date.now();save();c?.remove()}});
+  const total=$$('.lesson-question',root).length,lesson=CUR.m;
+  if(!total)return;
+  let answered=0,correct=0;
+  root.insertAdjacentHTML('beforeend',`<div class="card lesson-quiz-result" hidden><h4>Quiz complete</h4><p role="status"></p>${$('#fc')&&lesson?`<a class="btn" href="#cards/m${esc(lesson)}">Review this lesson’s flashcards</a>`:''}</div>`);
+  root.addEventListener('click',e=>{
+    const option=e.target.closest('.opt'),checkButton=e.target.closest('.chk');
+    const box=e.target.closest('.lesson-question');
+    if(!box||box.dataset.done||(!option&&!checkButton))return;
+    const answers=box.dataset.ans.split(',').map(Number),multi=answers.length>1;
+    const message=$('.quiz-message',box);
+    if(option&&multi){
+      option.setAttribute('aria-pressed',String(option.classList.toggle('sel')));
+      message.textContent='';
+      return;
+    }
+    const selected=multi?$$('.opt.sel',box).map(button=>+button.dataset.j):[+option.dataset.j];
+    if(selected.length!==answers.length){message.textContent=`Choose ${answers.length} answers.`;return}
+    const ok=selected.every(i=>answers.includes(i));
+    $$('.opt',box).forEach(button=>{
+      const i=+button.dataset.j;
+      button.classList.remove('sel');
+      button.removeAttribute('aria-pressed');
+      button.disabled=true;
+      if(answers.includes(i))button.classList.add('ok');
+      else if(selected.includes(i))button.classList.add('no');
+    });
+    const feedback=$('.why',box);
+    const letters=answers.map(i=>'ABCDEF'[i]).join(', ');
+    feedback.insertAdjacentHTML('afterbegin',`<b>${ok?'Correct.':`Correct ${multi?'answers':'answer'}: ${letters}.`}</b> `);
+    feedback.hidden=false;
+    feedback.focus();
+    box.dataset.done=1;
+    if(ok){delete S.wrong[box.dataset.key];correct++}
+    else S.wrong[box.dataset.key]=Date.now();
+    save();
+    checkButton?.remove();
+    message?.remove();
+    if(++answered===total){
+      const result=$('.lesson-quiz-result',root);
+      result.hidden=false;
+      $('p',result).textContent=`${correct} of ${total} correct.`;
+    }
+  });
 }
 
 /* ============ FLASHCARDS (SRS) ============ */
-function cards(I){
-  let f=sessionStorage.getItem('cf')||'due';sessionStorage.removeItem('cf');
-  let queue=[],cur=null,shown=false,doneN=0;
-  const build=()=>{let cs=allCards(I);
-    if(f==='due')cs=cs.filter(c=>isDue(c.id)||!S.srs[c.id]).sort((a,b)=>(S.srs[a.id]?0:1)-(S.srs[b.id]?0:1)||(card(a.id).due-card(b.id).due)).slice(0,40);
-    else if(f==='my')cs=S.my.slice();
-    else if(f.startsWith('m'))cs=cs.filter(c=>c.m===f.slice(1));
-    else if(/^\d$/.test(f))cs=cs.filter(c=>c.d===+f);
-    else if(f==='hard')cs=cs.filter(c=>{const s=S.srs[c.id];return s&&s.ef<2.3});
-    queue=[...cs];doneN=0;next()};
-  const next=()=>{cur=queue.shift();shown=false;paint()};
-  const AC=allCards(I),total=AC.length,learned=AC.filter(c=>S.srs[c.id]).length,mast=AC.filter(c=>mastered(c.id)).length;
-  app.innerHTML=`<div class="wrap sec"><div class="deck">
-    <h1>Flashcard</h1><p class="lead">Spaced repetition: cards you forget come back in minutes, cards you know well spread out over days.</p>
-    <div class="row" style="margin-top:18px;gap:24px"><div><div class="big">${dueCount(I)}</div><div class="mute small">due</div></div><div><div class="big">${learned}</div><div class="mute small">studied / ${total}</div></div><div><div class="big">${mast}</div><div class="mute small">mastered (≥ 3 days)</div></div></div>
-    <div class="filters" style="margin-top:20px" id="flt">
-      <button class="pill" data-f="due">Due + new</button>${[1,2,3,4,5,0].map(d=>`<button class="pill" data-f="${d}">${d?`Domain ${d}`:'Strategy'}</button>`).join('')}<button class="pill" data-f="hard">Hard cards</button>${S.my.length?`<button class="pill" data-f="my">My cards <span class="mute">${S.my.length}</span></button>`:''}
-      <select id="fm" aria-label="Choose a lesson"><option value="">By lesson…</option>${I.modules.map(m=>`<option value="m${m.id}">Lesson ${m.num} · ${esc(m.title)}</option>`).join('')}</select></div>
-    <div id="cv"></div></div></div>`;
-  const paint=()=>{$$('#flt .pill').forEach(p=>p.classList.toggle('on',p.dataset.f===f));$('#fm').value=f!=='my'&&f.startsWith('m')?f:'';
-    const v=$('#cv');
-    if(!cur){v.innerHTML=`<div class="empty" style="margin-top:22px"><h3>All done${doneN?`: ${doneN} cards`:''}.</h3><p>No cards left in this filter. Pick another one or come back later.</p></div>`;updDue(I);return}
-    const c=card(cur.id),m=I.modules.find(x=>x.id===cur.m);
-    const opts=[['again','Again',0],['hard','Hard',1],['good','Good',2],['easy','Easy',3]].map(([cl,l,g])=>`<button class="${cl}" data-g="${g}" ${shown?'':'disabled'}>${l}<span>${fmtIvl(nextIvl(c,g)[1]||MIN)} · key ${g+1}</span></button>`).join('');
-    v.innerHTML=`<div class="row small mute" style="margin-top:22px"><span>${queue.length+1} left</span><span class="spacer"></span><span>${cur.id.startsWith('u-')?'your card · ':''}${S.srs[cur.id]?`review ${c.reps+1}`:'new card'}</span></div>
-      <div class="flip ${shown?'on':''}" id="flip" tabindex="0"><div class="in"><div class="face" style="border-top:4px solid ${DOM[cur.d].c}"><div class="meta"><span>${cur.d?`Domain ${cur.d}`:'Strategy'} · Lesson ${m.num}</span><span>Space to flip</span></div><div class="qq">${md(cur.q)}</div><div class="meta"><span>${esc(m.title)}</span><span></span></div></div><div class="face back"><div class="meta"><span>Answer</span><a href="#m${cur.m}" class="small">Open lesson ${m.num}</a></div><div class="mute small">${md(cur.q)}</div><div class="aa">${md(lessonRefs(I,cur.a))}</div></div></div></div>
-      <div class="srs">${opts}</div>`;
-    $('#flip').onclick=e=>{if(e.target.closest('a'))return;shown=!shown;$('#flip').classList.toggle('on',shown);$$('.srs button').forEach(b=>b.disabled=!shown)};
-    $('.srs').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;rate(+b.dataset.g)}};
-  const rate=g=>{grade(cur.id,g);doneN++;if(g===0)queue.splice(Math.min(3,queue.length),0,cur);next()};
-  const key=e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName))return;if(!cur)return;
-    if(e.key===' '){e.preventDefault();$('#flip')?.click()}else if(shown&&/^[1-4]$/.test(e.key))rate(+e.key-1)};
-  document.addEventListener('keydown',key);onLeave(()=>document.removeEventListener('keydown',key));
-  $('#flt').addEventListener('click',e=>{const p=e.target.closest('.pill');if(p){f=p.dataset.f;build()}});
-  $('#fm').onchange=e=>{if(e.target.value){f=e.target.value;build()}};
-  build();
+function cards(I,lessonFilter,firstCard){
+  const initialFilter=lessonFilter||sessionStorage.getItem('cf')||'due';
+  sessionStorage.removeItem('cf');
+  const all=allCards(I),ratings=['Again','Hard','Good','Easy'];
+  let queue=[],shown=false,previous=null,reviewed=new Set(),tally=[0,0,0,0];
+  app.innerHTML=`<div class="wrap sec"><div class="deck card-review">
+    <h1>Flashcards</h1>
+    <dl class="review-stats" aria-label="Flashcard progress">
+      <div><dt>Due</dt><dd data-count="due"></dd></div>
+      <div><dt>New</dt><dd data-count="new"></dd></div>
+      <div><dt>Studied</dt><dd data-count="studied"></dd></div>
+      <div><dt>Mastered</dt><dd data-count="mastered"></dd></div>
+    </dl>
+    <div class="review-filter"><label for="fm">Deck</label>
+      <select id="fm"><option value="due">Due and new</option><option value="hard">Hard cards</option>${S.my.length?`<option value="my">My cards (${S.my.length})</option>`:''}
+      <optgroup label="Domains">${[1,2,3,4,5,0].map(d=>`<option value="${d}">${d?`Domain ${d} · ${esc(DOM[d].n)}`:'Exam strategy'}</option>`).join('')}</optgroup>
+      <optgroup label="Lessons">${I.modules.map(m=>`<option value="m${esc(m.id)}">Lesson ${m.num} · ${esc(m.title)}</option>`).join('')}</optgroup></select></div>
+    <p class="review-status small mute" id="card-status" role="status"></p>
+    <div id="cv"></div><button type="button" id="card-undo" disabled>Undo last rating</button></div></div>`;
+  const deck=$('#fm'),view=$('#cv'),status=$('#card-status'),undo=$('#card-undo');
+  if([...deck.options].some(option=>option.value===initialFilter))deck.value=initialFilter;
+  const chooseCards=()=>{
+    const filter=deck.value;
+    if(filter==='due')return all.filter(c=>isDue(c.id)||!S.srs[c.id]).sort((a,b)=>(S.srs[a.id]?0:1)-(S.srs[b.id]?0:1)||card(a.id).due-card(b.id).due).slice(0,40);
+    if(filter==='my')return S.my.slice();
+    if(filter==='hard')return all.filter(c=>S.srs[c.id]?.ef<2.3);
+    if(filter.startsWith('m'))return all.filter(c=>c.m===filter.slice(1));
+    return all.filter(c=>c.d===+filter);
+  };
+  const paintStats=()=>{
+    const due=dueCount(I),studied=all.filter(c=>S.srs[c.id]).length,masteredCount=all.filter(c=>mastered(c.id)).length;
+    $('[data-count="due"]').textContent=due;
+    $('[data-count="new"]').textContent=all.length-studied;
+    $('[data-count="studied"]').textContent=`${studied} / ${all.length}`;
+    $('[data-count="mastered"]').textContent=masteredCount;
+    undo.disabled=!previous;
+    updDue(I);
+  };
+  const paint=(notice='',focus=false)=>{
+    paintStats();
+    const current=queue[0];
+    status.textContent=[notice,`${queue.length} remaining`,`${reviewed.size} reviewed`].filter(Boolean).join(' · ');
+    if(!current){
+      const count=reviewed.size;
+      const lesson=I.modules.find(m=>`m${m.id}`===deck.value);
+      view.innerHTML=`<div class="card review-panel review-summary"><h2 tabindex="-1">${count?'Session complete':'No cards to review'}</h2>
+        ${count?`<p>${count} ${count===1?'card':'cards'} reviewed.</p><dl class="review-tally">${ratings.map((rating,i)=>`<div><dt>${rating}</dt><dd>${tally[i]}</dd></div>`).join('')}</dl>`:'<p>Choose a different deck or come back when more cards are due.</p>'}
+        <div class="row">${count&&chooseCards().length?'<button type="button" data-restart>Start another session</button>':''}${lesson?`<a class="btn" href="#m${esc(lesson.id)}">Back to lesson ${lesson.num}</a>`:''}</div></div>`;
+      if(focus)$('h2',view).focus();
+      return;
+    }
+    const review=card(current.id),lesson=I.modules.find(m=>m.id===current.m);
+    view.innerHTML=`<article class="card review-panel" style="--card-domain:${DOM[current.d]?.c||'var(--acc)'}">
+      <div class="review-source small mute">${lesson?`<a href="#m${esc(lesson.id)}">Lesson ${lesson.num} · ${esc(lesson.title)}</a>`:''}<span>${S.srs[current.id]?'Review card':'New card'}</span></div>
+      <h2 class="review-prompt" tabindex="-1">${md(current.q)}</h2>
+      <button class="pri" type="button" id="card-reveal" aria-expanded="${shown}" aria-controls="card-answer" aria-keyshortcuts="Space">${shown?'Hide answer':'Show answer'}</button>
+      <div id="card-answer"${shown?'':' hidden'}>
+        <h3 tabindex="-1">Answer</h3><div class="review-answer">${md(lessonRefs(I,current.a))}</div>
+        <div class="srs review-ratings" role="group" aria-label="Rate your recall">${ratings.map((rating,i)=>`<button type="button" class="${rating.toLowerCase()}" data-g="${i}" aria-keyshortcuts="${i+1}">${rating}<span>${fmtIvl(nextIvl(review,i)[1])}</span></button>`).join('')}</div>
+      </div></article>`;
+    if(focus)$(shown?'#card-answer h3':'.review-prompt',view).focus();
+  };
+  const start=(first=null,focus=false)=>{
+    queue=chooseCards();
+    const index=queue.findIndex(c=>c.id===first);
+    if(index>0)queue.unshift(...queue.splice(index,1));
+    shown=false;
+    previous=null;
+    reviewed=new Set();
+    tally=[0,0,0,0];
+    paint('',focus);
+  };
+  const revealAnswer=()=>{
+    shown=!shown;
+    const button=$('#card-reveal',view),answer=$('#card-answer',view);
+    button.setAttribute('aria-expanded',String(shown));
+    button.textContent=shown?'Hide answer':'Show answer';
+    answer.hidden=!shown;
+    if(shown)$('h3',answer).focus();
+    else button.focus();
+  };
+  const rate=rating=>{
+    if(!shown||!queue.length)return;
+    const current=queue[0],id=current.id;
+    previous={queue:queue.slice(),id,review:S.srs[id],wasReviewed:reviewed.has(id),rating};
+    grade(id,rating);
+    reviewed.add(id);
+    tally[rating]++;
+    queue.shift();
+    if(rating===0)queue.splice(Math.min(3,queue.length),0,current);
+    shown=false;
+    paint('',true);
+  };
+  undo.onclick=()=>{
+    if(!previous)return;
+    const {id,review,wasReviewed,rating}=previous;
+    if(review)S.srs[id]=review;
+    else delete S.srs[id];
+    if(!wasReviewed)reviewed.delete(id);
+    tally[rating]--;
+    queue=previous.queue;
+    previous=null;
+    shown=true;
+    save();
+    paint('Rating undone',true);
+  };
+  view.addEventListener('click',e=>{
+    const button=e.target.closest('button');
+    if(!button)return;
+    if(button.id==='card-reveal')revealAnswer();
+    else if(button.hasAttribute('data-g'))rate(+button.dataset.g);
+    else if(button.hasAttribute('data-restart'))start(null,true);
+  });
+  deck.onchange=()=>{
+    const filter=deck.value;
+    history.replaceState(history.state,'',/^m\d+$/.test(filter)?`#cards/${filter}`:'#cards');
+    start();
+  };
+  view.addEventListener('keydown',e=>{
+    if(e.defaultPrevented||e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||!queue.length)return;
+    if(e.key===' '&&!e.target.closest('button,a')){e.preventDefault();revealAnswer()}
+    else if(shown&&/^[1-4]$/.test(e.key)){e.preventDefault();rate(+e.key-1)}
+  });
+  start(firstCard);
 }
 
-/* ============ EXAM hub ============ */
+/* ============ EXAMS ============ */
+const examRequired=(run,i)=>run.qs?.[i]?.answer?.length||1;
+const examAnswered=(run,i)=>Array.isArray(run.ans?.[i])&&run.ans[i].length===examRequired(run,i);
+const examAnswerCount=run=>Array.isArray(run?.ans)?run.ans.filter((a,i)=>examAnswered(run,i)).length:0;
+const activeExamRun=()=>S.run&&Object.hasOwn(EXAMS,S.run.id)&&Array.isArray(S.run.ans)?S.run:null;
+const examMode=mode=>mode==='learn'?'Practice':'Timed exam';
+
 function exam(I){
-  const best=id=>{const r=S.exams[id];if(!r?.length)return null;return Math.max(...r.map(x=>x.c/x.t))};
-  const wrongN=Object.keys(S.wrong).length;
-  const items=[...[1,2,3,4,5].map(d=>({id:`d${d}`,n:40,c:DOM[d].c,sub:DOM[d].n,min:96})),{id:'mock',n:75,c:'var(--ink)',sub:'Single-answer questions, weighted like the real exam',min:180},{id:'mock2',n:75,c:'var(--ink)',sub:'Second mock, includes choose-two questions',min:180},{id:'mix',n:20,c:'var(--acc)',sub:'Random picks from the lesson quizzes',min:48}];
-  app.innerHTML=`<div class="wrap sec"><h1>Practice exams</h1><p class="lead">Exam mode: timer, flags, answers shown only after you submit. Practice mode: see the explanation after each question. A Vietnamese translation is one click away.</p>
-  ${S.run?`<div class="card" style="margin-top:20px;border-color:var(--acc)"><div class="row"><b>In progress: ${esc(EXAMS[S.run.id]?.t||S.run.id)}</b><span class="mute small">${S.run.ans.filter(a=>a?.length).length}/${S.run.n} answered</span><span class="spacer"></span><a class="btn pri" href="#x-${S.run.id}">Resume</a><button id="drop">Discard</button></div></div>`:''}
-  <div class="exlist">${items.map(x=>{const b=best(x.id);const ok=I.exams.some(e=>e.id===x.id)||x.id==='mix';return `<div class="exitem reveal" style="--c:${x.c}"><div class="n">${esc(EXAMS[x.id].t)}</div><div class="mute small">${esc(x.sub)}</div><div class="small">${x.n} questions · ${x.min} min${b!=null?` · best <b>${Math.round(b*100)}%</b>`:''}</div>
-    <div class="row" style="margin-top:auto">${ok?`<a class="btn pri" href="#x-${x.id}" data-mode="exam">Exam</a><a class="btn" href="#x-${x.id}" data-mode="learn">Practice</a>`:'<span class="mute small">No data yet</span>'}</div></div>`}).join('')}
-    <div class="exitem reveal" style="--c:var(--d2)"><div class="n">Review wrong answers</div><div class="mute small">Every question you got wrong, in exams and lesson quizzes</div><div class="small">${wrongN} questions</div><div class="row" style="margin-top:auto">${wrongN?'<a class="btn pri" href="#x-wrong" data-mode="learn">Practice</a>':'<span class="mute small">No wrong answers yet</span>'}</div></div>
-  </div>
-  ${histHTML()}</div>`;
-  app.addEventListener('click',e=>{const a=e.target.closest('[data-mode]');if(a)sessionStorage.setItem('xm',a.dataset.mode)});
-  $('#drop')?.addEventListener('click',()=>{S.run=null;save();exam(I)});
+  const run=activeExamRun(),wrongCount=Object.keys(S.wrong||{}).length;
+  const history=Object.entries(S.exams||{}).flatMap(([id,runs])=>
+    Array.isArray(runs)?runs.filter(r=>r&&r.t>0&&Number.isFinite(r.at)).map(r=>({...r,id})):[])
+    .sort((a,b)=>b.at-a.at);
+  const sets=Object.entries(EXAMS).filter(([id])=>id==='mix'||id==='wrong'||I.exams.some(e=>e.id===id));
+  app.innerHTML=`<div class="wrap sec exam-hub">
+    <h1>Practice exams</h1><p class="lead">Start a timed exam or check your answers as you go in practice mode.</p>
+    ${run?`<div class="card exam-resume">
+      <div><b>${esc(EXAMS[run.id].t)}</b><div class="small mute">${examMode(run.mode)} · ${examAnswerCount(run)}/${run.n||run.ans.length} answered</div></div>
+      <a class="btn pri" href="#x-${run.id}">Resume</a>
+    </div>`:''}
+    <div class="exlist">${sets.map(([id,set])=>{
+      const n=id==='wrong'?wrongCount:id==='mix'?Math.min(20,I.quiz.length):I.exams.find(e=>e.id===id).n;
+      const scores=history.filter(r=>r.id===id).map(r=>r.c/r.t).filter(Number.isFinite);
+      const description=set.d?DOM[set.d].n:({mock:'Single-answer questions',mock2:'Includes multiple-response questions',mix:'Questions from lesson quizzes',wrong:'Questions saved from exams and lesson quizzes'})[id];
+      return `<article class="exitem"><h2>${esc(set.t)}</h2><div class="mute small">${esc(description)}</div>
+        <div class="small">${n} questions${set.min?` · ${set.min} min timed`:''}${scores.length?` · Best <b>${Math.round(Math.max(...scores)*100)}%</b>`:''}</div>
+        <div class="row exam-set-actions">${n?`${set.min?`<a class="btn" href="#x-${id}/timed">Timed exam</a>`:''}<a class="btn" href="#x-${id}/practice">Practice</a>`:'<span class="mute small">No wrong answers saved yet</span>'}</div>
+      </article>`;
+    }).join('')}</div>
+    ${history.length?`<h2 class="exam-history-title">Recent attempts</h2><div class="tbl"><table>
+      <thead><tr><th scope="col">Exam</th><th scope="col">Date</th><th scope="col">Score</th><th scope="col">Time</th></tr></thead>
+      <tbody>${history.slice(0,8).map(r=>{
+        const name=esc(EXAMS[r.id]?.t||r.id);
+        const latest=S.examReview?.record?.at===r.at&&S.examReview?.run?.id===r.id&&Object.hasOwn(EXAMS,r.id);
+        return `<tr><td>${latest?`<a href="#x-${r.id}/result">${name}</a>`:name}</td>
+          <td>${new Date(r.at).toLocaleDateString('en-GB',{dateStyle:'medium'})}</td>
+          <td><b>${Number(r.c)}/${Number(r.t)} · ${Math.round(r.c/r.t*100)}%</b></td><td>${Math.round(r.sec/60)} min</td></tr>`;
+      }).join('')}</tbody>
+    </table></div>`:''}
+  </div>`;
 }
-const histHTML=()=>{const runs=Object.entries(S.exams).flatMap(([id,r])=>r.map(x=>({...x,id}))).sort((a,b)=>b.at-a.at).slice(0,8);
-  if(!runs.length)return'';return `<h2 style="margin-top:44px">History</h2><div class="tbl"><table><thead><tr><th>Exam</th><th>Date</th><th style="text-align:right">Score</th><th style="text-align:right">Time</th></tr></thead><tbody>${runs.map(r=>`<tr><td>${esc(EXAMS[r.id]?.t||r.id)}</td><td>${new Date(r.at).toLocaleString('en-GB',{dateStyle:'short',timeStyle:'short'})}</td><td style="text-align:right" class="${r.c/r.t>=.75?'pass':'fail'}"><b>${r.c}/${r.t} · ${Math.round(r.c/r.t*100)}%</b></td><td style="text-align:right">${Math.round(r.sec/60)} min</td></tr>`).join('')}</tbody></table></div>`};
 
-/* ============ EXAM runner ============ */
-async function runExam(I,id){
-  if(!EXAMS[id])return exam(I);
-  const mode=sessionStorage.getItem('xm')||'exam';sessionStorage.removeItem('xm');
-  let R=S.run&&S.run.id===id?S.run:null;
-  let E;
-  if(R&&R.qs){E={id,questions:R.qs}}else{E=await getExam(id);}
-  const Q=E.questions;
-  if(!Q?.length){app.innerHTML=`<div class="wrap sec"><div class="empty">This exam has no questions yet.</div></div>`;return}
-  if(!R){R={id,n:Q.length,ans:Q.map(()=>[]),flag:[],cur:0,left:EXAMS[id].min*60,start:Date.now(),mode,checked:[],qs:(id==='mix'||id==='wrong')?Q:null};}
-  if(R.mode==='exam'){S.run=R;save()}
-  let review=false;
-  const total=Q.length;
-  app.innerHTML=`<div class="wrap sec" style="padding-top:28px"><div class="row"><a href="#exam" class="small">← Practice exams</a><span class="mute small">/ ${esc(EXAMS[id].t)} · ${R.mode==='exam'?'Exam mode':'Practice mode'}</span></div>
-    <div class="exwrap"><div id="qv"></div><aside class="side card"><div class="mute small">${R.mode==='exam'&&EXAMS[id].min?'Time left':'Progress'}</div><div class="timer" id="tm"></div><div class="qgrid" id="qg"></div>
-    <div class="small mute" style="margin-top:10px"><span class="kbd">←</span> <span class="kbd">→</span> move · <span class="kbd">A</span>–<span class="kbd">E</span> answer · <span class="kbd">F</span> flag</div>
-    <button class="pri" id="sub" style="width:100%;margin-top:14px">${R.mode==='exam'?'Submit':'Finish'}</button></aside></div></div>`;
-  const fmt=s=>[Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(v=>String(v).padStart(2,'0')).join(':');
-  const tick=()=>{if(R.mode==='exam'&&EXAMS[id].min){R.left=Math.max(0,R.left-1);$('#tm').textContent=fmt(R.left);$('#tm').classList.toggle('warn',R.left<600);if(R.left===0){clearInterval(iv);finish()}if(R.left%10===0)save()}else $('#tm').textContent=`${R.ans.filter(a=>a.length).length} / ${total}`};
-  const iv=setInterval(tick,1000);onLeave(()=>{clearInterval(iv);save()});tick();
-  const grid=()=>{$('#qg').innerHTML=Q.map((q,i)=>{let c='';if(review){c=isOk(i)?'ok':'no'}else{if(R.ans[i].length)c='a';if(R.mode==='learn'&&R.checked[i])c=isOk(i)?'ok':'no'}return `<button class="${c} ${R.flag[i]?'f':''} ${i===R.cur?'cur':''}" data-i="${i}" aria-label="Question ${i+1}">${i+1}</button>`}).join('')};
-  const isOk=i=>{const a=Q[i].answer,s=R.ans[i];return s.length===a.length&&s.every(x=>a.includes(x))};
-  const show=()=>{const i=R.cur,q=Q[i],multi=q.answer.length>1,reveal=review||(R.mode==='learn'&&R.checked[i]),num=lessonNum(I,q.module);
-    $('#qv').innerHTML=`<div class="card"><div class="qhead"><span>Question ${i+1} / ${total}${q.domain?` · Domain ${q.domain}`:''}${multi?` · <b>Choose ${q.answer.length}</b>`:''}</span><span class="row" style="gap:6px"><button id="vi" class="small" style="min-height:34px">Tiếng Việt</button><button id="fl" class="small" style="min-height:34px">${R.flag[i]?'Unflag':'Flag'}</button></span></div>
-      <p style="margin:12px 0 4px;font-size:17px">${md(q.q)}</p><div class="qvi" id="qvi" lang="vi" hidden>${md(q.qVi||'')}</div>
-      <div id="ops">${q.options.map((o,j)=>{let c=R.ans[i].includes(j)?'sel':'';if(reveal){c=q.answer.includes(j)?'ok':(R.ans[i].includes(j)?'no':'')}return `<button class="opt ${c}" data-j="${j}"><i>${'ABCDEF'[j]}</i><span>${md(o)}</span></button>`}).join('')}</div>
-      ${R.mode==='learn'&&!reveal?`<button class="pri" id="chk" style="margin-top:12px">Check</button>`:''}
-      ${reveal?`<div class="why"><b>${isOk(i)?'Correct.':'Incorrect.'}</b> ${md(q.explain||'')}${q.signal?`<span class="sig">Signal: ${md(q.signal)}</span>`:''}${num?`<span class="sig"><a href="#m${q.module}">Revisit lesson ${num}</a> · <a href="#" id="tonote">Send to notes board</a></span>`:''}</div>`:''}
-      <div class="row" style="margin-top:16px"><button id="pv" ${i?'':'disabled'}>← Previous</button><span class="spacer"></span><button id="nx" class="${i<total-1?'pri':''}" ${i<total-1?'':'disabled'}>Next →</button></div></div>`;
-    grid();
-    $('#ops').onclick=e=>{const o=e.target.closest('.opt');if(!o||reveal)return;const j=+o.dataset.j;
-      if(multi){const s=R.ans[i];R.ans[i]=s.includes(j)?s.filter(x=>x!==j):[...s,j].slice(-q.answer.length)}else R.ans[i]=[j];
-      save();show()};
-    $('#chk')?.addEventListener('click',()=>{if(!R.ans[i].length)return toast('Choose an answer first');R.checked[i]=1;mark(i);show()});
-    $('#pv').onclick=()=>{R.cur--;show()};$('#nx').onclick=()=>{R.cur++;show()};
-    $('#fl').onclick=()=>{R.flag[i]=!R.flag[i];save();show()};
-    $('#vi').onclick=()=>{$('#qvi').hidden=!$('#qvi').hidden};
-    $('#tonote')?.addEventListener('click',e=>{e.preventDefault();addSticky(`${q.q}\n→ ${q.options[q.answer[0]]}`,`Wrong answer · Lesson ${num}`);toast('Added to the notes board')});
-  };
-  const wkey=(q,i)=>id==='mix'||id==='wrong'?(q.id?`quiz:${q.id}`:null):`${id}:${i}`;
-  const mark=i=>{const k=wkey(Q[i],i);if(!k)return;if(isOk(i))delete S.wrong[k];else S.wrong[k]=Date.now();save()};
-  const finish=()=>{clearInterval(iv);review=true;
-    if(id!=='wrong')Q.forEach((q,i)=>mark(i));
-    const by={};Q.forEach((q,i)=>{const d=q.domain||0;by[d]=by[d]||{c:0,t:0};by[d].t++;if(isOk(i))by[d].c++});
-    const c=Q.filter((q,i)=>isOk(i)).length;
-    const rec={at:Date.now(),c,t:total,by,sec:Math.round((Date.now()-R.start)/1000)};
-    (S.exams[id]=S.exams[id]||[]).push(rec);S.run=null;save();
-    const pct=c/total;
-    $('#qv').innerHTML=`<div class="card"><div class="mute">Result</div><div class="score ${pct>=.75?'pass':'fail'}">${Math.round(pct*100)}%</div><div>${c}/${total} correct · ${Math.round(rec.sec/60)} min</div>
-      <p class="mute small">The real exam is scaled 100–1000 with a pass at 750, not a straight percentage. A steady 75% or more in practice is a good sign.</p>
-      ${Object.entries(by).filter(([d])=>+d).map(([d,v])=>`<div class="hbar"><span>Domain ${d}</span><div class="bar" style="--c:${DOM[d].c}"><i style="width:${v.c/v.t*100}%"></i></div><b>${v.c}/${v.t}</b></div>`).join('')}
-      <div class="row" style="margin-top:18px"><button class="pri" id="rv">Review each question</button><button id="rw">Wrong ones only</button><a class="btn" href="#exam">Back to exams</a></div></div>`;
-    $('#sub').textContent='View result';grid();
-    $('#rv').onclick=()=>{R.cur=0;show()};$('#rw').onclick=()=>{const w=Q.findIndex((q,i)=>!isOk(i));if(w<0)return toast('No wrong answers');R.cur=w;show()};
-  };
-  $('#qg').onclick=e=>{const b=e.target.closest('button');if(b){R.cur=+b.dataset.i;show()}};
-  $('#sub').onclick=()=>{if(review)return;const un=R.ans.filter(a=>!a.length).length;
-    if(R.mode==='exam'&&un&&!$('#sub').dataset.c){$('#sub').dataset.c=1;$('#sub').textContent=`${un} unanswered. Click again to submit`;return}finish()};
-  const key=e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName))return;
-    if(e.key==='ArrowRight'&&R.cur<total-1){R.cur++;show()}else if(e.key==='ArrowLeft'&&R.cur>0){R.cur--;show()}
-    else if(/^[a-e]$/i.test(e.key)){const b=$$('#ops .opt')['abcde'.indexOf(e.key.toLowerCase())];b?.click()}
-    else if(e.key.toLowerCase()==='f'&&!review){$('#fl')?.click()}};
-  document.addEventListener('keydown',key);onLeave(()=>document.removeEventListener('keydown',key));
-  show();
+const validExamQuestion=q=>q&&typeof q.q==='string'&&Array.isArray(q.options)&&q.options.length&&
+  Array.isArray(q.answer)&&q.answer.length&&q.answer.every(i=>Number.isInteger(i)&&i>=0&&i<q.options.length);
+const quizExamKey=q=>q.id?`quiz:${q.id}`:null;
+function examSnapshot(q,key){
+  const {q:question,options,answer,domain,module,id,explain,signal}=q;
+  return {q:question,options,answer,domain,module,id,explain:q.explainEn||explain,signal:q.signalEn||signal,examKey:key};
 }
+async function loadExamQuestions(I,id){
+  if(id==='wrong'){
+    const wrong=S.wrong||{},keys=Object.keys(wrong);
+    const sources=I.exams.filter(e=>keys.some(key=>key.startsWith(e.id+':')));
+    const fixed=await Promise.all(sources.map(async e=>
+      (await getExam(e.id)).questions.flatMap((q,i)=>wrong[e.id+':'+i]?[examSnapshot(q,e.id+':'+i)]:[])));
+    const quizzes=I.quiz.filter(q=>wrong[quizExamKey(q)]).map(q=>examSnapshot(q,quizExamKey(q)));
+    return fixed.flat().concat(quizzes);
+  }
+  if(id==='mix'){
+    const qs=[...I.quiz];
+    for(let i=qs.length-1;i>0;i--){
+      const j=Math.floor(Math.random()*(i+1));
+      [qs[i],qs[j]]=[qs[j],qs[i]];
+    }
+    return qs.slice(0,20).map(q=>examSnapshot(q,quizExamKey(q)));
+  }
+  return (await getExam(id)).questions.map((q,i)=>examSnapshot(q,id+':'+i));
+}
+async function restoreExamQuestions(I,id,stored){
+  const quizzes=new Map(I.quiz.map(q=>[quizExamKey(q),q]));
+  const legacyWrong=id==='wrong'&&stored.some(q=>validExamQuestion(q)&&!q.examKey&&!q.id);
+  const keys=stored.map(q=>typeof q?.examKey==='string'?q.examKey.split(':')[0]:null);
+  if(!['mix','wrong'].includes(id))keys.push(id);
+  if(legacyWrong)keys.push(...I.exams.map(e=>e.id));
+  const sources=[...new Set(keys.filter(key=>key&&key!=='quiz'&&I.exams.some(e=>e.id===key)))];
+  const fixed=new Map(await Promise.all(sources.map(async key=>
+    [key,await getExam(key).then(e=>e.questions).catch(()=>[])])));
+  const sameQuestion=(a,b)=>a?.q===b.q&&JSON.stringify(a.options)===JSON.stringify(b.options)&&
+    JSON.stringify(a.answer)===JSON.stringify(b.answer);
+  return stored.map((q,i)=>{
+    if(!validExamQuestion(q))return q;
+    let key=(typeof q.examKey==='string'&&q.examKey)||quizExamKey(q)||(!['mix','wrong'].includes(id)?id+':'+i:null);
+    if(!key&&legacyWrong){
+      for(const [source,questions] of fixed){
+        const index=questions.findIndex(current=>sameQuestion(current,q));
+        if(index>=0){key=source+':'+index;break}
+      }
+    }
+    const [source,index]=(key||'').split(':');
+    const current=source==='quiz'?quizzes.get(key):fixed.get(source)?.[+index];
+    const snapshot=examSnapshot(q,key);
+    if(sameQuestion(current,q)){
+      snapshot.explain=current.explainEn||current.explain;
+      snapshot.signal=current.signalEn||current.signal;
+    }
+    return snapshot;
+  });
+}
+function normalizeExamRun(run,id,questions,mode){
+  const now=Date.now(),limit=EXAMS[id].min*60;
+  const oldElapsed=Number.isFinite(run?.left)?Math.min(limit,Math.max(0,limit-run.left)):0;
+  const start=Number.isFinite(run?.start)&&run.start>0?Math.min(run.start,now):now-oldElapsed*1000;
+  return {
+    id,n:questions.length,qs:questions,mode,start,
+    deadline:mode==='exam'?(Number.isFinite(run?.deadline)&&run.deadline>0?run.deadline:start+limit*1000):null,
+    cur:Number.isInteger(run?.cur)?Math.min(Math.max(0,run.cur),questions.length-1):0,
+    ans:questions.map((q,i)=>{
+      const selected=Array.isArray(run?.ans?.[i])?run.ans[i]:[];
+      return [...new Set(selected.filter(j=>Number.isInteger(j)&&j>=0&&j<q.options.length))].slice(0,q.answer.length);
+    }),
+    flag:questions.map((q,i)=>!!run?.flag?.[i]),
+    checked:questions.map((q,i)=>mode==='learn'&&!!run?.checked?.[i])
+  };
+}
+let examLaunch;
+async function runExam(I,id,section,replace=false){
+  if(!Object.hasOwn(EXAMS,id))return exam(I);
+  const path=location.hash,generation=routeGeneration,active=activeExamRun();
+  const saved=section==='result'&&S.examReview?.run?.id===id&&Number.isFinite(S.examReview?.record?.at)?S.examReview:null;
+  const requestedMode=id==='wrong'||section==='practice'?'learn':section==='timed'?'exam':null;
+  const launch=examLaunch?.path===path?examLaunch:null;
+  const activeMode=active?.id==='wrong'||active?.mode==='learn'?'learn':'exam';
+  const resume=!launch&&active?.id===id&&(!requestedMode||activeMode===requestedMode);
+  const mode=saved?(saved.run.mode==='learn'?'learn':'exam'):requestedMode||(resume?activeMode:'exam');
+
+  if(section==='result'&&!saved){
+    app.innerHTML='<div class="wrap sec"><div class="empty">This result is unavailable. <a href="#exam">Back to practice exams</a></div></div>';
+    return;
+  }
+  if(!saved&&active&&!resume&&!replace){
+    app.innerHTML=`<div class="wrap sec exam-page"><div class="card exam-confirm">
+      <h1>Replace the current attempt?</h1>
+      <p>${esc(EXAMS[active.id].t)} is in progress. Starting ${esc(EXAMS[id].t)} in ${examMode(mode).toLowerCase()} mode will discard that attempt.</p>
+      <div class="row"><a class="btn pri" href="#x-${active.id}">Resume current attempt</a><button id="confirm-exam-replace">Start new attempt</button></div>
+    </div></div>`;
+    $('#confirm-exam-replace').onclick=async e=>{
+      const button=e.currentTarget;
+      button.disabled=true;
+      try{await runExam(I,id,section,true)}catch(error){
+        console.error(error);
+        if(button.isConnected)toast('Could not load the question set. Please try again.');
+      }finally{button.disabled=false}
+    };
+    return;
+  }
+
+  const stored=saved?.run||(resume?active:null);
+  examLaunch=null;
+  const questions=Array.isArray(stored?.qs)&&stored.qs.length?await restoreExamQuestions(I,id,stored.qs):
+    launch?.qs||await loadExamQuestions(I,id);
+  if(location.hash!==path||generation!==routeGeneration)return;
+  if(!questions.length||!questions.every(validExamQuestion)){
+    app.innerHTML='<div class="wrap sec"><div class="empty">This question set is unavailable. <a href="#exam">Back to practice exams</a></div></div>';
+    return;
+  }
+
+  const Q=questions,R=normalizeExamRun(stored,id,Q,mode),total=Q.length;
+  const timed=R.mode==='exam'&&EXAMS[id].min>0;
+  let record=null;
+  let screen=saved?'result':'question',missedOnly=false,timer;
+  if(!saved){
+    S.run=R;
+    saveNow();
+    if(section)history.replaceState(history.state,'',`#x-${id}`);
+  }
+  app.innerHTML=`<div class="wrap sec exam-page">
+    <div class="exam-heading"><a class="small" href="#exam">← Practice exams</a>
+      <div><h1>${esc(EXAMS[id].t)}</h1><span class="mute small">${examMode(R.mode)}</span></div>
+      <div id="exam-clock" class="exam-clock" hidden><span class="mute small">Time left</span><div role="timer" id="tm" class="timer"></div></div>
+    </div>
+    <div class="exwrap"><div id="qv"></div>
+      <aside class="side card exam-navigator" aria-labelledby="exam-nav-label">
+        <h2 id="exam-nav-label">Questions</h2><p class="small mute" id="exam-progress"></p><div id="qg" class="qgrid"></div>
+        <div class="exam-legend mute small" id="exam-legend"></div><button class="btn" id="exam-overview"></button>
+        <button id="exam-restart">Restart attempt</button>
+      </aside>
+    </div>
+  </div>`;
+  const root=$('.exam-page',app),view=$('#qv',root),clock=$('#exam-clock',root);
+  const indices=Q.map((q,i)=>i);
+  const correct=i=>examAnswered(R,i)&&R.ans[i].every(x=>Q[i].answer.includes(x));
+  const missed=()=>indices.filter(i=>!correct(i));
+  const shown=()=>missedOnly?missed():indices;
+  const fmt=s=>[Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(v=>String(v).padStart(2,'0')).join(':');
+  const focusHeading=()=>$('.exam-focus',view)?.focus();
+  const checked=i=>R.mode==='learn'&&R.checked[i]&&examAnswered(R,i);
+  const openQuestion=i=>{
+    if(i==null||!ensureTime())return;
+    R.cur=i;screen='question';
+    if(!record)saveNow();
+    render();
+    focusHeading();
+  };
+  const grid=()=>{
+    const answerCount=examAnswerCount(R),flagCount=R.flag.filter(Boolean).length;
+    $('#exam-progress',root).textContent=record?(missedOnly?`${missed().length} to review`:`${record.c}/${total} correct`):`${answerCount}/${total} answered · ${flagCount} flagged`;
+    $('#exam-legend',root).innerHTML=record?
+      '<span class="exam-key correct">Correct</span><span class="exam-key incorrect">Missed</span>':
+      '<span class="exam-key answered">Answered</span><span class="exam-key flagged">Flagged</span>';
+    $('#qg',root).innerHTML=shown().map(i=>{
+      const answered=examAnswered(R,i),scored=record||checked(i),ok=correct(i),current=screen==='question'&&i===R.cur;
+      const state=scored?(ok?'ok':'no'):(answered?'a':'');
+      const label=scored?(ok?'correct':'missed'):(answered?'answered':(R.ans[i].length?'incomplete':'unanswered'));
+      return `<button class="${state}${R.flag[i]?' f':''}${current?' cur':''}" data-i="${i}" aria-label="Question ${i+1}, ${label}${R.flag[i]?', flagged':''}" ${current?'aria-current="step"':''}>${i+1}</button>`;
+    }).join('');
+    const overview=$('#exam-overview',root);
+    overview.hidden=screen!=='question';
+    overview.textContent=record?'Back to result':R.mode==='learn'?'Review and finish':'Review and submit';
+    $('#exam-restart',root).hidden=!!record||screen!=='question';
+  };
+  function question(){
+    const i=R.cur,q=Q[i],reveal=record||checked(i),lesson=I.modules.find(m=>m.id===q.module);
+    const required=q.answer.length,selected=R.ans[i],visible=shown(),position=visible.indexOf(i);
+    const correctLetters=q.answer.map(j=>String.fromCharCode(65+j)).join(', ');
+    const outcome=correct(i)?'Correct':selected.length===0?'Unanswered':examAnswered(R,i)?'Incorrect':'Incomplete answer';
+    view.innerHTML=`<article class="card exam-question">
+      <div class="qhead"><div><h2 class="exam-focus" tabindex="-1">Question ${i+1} of ${total}</h2>
+        <div class="mute small">${Number.isInteger(q.domain)&&q.domain>0&&Object.hasOwn(DOM,q.domain)?`Domain ${q.domain} · `:''}Choose ${required===1?'one answer':`${required} answers`}</div></div>
+        ${record?R.flag[i]?'<span class="exam-flag-label">Flagged</span>':'':`<button id="fl" class="exam-flag" aria-pressed="${R.flag[i]}">${flagI} Flag</button>`}
+      </div>
+      <p class="exam-stem">${md(q.q)}</p>
+      <div id="ops" role="group" aria-label="Answer options">${q.options.map((option,j)=>{
+        const chosen=selected.includes(j),answer=q.answer.includes(j);
+        const status=reveal?(answer?'ok':chosen?'no':''):chosen?'sel':'';
+        const content=`<i>${String.fromCharCode(65+j)}</i><span>${md(option)}${reveal&&(answer||chosen)?`<span class="exam-option-status">${answer?'Correct answer':'Your answer'}${answer&&chosen?' · Your answer':''}</span>`:''}</span>`;
+        return reveal?`<div class="opt ${status}">${content}</div>`:`<button class="opt ${status}" data-j="${j}" aria-pressed="${chosen}">${content}</button>`;
+      }).join('')}</div>
+      ${!reveal&&R.mode==='learn'?`<button class="pri exam-check" id="chk" ${selected.length!==required?'disabled':''}>Check answer</button>`:''}
+      ${reveal?`<div class="why"><b>${outcome} · Correct ${required===1?'answer':'answers'} ${correctLetters}</b>
+        ${q.explain?`<p>${md(q.explain)}</p>`:''}${q.signal?`<p class="sig">${md(q.signal)}</p>`:''}
+        <div class="row exam-related">${lesson?`<a href="#m${lesson.id}">Review Lesson ${lesson.num}</a><a href="#cards/m${lesson.id}">Review flashcards</a>`:''}<button id="tonote">Send to notes board</button></div>
+      </div>`:''}
+      <div class="row exam-question-actions">
+        <button id="pv" ${position>0?'':'disabled'}>← Previous</button><span class="spacer"></span>
+        ${position<visible.length-1?'<button id="nx" class="pri">Next →</button>':`<button id="exam-next-overview" class="pri">${record?'Back to result':R.mode==='learn'?'Review and finish':'Review and submit'}</button>`}
+      </div>
+    </article>`;
+    $('#ops',root).onclick=e=>{
+      const option=e.target.closest('button[data-j]');
+      if(!option||reveal||!ensureTime())return;
+      const j=+option.dataset.j;
+      if(required===1)R.ans[i]=[j];
+      else if(selected.includes(j))R.ans[i]=selected.filter(x=>x!==j);
+      else if(selected.length<required)R.ans[i]=[...selected,j];
+      else return toast('Deselect an answer before choosing another');
+      saveNow();render();
+      $(`#ops [data-j="${j}"]`,root)?.focus({preventScroll:true});
+    };
+    $('#chk',root)?.addEventListener('click',()=>{
+      if(!examAnswered(R,i))return;
+      R.checked[i]=true;mark(i);saveNow();render();focusHeading();
+    });
+    $('#fl',root)?.addEventListener('click',()=>{
+      if(!ensureTime())return;
+      R.flag[i]=!R.flag[i];saveNow();render();$('#fl',root)?.focus({preventScroll:true});
+    });
+    $('#pv',root).onclick=()=>openQuestion(visible[position-1]);
+    $('#nx',root)?.addEventListener('click',()=>openQuestion(visible[position+1]));
+    $('#exam-next-overview',root)?.addEventListener('click',openOverview);
+    $('#tonote',root)?.addEventListener('click',()=>{
+      addSticky([q.q,...q.answer.map(j=>q.options[j])].join('\n'),lesson?`Exam review · Lesson ${lesson.num}`:'Exam review');
+      toast('Added to the notes board');
+    });
+  }
+  function overview(){
+    const pending=indices.filter(i=>!examAnswered(R,i)),flags=indices.filter(i=>R.flag[i]);
+    const links=(list,label)=>`<section><h3>${label} (${list.length})</h3><div class="exam-review-links">
+      ${list.length?list.map(i=>`<button data-i="${i}" aria-label="Go to question ${i+1}">${i+1}</button>`).join(''):'<span class="small mute">None</span>'}
+    </div></section>`;
+    view.innerHTML=`<section class="card exam-confirm" aria-labelledby="exam-submit-heading">
+      <h2 id="exam-submit-heading" class="exam-focus" tabindex="-1">${R.mode==='learn'?'Finish practice?':'Submit exam?'}</h2>
+      <p>${total-pending.length} of ${total} questions answered.${pending.length?' Unanswered and incomplete answers count as incorrect.':''}</p>
+      ${links(pending,'Unanswered or incomplete')}${links(flags,'Flagged')}
+      <div class="row"><button id="exam-back">Keep answering</button><button class="pri" id="exam-submit">${R.mode==='learn'?'Finish practice':'Submit exam'}</button></div>
+    </section>`;
+    $('#exam-back',root).onclick=()=>openQuestion(R.cur);
+    $('#exam-submit',root).onclick=()=>{if(ensureTime())finish()};
+    $$('[data-i]',view).forEach(b=>{b.onclick=()=>openQuestion(+b.dataset.i)});
+  }
+  function result(){
+    const percent=Math.round(record.c/total*100),errors=missed();
+    view.innerHTML=`<section class="card exam-result" aria-labelledby="exam-result-heading">
+      <h2 id="exam-result-heading" class="exam-focus" tabindex="-1">Result</h2>
+      <div class="score">${percent}%</div><p>${record.c} of ${total} correct · ${Math.round(record.sec/60)} min</p>
+      ${record.expired?'<p class="small mute">Time expired. Your answers were submitted automatically.</p>':''}
+      <div class="exam-result-domains">${Object.entries(record.by||{}).filter(([d])=>+d&&DOM[d]).map(([d,v])=>`<div class="hbar">
+        <span>Domain ${d}</span><div class="bar" aria-hidden="true" style="--c:${DOM[d].c}"><i style="width:${v.c/v.t*100}%"></i></div><b>${v.c}/${v.t}</b>
+      </div>`).join('')}</div>
+      <div class="row exam-result-actions">
+        ${errors.length?'<button class="pri" id="exam-review-missed">Review missed questions</button>':''}
+        <button id="exam-review-all">Review all questions</button>
+        ${errors.length?'<button id="exam-claude">Review with Claude</button>':''}
+      </div>
+      <div class="row exam-result-actions">
+        <button id="exam-retry">Retry this set</button>
+        ${errors.length&&(id!=='wrong'||errors.length<total)?'<button id="exam-retry-missed">Practice missed questions</button>':''}
+        <a class="btn" href="#exam">Back to exams</a>
+      </div>
+    </section>`;
+    $('#exam-review-missed',root)?.addEventListener('click',()=>{missedOnly=true;openQuestion(errors[0])});
+    $('#exam-review-all',root).onclick=()=>{missedOnly=false;openQuestion(0)};
+    $('#exam-retry',root).onclick=()=>retry(id,Q,R.mode);
+    $('#exam-retry-missed',root)?.addEventListener('click',()=>retry('wrong',errors.map(i=>Q[i]),'learn'));
+    $('#exam-claude',root)?.addEventListener('click',()=>{
+      const details=errors.map(i=>{
+        const q=Q[i],lesson=I.modules.find(m=>m.id===q.module);
+        return {n:i+1,domain:q.domain,question:q.q,options:q.options,selected:R.ans[i],answer:q.answer,
+          explain:q.explain,lesson:lesson?{id:lesson.id,num:lesson.num,title:lesson.title}:null};
+      });
+      openExamReview({...record,id:`${id}-${record.at}`,title:EXAMS[id].t,missed:details});
+    });
+  }
+  function retry(next,qs,mode){
+    const path=`#x-${next}/${mode==='learn'?'practice':'timed'}`;
+    examLaunch={path,qs};
+    location.hash=path;
+  }
+  function mark(i){
+    const key=Q[i].examKey;
+    if(typeof key!=='string'||!(/^(?:d[1-5]|mock2?):\d+$/.test(key)||/^quiz:[\w-]+$/.test(key)))return;
+    if(correct(i))delete S.wrong[key];
+    else S.wrong[key]=Date.now();
+  }
+  function examScore(){
+    const by={};
+    Q.forEach((q,i)=>{
+      const d=Number.isInteger(q.domain)&&Object.hasOwn(DOM,q.domain)?q.domain:0;
+      const stats=by[d]||(by[d]={c:0,t:0});
+      stats.t++;
+      if(correct(i))stats.c++;
+    });
+    return {c:total-missed().length,t:total,by,mode:R.mode};
+  }
+  function finish(expired=false){
+    if(record)return;
+    clearInterval(timer);
+    indices.forEach(mark);
+    const at=Date.now();
+    const elapsed=(timed?Math.min(at,R.deadline):at)-R.start;
+    record={...examScore(),at,sec:Math.max(0,Math.round(elapsed/1000)),expired};
+    (S.exams[id]=Array.isArray(S.exams[id])?S.exams[id]:[]).push(record);
+    if(S.run===R)S.run=null;
+    S.examReview={run:R,record};
+    saveNow();
+    history.replaceState(history.state,'',`#x-${id}/result`);
+    openOverview();
+  }
+  function ensureTime(){
+    if(!record&&timed&&Date.now()>=R.deadline){finish(true);return false}
+    return true;
+  }
+  function tick(){
+    if(!root.isConnected||record||!ensureTime())return;
+    const seconds=Math.ceil((R.deadline-Date.now())/1000),label=$('#tm',root);
+    label.textContent=fmt(Math.max(0,seconds));
+    label.classList.toggle('warn',seconds<600);
+  }
+  function render(){
+    clock.hidden=!(timed&&!record);
+    if(screen==='result')result();
+    else if(screen==='submit')overview();
+    else if(screen==='restart')restart();
+    else question();
+    grid();
+  }
+  function openOverview(){
+    if(!ensureTime())return;
+    screen=record?'result':'submit';
+    missedOnly=false;
+    render();focusHeading();
+  }
+  function restart(){
+    view.innerHTML=`<section class="card exam-confirm">
+      <h2 class="exam-focus" tabindex="-1">Restart attempt?</h2><p>Your answers and flags for this attempt will be cleared.</p>
+      <div class="row"><button id="exam-cancel-restart">Keep answering</button><button class="pri" id="exam-confirm-restart">Restart attempt</button></div>
+    </section>`;
+    $('#exam-cancel-restart',root).onclick=()=>openQuestion(R.cur);
+    $('#exam-confirm-restart',root).onclick=()=>{
+      if(!ensureTime())return;
+      Object.assign(R,normalizeExamRun(null,id,Q,R.mode));
+      openQuestion(0);
+      if(timed)tick();
+    };
+  }
+  const key=e=>{
+    if(screen!=='question'||e.altKey||e.ctrlKey||e.metaKey||e.repeat||
+      e.target.closest?.('input,select,textarea,[contenteditable]')||!$('#tutor')?.hidden)return;
+    if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+      e.preventDefault();
+      const visible=shown(),delta=e.key==='ArrowRight'?1:-1;
+      openQuestion(visible[visible.indexOf(R.cur)+delta]);
+    }else if(/^[a-f]$/i.test(e.key)){
+      const letter=e.key.toUpperCase();
+      if(letter==='F'&&Q[R.cur].options.length<6)$('#fl',root)?.click();
+      else $(`#ops [data-j="${letter.charCodeAt(0)-65}"]`,root)?.click();
+    }
+  };
+  $('#qg',root).onclick=e=>{
+    const b=e.target.closest('button[data-i]');
+    if(b)openQuestion(+b.dataset.i);
+  };
+  $('#exam-overview',root).onclick=openOverview;
+  $('#exam-restart',root).onclick=()=>{if(ensureTime()){screen='restart';render();focusHeading()}};
+  document.addEventListener('keydown',key);
+  onLeave(()=>{clearInterval(timer);document.removeEventListener('keydown',key)});
+  if(saved){
+    const {at,sec,expired}=saved.record;
+    record={...examScore(),at,sec:Number.isFinite(sec)?Math.max(0,sec):0,expired:expired===true};
+  }
+  render();
+  if(timed&&!record){tick();if(!record)timer=setInterval(tick,250)}
+}
+
 
 /* ============ highlights, section notes, my cards ============ */
 const HLN=['Yellow','Pink','Green','Blue'];
@@ -1262,23 +2038,67 @@ function lessonNotes(I,m){const id=m.id;
 /* ============ backup ============ */
 const stamp=()=>new Date().toISOString().slice(0,10);
 const download=(name,text,type)=>{const u=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)};
-const hasData=()=>Object.keys(S.done).length+Object.keys(S.srs).length+Object.values(S.hl).reduce((t,l)=>t+l.length,0)+S.my.length+Object.values(S.notes).filter(x=>x?.trim()).length>0;
-function backupNow(){S.bk=Date.now();save();download(`sapc03-backup-${stamp()}.json`,JSON.stringify({app:'sapc03-studio',v:1,at:new Date().toISOString(),state:S}),'application/json');toast('Backup downloaded')}
-function restoreFrom(I,text){let j;try{j=JSON.parse(text)}catch(e){toast('That file is not valid JSON');return false}
-  if(j?.app==='sapc03-studio'&&j.state&&typeof j.state==='object'){
-    const d=j.at?new Date(j.at).toLocaleString('en-GB'):'an unknown date';
-    if(!confirm(`Replace all current progress, flashcards and notes with the backup from ${d}?\nThe data in this browser will be overwritten.`))return false;
-    S=Object.assign({done:{},srs:{},notes:{},board:null,exams:{},plan:{},run:null,wrong:{},seen:{},hl:{},sn:{},my:[],bk:0},j.state);
-    try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}toast('Restored');route();return true}
-  if(j&&(j.board||j.notes)){if(j.board){moveBoard(I,j.board);S.board=j.board}if(j.notes)Object.assign(S.notes,moveNotes(I,j.notes));save();toast('Notes imported');route();return true}
-  toast('Unrecognised file format');return false}
+const hasData=()=>Boolean(S.run||S.pl?.exam||S.my.length||S.ai?.dg.length||S.ai?.chats.some(c=>c.msgs.length)||
+  [S.done,S.srs,S.notes,S.exams,S.wrong].some(record=>Object.values(record).some(value=>Array.isArray(value)?value.length:value))||
+  Object.values(S.hl).some(items=>items.length)||Object.values(S.sn).some(notes=>Object.keys(notes).length)||
+  Object.values(S.board||{}).some(lane=>lane.length));
+function backupNow(){
+  S.bk=Date.now();
+  download(`sapc03-backup-${stamp()}.json`,JSON.stringify({app:'sapc03-studio',v:1,at:new Date().toISOString(),state:S}),'application/json');
+  if($('#save-conflict').hidden)save();
+  toast('Backup downloaded');
+}
+const records=value=>Array.isArray(value)&&value.every(isRecord);
+const valuesMatch=(value,check)=>isRecord(value)&&Object.values(value).every(check);
+const validNotes=value=>valuesMatch(value,v=>typeof v==='string');
+const validBoard=value=>isRecord(value)&&['todo','doing','done'].every(lane=>records(value[lane])&&value[lane].every(note=>note.s==null||typeof note.s==='string'));
+function validState(state){
+  return ['done','srs','exams','plan','wrong','seen','hl','sn'].every(key=>isRecord(state[key]))&&
+    valuesMatch(state.srs,isRecord)&&valuesMatch(state.exams,records)&&valuesMatch(state.hl,records)&&
+    valuesMatch(state.sn,notes=>valuesMatch(notes,isRecord))&&validNotes(state.notes)&&records(state.my)&&
+    (state.board==null||validBoard(state.board))&&
+    (state.run==null||(isRecord(state.run)&&typeof state.run.id==='string'&&Array.isArray(state.run.ans)&&(state.run.qs==null||records(state.run.qs))))&&
+    (state.pl==null||(isRecord(state.pl)&&Array.isArray(state.pl.days)&&records(state.pl.tasks)))&&
+    (state.ai==null||(isRecord(state.ai)&&records(state.ai.chats)&&records(state.ai.dg)));
+}
+async function restoreFrom(I,text){
+  let payload;
+  try{payload=JSON.parse(text)}catch(e){toast('That file is not valid JSON');return}
+  let next,message;
+  if(payload?.app==='sapc03-studio'){
+    if(payload.v!==1||!isRecord(payload.state)){toast('Unsupported backup format');return}
+    next={...freshState(),...payload.state};
+    if(!validState(next)){toast('The backup contains invalid study data');return}
+    if(next.mv!==1)migrateState(I,await getMigration(),next);
+    const date=new Date(payload.at);
+    const dateLabel=payload.at&&!Number.isNaN(date.getTime())?date.toLocaleString('en-GB'):'an unknown date';
+    if(!confirm(`Replace all current study data with the backup from ${dateLabel}?`))return;
+    message='Backup restored';
+  }else if(isRecord(payload)&&(payload.board||payload.notes)){
+    if((payload.board&&!validBoard(payload.board))||(payload.notes&&!validNotes(payload.notes))){toast('The file contains invalid notes');return}
+    if(payload.board)moveBoard(I,payload.board);
+    const notes={...S.notes};
+    for(const [id,text] of Object.entries(moveNotes(I,payload.notes||{}))){
+      if(notes[id]!==text)notes[id]=[notes[id],text].filter(Boolean).join('\n\n');
+    }
+    const board=payload.board?Object.fromEntries(['todo','doing','done'].map(lane=>[lane,[...(S.board?.[lane]||[]),...payload.board[lane]]])):S.board;
+    next={...S,notes,board};message='Notes imported';
+  }else{toast('Unrecognised file format');return}
+  if(!persist(next)){toast('Unable to restore data in this browser.');return}
+  clearTimeout(saveT);saveT=null;
+  S=next;
+  if(!T.busy)T.chat=null;
+  toast(message);
+  route();
+}
 
 /* ============ NOTES ============ */
 const LANES={todo:'To review',doing:'Studying',done:'Got it'};
 const board=()=>S.board||(S.board={todo:[{t:'Route 53 Resolver: inbound vs outbound endpoint',s:'Lesson 3.5',c:0}],doing:[{t:'SCPs limit principals in the org; RCPs limit who can reach resources',s:'Lesson 1.2',c:3}],done:[{t:'SQS FIFO vs Kinesis: many consumers + replay → Kinesis',s:'Lesson 7.1',c:2}]});
 function addSticky(t,s){board().todo.unshift({t,s,c:Math.floor(Math.random()*4)});save()}
 function notes(I){
-  let tab=sessionStorage.getItem('ntab')||'book';
+  let tab=sessionStorage.getItem('ntab');
+  if(!['book','board','data'].includes(tab))tab='book';
   const nHL=Object.values(S.hl).reduce((t,l)=>t+l.length,0),nSN=Object.values(S.sn).reduce((t,o)=>t+Object.keys(o).length,0),nLN=Object.values(S.notes).filter(x=>x?.trim()).length;
   app.innerHTML=`<div class="wrap sec"><h1>Notes</h1><p class="lead">Select text in a lesson to highlight it, add a note, make a flashcard or send it to the board. Everything is collected here.</p>
     <div class="filters ntabs" id="ntabs" role="tablist"><button class="pill" data-t="book" role="tab">Notebook <span class="mute">${nHL+nSN+nLN+S.my.length}</span></button><button class="pill" data-t="board" role="tab">Board</button><button class="pill" data-t="data" role="tab">Backup</button></div>
@@ -1351,42 +2171,68 @@ function notes(I){
 
   /* ---- backup ---- */
   function dataView(){const ago=S.bk?Math.floor((Date.now()-S.bk)/DAY):null;
-    const rows=[['Lessons completed',Object.keys(S.done).length],['Cards reviewed',Object.keys(S.srs).length],['My cards',S.my.length],['Highlights',nHL],['Section and lesson notes',nSN+nLN],['Sticky notes',Object.values(board()).reduce((t,l)=>t+l.length,0)],['Exam attempts',Object.values(S.exams).reduce((t,r)=>t+r.length,0)]];
+    const rows=[['Lessons completed',Object.keys(S.done).length],['Cards reviewed',Object.keys(S.srs).length],['My cards',S.my.length],['Highlights',nHL],['Section and lesson notes',nSN+nLN],['Sticky notes',Object.values(S.board||{}).reduce((t,l)=>t+l.length,0)],['Exam attempts',Object.values(S.exams).reduce((t,r)=>t+r.length,0)]];
     $('#nv').innerHTML=`<div class="grid2" style="margin-top:20px">
       <div class="card"><h3>Data in this browser</h3><p class="mute small">All progress lives only in this browser. Clearing browsing data, using a private window or switching devices loses it, so download a backup regularly.</p>
         <table class="kv">${rows.map(([k,v])=>`<tr><td>${k}</td><td><b>${v}</b></td></tr>`).join('')}</table>
         <p class="small ${ago===null||ago>=7?'warn':'mute'}">${ago===null?'Never backed up.':ago===0?'Backed up today.':`Last backup: ${ago} day${ago>1?'s':''} ago.`}</p></div>
       <div class="card"><h3>Backup and restore</h3><p class="mute small">The backup holds everything: completed lessons, flashcard schedule, your own cards, highlights, notes, the board and exam history. Restore it on another device with the button below.</p>
-        <div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="pri" id="bkd">Download backup</button><label class="btn" for="bkf">Restore from file…</label><input type="file" id="bkf" accept="application/json,.json" hidden></div>
+        <div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="pri" id="bkd">Download backup</button><button id="bkr" type="button">Restore from file…</button><input type="file" id="bkf" accept="application/json,.json" hidden></div>
         <p class="mute small" style="margin-top:14px">Restoring overwrites the current data. Older notes-only JSON exports can still be imported and are merged in.</p></div></div>`;
     $('#bkd').onclick=()=>{backupNow();dataView()};
-    $('#bkf').onchange=async e=>{const f=e.target.files[0];if(!f)return;restoreFrom(I,await f.text());e.target.value=''}}
+    $('#bkr').onclick=()=>$('#bkf').click();
+    $('#bkf').onchange=async e=>{
+      const input=e.target,f=input.files[0];if(!f)return;
+      try{await restoreFrom(I,await f.text())}catch(error){console.error(error);toast('Could not restore this file')}
+      finally{input.value=''}
+    }}
   paint();
 }
 
 /* ============ search ============ */
 const dlg=$('#sdlg'),sq=$('#sq'),sres=$('#sres');let sel=0;
 const norm=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').toLowerCase();
-const openS=()=>{dlg.classList.add('on');sq.value='';doS();sq.focus()};
-const closeS=()=>dlg.classList.remove('on');
-const doS=async()=>{const I=await getIdx();const q=norm(sq.value.trim());let r=[];
+const openS=()=>{
+  if(dlg.open)return;
+  setMenu(false);sq.value='';sres.textContent='';dlg.showModal();sq.focus();doS();
+};
+const closeS=()=>{if(dlg.open)dlg.close()};
+const doS=async()=>{
+  let I;
+  try{I=await getIdx()}catch(e){sres.innerHTML='<div class="empty">Could not load search results.</div>';return}
+  if(!dlg.open)return;
+  const q=norm(sq.value.trim());let r=[];
   if(!q){r=I.modules.slice(0,8).map(m=>({h:`#m${m.id}`,t:`Lesson ${m.num} · ${m.title}`,s:chapterLabel(I.chapters.find(c=>c.id===m.chapter)),ic:m.services[0]}))}
-  else{const ws=q.split(/\s+/);const hit=t=>ws.every(w=>norm(t).includes(w));
-    I.modules.forEach(m=>{if(hit(`Lesson ${m.num} ${m.title} ${m.titleVi} ${m.services.join(' ')}`))r.push({h:`#m${m.id}`,t:`Lesson ${m.num} · ${m.title}`,s:chapterLabel(I.chapters.find(c=>c.id===m.chapter)),ic:m.services[0]})});
-    I.search.forEach(x=>{if(r.length<40&&hit(`${x.h} ${x.t}`)){const m=I.modules.find(y=>y.id===x.m);r.push({h:`#m${x.m}`,t:x.h,s:`Lesson ${m.num} · ${m.title}`,ic:m.services[0],sec:x.s})}});
-    I.cards.forEach(c=>{if(r.length<50&&hit(`${c.q} ${c.a}`))r.push({h:'#cards',t:c.q.replace(/[*=`]/g,''),s:`Flashcard · Lesson ${lessonNum(I,c.m)}`,ic:null,cf:'m'+c.m})})}
-  sel=0;sres.innerHTML=r.length?r.slice(0,50).map((x,i)=>`<a href="${x.h}" data-sec="${x.sec??''}" data-cf="${x.cf||''}" class="${i?'':'on'}">${x.ic?ico(x.ic,'sm'):'<span class="aws sm"></span>'}<span>${esc(x.t)}<small>${esc(x.s)}</small></span></a>`).join(''):'<div class="empty">No results.</div>'};
+  else{const ws=q.split(/[\s-]+/).filter(Boolean);const hit=t=>{const target=norm(t);return ws.every(w=>target.includes(w))};
+    I.modules.forEach(m=>{if(hit(`Lesson ${m.num} ${m.title} ${m.services.join(' ')}`))r.push({h:`#m${m.id}`,t:`Lesson ${m.num} · ${m.title}`,s:chapterLabel(I.chapters.find(c=>c.id===m.chapter)),ic:m.services[0]})});
+    I.search.forEach(x=>{if(r.length<40&&hit(`${x.h} ${x.t}`)){const m=I.modules.find(y=>y.id===x.m);r.push({h:`#m${x.m}/s${x.s}`,t:x.h,s:`Lesson ${m.num} · ${m.title}`,ic:m.services[0]})}});
+    allCards(I).forEach(c=>{if(r.length<50&&hit(`${c.q} ${c.a}`))r.push({h:`#cards/m${c.m}/c${encodeURIComponent(c.id)}`,t:c.q.replace(/[*=`]/g,''),s:`Flashcard · Lesson ${lessonNum(I,c.m)}`})})}
+  sel=0;sres.innerHTML=r.length?r.slice(0,50).map((x,i)=>`<a href="${esc(x.h)}" class="${i?'':'on'}">${x.ic?ico(x.ic,'sm'):''}<span>${esc(x.t)}<small>${esc(x.s)}</small></span></a>`).join(''):'<div class="empty">No results.</div>'};
 let st;sq.addEventListener('input',()=>{clearTimeout(st);st=setTimeout(doS,80)});
-sres.addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;if(a.dataset.cf)sessionStorage.setItem('cf',a.dataset.cf);goSec(a);closeS()});
-const goSec=a=>{const s=a.dataset.sec;if(s!==''){const target=a.getAttribute('href');if(location.hash===target){setTimeout(()=>document.getElementById('s'+s)?.scrollIntoView({behavior:'smooth'}),50)}else{const once=()=>{removeEventListener('hashchange',once);setTimeout(()=>document.getElementById('s'+s)?.scrollIntoView(),400)};addEventListener('hashchange',once)}}};
+function selectSearchResult(a){
+  closeS();
+  const href=a.getAttribute('href');
+  if(href===location.hash)route();else location.hash=href;
+}
+sres.addEventListener('click',e=>{const a=e.target.closest('a');if(a&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();selectSearchResult(a)}});
 sq.addEventListener('keydown',e=>{const as=$$('a',sres);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sel=Math.max(0,Math.min(as.length-1,sel+(e.key==='ArrowDown'?1:-1)));as.forEach((a,i)=>a.classList.toggle('on',i===sel));as[sel]?.scrollIntoView({block:'nearest'})}
-  if(e.key==='Enter'&&as[sel]){if(as[sel].dataset.cf)sessionStorage.setItem('cf',as[sel].dataset.cf);goSec(as[sel]);location.hash=as[sel].getAttribute('href');closeS()}if(e.key==='Escape')closeS()});
+  if(e.key==='Enter'&&as[sel]){e.preventDefault();selectSearchResult(as[sel])}});
 dlg.addEventListener('click',e=>{if(e.target===dlg)closeS()});
 $('#sbtn').onclick=openS;
-document.addEventListener('keydown',e=>{if(e.target.isContentEditable||e.target.closest('.ne-menu'))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openS()}else if(e.key==='/'&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)){e.preventDefault();openS()}else if(e.key==='Escape')closeS()});
+document.addEventListener('keydown',e=>{if(e.target.isContentEditable||e.target.closest('.ne-menu'))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openS()}else if(e.key==='/'&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)){e.preventDefault();openS()}});
 
 /* ============ chrome ============ */
-$('#mbtn').onclick=()=>$('#links').classList.toggle('open');
+function setMenu(open){
+  $('#links').classList.toggle('open',open);
+  $('#mbtn').setAttribute('aria-expanded',String(open));
+}
+$('#mbtn').onclick=()=>setMenu(!$('#links').classList.contains('open'));
+$('#links').onclick=e=>{if(e.target.closest('a'))setMenu(false)};
+$('#backup-conflict').onclick=backupNow;
+document.addEventListener('click',e=>{if(!e.target.closest('.nav'))setMenu(false)});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&$('#links').classList.contains('open')){setMenu(false);$('#mbtn').focus()}
+});
 tInit();
 $('#tbtn').onclick=()=>{const r=document.documentElement;const cur=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');const n=cur==='dark'?'light':'dark';r.dataset.theme=n;try{localStorage.setItem('sapc03-theme',n)}catch(e){}};
 route();

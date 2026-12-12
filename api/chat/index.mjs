@@ -5,7 +5,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { SSMClient, GetParametersCommand } from '@aws-sdk/client-ssm';
 import { DynamoDBClient, GetItemCommand, UpdateItemCommand } from '@aws-sdk/client-dynamodb';
-import { SYSTEM, TOOLS } from './prompt.mjs';
+import { EXAM_REVIEW, SYSTEM, TOOLS } from './prompt.mjs';
 
 const MODEL = 'claude-sonnet-5-5';
 const CAP_USD = Number(process.env.CAP_USD || 50);
@@ -86,8 +86,15 @@ export const handler = awslambda.streamifyResponse(async (event, out) => {
     if (raw.length > 1_500_000) return send(413, { error: 'Conversation too long. Start a new chat.' });
     let body;
     try { body = JSON.parse(raw); } catch { return send(400, { error: 'Bad JSON' }); }
+    if (!body || typeof body !== 'object') return send(400, { error: 'Bad JSON' });
+    if (body.capability === 'exam_review') return send(200, { exam_review: 1 });
     const bad = checkMessages(body.messages);
     if (bad) return send(400, { error: bad });
+    const review = body.mode === 'exam_review';
+    if (body.mode !== undefined && !review) return send(400, { error: 'Unknown chat mode' });
+    if (review && (raw.length > 55_000 || body.messages.length !== 1 || typeof body.messages[0].content !== 'string')) {
+      return send(400, { error: 'Exam review requires one short summary.' });
+    }
     const used = await spent();
     if (used >= CAP_USD) return send(402, { error: `Monthly budget of $${CAP_USD} reached ($${used.toFixed(2)} used). It resets next month.` });
 
@@ -100,16 +107,11 @@ export const handler = awslambda.streamifyResponse(async (event, out) => {
     // Page context (current lesson, date) is already inside the user turns the browser
     // stores, so history stays append-only and the cached prefix never changes.
     const messages = body.messages;
-    const stream = client.messages.stream({
-      model: MODEL,
-      max_tokens: 32000,
-      thinking: { type: 'adaptive' },
-      output_config: { effort: 'medium' },
-      cache_control: { type: 'ephemeral' },
-      system: SYSTEM,
-      tools: TOOLS,
-      messages,
-    });
+    const options = review
+      ? { max_tokens: 1200, system: EXAM_REVIEW }
+      : { max_tokens: 32000, thinking: { type: 'adaptive' }, output_config: { effort: 'medium' },
+          cache_control: { type: 'ephemeral' }, system: SYSTEM, tools: TOOLS };
+    const stream = client.messages.stream({ model: MODEL, ...options, messages });
     for await (const ev of stream) {
       if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') emit({ t: 'text', i: ev.index, d: ev.delta.text });
       else if (ev.type === 'content_block_start') {
