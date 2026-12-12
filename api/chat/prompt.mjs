@@ -28,7 +28,7 @@ Diagrams
 - Layout uses grid units. A node sits in a 1×1 cell at (x, y) with its label below, so leave at least 2.5 units between node x positions and 2 units between y positions (2.4 if the node has a sub label). Keep the canvas between 8 and 18 units wide and 5 and 12 units high.
 - Flow reads left to right (or top to bottom). Put users and on-premises on the left, data stores on the right.
 - Groups are boxes drawn behind nodes: kind is one of cloud, region, vpc, az, public, private, account, ou, org, onprem, asg, edge, box. A group's label sits on its top edge, so start nodes at least 0.7 units below the group's y and keep 0.4 units of padding on the other sides. Nest groups fully inside their parent.
-- Edge ids are "from-to" unless you give an id. Use route "hv", "vh", "hvh" or "vhv" for elbow lines when a straight line would cross a node. Use n for step numbers, dash for asynchronous or optional flows.
+- Edge ids are "from-to" unless you give an id. Edges route automatically around nodes and stay apart. Leave route out unless you want a particular shape such as "hv", "vh", "hvh" or "vhv". Use n for step numbers, dash for asynchronous or optional flows.
 - Add 2 to 6 steps that walk through the flow; each step lists the nodes and edge ids it highlights.
 
 Progress

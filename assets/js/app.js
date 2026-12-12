@@ -397,10 +397,18 @@ function draftDiagram(I,c,u){
   const a={title:String(x.title||'Architecture'),caption:String(x.caption||''),w:W,h:H,groups:(x.groups||[]).map(g=>({kind:g.kind,label:g.label||'',x:+g.x,y:+g.y,w:+g.w,h:+g.h})),
     nodes:N.map(n=>({id:n.id,icon:n.icon,label:String(n.label||''),...(n.sub?{sub:String(n.sub)}:{}),x:+n.x,y:+n.y})),edges,notes:(x.notes||[]).map(n=>({x:+n.x,y:+n.y,w:+n.w||3,text:String(n.text||'')})),
     steps:(x.steps||[]).map(s=>({title:String(s.title||''),text:String(s.text||''),nodes:s.nodes||[],edges:s.edges||[]}))};
+  warn.splice(12);
+  ArchLayout.layout(a,ArchLayout.sizing(100)).edges.forEach((edge,index)=>{
+    if(!edge.ok){
+      const target=N.find(n=>n.id===edges[index].to);
+      warn.push(`edge "${edge.id}" cannot reach "${target.label||target.id}" (${edge.issues[0]}); move a node or add space`);
+    }
+    if(edge.labelNeeded&&(!edge.label||edge.label.crowded))warn.push(`edge "${edge.id}" has no clear space for its label; shorten the label or add space between nodes`);
+  });
   const m=I.modules.some(y=>y.id===x.lesson_id)?x.lesson_id:(c.m||null),D=AI().dg;let d=x.diagram_id&&D.find(y=>y.id===x.diagram_id);
   if(d)Object.assign(d,{a,title:a.title,at:Date.now(),m:m||d.m,v:(d.v||1)+1});else{d={id:'dg-'+uid(),title:a.title,m,a,at:Date.now(),chat:c.id,v:1};D.unshift(d)}
   (c.dg||(c.dg={}))[u.id]=d.id;save();
-  return [`Drawn and saved to the diagram library as ${d.id} (version ${d.v}).`+(warn.length?`\nLayout problems to fix (call draft_diagram again with diagram_id "${d.id}"):\n- ${warn.slice(0,12).join('\n- ')}`:' No layout problems found.')]}
+  return [`Drawn and saved to the diagram library as ${d.id} (version ${d.v}).`+(warn.length?`\nLayout problems to fix (call draft_diagram again with diagram_id "${d.id}"):\n- ${warn.join('\n- ')}`:' No layout problems found.')]}
 function confirmBox(html,labels){return new Promise(res=>{const box=$('#tact');box.innerHTML=`<div class="tconf">${html}<div class="row">${labels.map((b,i)=>`<button class="small${i?'':' pri'}" data-i="${i}">${esc(b)}</button>`).join('')}</div></div>`;box.hidden=false;
   const done=i=>{const sel=$$('input[type=checkbox]',box).map(x=>x.checked);box.hidden=true;box.innerHTML='';T.cancel=null;res({i,sel})};
   box.onclick=e=>{const b=e.target.closest('button[data-i]');if(b)done(+b.dataset.i)};T.cancel=()=>done(-1);$('button.pri',box).focus()})}
@@ -766,51 +774,59 @@ async function lesson(I,id){
 }
 
 /* architecture diagram (AWS-style): group boxes, grid-placed icons, routed and numbered edges, notes, step highlighting */
-const GK={cloud:['AWS-Cloud','#232F3E'],region:['Region','#00868A',1],vpc:['Virtual-private-cloud-VPC','#7B3FE4'],public:['Public-subnet','#5A7A0F'],private:['Private-subnet','#00868A'],account:['AWS-Account','#E7157B'],onprem:['Corporate-data-center','#7D8998'],asg:['Auto-Scaling-group','#ED7100',1],az:[null,'#147EBA',1],ou:[null,'#E7157B',1],org:[null,'#E7157B',1],spot:['Spot-Fleet','#ED7100'],server:['Server-contents','#7D8998'],ec2:['EC2-instance-contents','#ED7100'],edge:[null,'#ED7100',1],box:[null,'#7D8998',1]};
+const GK=ArchLayout.groupStyles;
 function drawArch(el,a,color,uid){
   const st=$('.stage',el),svg=$('svg',st),steps=a.steps||[];let cur=-1;
-  const N={};(a.nodes||[]).forEach(n=>N[n.id]=n);
-  const E=(a.edges||[]).map(e=>({...e,id:e.id||`${e.from}-${e.to}`}));
   const rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const draw=()=>{const SW=st.clientWidth;if(!SW)return;const mob=innerWidth<860,p=mob?6:12;
     const maxH=$('.astory',el)?Math.min(innerHeight*(mob?.5:.56),mob?420:560):Math.min(innerHeight*.8,680);
-    const bb=[a.w,a.h,0,0],ext=(x0,y0,x1,y1)=>{bb[0]=Math.min(bb[0],x0);bb[1]=Math.min(bb[1],y0);bb[2]=Math.max(bb[2],x1);bb[3]=Math.max(bb[3],y1)};
-    (a.groups||[]).forEach(g=>ext(g.x,g.y,g.x+g.w,g.y+g.h));(a.nodes||[]).forEach(n=>ext(n.x-.35,n.y-.05,n.x+1.35,n.y+(n.sub?1.45:1.25)));(a.notes||[]).forEach(n=>ext(n.x,n.y,n.x+(n.w||3),n.y+Math.max(.8,String(n.text).length/((n.w||3)*9))));
-    const bx0=Math.max(0,bb[0]-.15),by0=Math.max(0,bb[1]-.15),AW=Math.min(a.w,bb[2]+.15)-bx0,AH=Math.min(a.h,bb[3]+.15)-by0;
-    const u0=Math.min((SW-p*2)/AW,(maxH-p*2)/AH,mob?90:120),u=mob?Math.max(40,u0):u0,CW=Math.max(SW,Math.ceil(u*AW+p*2)),ox=(CW-u*AW)/2-bx0*u,oy=p-by0*u,H=Math.ceil(u*AH+p*2);
+    const [bx0,by0,bx1,by1]=ArchLayout.contentBounds(a),AW=bx1-bx0,AH=by1-by0;
+    const u0=Math.min((SW-p*2)/AW,(maxH-p*2)/AH,mob?90:120);
+    const u=mob?Math.max(40,Math.floor(u0/2)*2):Math.max(2,Math.floor(u0/2)*2);
+    const CW=Math.max(SW,Math.ceil(u*AW+p*2)),ox=(CW-u*AW)/2-bx0*u,oy=p-by0*u,H=Math.ceil(u*AH+p*2);
     st.style.height=H+'px';st.classList.toggle('pan',CW>SW+1);svg.setAttribute('viewBox',`0 0 ${CW} ${H}`);svg.setAttribute('height',H);svg.style.width=CW+'px';
-    const X=v=>ox+v*u,Y=v=>oy+v*u,isz=Math.max(20,Math.min(48,u*.6)),fs=u<56?10:u<80?11:12,lh=fs+2;
-    const maxc=Math.max(7,Math.floor(u*1.8/(fs*.56)));
-    const wrap=(t,n=2,mc=maxc)=>{const L=[''];String(t||'').split(' ').forEach(w=>{const c=(L[L.length-1]+' '+w).trim();if(c.length>mc&&L[L.length-1])L.push(w);else L[L.length-1]=c});if(L.length>n){L.length=n;L[n-1]=L[n-1].slice(0,mc-1)+'…'}return L};
-    const C=n=>[X(n.x+.5),Y(n.y+.5)-(n.label?lh*.6:0)],R=isz/2+6;
-    let h=`<defs>${['m','on'].map(t=>`<marker id="${uid}${t}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${t==='on'?color:'#545B64'}"/></marker>`).join('')}</defs><rect class="cv" x="0" y="0" width="${CW}" height="${H}"/>`;
-    const OB=[],hit=(r,q)=>r[0]<q[2]&&q[0]<r[2]&&r[1]<q[3]&&q[1]<r[3],area=(r,q)=>hit(r,q)?(Math.min(r[2],q[2])-Math.max(r[0],q[0]))*(Math.min(r[3],q[3])-Math.max(r[1],q[1]))*(q[4]||1):0;
-    [...(a.groups||[])].sort((g1,g2)=>g2.w*g2.h-g1.w*g1.h).forEach(g=>{const [gi,gc,gd]=GK[g.kind]||GK.box,gx=X(g.x),gy=Y(g.y),gs=Math.max(16,Math.min(24,u*.32));OB.push([gx,gy,gx+(gi?gs+6:8)+String(g.label||'').length*fs*.6,gy+gs]);
-      h+=`<g class="ag"><rect x="${gx}" y="${gy}" width="${g.w*u}" height="${g.h*u}" fill="${g.kind==='public'?'#7AA11612':g.kind==='private'?'#00A4A612':'none'}" stroke="${gc}" stroke-width="1.4" ${gd?'stroke-dasharray="6 4"':''}/>${gi?`<image href="assets/aws/grp/${gi}.svg" x="${gx}" y="${gy}" width="${gs}" height="${gs}"/>`:''}<text x="${gx+(gi?gs+6:8)}" y="${gy+gs*.5+4}" style="fill:${gc};font-size:${fs}px;font-weight:700">${esc(g.label||'')}</text></g>`});
-    Object.values(N).forEach(n=>{const [cx,cy]=C(n),L=wrap(n.label),tw=Math.max(isz,...L.map(l=>l.length*fs*.56),n.sub?n.sub.length*(fs-1.5)*.56:0);OB.push([cx-isz/2-4,cy-isz/2-4,cx+isz/2+4,cy+isz/2+4,12],[cx-tw/2-2,cy+isz/2,cx+tw/2+2,cy+isz/2+fs+5+(L.length-1)*lh+(n.sub?lh:0)])});
-    (a.notes||[]).forEach(n=>{const nw=(n.w||3)*u,L=wrap(n.text,8,Math.max(10,Math.floor(nw/(fs*.52))));OB.push([X(n.x),Y(n.y),X(n.x)+Math.min(nw,Math.max(...L.map(l=>l.length))*fs*.56),Y(n.y)+L.length*lh+4]);h+=`<g class="anote"><text x="${X(n.x)}" y="${Y(n.y)+fs}" style="font-size:${fs}px">${L.map((l,j)=>`<tspan x="${X(n.x)}" dy="${j?lh:0}">${md(l).replace(/<[^>]+>/g,'')}</tspan>`).join('')}</text></g>`});
-    E.forEach(e=>{const A=N[e.from],B=N[e.to];if(!A||!B)return;const [ax,ay]=C(A),[bx,by]=C(B),r=e.route||'straight';
-      const cut=(x1,y1,x2,y2,r1,r2)=>{const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy)||1;return [x1+dx/L*r1,y1+dy/L*r1,x2-dx/L*r2,y2-dy/L*r2]};
-      let pts;if(r==='hv')pts=[[ax,ay],[bx,ay],[bx,by]];else if(r==='vh')pts=[[ax,ay],[ax,by],[bx,by]];else if(r==='hvh'){const mx=(ax+bx)/2;pts=[[ax,ay],[mx,ay],[mx,by],[bx,by]]}else if(r==='vhv'){const my=(ay+by)/2;pts=[[ax,ay],[ax,my],[bx,my],[bx,by]]}else pts=[[ax,ay],[bx,by]];
-      pts=pts.filter((q,i)=>!i||Math.hypot(q[0]-pts[i-1][0],q[1]-pts[i-1][1])>.5);
-      const k=pts.length-1,lb=n=>{const L=wrap(n.label);return fs+6+(L.length-1)*lh+(n.sub?lh:0)},dn=pts[1][1]-pts[0][1]>Math.abs(pts[1][0]-pts[0][0]),up=pts[k-1][1]-pts[k][1]>Math.abs(pts[k-1][0]-pts[k][0]),[s0x,s0y]=cut(...pts[0],...pts[1],R+(dn?lb(A):0),0),[,,ekx,eky]=cut(...pts[k-1],...pts[k],0,R+(up?lb(B):0));pts[0]=[s0x,s0y];pts[k]=[ekx,eky];
-      const d='M'+pts.map(q=>q.join(' ')).join(' L');let best=0,bl=0;for(let i=0;i<k;i++){const l=Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]);if(l>bl){bl=l;best=i}}
-      const lab=e.label||'',tw=lab.length*fs*.56,bw=(e.n?fs*1.6:0)+(lab?tw+8:0);let lx=(pts[best][0]+pts[best+1][0])/2,ly=(pts[best][1]+pts[best+1][1])/2;
-      if(bw){const segs=[...Array(k).keys()].sort((i,j)=>Math.hypot(pts[j+1][0]-pts[j][0],pts[j+1][1]-pts[j][1])-Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]));
-        LP:for(const off of [0,-1,1])for(const i of segs)for(const f of [.5,.38,.62,.26,.74]){const hz=Math.abs(pts[i+1][1]-pts[i][1])<Math.abs(pts[i+1][0]-pts[i][0]),o=Math.sign(off)*(Math.abs(off)>1?(hz?isz/2+fs:bw/2+isz/2+4):(hz?fs*1.1:bw/2+4)),x=pts[i][0]+(pts[i+1][0]-pts[i][0])*f+(hz?0:o),y=pts[i][1]+(pts[i+1][1]-pts[i][1])*f+(hz?o:0),rr=[x-bw/2-2,y-fs*.8-2,x+bw/2+2,y+fs*.8+2],sc=OB.reduce((t,q)=>t+area(rr,q),0);if(!sc){lx=x;ly=y;break LP}}
-        OB.push([lx-bw/2-2,ly-fs*.8-2,lx+bw/2+2,ly+fs*.8+2])}
-      h+=`<g class="ae" data-e="${esc(e.id)}"><path id="${uid}p${esc(e.id)}" d="${d}" class="${e.dash?'dash':''}" marker-end="url(#${uid}m)" ${e.both?`marker-start="url(#${uid}m)"`:''}/>${bw?`<g class="el"><rect x="${lx-bw/2}" y="${ly-fs*.8}" width="${bw}" height="${fs*1.6}" rx="${fs*.8}"/>${e.n?`<circle cx="${lx-bw/2+fs*.8}" cy="${ly}" r="${fs*.68}" style="fill:${color}"/><text class="en" x="${lx-bw/2+fs*.8}" y="${ly+fs*.36}" text-anchor="middle" style="font-size:${fs-1}px">${esc(e.n)}</text>`:''}${lab?`<text class="elt" x="${lx-bw/2+(e.n?fs*1.6:0)+4+tw/2}" y="${ly+fs*.36}" text-anchor="middle" style="font-size:${fs-.5}px">${esc(lab)}</text>`:''}</g>`:''}</g>`});
-    Object.values(N).forEach(n=>{const [cx,cy]=C(n),L=wrap(n.label);h+=`<g class="an" data-n="${esc(n.id)}"><rect class="nh" x="${cx-isz/2-5}" y="${cy-isz/2-5}" width="${isz+10}" height="${isz+10}" rx="9"/>${n.icon?`<image href="assets/aws/${encodeURIComponent(n.icon)}.svg" x="${cx-isz/2}" y="${cy-isz/2}" width="${isz}" height="${isz}"/>`:`<rect x="${cx-isz/2}" y="${cy-isz/2}" width="${isz}" height="${isz}" rx="8" class="nb"/>`}<text class="nlb" x="${cx}" y="${cy+isz/2+fs+3}" text-anchor="middle" style="font-size:${fs}px">${L.map((l,j)=>`<tspan x="${cx}" dy="${j?lh:0}">${esc(l)}</tspan>`).join('')}${n.sub?`<tspan class="nsub" x="${cx}" dy="${lh}" style="font-size:${fs-1.5}px">${esc(n.sub)}</tspan>`:''}</text></g>`});
+
+    const size=ArchLayout.sizing(u),{isz,fs,lh}=size;
+    const layout=ArchLayout.layout(a,{...size,ox,oy});
+    let h=`<defs>${['m','on'].map(t=>`<marker id="${uid}${t}" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${t==='on'?color:'#545B64'}"/></marker>`).join('')}</defs><rect class="cv" x="0" y="0" width="${CW}" height="${H}"/>`;
+    const groups=[...layout.groups].sort((x,y)=>{
+      const g=a.groups[x.index],k=a.groups[y.index];
+      return k.w*k.h-g.w*g.h;
+    });
+    for(const group of groups){
+      const g=a.groups[group.index],[gi,gc,gd]=GK[g.kind]||GK.box,[x,y,r,b]=group.rect,[tx,ty]=group.text,gs=group.size;
+      h+=`<g class="ag"><rect x="${x}" y="${y}" width="${r-x}" height="${b-y}" fill="${g.kind==='public'?'#7AA11612':g.kind==='private'?'#00A4A612':'none'}" stroke="${gc}" stroke-width="1.4" ${gd?'stroke-dasharray="6 4"':''}/>${gi?`<image href="assets/aws/grp/${gi}.svg" x="${x}" y="${y}" width="${gs}" height="${gs}"/>`:''}<text x="${tx}" y="${ty}" style="fill:${gc};font-size:${fs}px;font-weight:700">${esc(g.label||'')}</text></g>`;
+    }
+    for(const {text:[x,y],lines} of layout.notes){
+      h+=`<g class="anote"><text x="${x}" y="${y}" style="font-size:${fs}px">${lines.map((l,j)=>`<tspan x="${x}" dy="${j?lh:0}">${md(l).replace(/<[^>]+>/g,'')}</tspan>`).join('')}</text></g>`;
+    }
+    for(const [i,edge] of layout.edges.entries()){
+      const {id,pts,label,badge,text}=edge,{dash,both}=a.edges[i];
+      let chip='';
+      if(label){
+        const {x,y,w}=label,left=x-w/2,by=y+fs*.36,badgeW=badge?fs*1.6:0,bx=left+badgeW/2;
+        chip=`<g class="el"><rect x="${left}" y="${y-fs*.8}" width="${w}" height="${fs*1.6}" rx="${fs*.8}"/>${badge?`<circle cx="${bx}" cy="${y}" r="${fs*.68}" style="fill:${color}"/><text class="en" x="${bx}" y="${by}" text-anchor="middle" style="font-size:${fs-1}px">${esc(badge)}</text>`:''}${text?`<text class="elt" x="${left+badgeW+(w-badgeW)/2}" y="${by}" text-anchor="middle" style="font-size:${fs-.5}px">${esc(text)}</text>`:''}</g>`;
+      }
+      h+=`<g class="ae" data-e="${esc(id)}"><path id="${uid}p${esc(id)}" d="${ArchLayout.roundedPath(pts)}" class="${dash?'dash':''}" marker-end="url(#${uid}m)" ${both?`marker-start="url(#${uid}m)"`:''}/>${chip}</g>`;
+    }
+    for(const {index,id,icon:[x,y],text:[tx,ty],lines} of layout.nodes){
+      const n=a.nodes[index];
+      h+=`<g class="an" data-n="${esc(id)}"><rect class="nh" x="${x-5}" y="${y-5}" width="${isz+10}" height="${isz+10}" rx="9"/>${n.icon?`<image href="assets/aws/${encodeURIComponent(n.icon)}.svg" x="${x}" y="${y}" width="${isz}" height="${isz}"/>`:`<rect x="${x}" y="${y}" width="${isz}" height="${isz}" rx="8" class="nb"/>`}<text class="nlb" x="${tx}" y="${ty}" text-anchor="middle" style="font-size:${fs}px">${lines.map((l,j)=>`<tspan x="${tx}" dy="${j?lh:0}">${esc(l)}</tspan>`).join('')}${n.sub?`<tspan class="nsub" x="${tx}" dy="${lh}" style="font-size:${fs-1.5}px">${esc(n.sub)}</tspan>`:''}</text></g>`;
+    }
     h+=`<circle class="tok" r="5" style="fill:${color}" opacity="0"></circle>`;
-    svg.innerHTML=h;G={ox,u};set(cur)};
-  let G={ox:0,u:1};
+    svg.innerHTML=h;nodeX=new Map(layout.nodes.map(n=>[n.id,n.center[0]]));set(cur)};
+  let nodeX=new Map();
   const set=k=>{cur=k;const has=k>=0&&steps.length;const vis={n:new Set(),e:new Set()},now={n:new Set(steps[k]?.nodes||[]),e:new Set(steps[k]?.edges||[])};
     if(has)steps.slice(0,k+1).forEach(s=>{(s.nodes||[]).forEach(x=>vis.n.add(x));(s.edges||[]).forEach(x=>vis.e.add(x))});
     $$('.an',svg).forEach(g=>{const id=g.dataset.n;g.classList.toggle('cur',has&&now.n.has(id));g.classList.toggle('fut',has&&!vis.n.has(id))});
-    $$('.ae',svg).forEach(g=>{const id=g.dataset.e,on=has&&now.e.has(id);g.classList.toggle('cur',on);g.classList.toggle('fut',has&&!vis.e.has(id));$('path',g)?.setAttribute('marker-end',`url(#${uid}${on?'on':'m'})`)});
-    if(has&&st.classList.contains('pan')&&now.n.size){const xs=[...now.n].map(i=>N[i]).filter(Boolean).map(n=>G.ox+(n.x+.5)*G.u);if(xs.length)st.scrollTo({left:(Math.min(...xs)+Math.max(...xs))/2-st.clientWidth/2,behavior:rm?'auto':'smooth'})}
+    $$('.ae',svg).forEach(g=>{const id=g.dataset.e,on=has&&now.e.has(id);g.classList.toggle('cur',on);g.classList.toggle('fut',has&&!vis.e.has(id));
+      const path=$('path',g),marker=`url(#${uid}${on?'on':'m'})`;
+      path.setAttribute('marker-end',marker);if(path.hasAttribute('marker-start'))path.setAttribute('marker-start',marker);
+    });
+    if(has&&st.classList.contains('pan')&&now.n.size){const xs=[...now.n].map(id=>nodeX.get(id)).filter(Number.isFinite);if(xs.length)st.scrollTo({left:(Math.min(...xs)+Math.max(...xs))/2-st.clientWidth/2,behavior:rm?'auto':'smooth'})}
     const tok=$('.tok',svg);if(!tok)return;tok.innerHTML='';const fe=[...now.e][0];
-    if(has&&fe&&!rm&&svg.querySelector(`[id="${uid}p${CSS.escape(fe)}"]`)){tok.setAttribute('opacity',1);tok.innerHTML=`<animateMotion dur="1.5s" repeatCount="indefinite"><mpath href="#${uid}p${fe}"/></animateMotion>`}else tok.setAttribute('opacity',0)};
+    const path=fe&&svg.querySelector(`#${CSS.escape(uid+'p'+fe)}`);
+    if(has&&!rm&&path?.getAttribute('d')){tok.setAttribute('opacity',1);tok.innerHTML=`<animateMotion dur="1.5s" repeatCount="indefinite"><mpath href="#${esc(path.id)}"/></animateMotion>`}else tok.setAttribute('opacity',0)};
   const ro=new ResizeObserver(draw);ro.observe(st);
   const sts=$$('.step',el);
   const so=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){sts.forEach(x=>x.classList.toggle('on',x===e.target));set(+e.target.dataset.s)}}),{rootMargin:'-66% 0px -26% 0px'});

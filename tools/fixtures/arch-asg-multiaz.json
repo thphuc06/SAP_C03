@@ -1,0 +1,30 @@
+{ "title": "Multi-AZ web tier with Auto Scaling", "caption": "Fixture for edge routing", "w": 10, "h": 5.6,
+  "groups": [
+    { "kind": "region", "label": "Region", "x": 2.3, "y": 0.3, "w": 7.3, "h": 5.2 },
+    { "kind": "vpc", "label": "VPC", "x": 2.5, "y": 0.7, "w": 6.9, "h": 4.6 },
+    { "kind": "az", "label": "AZ-a (private subnet)", "x": 4.6, "y": 1.1, "w": 4.6, "h": 1.75 },
+    { "kind": "az", "label": "AZ-b (private subnet)", "x": 4.6, "y": 3.0, "w": 4.6, "h": 2.15 } ],
+  "nodes": [
+    { "id": "r53", "icon": "Amazon-Route-53", "label": "Route 53", "x": 0.5, "y": 0.9 },
+    { "id": "users", "icon": "Res_Users", "label": "Users", "x": 0.5, "y": 2.5 },
+    { "id": "cw", "icon": "Amazon-CloudWatch", "label": "CloudWatch", "x": 2.75, "y": 1.0 },
+    { "id": "alb", "icon": "Elastic-Load-Balancing", "label": "ALB", "sub": "Multi-AZ", "x": 2.75, "y": 2.5 },
+    { "id": "asg", "icon": "Amazon-EC2-Auto-Scaling", "label": "Auto Scaling", "sub": "health check: ELB", "x": 2.75, "y": 3.95 },
+    { "id": "ec2a", "icon": "Amazon-EC2", "label": "EC2", "x": 4.85, "y": 1.45 },
+    { "id": "ec2b", "icon": "Amazon-EC2", "label": "EC2", "x": 4.85, "y": 3.4 },
+    { "id": "rdsp", "icon": "Amazon-RDS", "label": "RDS primary", "x": 7.05, "y": 1.45 },
+    { "id": "rdss", "icon": "Amazon-RDS", "label": "RDS standby", "x": 7.05, "y": 3.4 } ],
+  "edges": [
+    { "from": "users", "to": "r53", "n": "1", "label": "DNS" },
+    { "from": "users", "to": "alb", "n": "2" },
+    { "from": "alb", "to": "ec2a", "n": "3", "route": "hv" },
+    { "from": "alb", "to": "ec2b", "n": "3", "route": "hv" },
+    { "from": "ec2a", "to": "rdsp", "n": "4" },
+    { "from": "rdsp", "to": "rdss", "label": "sync", "dash": true, "both": true },
+    { "from": "ec2b", "to": "rdss" },
+    { "from": "cw", "to": "asg", "dash": true },
+    { "from": "asg", "to": "ec2b", "n": "5", "label": "replace", "dash": true, "route": "hv" } ],
+  "steps": [
+    { "title": "Resolve", "text": "DNS", "nodes": ["users", "r53"], "edges": ["users-r53"] },
+    { "title": "Balance", "text": "ALB", "nodes": ["alb", "ec2a", "ec2b"], "edges": ["users-alb", "alb-ec2a", "alb-ec2b"] },
+    { "title": "Replace", "text": "ASG", "nodes": ["cw", "asg", "ec2b"], "edges": ["cw-asg", "asg-ec2b"] } ] }
