@@ -35,7 +35,7 @@ foreach ($n in '/sapc03/anthropic-key', '/sapc03/passcode') {
 
 # 2. Spend table (provisioned 1/1 stays inside the DynamoDB always-free tier)
 if (-not (Invoke-AwsTry dynamodb describe-table --table-name $table --query Table.TableName --output text @r)) {
-  Invoke-Aws dynamodb create-table --table-name $table --attribute-definitions AttributeName=pk,AttributeType=S --key-schema AttributeName=pk,KeyType=HASH --provisioned-throughput ReadCapacityUnits=1,WriteCapacityUnits=1 @r | Out-Null
+  Invoke-Aws dynamodb create-table --table-name $table --attribute-definitions 'AttributeName=pk,AttributeType=S' --key-schema 'AttributeName=pk,KeyType=HASH' --provisioned-throughput 'ReadCapacityUnits=1,WriteCapacityUnits=1' @r | Out-Null
   Invoke-Aws dynamodb wait table-exists --table-name $table @r
   Write-Host "Created table $table"
 }
@@ -83,6 +83,9 @@ Invoke-AwsTry logs put-retention-policy --log-group-name "/aws/lambda/$fn" --ret
 $url = Invoke-AwsTry lambda get-function-url-config --function-name $fn --query FunctionUrl --output text @r
 if ($url) { Invoke-Aws lambda update-function-url-config --function-name $fn --auth-type AWS_IAM --invoke-mode RESPONSE_STREAM @r | Out-Null }
 else { $url = Invoke-Aws lambda create-function-url-config --function-name $fn --auth-type AWS_IAM --invoke-mode RESPONSE_STREAM --query FunctionUrl --output text @r }
+# The function URL answers CORS preflight itself (local previews call the API cross-origin).
+$cors = Json @{ AllowOrigins = @('*'); AllowMethods = @('POST'); AllowHeaders = @('content-type', 'x-chat-key', 'x-amz-content-sha256'); MaxAge = 86400 } 'cors.json'
+Invoke-Aws lambda update-function-url-config --function-name $fn --cors $cors @r | Out-Null
 $host_ = ([Uri]$url).Host
 $distArn = "arn:aws:cloudfront::${acct}:distribution/$DistributionId"
 foreach ($a in @(@('cf-url', 'lambda:InvokeFunctionUrl'), @('cf-invoke', 'lambda:InvokeFunction'))) {
