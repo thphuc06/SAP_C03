@@ -497,15 +497,43 @@ async function tRender(){
   box.scrollTop=box.scrollHeight}
 const dgColor=(I,d)=>{const m=d.m&&lessonOf(I,d.m);return m?DOM[m.domain].c:'#8C4FFF'};
 function pickChat(){const A=AI();if(T.chat&&(T.chat.msgs.length||T.chat.m===(CUR.m||null)))return;T.chat=A.chats.find(x=>x.m===(CUR.m||null))||newChat(CUR.m)}
-function tOpen(v,prefill){const el=$('#tutor');if(v===undefined)v=el.hidden;el.hidden=!v;document.body.classList.toggle('topen',v);$('#abtn').setAttribute('aria-expanded',v);
-  if(v){pickChat();tRender();if(prefill){$('#tin').value=prefill}setTimeout(()=>$('#tin').focus(),30)}}
+function tOpen(v,prefill){const el=$('#tutor');if(v===undefined)v=el.hidden;const inside=el.contains(document.activeElement);el.hidden=!v;document.body.classList.toggle('topen',v);$('#tfab').setAttribute('aria-expanded',v);
+  if(v){nudge(false);pickChat();tRender();if(prefill){$('#tin').value=prefill}setTimeout(()=>$('#tin').focus(),30)}else if(inside)$('#tfab').focus()}
+/* floating launcher + an occasional, page-aware offer of help */
+const FAB_ICO='<svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 8a4 4 0 0 1 4-4h14a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-8.5L9 26.5V22a4 4 0 0 1-4-4z" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/><path d="M11 16.5 16 9.5l5 7M11 16.5h10" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/><circle cx="16" cy="9.5" r="2" fill="#fff"/><circle cx="11" cy="16.5" r="2" fill="#fff"/><circle cx="21" cy="16.5" r="2" fill="#fff"/><path d="M27.5 1.2l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" fill="#fff"/></svg>';
+const NUDGE={off:'sapc03-nudge-off',n:'sapc03-nudge-n',first:30e3,every:5*60e3,snooze:15*60e3,show:15e3,max:3};
+let nudgeAt=Date.now()+NUDGE.first,nudgeHide=0;
+async function nudgeText(){const p=CUR.page;
+  if(CUR.m){const m=lessonOf(await getIdx(),CUR.m);if(m)return `Stuck on Lesson ${m.num}? I can explain it, quiz you, or draw its architecture.`}
+  if(p==='cards')return 'Keep missing the same card? Ask me why the answer is right, with sources.';
+  if(p==='exam')return 'Got a question wrong? I can walk you through the reasoning.';
+  if(p==='library')return 'Describe an architecture and I will draw it with AWS icons.';
+  return 'Ask me anything about the SAP-C03 exam. Every answer comes with sources.'}
+function nudge(v){const el=$('#tnudge');if(!el)return;clearTimeout(nudgeHide);
+  if(!v){el.hidden=true;return}
+  nudgeText().then(t=>{$('#tnt').textContent=t;el.hidden=false;$('#tfab').classList.remove('ping');void $('#tfab').offsetWidth;$('#tfab').classList.add('ping');
+    sessionStorage.setItem(NUDGE.n,String(+(sessionStorage.getItem(NUDGE.n)||0)+1));nudgeHide=setTimeout(()=>nudge(false),NUDGE.show)})}
+function nudgeTick(){if(Date.now()<nudgeAt)return;nudgeAt=Date.now()+NUDGE.every;
+  const busy=!$('#tutor').hidden||document.hidden||localStorage.getItem(NUDGE.off)||+(sessionStorage.getItem(NUDGE.n)||0)>=NUDGE.max
+    ||(CUR.page==='exam'&&S.run)||$('.sdlg.on,.sdlg[open]')||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'');
+  if(!busy)nudge(true)}
+function fabInit(){
+  document.body.insertAdjacentHTML('beforeend',`<div class="tfabw"><div class="tnudge" id="tnudge" role="status" hidden>
+  <button type="button" class="tnb" id="tnb"><b>Need any help?</b><span id="tnt"></span></button>
+  <button type="button" class="tnx" id="tnx" aria-label="Dismiss">${tIco.x}</button>
+  <button type="button" class="linkbtn" id="tnoff">Don't show this again</button></div>
+  <button type="button" class="tfab" id="tfab" title="Ask the AI tutor" aria-label="Open the AI tutor" aria-expanded="false">${FAB_ICO}<span class="tfl">Ask AI tutor</span></button></div>`);
+  $('#tfab').onclick=()=>tOpen();$('#tnb').onclick=()=>tOpen(true);
+  $('#tnx').onclick=()=>{nudge(false);nudgeAt=Date.now()+NUDGE.snooze};
+  $('#tnoff').onclick=()=>{localStorage.setItem(NUDGE.off,'1');nudge(false);toast('OK, the tutor will stay quiet. It is still in the corner.')};
+  setInterval(nudgeTick,5e3)}
 function tInit(){
   document.body.insertAdjacentHTML('beforeend',`<aside class="tutor" id="tutor" aria-label="Study tutor" hidden>
   <div class="thead"><b>Tutor</b><select id="tsel" aria-label="Conversation"></select><button type="button" class="iconbtn sm" id="tnew" title="New chat" aria-label="New chat">${tIco.plus}</button><button type="button" class="iconbtn sm" id="tx" aria-label="Close tutor">${tIco.x}</button></div>
   <div class="tlog" id="tlog"></div><div class="tact" id="tact" hidden></div>
   <form class="tform" id="tform"><textarea id="tin" rows="2" placeholder="Ask about AWS or this lesson, or ask for a diagram…" aria-label="Message"></textarea><button class="pri" id="tsend" aria-label="Send">${tIco.send}</button></form>
   <div class="tfoot"><span id="tspend"></span><span class="spacer"></span><button type="button" class="linkbtn" id="tdel">Delete chat</button><button type="button" class="linkbtn" id="tlock">Change passcode</button></div></aside>`);
-  $('#abtn').onclick=()=>tOpen();$('#tx').onclick=()=>tOpen(false);
+  fabInit();$('#tx').onclick=()=>tOpen(false);
   $('#tnew').onclick=()=>{if(T.busy)return;T.chat=newChat(CUR.m);T.err='';tRender();$('#tin').focus()};
   $('#tsel').onchange=e=>{if(T.busy)return;T.chat=AI().chats.find(x=>x.id===e.target.value)||T.chat;T.err='';tRender()};
   $('#tdel').onclick=()=>{if(T.busy||!confirm('Delete this conversation? Diagrams it drew stay in the library.'))return;const A=AI();A.chats=A.chats.filter(x=>x!==T.chat);save();T.chat=null;pickChat();tRender()};
