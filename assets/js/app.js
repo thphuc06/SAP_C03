@@ -138,12 +138,12 @@ const readiness=(I,d)=>{
 
 /* ============ router ============ */
 const app=$('#app');
-const routes={home,learn,cards,exam,notes,plan:planPage};
+const routes={home,learn,cards,exam,notes,plan:planPage,library};
 let cleanup=[];
 const onLeave=f=>cleanup.push(f);
 async function route(){
   cleanup.forEach(f=>{try{f()}catch(e){}});cleanup=[];
-  let h=(location.hash||'#home').slice(1);
+  let h=(location.hash||'#home').slice(1),sec=null;
   $('#links').classList.remove('open');
   try{
     const legacy=h.match(/^m(\d{2})$/);
@@ -154,8 +154,9 @@ async function route(){
       history.replaceState(null,'',`#${h}`);
     }
     $$('.nav a.l').forEach(a=>a.classList.toggle('on',h.startsWith(a.dataset.r)||(a.dataset.r==='learn'&&/^(m|d)\d/.test(h))||(a.dataset.r==='exam'&&h.startsWith('x-'))||(a.dataset.r==='home'&&h==='plan')));
-    let m;
-    if((m=h.match(/^m(\d{4})$/))&&lessonNum(I,m[1])) await lesson(I,m[1]);
+    let m;CUR={page:h.split('/')[0]};
+    if((m=h.match(/^m(\d{4})(?:\/s(\d+))?$/))&&lessonNum(I,m[1])){CUR.m=m[1];sec=m[2];await lesson(I,m[1])}
+    else if(m=h.match(/^library(?:\/([\w-]+))?$/)) library(I,m[1]);
     else if(m=h.match(/^d(\d)$/)) domain(I,+m[1]);
     else if(m=h.match(/^x-(\w+)$/)) await runExam(I,m[1]);
     else (routes[h]||home)(I);
@@ -164,6 +165,8 @@ async function route(){
   app.firstElementChild?.classList.add('view');
   window.scrollTo(0,0);
   reveal();
+  if(sec!=null)setTimeout(()=>document.getElementById('s'+sec)?.scrollIntoView({behavior:'smooth'}),80);
+  if(!$('#tutor').hidden&&!T.busy){pickChat();tRender()}
 }
 addEventListener('hashchange',route);
 const updDue=I=>{const n=dueCount(I);const b=$('#due');b.hidden=!n;b.textContent=n};
@@ -293,6 +296,252 @@ function planPage(I){
   bindTasks($('#psched'),draw);
   draw();
 }
+
+/* ============ TUTOR (Claude) ============ */
+// The page runs the agent loop: /api/chat streams one model response at a time, and tools
+// that touch the user's data (lessons, notes, cards, diagrams) run here in the browser.
+const API=/^(localhost|127\.0\.0\.1|.*\.vercel\.app)$/.test(location.hostname)?'https://dv14a1ry3v9iz.cloudfront.net/api/chat':'/api/chat';
+const AKEY='sapc03-ai-key';
+const AI=()=>S.ai||(S.ai={chats:[],dg:[],spend:null});
+let CUR={};
+const T={chat:null,busy:false,ctl:null,live:null,err:'',cancel:null};
+const TN={web_search:'Searching AWS documentation',search_lessons:'Searching the lessons',get_progress:'Reading your progress',find_icons:'Picking icons',draft_diagram:'Drawing the diagram',save_note:'Drafting a note',create_flashcards:'Drafting flashcards'};
+const tIco={chat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>',plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',send:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  stop:'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',web:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>',
+  book:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 19V5"/></svg>',tool:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 7l3-3 3 3-3 3M17 4v6"/><circle cx="7" cy="17" r="3"/><path d="M9 15l6-6"/></svg>'};
+
+/* light markdown for answers: paragraphs, headings, lists, tables, code, bold, italic, safe links */
+const mdInl=t=>esc(t).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,;:!?]|$)/g,'$1<i>$2</i>')
+  .replace(/\[([^\]]+)\]\(((?:#|https:\/\/)[^)\s]+)\)/g,(m,t,u)=>`<a href="${u}"${u[0]==='#'?'':' target="_blank" rel="noopener"'}>${t}</a>`);
+function mdHTML(s){
+  const L=String(s||'').replace(/\r/g,'').split('\n'),li=/^\s*([-*•]|\d+[.)])\s+/,tr=/^\s*\|.*\|\s*$/;let o='',i=0;
+  while(i<L.length){const l=L[i];
+    if(/^```/.test(l)){const b=[];let j=i+1;while(j<L.length&&!/^```/.test(L[j]))b.push(L[j++]);o+=`<pre><code>${esc(b.join('\n'))}</code></pre>`;i=j+1;continue}
+    if(/^#{1,4}\s/.test(l)){o+=`<h4>${mdInl(l.replace(/^#+\s/,''))}</h4>`;i++;continue}
+    if(tr.test(l)){const rows=[];while(i<L.length&&tr.test(L[i]))rows.push(L[i++]);const cells=r=>r.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());
+      o+=`<div class="tbl"><table>${rows.filter(r=>!/^\s*\|[\s:|-]+\|\s*$/.test(r)).map((r,k)=>`<tr>${cells(r).map(c=>k?`<td>${mdInl(c)}</td>`:`<th>${mdInl(c)}</th>`).join('')}</tr>`).join('')}</table></div>`;continue}
+    if(li.test(l)){const ol=/^\s*\d/.test(l),it=[];while(i<L.length&&li.test(L[i]))it.push(L[i++].replace(li,''));o+=`<${ol?'ol':'ul'}>${it.map(x=>`<li>${mdInl(x)}</li>`).join('')}</${ol?'ol':'ul'}>`;continue}
+    if(!l.trim()){i++;continue}
+    const p=[];while(i<L.length&&L[i].trim()&&!/^(```|#{1,4}\s)/.test(L[i])&&!tr.test(L[i])&&!li.test(L[i]))p.push(L[i++]);o+=`<p>${p.map(mdInl).join('<br>')}</p>`}
+  return o}
+
+/* ---- tools that run in the page ---- */
+const STOPW=new Set('the a an and or of to in on for with is are be by as at from that this it what how which when why does do vs into than can use using'.split(' '));
+const toks=s=>(String(s).toLowerCase().match(/[a-z0-9]+/g)||[]).filter(w=>w.length>1&&!STOPW.has(w));
+let SIDX=null;
+function searchLessons(I,q,n){
+  if(!SIDX){const df=new Map();SIDX=I.search.map(x=>{const tf=new Map();toks(x.h).forEach(w=>tf.set(w,(tf.get(w)||0)+3));const t=toks(x.t);t.forEach(w=>tf.set(w,(tf.get(w)||0)+1));tf.forEach((_,w)=>df.set(w,(df.get(w)||0)+1));return {x,tf,len:t.length+20}});SIDX.df=df}
+  const Q=[...new Set(toks(q))],N=SIDX.length;if(!Q.length)return [];
+  return SIDX.map(d=>{let s=0,hit=0;Q.forEach(w=>{const f=d.tf.get(w);if(f){hit++;s+=Math.log(1+N/SIDX.df.get(w))*f*2.2/(f+1.2*(.25+.75*d.len/140))}});return [s*hit/Q.length,d.x]})
+    .filter(z=>z[0]>0).sort((a,b)=>b[0]-a[0]).slice(0,n).map(([,x])=>{const m=I.modules.find(y=>y.id===x.m);
+      const paras=x.t.split(/\n\n+/).map(t=>t.trim()).filter(Boolean).map(t=>({type:'text',text:t.slice(0,1500)}));
+      return {type:'search_result',source:`#m${x.m}/s${x.s}`,title:`Lesson ${m.num} · ${m.title} — ${x.h}`,content:paras.length?paras:[{type:'text',text:x.h}],citations:{enabled:true}}})}
+const ALIAS={s3:'simple storage service',sqs:'simple queue service',sns:'simple notification service',ses:'simple email service',kms:'key management service',iam:'identity access management',elb:'elastic load balancing',alb:'application load balancer',nlb:'network load balancer',gwlb:'gateway load balancer',ebs:'elastic block store',efs:'elastic file system',ecs:'elastic container service',eks:'elastic kubernetes service',ecr:'elastic container registry',apigw:'api gateway',tgw:'transit gateway',dx:'direct connect',ssm:'systems manager',r53:'route 53',sfn:'step functions',msk:'managed streaming kafka',dms:'database migration service',mgn:'application migration service',drs:'elastic disaster recovery',sso:'iam identity center',igw:'internet gateway',nat:'nat gateway',acm:'certificate manager',ddb:'dynamodb',cw:'cloudwatch'};
+let ICONS=null;const getIcons=async()=>ICONS||(ICONS=await readData('data/icons.json'));
+function findIcons(q){
+  const raw=String(q).toLowerCase().replace(/[_-]/g,' ').replace(/^(amazon|aws)\s+/,''),Q=toks(raw.split(/\s+/).map(w=>ALIAS[w]||w).join(' '));if(!Q.length)return [];
+  const res=/bucket|instance|table|role|user|log|topic|queue|endpoint|function|volume|snapshot|policy|alarm|rule|stream|client|server|mobile|internet|gateway|load balancer|data center|sdk|console|office|vault|attachment/.test(raw);
+  return ICONS.map(n=>{const w=toks(n.replace(/[_-]/g,' '));let s=0;Q.forEach(t=>{if(w.includes(t))s+=3;else if(w.some(x=>x.length>2&&(x.startsWith(t)||t.startsWith(x))))s+=1});if(!s)return null;
+    return [s-w.length*.08-(n.startsWith('Res_')!==res?.6:0),n]}).filter(Boolean).sort((a,b)=>b[0]-a[0]).slice(0,8).map(x=>x[1])}
+const pct=r=>r?.length?Math.round(Math.max(...r.map(x=>x.c/x.t))*100)+'%':'not taken';
+function progress(I){
+  const p=PL(),done=I.modules.filter(m=>S.done[m.id]);
+  const domains=[1,2,3,4,5].map(d=>{const ms=I.modules.filter(m=>m.domain===d);return {domain:d,name:DOM[d].n,weight:DOM[d].w+'%',lessons_done:`${ms.filter(m=>S.done[m.id]).length}/${ms.length}`,best_practice_exam:pct(S.exams['d'+d]),attempts:(S.exams['d'+d]||[]).length}});
+  return {today:today(),lessons_completed:`${done.length}/${I.modules.length}`,next_lessons:I.modules.filter(m=>!S.done[m.id]).slice(0,6).map(m=>`${m.id} · ${m.num} ${m.title}`),domains,
+    full_mocks:['mock','mock2'].map(id=>({exam:EXAMS[id].t,best:pct(S.exams[id])})),flashcards_due:dueCount(I),my_flashcards:S.my.length,
+    exam_date:p.exam||'not set',days_to_exam:p.exam?Math.round((pday(p.exam)-pday(today()))/DAY):null}}
+function draftDiagram(I,c,u){
+  const x=u.input||{},L=new Set(ICONS),err=[],warn=[],W=+x.w,H=+x.h,GKS=Object.keys(GK);
+  if(!Array.isArray(x.nodes)||!x.nodes.length)return ['nodes are required',1];
+  if(!(W>0&&H>0))return ['w and h must be positive numbers',1];
+  const ids=new Set();
+  x.nodes.forEach(n=>{if(!n||typeof n.id!=='string'||!n.id)return err.push('every node needs a string id');if(ids.has(n.id))err.push(`duplicate node id ${n.id}`);ids.add(n.id);
+    if(!L.has(n.icon)){const near=findIcons(n.icon||n.label||'').slice(0,4);err.push(`unknown icon "${n.icon}" on node ${n.id}${near.length?` (close matches: ${near.join(', ')})`:''}`)}
+    if(!(isFinite(n.x)&&isFinite(n.y)))err.push(`node ${n.id} needs numeric x and y`)});
+  const edges=(Array.isArray(x.edges)?x.edges:[]).map(e=>({...e,id:e.id||`${e.from}-${e.to}`}));
+  edges.forEach(e=>{if(!ids.has(e.from)||!ids.has(e.to))err.push(`edge ${e.id} references a missing node`)});
+  (x.groups||[]).forEach(g=>{if(!GKS.includes(g.kind))err.push(`group "${g.label}" has unknown kind ${g.kind}`)});
+  if(err.length)return [`Not drawn. Fix these and call draft_diagram again:\n- ${err.join('\n- ')}`,1];
+  const N=x.nodes,foot=n=>n.y+(n.sub?1.6:1.4);
+  for(let i=0;i<N.length;i++)for(let j=i+1;j<N.length;j++){const a=N[i],b=N[j],dx=Math.abs(a.x-b.x),dy=Math.abs(a.y-b.y);if(dx<2.2&&dy<((a.y<=b.y?a:b).sub?2.4:2))warn.push(`nodes ${a.id} and ${b.id} are too close (dx ${dx.toFixed(1)}, dy ${dy.toFixed(1)})`)}
+  N.forEach(n=>{if(n.x<0||n.y<0||n.x+1>W||foot(n)>H)warn.push(`node ${n.id} falls outside the ${W}×${H} canvas`)});
+  (x.groups||[]).forEach(g=>{if(g.x<0||g.y<0||g.x+g.w>W+.01||g.y+g.h>H+.01)warn.push(`group "${g.label}" falls outside the canvas`);
+    N.forEach(n=>{if(n.x+.5>g.x&&n.x+.5<g.x+g.w&&n.y+.5>g.y&&n.y+.5<g.y+g.h&&(n.y-g.y<.6||n.x-g.x<.25||g.x+g.w-n.x-1<.25||g.y+g.h-foot(n)<.05))warn.push(`node ${n.id} is too close to the border of group "${g.label}"`)})});
+  const eids=new Set(edges.map(e=>e.id));(x.steps||[]).forEach((s,k)=>{(s.nodes||[]).forEach(id=>{if(!ids.has(id))warn.push(`step ${k+1} lists unknown node ${id}`)});(s.edges||[]).forEach(id=>{if(!eids.has(id))warn.push(`step ${k+1} lists unknown edge ${id}`)})});
+  const a={title:String(x.title||'Architecture'),caption:String(x.caption||''),w:W,h:H,groups:(x.groups||[]).map(g=>({kind:g.kind,label:g.label||'',x:+g.x,y:+g.y,w:+g.w,h:+g.h})),
+    nodes:N.map(n=>({id:n.id,icon:n.icon,label:String(n.label||''),...(n.sub?{sub:String(n.sub)}:{}),x:+n.x,y:+n.y})),edges,notes:(x.notes||[]).map(n=>({x:+n.x,y:+n.y,w:+n.w||3,text:String(n.text||'')})),
+    steps:(x.steps||[]).map(s=>({title:String(s.title||''),text:String(s.text||''),nodes:s.nodes||[],edges:s.edges||[]}))};
+  const m=I.modules.some(y=>y.id===x.lesson_id)?x.lesson_id:(c.m||null),D=AI().dg;let d=x.diagram_id&&D.find(y=>y.id===x.diagram_id);
+  if(d)Object.assign(d,{a,title:a.title,at:Date.now(),m:m||d.m,v:(d.v||1)+1});else{d={id:'dg-'+uid(),title:a.title,m,a,at:Date.now(),chat:c.id,v:1};D.unshift(d)}
+  (c.dg||(c.dg={}))[u.id]=d.id;save();
+  return [`Drawn and saved to the diagram library as ${d.id} (version ${d.v}).`+(warn.length?`\nLayout problems to fix (call draft_diagram again with diagram_id "${d.id}"):\n- ${warn.slice(0,12).join('\n- ')}`:' No layout problems found.')]}
+function confirmBox(html,labels){return new Promise(res=>{const box=$('#tact');box.innerHTML=`<div class="tconf">${html}<div class="row">${labels.map((b,i)=>`<button class="small${i?'':' pri'}" data-i="${i}">${esc(b)}</button>`).join('')}</div></div>`;box.hidden=false;
+  const done=i=>{const sel=$$('input[type=checkbox]',box).map(x=>x.checked);box.hidden=true;box.innerHTML='';T.cancel=null;res({i,sel})};
+  box.onclick=e=>{const b=e.target.closest('button[data-i]');if(b)done(+b.dataset.i)};T.cancel=()=>done(-1);$('button.pri',box).focus()})}
+const lessonOf=(I,id)=>I.modules.find(m=>m.id===id);
+async function noteTool(I,x){const m=lessonOf(I,x.lesson_id);if(!m)return [`Unknown lesson_id ${x.lesson_id}`,1];if(typeof x.text!=='string'||!x.text.trim())return ['text is required',1];
+  const r=await confirmBox(`<b>Save this note to Lesson ${esc(m.num)} · ${esc(m.title)}?</b><div class="tprev">${mdHTML(x.text)}</div>`,['Save note','Discard']);
+  if(r.i!==0)return ['The user chose not to save this note.'];const old=(S.notes[m.id]||'').trimEnd();S.notes[m.id]=(old?old+'\n\n':'')+x.text.trim();save();return [`Saved to the notes of Lesson ${m.num}.`]}
+async function cardsTool(I,x){const m=lessonOf(I,x.lesson_id);if(!m)return [`Unknown lesson_id ${x.lesson_id}`,1];
+  const cs=(Array.isArray(x.cards)?x.cards:[]).filter(c=>c&&typeof c.q==='string'&&typeof c.a==='string'&&c.q.trim()&&c.a.trim()).slice(0,10);if(!cs.length)return ['cards must be a non-empty array of {q, a}',1];
+  const r=await confirmBox(`<b>Add ${cs.length} flashcard${cs.length>1?'s':''} to Lesson ${esc(m.num)}?</b><p class="mute small">Untick any you do not want.</p><div class="tcards">${cs.map(c=>`<label class="tcard"><input type="checkbox" checked><span><b>${md(c.q)}</b><small>${md(c.a)}</small></span></label>`).join('')}</div>`,['Add selected','Discard']);
+  if(r.i!==0)return ['The user chose not to add these cards.'];const keep=cs.filter((_,i)=>r.sel[i]);
+  keep.forEach(c=>S.my.push({id:'u-'+uid(),m:m.id,d:m.domain,q:c.q.trim(),a:c.a.trim(),at:Date.now()}));save();updDue(I);
+  return [`Added ${keep.length} of ${cs.length} cards to the deck${keep.length<cs.length?' (the user unticked the rest)':''}.`]}
+async function runTool(I,c,u){
+  const r=([content,err])=>({type:'tool_result',tool_use_id:u.id,content,...(err?{is_error:true}:{})}),x=u.input&&typeof u.input==='object'?u.input:{};
+  try{switch(u.name){
+    case 'search_lessons':{if(typeof x.query!=='string'||!x.query.trim())return r(['query is required',1]);const h=searchLessons(I,x.query,Math.min(8,Math.max(1,x.limit|0||5)));return r([h.length?h:'No matching sections. Try other keywords.'])}
+    case 'get_progress':return r([JSON.stringify(progress(I))]);
+    case 'find_icons':{await getIcons();const qs=(Array.isArray(x.queries)?x.queries:[]).filter(q=>typeof q==='string').slice(0,30);if(!qs.length)return r(['queries is required',1]);return r([JSON.stringify(Object.fromEntries(qs.map(q=>[q,findIcons(q)])))])}
+    case 'draft_diagram':await getIcons();return r(draftDiagram(I,c,u));
+    case 'save_note':return r(await noteTool(I,x));
+    case 'create_flashcards':return r(await cardsTool(I,x));
+    default:return r([`Unknown tool ${u.name}`,1])}
+  }catch(e){console.error(e);return r([`The tool failed: ${e.message}`,1])}}
+
+/* ---- network ---- */
+async function callApi(msgs,on){
+  const body=JSON.stringify({messages:msgs}),buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body));
+  const sha=[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+  T.ctl=new AbortController();let r;
+  try{r=await fetch(API,{method:'POST',headers:{'content-type':'application/json','x-chat-key':localStorage.getItem(AKEY)||'','x-amz-content-sha256':sha},body,signal:T.ctl.signal})}
+  catch(e){if(e.name==='AbortError')return null;throw new Error('Could not reach the tutor service. Check your connection and try again.')}
+  if(!r.ok){let m=`The tutor service answered ${r.status}.`;try{m=(await r.json()).error||m}catch(e){}if(r.status===401)localStorage.removeItem(AKEY);throw new Error(m)}
+  const rd=r.body.getReader(),dec=new TextDecoder();let b='',fin=null;
+  try{for(;;){const {value,done}=await rd.read();if(done)break;b+=dec.decode(value,{stream:true});let k;
+    while((k=b.indexOf('\n\n'))>=0){const line=b.slice(0,k);b=b.slice(k+2);if(!line.startsWith('data: '))continue;const ev=JSON.parse(line.slice(6));
+      if(ev.t==='final')fin=ev;else if(ev.t==='error')throw new Error(ev.error);else on(ev)}}}
+  catch(e){if(e.name==='AbortError')return null;throw e}
+  if(!fin)throw new Error('The answer was cut off. Try again.');return fin}
+
+/* ---- conversation ---- */
+const newChat=m=>({id:'c-'+uid(),m:m||null,title:'',at:Date.now(),msgs:[],usd:0});
+const pageCtx=I=>{const m=CUR.m&&lessonOf(I,CUR.m);return `<page_context>Today is ${today()}. ${m?`The user is reading Lesson ${m.num} · ${m.title} (lesson_id ${m.id}).`:`The user is on the ${CUR.page||'overview'} page.`}</page_context>`};
+async function ask(text){
+  if(T.busy||!text.trim())return;const I=await getIdx(),c=T.chat,A=AI();
+  if(!A.chats.includes(c)){A.chats.unshift(c);A.chats.splice(30)}
+  if(!c.title)c.title=text.trim().replace(/\s+/g,' ').slice(0,70);
+  c.msgs.push({role:'user',content:[{type:'text',text:pageCtx(I)},{type:'text',text:text.trim()}]});c.at=Date.now();save();
+  await agent(I,c)}
+async function agent(I,c){
+  T.busy=true;T.stop=false;T.err='';T.live={text:'',status:'Thinking'};tRender();
+  try{for(let i=0;i<10;i++){
+      const f=await callApi(c.msgs,liveEv);
+      if(!f)break;
+      const A=AI();A.spend={m:today().slice(0,7),usd:f.month,cap:f.cap};c.usd=(c.usd||0)+(f.usd||0);
+      if(f.stop==='refusal'){T.err='Claude declined to answer this request. Try rephrasing it.';break}
+      c.msgs.push(f.message);c.at=Date.now();save();T.live={text:'',status:'Thinking'};
+      if(f.stop==='tool_use'){const uses=f.message.content.filter(b=>b.type==='tool_use');tRender();
+        const res=[];for(const u of uses){T.live.status=TN[u.name]||'Working';liveDraw();res.push(await runTool(I,c,u))}
+        c.msgs.push({role:'user',content:res});save();if(T.stop)break;continue}
+      if(f.stop==='pause_turn'&&!T.stop)continue;
+      if(f.stop==='max_tokens')T.err='The answer hit the length limit and stopped early.';
+      break}
+  }catch(e){console.error(e);T.err=e.message||'Something went wrong.'}
+  finally{T.busy=false;T.live=null;T.ctl=null;T.cancel?.();tRender()}}
+function liveEv(ev){const L=T.live;if(!L)return;
+  if(ev.t==='text'){L.text+=ev.d;L.status=''}else if(ev.t==='tool'){L.status=TN[ev.name]||'Working';L.text=''}else if(ev.t==='results')L.status=`Read ${ev.n} result${ev.n===1?'':'s'}`;
+  if(!L.raf)L.raf=requestAnimationFrame(()=>{L.raf=0;liveDraw()})}
+function liveDraw(){const el=$('#tlive');if(!el||!T.live)return;el.innerHTML=`${T.live.status?`<div class="tdo busy">${esc(T.live.status)}…</div>`:''}${mdHTML(T.live.text)}`;const g=$('#tlog');if(g.scrollHeight-g.scrollTop-g.clientHeight<160)g.scrollTop=g.scrollHeight}
+
+/* ---- rendering ---- */
+function tGroups(c){const out=[];let cur=null;
+  c.msgs.forEach(m=>{if(m.role==='user'){const bl=typeof m.content==='string'?[{type:'text',text:m.content}]:m.content;
+      const t=bl.filter(b=>b.type==='text'&&!b.text.startsWith('<page_context>')).map(b=>b.text).join('\n');if(t){cur=null;out.push({k:'u',t})}}
+    else{if(!cur){cur={k:'a',b:[]};out.push(cur)}cur.b.push(...m.content)}});return out}
+const dgFig=(d,small)=>`<div class="arch tdgm" data-dg="${esc(d.id)}"><div class="ahead"><span class="atag">Diagram</span><b>${esc(d.a.title)}</b><span class="spacer"></span><a class="small" href="#library/${esc(d.id)}">Open in library</a><button class="small atog" hidden>Hide</button></div><div class="abody">${d.a.caption?`<p class="mute small acap">${md(d.a.caption)}</p>`:''}<div class="stage astatic"><svg role="img" aria-label="${esc(d.a.title)}"></svg></div></div></div>`;
+function aiHTML(c,g,last){
+  const src=[],key=new Map();let s='',h='';
+  const cite=x=>{const web=x.type==='web_search_result_location',u=web?x.url:x.source;if(!u)return 0;if(!key.has(u)){key.set(u,src.length+1);src.push({u,web,title:x.title||u,q:[]})}
+    const e=src[key.get(u)-1],q=(x.cited_text||'').trim();if(q&&e.q.length<2&&!e.q.includes(q))e.q.push(q);return key.get(u)};
+  const flush=()=>{if(s.trim())h+=mdHTML(s);s=''},act=(ic,t,d)=>{flush();h+=`<div class="tdo">${ic}<span>${esc(t)}${d?` <i>${esc(d)}</i>`:''}</span></div>`};
+  g.b.forEach(b=>{
+    if(b.type==='text'){s+=b.text;const ns=[...new Set((b.citations||[]).map(cite).filter(Boolean))];if(ns.length)s+=ns.map(n=>`\u0001${n}\u0002`).join('')}
+    else if(b.type==='server_tool_use'&&b.name==='web_search')act(tIco.web,'Searched AWS docs:',b.input?.query);
+    else if(b.type==='tool_use'){const x=b.input||{};
+      if(b.name==='search_lessons')act(tIco.book,'Searched lessons:',x.query);
+      else if(b.name==='find_icons')act(tIco.tool,'Looked up icons');
+      else if(b.name==='get_progress')act(tIco.tool,'Read your progress');
+      else if(b.name==='save_note')act(tIco.tool,`Drafted a note for lesson ${x.lesson_id||''}`);
+      else if(b.name==='create_flashcards')act(tIco.tool,`Drafted ${(x.cards||[]).length} flashcards`);
+      else if(b.name==='draft_diagram'){const d=AI().dg.find(y=>y.id===c.dg?.[b.id]);flush();h+=d?dgFig(d):`<div class="tdo">${tIco.tool}<span>Diagram “${esc(x.title||'')}” was not drawn or has been deleted</span></div>`}}});
+  flush();
+  h=h.replace(/\u0001(\d+)\u0002/g,(m,n)=>`<sup class="cn"><button type="button" data-cn="${n}" aria-label="Source ${n}">${n}</button></sup>`);
+  const hasText=g.b.some(b=>b.type==='text'&&b.text.trim());
+  if(src.length)h+=`<ol class="tsrc"><li class="tsh">Sources</li>${src.map((x,i)=>`<li data-n="${i+1}" value="${i+1}"><a href="${esc(x.u)}"${x.web?' target="_blank" rel="noopener"':''}>${esc(x.title)}</a><div class="tu">${x.web?esc(x.u):`SAP-C03 Studio · ${esc(x.u)}`}</div>${x.q.map(q=>`<q>${esc(q.length>220?q.slice(0,217)+'…':q)}</q>`).join('')}</li>`).join('')}</ol>`;
+  else if(hasText&&!(last&&T.busy))h+=`<p class="tnos">No sources were cited in this answer.</p>`;
+  return `<div class="tmsg ai">${h}</div>`}
+const tChips=I=>{const m=CUR.m&&lessonOf(I,CUR.m);return m?[`What are the exam traps in Lesson ${m.num}?`,`Quiz me with 3 scenario questions on Lesson ${m.num}`,`Draw the main architecture of Lesson ${m.num}`,`Summarize Lesson ${m.num} into my notes`,`Make 5 flashcards for Lesson ${m.num}`]
+  :['Where am I weakest, and what should I study next?','Compare Transit Gateway, VPC peering and PrivateLink','Draw a multi-Region active-passive DR architecture','What changed in SAP-C03 versus C02?']};
+async function tRender(){
+  const box=$('#tlog');if(!box||$('#tutor').hidden)return;const I=await getIdx(),A=AI(),c=T.chat;
+  // chat picker
+  const list=A.chats.includes(c)?A.chats:[c,...A.chats],lab=x=>{const m=x.m&&lessonOf(I,x.m);return `${m?`${m.num} · `:''}${x.title||'New chat'}`};
+  $('#tsel').innerHTML=list.map(x=>`<option value="${x.id}"${x===c?' selected':''}>${esc(lab(x).slice(0,60))}</option>`).join('');
+  const sp=A.spend;$('#tspend').textContent=sp&&sp.m===today().slice(0,7)?`$${sp.usd.toFixed(2)} of $${sp.cap} used this month`:'';
+  $('#tdel').hidden=!A.chats.includes(c);
+  $('#tsend').innerHTML=T.busy?tIco.stop:tIco.send;$('#tsend').setAttribute('aria-label',T.busy?'Stop':'Send');$('#tin').disabled=false;
+  if(!localStorage.getItem(AKEY)){box.innerHTML=`<form class="tpass" id="tpass"><h4>Unlock the tutor</h4><p class="mute small">Enter the passcode you stored in AWS. It stays in this browser only.</p>${T.err?`<p class="terr">${esc(T.err)}</p>`:''}<input type="password" id="tpw" autocomplete="current-password" aria-label="Passcode" required><button class="pri">Unlock</button></form>`;
+    $('#tpass').onsubmit=e=>{e.preventDefault();localStorage.setItem(AKEY,$('#tpw').value.trim());T.err='';tRender()};$('#tin').disabled=true;return}
+  const gs=tGroups(c);
+  if(!gs.length&&!T.busy){const m=CUR.m&&lessonOf(I,CUR.m);box.innerHTML=`<div class="tempty"><h4>${m?`Ask about Lesson ${esc(m.num)}`:'Ask your SAP-C03 tutor'}</h4><p class="mute small">Answers cite the lessons and official AWS pages. The tutor can draft notes, flashcards and architecture diagrams for you to keep.</p>${T.err?`<p class="terr">${esc(T.err)}</p>`:''}<div class="tchips">${tChips(I).map(t=>`<button type="button" class="small" data-q="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>`;
+    $$('[data-q]',box).forEach(b=>b.onclick=()=>ask(b.dataset.q));return}
+  box.innerHTML=gs.map((g,i)=>g.k==='u'?`<div class="tmsg u">${esc(g.t)}</div>`:aiHTML(c,g,i===gs.length-1)).join('')
+    +(T.busy?`<div class="tmsg ai live" id="tlive"></div>`:'')+(T.err?`<div class="terr">${esc(T.err)} <button type="button" class="small" id="tretry">Retry</button></div>`:'');
+  liveDraw();
+  $$('.tdgm',box).forEach((el,k)=>{const d=A.dg.find(y=>y.id===el.dataset.dg);if(d)drawArch(el,d.a,dgColor(I,d),`t${k}`)});
+  $('#tretry')?.addEventListener('click',()=>{T.err='';const last=c.msgs[c.msgs.length-1];if(last?.role==='user')agent(I,c);else tRender()});
+  box.scrollTop=box.scrollHeight}
+const dgColor=(I,d)=>{const m=d.m&&lessonOf(I,d.m);return m?DOM[m.domain].c:'#8C4FFF'};
+function pickChat(){const A=AI();if(T.chat&&(T.chat.msgs.length||T.chat.m===(CUR.m||null)))return;T.chat=A.chats.find(x=>x.m===(CUR.m||null))||newChat(CUR.m)}
+function tOpen(v,prefill){const el=$('#tutor');if(v===undefined)v=el.hidden;el.hidden=!v;document.body.classList.toggle('topen',v);$('#abtn').setAttribute('aria-expanded',v);
+  if(v){pickChat();tRender();if(prefill){$('#tin').value=prefill}setTimeout(()=>$('#tin').focus(),30)}}
+function tInit(){
+  document.body.insertAdjacentHTML('beforeend',`<aside class="tutor" id="tutor" aria-label="Study tutor" hidden>
+  <div class="thead"><b>Tutor</b><select id="tsel" aria-label="Conversation"></select><button type="button" class="iconbtn sm" id="tnew" title="New chat" aria-label="New chat">${tIco.plus}</button><button type="button" class="iconbtn sm" id="tx" aria-label="Close tutor">${tIco.x}</button></div>
+  <div class="tlog" id="tlog"></div><div class="tact" id="tact" hidden></div>
+  <form class="tform" id="tform"><textarea id="tin" rows="2" placeholder="Ask about AWS or this lesson, or ask for a diagram…" aria-label="Message"></textarea><button class="pri" id="tsend" aria-label="Send">${tIco.send}</button></form>
+  <div class="tfoot"><span id="tspend"></span><span class="spacer"></span><button type="button" class="linkbtn" id="tdel">Delete chat</button><button type="button" class="linkbtn" id="tlock">Change passcode</button></div></aside>`);
+  $('#abtn').onclick=()=>tOpen();$('#tx').onclick=()=>tOpen(false);
+  $('#tnew').onclick=()=>{if(T.busy)return;T.chat=newChat(CUR.m);T.err='';tRender();$('#tin').focus()};
+  $('#tsel').onchange=e=>{if(T.busy)return;T.chat=AI().chats.find(x=>x.id===e.target.value)||T.chat;T.err='';tRender()};
+  $('#tdel').onclick=()=>{if(T.busy||!confirm('Delete this conversation? Diagrams it drew stay in the library.'))return;const A=AI();A.chats=A.chats.filter(x=>x!==T.chat);save();T.chat=null;pickChat();tRender()};
+  $('#tlock').onclick=()=>{localStorage.removeItem(AKEY);T.err='';tRender()};
+  $('#tform').onsubmit=e=>{e.preventDefault();if(T.busy){T.stop=true;T.ctl?.abort();T.cancel?.();return}const t=$('#tin').value;if(!t.trim())return;$('#tin').value='';ask(t)};
+  $('#tin').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#tform').requestSubmit()}};
+  $('#tlog').addEventListener('click',e=>{const b=e.target.closest('[data-cn]');if(b){const li=$(`.tsrc li[data-n="${b.dataset.cn}"]`,b.closest('.tmsg'));if(li){li.scrollIntoView({block:'nearest',behavior:'smooth'});li.classList.add('hit');setTimeout(()=>li.classList.remove('hit'),1400)}return}
+    const a=e.target.closest('a[href^="#"]');if(a&&innerWidth<700)tOpen(false)});
+  $('#tutor').addEventListener('keydown',e=>{if(e.key==='Escape'&&!T.cancel)tOpen(false)})}
+
+/* ---- diagram library ---- */
+function library(I,focus){
+  const D=AI().dg;
+  const card=d=>{const m=d.m&&lessonOf(I,d.m),st=d.a.steps||[];return `<div class="arch lib" id="${esc(d.id)}" data-dg="${esc(d.id)}"><div class="ahead"><span class="atag">Diagram</span><b>${esc(d.a.title)}</b><span class="spacer"></span>
+    <button class="small" data-act="ask">Revise with tutor</button><button class="small" data-act="ren">Rename</button><button class="small" data-act="svg">Download SVG</button><button class="small danger" data-act="del">Delete</button><button class="small atog">Hide</button></div>
+    <div class="abody"><p class="mute small acap">${d.a.caption?md(d.a.caption)+' · ':''}${m?`<a href="#m${m.id}">Lesson ${esc(m.num)} · ${esc(m.title)}</a> · `:''}${new Date(d.at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}${d.v>1?` · version ${d.v}`:''}</p>
+    ${st.length?`<div class="story astory"><div class="steps">${st.map((x,j)=>`<div class="step" data-s="${j}"><small>Step ${j+1}</small><h3>${esc(x.title)}</h3><p>${md(x.text)}</p></div>`).join('')}</div><div class="stage"><svg role="img" aria-label="${esc(d.a.title)}"></svg></div></div>`:`<div class="stage astatic"><svg role="img" aria-label="${esc(d.a.title)}"></svg></div>`}</div></div>`};
+  app.innerHTML=`<div class="wrap sec"><div class="crumb"><a href="#home">Overview</a> / Diagram library</div><h2>Diagram library</h2>
+    <p class="lead">Architecture diagrams you drafted with the tutor, drawn with the same AWS icons as the lessons. Ask the tutor for a diagram from any page and it lands here.</p>
+    <div class="row" style="margin:18px 0"><button class="pri" id="lnew">${tIco.chat} Draft a diagram with the tutor</button><span class="mute small">${D.length} saved</span></div>
+    ${D.length?D.map(card).join(''):`<div class="empty">No diagrams yet. Open the tutor and ask, for example, “Draw a hub-and-spoke network with Transit Gateway and centralized egress”.</div>`}</div>`;
+  $$('.arch.lib',app).forEach((el,k)=>{const d=D.find(y=>y.id===el.dataset.dg);drawArch(el,d.a,dgColor(I,d),`l${k}`)});
+  $('#lnew').onclick=()=>tOpen(true,'Draw an architecture diagram of ');
+  app.onclick=async e=>{const b=e.target.closest('[data-act]');if(!b)return;const el=b.closest('[data-dg]'),d=D.find(y=>y.id===el.dataset.dg);if(!d)return;
+    if(b.dataset.act==='del'){if(!confirm(`Delete “${d.a.title}”? This cannot be undone.`))return;AI().dg=D.filter(y=>y!==d);save();library(I)}
+    else if(b.dataset.act==='ren'){const t=prompt('Diagram title',d.a.title);if(t?.trim()){d.a.title=d.title=t.trim();save();library(I)}}
+    else if(b.dataset.act==='ask'){const ch=AI().chats.find(x=>x.id===d.chat);if(ch&&!T.busy)T.chat=ch;tOpen(true,`Revise diagram ${d.id} (“${d.a.title}”): `)}
+    else if(b.dataset.act==='svg')downloadSvg(el,d)};
+  onLeave(()=>{app.onclick=null});
+  if(focus)setTimeout(()=>document.getElementById(focus)?.scrollIntoView({block:'start'}),80)}
+async function downloadSvg(el,d){
+  const live=$('svg',el),svg=live.cloneNode(true),src=[...live.querySelectorAll('*')],dst=[...svg.querySelectorAll('*')];
+  const P=['fill','stroke','stroke-width','stroke-dasharray','opacity','font-size','font-weight','font-family','font-style'];
+  src.forEach((n,i)=>{const cs=getComputedStyle(n);dst[i].setAttribute('style',P.map(p=>`${p}:${cs.getPropertyValue(p)}`).join(';'))});
+  svg.setAttribute('xmlns','http://www.w3.org/2000/svg');svg.style.background='#fff';svg.querySelector('.tok')?.remove();
+  await Promise.all([...svg.querySelectorAll('image')].map(async im=>{try{const t=await (await fetch(im.getAttribute('href'))).text();im.setAttribute('href','data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(t))))}catch(e){}}));
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}));a.download=`${d.a.title.replace(/[^\w-]+/g,'-').replace(/^-|-$/g,'')||'diagram'}.svg`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 
 /* ============ HOME ============ */
 function home(I){
@@ -448,8 +697,8 @@ async function lesson(I,id){
   // flow
   if(flow) drawFlow(flow,D.c);
   // architecture diagrams
-  $$('.arch').forEach(el=>{const [i,k]=el.dataset.ai.split('-').map(Number);const a=archList(secs[i])[k];drawArch(el,a,D.c,`a${i}_${k}`)});
-  const atAll=$('#atall');if(atAll){atAll.onclick=()=>{S.archOff=!S.archOff;save();atAll.textContent=S.archOff?'Show all diagrams':'Hide all diagrams';$$('.arch').forEach(el=>{el.classList.toggle('off',!!S.archOff);$('.atog',el).textContent=S.archOff?'Show':'Hide'})}}
+  $$('.arch[data-ai]').forEach(el=>{const [i,k]=el.dataset.ai.split('-').map(Number);const a=archList(secs[i])[k];drawArch(el,a,D.c,`a${i}_${k}`)});
+  const atAll=$('#atall');if(atAll){atAll.onclick=()=>{S.archOff=!S.archOff;save();atAll.textContent=S.archOff?'Show all diagrams':'Hide all diagrams';$$('.arch[data-ai]').forEach(el=>{el.classList.toggle('off',!!S.archOff);$('.atog',el).textContent=S.archOff?'Show':'Hide'})}}
   // flashcards
   if(m.flashcards?.length){let fi=0;const fl=$('#flip');
     const sh=()=>{const c=m.flashcards[fi];$('#fq').innerHTML=md(c.q);$('#fa').innerHTML=md(lessonRefs(I,c.a));$('#fcn').textContent=`${fi+1} / ${m.flashcards.length}`;fl.classList.remove('on')};
@@ -935,6 +1184,7 @@ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLower
 
 /* ============ chrome ============ */
 $('#mbtn').onclick=()=>$('#links').classList.toggle('open');
+tInit();
 $('#tbtn').onclick=()=>{const r=document.documentElement;const cur=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');const n=cur==='dark'?'light':'dark';r.dataset.theme=n;try{localStorage.setItem('sapc03-theme',n)}catch(e){}};
 route();
 }

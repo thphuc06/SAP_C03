@@ -158,3 +158,5 @@ if problems:
     sys.exit(1)
 out = {"chapters": chapters, "modules": modules, "cards": cards, "quiz": quiz, "search": search, "exams": exams}
 (ROOT / "data" / "index.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+# Icon names for the tutor's diagram tool.
+(ROOT / "data" / "icons.json").write_text(json.dumps(sorted(icons), separators=(",", ":")), encoding="utf-8")
