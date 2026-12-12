@@ -66,13 +66,9 @@ function checkMessages(m) {
   return null;
 }
 
-// The site itself calls /api/chat on the same origin; CORS only matters for local previews.
-const CORS = {
-  'access-control-allow-origin': '*',
-  'access-control-allow-methods': 'POST, OPTIONS',
-  'access-control-allow-headers': 'content-type, x-chat-key, x-amz-content-sha256',
-  'access-control-max-age': '86400',
-};
+// CORS headers come from the function URL CORS setting (tools/deploy-api.ps1).
+// Adding them here as well would send each header twice, and browsers reject that.
+const CORS = {};
 
 export const handler = awslambda.streamifyResponse(async (event, out) => {
   const send = (status, obj) => {
