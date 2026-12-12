@@ -21,7 +21,8 @@ const EXAMS = {
 const STICK = ['var(--y)','var(--p)','var(--g)','var(--b)'];
 const $ = (s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc = s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const md = s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/==(.+?)==/g,'<mark>$1</mark>').replace(/`(.+?)`/g,'<code>$1</code>');
+const mdInl=NoteEditor.inline, mdHTML=NoteEditor.toHTML;
+const md = s=>mdInl(String(s??''));
 const ico = (k,cls='')=>k?`<img class="aws ${cls}" src="assets/aws/${encodeURIComponent(k)}.svg" alt="${esc(k.replace(/-/g,' '))}" title="${esc(k.replace(/-/g,' '))}" loading="lazy" width="34" height="34">`:'';
 const svc = k=>k.replace(/^(Amazon|AWS)-/,'').replace(/-/g,' ');
 const serviceChips=keys=>keys.map(k=>`<span class="chip">${ico(k)}${svc(k)}</span>`).join('');
@@ -312,20 +313,6 @@ const tIco={chat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
   stop:'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',web:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>',
   book:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 19V5"/></svg>',tool:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 7l3-3 3 3-3 3M17 4v6"/><circle cx="7" cy="17" r="3"/><path d="M9 15l6-6"/></svg>'};
 
-/* light markdown for answers: paragraphs, headings, lists, tables, code, bold, italic, safe links */
-const mdInl=t=>esc(t).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\+\+(.+?)\+\+/g,'<u>$1</u>').replace(/==(.+?)==/g,'<mark>$1</mark>').replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,;:!?]|$)/g,'$1<i>$2</i>')
-  .replace(/\[([^\]]+)\]\(((?:#|https:\/\/)[^)\s]+)\)/g,(m,t,u)=>`<a href="${u}"${u[0]==='#'?'':' target="_blank" rel="noopener"'}>${t}</a>`);
-function mdHTML(s){
-  const L=String(s||'').replace(/\r/g,'').split('\n'),li=/^\s*([-*•]|\d+[.)])\s+/,tr=/^\s*\|.*\|\s*$/;let o='',i=0;
-  while(i<L.length){const l=L[i];
-    if(/^```/.test(l)){const b=[];let j=i+1;while(j<L.length&&!/^```/.test(L[j]))b.push(L[j++]);o+=`<pre><code>${esc(b.join('\n'))}</code></pre>`;i=j+1;continue}
-    if(/^#{1,4}\s/.test(l)){o+=`<h4>${mdInl(l.replace(/^#+\s/,''))}</h4>`;i++;continue}
-    if(tr.test(l)){const rows=[];while(i<L.length&&tr.test(L[i]))rows.push(L[i++]);const cells=r=>r.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());
-      o+=`<div class="tbl"><table>${rows.filter(r=>!/^\s*\|[\s:|-]+\|\s*$/.test(r)).map((r,k)=>`<tr>${cells(r).map(c=>k?`<td>${mdInl(c)}</td>`:`<th>${mdInl(c)}</th>`).join('')}</tr>`).join('')}</table></div>`;continue}
-    if(li.test(l)){const ol=/^\s*\d/.test(l),it=[];while(i<L.length&&li.test(L[i]))it.push(L[i++].replace(li,''));o+=`<${ol?'ol':'ul'}>${it.map(x=>`<li>${mdInl(x)}</li>`).join('')}</${ol?'ol':'ul'}>`;continue}
-    if(!l.trim()){i++;continue}
-    const p=[];while(i<L.length&&L[i].trim()&&!/^(```|#{1,4}\s)/.test(L[i])&&!tr.test(L[i])&&!li.test(L[i]))p.push(L[i++]);o+=`<p>${p.map(mdInl).join('<br>')}</p>`}
-  return o}
 /* note formatting: the tutor writes markdown; people get **bold**, ++underline++ and ==highlight== from a toolbar */
 const FMT={b:['**','Bold (Ctrl+B)','<b>B</b>'],u:['++','Underline (Ctrl+U)','<u>U</u>'],m:['==','Highlight (Ctrl+Shift+H)','<mark>H</mark>']};
 function wrapSel(ta,k){const a=FMT[k][0],n=a.length,v=ta.value;let s=ta.selectionStart,e=ta.selectionEnd;
@@ -348,7 +335,7 @@ function richNote(ta,onEdit){
   ta.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const k=e.key.toLowerCase(),f=!e.shiftKey&&k==='b'?'b':!e.shiftKey&&k==='u'?'u':e.shiftKey&&k==='h'?'m':'';if(f){e.preventDefault();wrapSel(ta,f)}});
   ta.addEventListener('focus',()=>show(true));
   ta.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==ta&&wrap.isConnected)show(false)}));
-  view.onclick=e=>{if(!e.target.closest('a'))edit()};view.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();edit()}};
+  view.onclick=e=>{if(!e.target.closest('a,summary'))edit()};view.onkeydown=e=>{if(e.target===view&&(e.key==='Enter'||e.key===' ')){e.preventDefault();edit()}};
   show(document.activeElement===ta);return wrap}
 
 /* ---- tools that run in the page ---- */
@@ -415,7 +402,7 @@ function confirmBox(html,labels){return new Promise(res=>{const box=$('#tact');b
 const lessonOf=(I,id)=>I.modules.find(m=>m.id===id);
 async function noteTool(I,x){const m=lessonOf(I,x.lesson_id);if(!m)return [`Unknown lesson_id ${x.lesson_id}`,1];if(typeof x.text!=='string'||!x.text.trim())return ['text is required',1];
   const r=await confirmBox(`<b>Save this note to Lesson ${esc(m.num)} · ${esc(m.title)}?</b><div class="tprev">${mdHTML(x.text)}</div>`,['Save note','Discard']);
-  if(r.i!==0)return ['The user chose not to save this note.'];const old=(S.notes[m.id]||'').trimEnd();S.notes[m.id]=(old?old+'\n\n':'')+x.text.trim();save();return [`Saved to the notes of Lesson ${m.num}.`]}
+  if(r.i!==0)return ['The user chose not to save this note.'];const old=(S.notes[m.id]||'').trimEnd();S.notes[m.id]=(old?old+'\n\n':'')+x.text.trim();save();lessonSheet?.sync(m.id);return [`Saved to the notes of Lesson ${m.num}.`]}
 async function cardsTool(I,x){const m=lessonOf(I,x.lesson_id);if(!m)return [`Unknown lesson_id ${x.lesson_id}`,1];
   const cs=(Array.isArray(x.cards)?x.cards:[]).filter(c=>c&&typeof c.q==='string'&&typeof c.a==='string'&&c.q.trim()&&c.a.trim()).slice(0,10);if(!cs.length)return ['cards must be a non-empty array of {q, a}',1];
   const r=await confirmBox(`<b>Add ${cs.length} flashcard${cs.length>1?'s':''} to Lesson ${esc(m.num)}?</b><p class="mute small">Untick any you do not want.</p><div class="tcards">${cs.map(c=>`<label class="tcard"><input type="checkbox" checked><span><b>${md(c.q)}</b><small>${md(c.a)}</small></span></label>`).join('')}</div>`,['Add selected','Discard']);
@@ -529,7 +516,7 @@ async function tRender(){
   box.scrollTop=box.scrollHeight}
 const dgColor=(I,d)=>{const m=d.m&&lessonOf(I,d.m);return m?DOM[m.domain].c:'#8C4FFF'};
 function pickChat(){const A=AI();if(T.chat&&(T.chat.msgs.length||T.chat.m===(CUR.m||null)))return;T.chat=A.chats.find(x=>x.m===(CUR.m||null))||newChat(CUR.m)}
-function tOpen(v,prefill){const el=$('#tutor');if(v===undefined)v=el.hidden;const inside=el.contains(document.activeElement);el.hidden=!v;document.body.classList.toggle('topen',v);$('#tfab').setAttribute('aria-expanded',v);
+function tOpen(v,prefill){const el=$('#tutor');if(v===undefined)v=el.hidden;if(v)sidePanels('tutor');const inside=el.contains(document.activeElement);el.hidden=!v;document.body.classList.toggle('topen',v);$('#tfab').setAttribute('aria-expanded',v);
   if(v){nudge(false);pickChat();tRender();if(prefill){$('#tin').value=prefill}setTimeout(()=>$('#tin').focus(),30)}else if(inside)$('#tfab').focus()}
 /* floating launcher + an occasional, page-aware offer of help */
 const FAB_ICO='<svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 8a4 4 0 0 1 4-4h14a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-8.5L9 26.5V22a4 4 0 0 1-4-4z" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/><path d="M11 16.5 16 9.5l5 7M11 16.5h10" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/><circle cx="16" cy="9.5" r="2" fill="#fff"/><circle cx="11" cy="16.5" r="2" fill="#fff"/><circle cx="21" cy="16.5" r="2" fill="#fff"/><path d="M27.5 1.2l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" fill="#fff"/></svg>';
@@ -546,7 +533,7 @@ function nudge(v){const el=$('#tnudge');if(!el)return;clearTimeout(nudgeHide);
   nudgeText().then(t=>{$('#tnt').textContent=t;el.hidden=false;$('#tfab').classList.remove('ping');void $('#tfab').offsetWidth;$('#tfab').classList.add('ping');
     sessionStorage.setItem(NUDGE.n,String(+(sessionStorage.getItem(NUDGE.n)||0)+1));nudgeHide=setTimeout(()=>nudge(false),NUDGE.show)})}
 function nudgeTick(){if(Date.now()<nudgeAt)return;nudgeAt=Date.now()+NUDGE.every;
-  const busy=!$('#tutor').hidden||document.hidden||localStorage.getItem(NUDGE.off)||+(sessionStorage.getItem(NUDGE.n)||0)>=NUDGE.max
+  const busy=!$('#tutor').hidden||document.body.classList.contains('nopen')||document.hidden||localStorage.getItem(NUDGE.off)||+(sessionStorage.getItem(NUDGE.n)||0)>=NUDGE.max
     ||(CUR.page==='exam'&&S.run)||$('.sdlg.on,.sdlg[open]')||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'');
   if(!busy)nudge(true)}
 function fabInit(){
@@ -679,6 +666,104 @@ function domain(I,d){
 }
 
 /* ============ LESSON ============ */
+let lessonSheet;
+function sidePanels(opening){
+  if(innerWidth>=1700)return;
+  if(opening==='notes'&&!$('#tutor').hidden)tOpen(false);
+  if(opening==='tutor')lessonSheet?.open(false);
+}
+function setupLessonSheet(m){
+  const id=m.id,body=document.body,diagrams=$$('#art .arch,#flow'),done=$('#done');
+  const icon=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${d}"/></svg>`;
+  const dock=document.createElement('nav'),panel=document.createElement('section');
+  dock.className='ndock';dock.setAttribute('aria-label','Lesson tools');
+  dock.innerHTML=`<button aria-label="Notes" aria-controls="nsheet" aria-expanded="false">${icon('M4 3h16v12l-6 6H4z M14 21v-6h6 M8 8h8 M8 12h4')}<span>Notes<small></small></span></button>
+    <button>${check}<span></span></button>
+    ${diagrams.length?`<button id="atall">${icon('M9 3h6v5H9z M3 16h6v5H3z M15 16h6v5h-6z M12 8v4 M6 16v-4h12v4')}<span></span></button>`:''}`;
+  panel.className='nsheet';panel.id='nsheet';panel.hidden=true;panel.setAttribute('aria-label','Lesson notes');
+  panel.innerHTML=`<header><b>Notes · Lesson ${esc(m.num)}</b><small class="mute" role="status">Saved</small><span class="spacer"></span>
+    <button aria-label="Note options" aria-expanded="false">•••</button>
+    <button aria-label="Expand">${icon('M5 10V5h5 M14 5h5v5 M19 14v5h-5 M10 19H5v-5')}</button>
+    <button aria-label="Close notes">${icon('M6 6l12 12 M18 6L6 18')}</button></header>
+    <div class="noptions" hidden><button>Send to notes board</button><button>Copy as Markdown</button><button class="danger">Clear note</button></div>
+    <div class="nscroll"><div class="nedit"></div><p class="small mute">Tip: select text in the lesson to highlight it, add a note or make a flashcard. Use the pencil next to a heading to note a whole section.</p></div>`;
+  body.append(dock,panel);
+  const [notes,complete,all]=$$('button',dock),[more,expand,close,board,copy,clear]=$$('button',panel);
+  const options=$('.noptions',panel),status=$('small',panel),edit=$('.nedit',panel);
+  let timer,editor;
+  function preview(){
+    const v=S.notes[id]||'';
+    notes.classList.toggle('has-note',!!v.trim());
+    const temp=document.createElement('div');
+    const lines=NoteEditor.parse(v).filter(b=>b.text.trim()).slice(0,2);
+    $('small',notes).textContent=lines.map(b=>{
+      if(b.type==='code')return b.text;
+      temp.innerHTML=mdInl(b.text);return temp.textContent.trim();
+    }).join('\n').slice(0,120)||'No notes yet';
+  }
+  function changed(v){
+    S.notes[id]=v;save();preview();clearTimeout(timer);status.textContent='Saving…';
+    timer=setTimeout(()=>status.textContent='Saved',500);
+  }
+  function menu(v){options.hidden=!v;more.setAttribute('aria-expanded',v)}
+  function open(v,focus=true){
+    const restore=panel.contains(document.activeElement);
+    if(v){
+      sidePanels('notes');nudge(false);
+      editor??=NoteEditor.mount(edit,{value:S.notes[id]||'',onChange:changed});
+    }else{menu(false);editor?.dismiss()}
+    panel.hidden=!v;body.classList.toggle('nopen',v);notes.setAttribute('aria-expanded',v);
+    sessionStorage.setItem('notes-open',+v);
+    if(v&&focus)editor.focus();
+    if(!v&&restore)notes.focus();
+  }
+  function wide(v){
+    body.classList.toggle('nwide',v);sessionStorage.setItem('notes-wide',+v);
+    expand.title=v?'Restore':'Expand';expand.setAttribute('aria-label',expand.title);expand.setAttribute('aria-pressed',v);
+  }
+  function label(btn,text){btn.setAttribute('aria-label',text);$('span',btn).textContent=text}
+  function update(){
+    const ok=!!S.done[id];
+    done.className=ok?'':'pri';done.textContent=ok?'✓ Completed':'Mark as completed';
+    complete.setAttribute('aria-pressed',ok);label(complete,ok?'Completed. Click to undo':'Mark as completed');
+    if(all)label(all,S.archOff?'Show all diagrams':'Hide all diagrams');
+  }
+  done.onclick=complete.onclick=()=>{
+    if(S.done[id])delete S.done[id];else{S.done[id]=Date.now();toast(`Lesson ${m.num} marked as completed`)}
+    save();update();
+  };
+  function showDiagrams(){
+    diagrams.forEach(el=>{el.classList.toggle('off',!!S.archOff);const btn=$('.atog',el);if(btn)btn.textContent=S.archOff?'Show':'Hide'});
+  }
+  showDiagrams();
+  if(all)all.onclick=()=>{S.archOff=!S.archOff;save();update();showDiagrams()};
+  notes.onclick=()=>open(panel.hidden);close.onclick=()=>open(false);
+  expand.onclick=()=>wide(!body.classList.contains('nwide'));
+  more.onclick=()=>menu(options.hidden);
+  board.onclick=()=>{menu(false);const v=editor.get().trim();if(!v)return toast('Note is empty');addSticky(v,`Lesson ${m.num}`);toast('Added to notes board')};
+  copy.onclick=async()=>{menu(false);try{await navigator.clipboard.writeText(editor.get());toast('Markdown copied')}catch{toast('Could not copy Markdown')}};
+  clear.onclick=()=>{menu(false);if(confirm('Clear this lesson note?')){editor.set('');changed('');editor.focus()}};
+  function key(e){
+    if(e.defaultPrevented||e.isComposing||$('.sdlg.on,.sdlg[open],dialog[open]'))return;
+    if(e.key==='Escape'&&!panel.hidden){
+      if(!options.hidden){menu(false);more.focus()}else open(false);
+    }else if(e.key.toLowerCase()==='n'&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.target.isContentEditable&&!e.target.closest('input,textarea,select,[role=dialog]')){
+      e.preventDefault();open(panel.hidden);
+    }
+  }
+  const outside=e=>{if(!more.contains(e.target)&&!options.contains(e.target))menu(false)};
+  const resize=()=>{if(!panel.hidden)sidePanels('notes')};
+  const flush=()=>{if(timer)try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+  lessonSheet={open,sync:key=>{if(key===id){editor?.set(S.notes[id]);preview()}}};
+  update();preview();wide(sessionStorage.getItem('notes-wide')==='1');
+  if(sessionStorage.getItem('notes-open')==='1')open(true,false);
+  document.addEventListener('keydown',key);document.addEventListener('click',outside);addEventListener('resize',resize);addEventListener('pagehide',flush);
+  onLeave(()=>{
+    document.removeEventListener('keydown',key);document.removeEventListener('click',outside);removeEventListener('resize',resize);removeEventListener('pagehide',flush);
+    clearTimeout(timer);editor?.destroy();panel.remove();dock.remove();body.classList.remove('nopen','nwide');lessonSheet=null;
+  });
+}
+
 async function lesson(I,id){
   const m=await getMod(id), D=DOM[m.domain];
   const ix=I.modules.findIndex(x=>x.id===id), prev=I.modules[ix-1], next=I.modules[ix+1];
@@ -700,7 +785,7 @@ async function lesson(I,id){
       nodes:d.nodes.map((n,k)=>({id:'n'+k,icon:n.icon,mark:n.icon?'':String(k+1),label:n.label,sub:n.sub,x:xs[k]-.5,y:0})),
       edges:d.nodes.slice(1).map((n,k)=>({id:'e'+k,from:'n'+k,to:'n'+(k+1),label:d.nodes[k].edge||''}))}};
   const flowList=s=>[s.diagram,...(s.diagrams||[])].filter(Boolean);
-  const dgm=(d,i,k)=>`<div class="arch aflow" data-af="${i}-${k}"><div class="abody"><div class="stage astatic"><svg role="img" aria-label="${esc(d.nodes.map(n=>n.label).join(' to '))}"></svg></div>${d.caption?`<p class="mute small acap">${md(d.caption)}</p>`:''}</div></div>`;
+  const dgm=(d,i,k)=>`<div class="arch aflow${S.archOff?' off':''}" data-af="${i}-${k}"><div class="abody"><div class="stage astatic"><svg role="img" aria-label="${esc(d.nodes.map(n=>n.label).join(' to '))}"></svg></div>${d.caption?`<p class="mute small acap">${md(d.caption)}</p>`:''}</div></div>`;
   const archList=s=>!s.arch?[]:Array.isArray(s.arch)?s.arch:[s.arch];
   const archHTML=(a,i,k)=>{const st=a.steps||[];return `<div class="arch${S.archOff?' off':''}" data-ai="${i}-${k}"><div class="ahead"><span class="atag">Diagram</span><b>${esc(a.title||'Architecture')}</b><span class="spacer"></span>${a.slide?`<button class="small aslide" hidden>Reference image</button>`:''}<button class="small atog">${S.archOff?'Show':'Hide'}</button></div>
     <div class="abody">${a.caption?`<p class="mute small acap">${md(a.caption)}</p>`:''}${st.length?`<div class="story astory"><div class="steps">${st.map((x,j)=>`<div class="step" data-s="${j}"><small>Step ${j+1}</small><h3>${esc(x.title)}</h3><p>${md(x.text)}</p></div>`).join('')}</div><div class="stage"><svg role="img" aria-label="${esc(a.title||'Architecture diagram')}"></svg></div></div>`:`<div class="stage astatic"><svg role="img" aria-label="${esc(a.title||'Architecture diagram')}"></svg></div>`}<div class="aimg" hidden></div></div></div>`};
@@ -736,18 +821,12 @@ async function lesson(I,id){
         <div class="flip" id="flip" tabindex="0" aria-label="Flashcard, click to flip"><div class="in"><div class="face"><div class="meta"><span>Question</span><span>Click or press Space to flip</span></div><div class="qq" id="fq"></div></div><div class="face back"><div class="meta"><span>Answer</span></div><div class="aa" id="fa"></div></div></div></div>
         <div class="row" style="margin-top:12px"><button id="fp">← Prev</button><button id="ff">Flip</button><button id="fn">Next →</button><span class="spacer"></span><a class="btn" href="#cards" id="fall">Review with spaced repetition</a></div></div>`:''}
       ${m.quiz?.length?`<div class="s" id="qz"><h3>Check your understanding</h3><div id="quiz"></div></div>`:''}
-      <div class="row lesson-nav">${prev?`<a class="btn" href="#m${prev.id}">← Lesson ${prev.num}</a>`:''}<span class="spacer"></span>${next?`<a class="btn pri" href="#m${next.id}">Lesson ${next.num}: ${esc(next.title)} →</a>`:''}</div>
+      <div class="row lesson-nav"><button id="done">Mark as completed</button>${prev?`<a class="btn" href="#m${prev.id}">← Lesson ${prev.num}</a>`:''}<span class="spacer"></span>${next?`<a class="btn pri" href="#m${next.id}">Lesson ${next.num}: ${esc(next.title)} →</a>`:''}</div>
     </article>
-    <aside class="aside">
-      <button class="${S.done[id]?'':'pri'}" id="done">${S.done[id]?'✓ Completed':'Mark as completed'}</button>
-      <div class="card mynote"><div class="row"><b>Your notes</b><span class="spacer"></span><span class="saved" id="sv"></span></div><textarea id="note" placeholder="Write your own notes for this lesson… Saved automatically.">${esc(S.notes[id]||'')}</textarea>
-        <div class="row" style="margin-top:8px"><button id="tob" class="small">Send to notes board</button></div><p class="mute small" style="margin:8px 0 0">Tip: select text in the lesson to highlight it, add a note or make a flashcard. Use the pencil next to a heading to note a whole section.</p></div>
-      ${secs.some(x=>x.arch)?`<button class="small" id="atall">${S.archOff?'Show all diagrams':'Hide all diagrams'}</button>`:''}
-      <div class="card small"><b>In this lesson</b><div class="mute">${secs.length} sections · ${m.flashcards?.length||0} flashcards · ${m.quiz?.length||0} questions</div></div>
-    </aside>
+
   </div>
   <nav class="rail" id="rail" aria-label="Lesson contents"><button type="button" class="rbtn" id="rbtn" aria-expanded="false" aria-controls="rpanel" aria-label="Lesson contents"><span class="ticks" aria-hidden="true">${tocItems.map(([t])=>`<i data-t="${t}"></i>`).join('')}</span><svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg></button>
-    <div class="rpanel" id="rpanel"><div class="rhead"><b>Contents</b><span class="mute small" id="rpct">0%</span></div><div class="rbar"><i id="rbi"></i></div><div class="rlist" id="rlist">${tocItems.map(([t,l])=>`<a href="#" data-t="${t}">${esc(l)}</a>`).join('')}</div></div></nav></div>`;
+    <div class="rpanel" id="rpanel"><div class="rhead"><div><b>Contents</b><div class="mute small">${secs.length} sections · ${m.flashcards?.length||0} flashcards · ${m.quiz?.length||0} questions</div></div><span class="mute small" id="rpct">0%</span></div><div class="rbar"><i id="rbi"></i></div><div class="rlist" id="rlist">${tocItems.map(([t,l])=>`<a href="#" data-t="${t}">${esc(l)}</a>`).join('')}</div></div></nav></div>`;
   // toc
   const goSec=e=>{const a=e.target.closest('a[data-t]');if(!a)return;e.preventDefault();document.getElementById(a.dataset.t)?.scrollIntoView({behavior:'smooth'});if(a.closest('#rail'))railOpen(false)};
   $('#toc').addEventListener('click',goSec);
@@ -765,17 +844,13 @@ async function lesson(I,id){
   // reading progress
   const pb=$('#pbar');const onSc=()=>{const h=document.documentElement;const pc=Math.min(100,h.scrollTop/(h.scrollHeight-h.clientHeight)*100);pb.style.width=pc+'%';$('#rbi').style.width=pc+'%';$('#rpct').textContent=Math.round(pc)+'%'};
   addEventListener('scroll',onSc,{passive:true});onLeave(()=>{removeEventListener('scroll',onSc);pb.style.width=0});
-  // done
-  $('#done').onclick=e=>{if(S.done[id])delete S.done[id];else{S.done[id]=Date.now();toast(`Lesson ${m.num} marked as completed`)}save();e.target.className=S.done[id]?'':'pri';e.target.textContent=S.done[id]?'✓ Completed':'Mark as completed'};
-  // note
-  let nt;richNote($('#note'));$('#note').addEventListener('input',e=>{S.notes[id]=e.target.value;save();clearTimeout(nt);$('#sv').textContent='Saving…';nt=setTimeout(()=>$('#sv').textContent='Saved',500)});
-  $('#tob').onclick=()=>{const v=$('#note').value.trim();if(!v)return toast('Note is empty');addSticky(v,`Lesson ${m.num}`);toast('Added to notes board')};
+  setupLessonSheet(m);
   // flow
   if(flow) drawFlow(flow,D.c);
   // architecture diagrams
   $$('.arch[data-ai]').forEach(el=>{const [i,k]=el.dataset.ai.split('-').map(Number);const a=archList(secs[i])[k];drawArch(el,a,D.c,`a${i}_${k}`)});
   $$('.arch[data-af]').forEach(el=>{const [i,k]=el.dataset.af.split('-').map(Number);drawArch(el,flowArch(flowList(secs[i])[k]),D.c,`f${i}_${k}`)});
-  const atAll=$('#atall');if(atAll){atAll.onclick=()=>{S.archOff=!S.archOff;save();atAll.textContent=S.archOff?'Show all diagrams':'Hide all diagrams';$$('.arch[data-ai]').forEach(el=>{el.classList.toggle('off',!!S.archOff);$('.atog',el).textContent=S.archOff?'Show':'Hide'})}}
+
   // flashcards
   if(m.flashcards?.length){let fi=0;const fl=$('#flip');
     const sh=()=>{const c=m.flashcards[fi];$('#fq').innerHTML=md(c.q);$('#fa').innerHTML=md(lessonRefs(I,c.a));$('#fcn').textContent=`${fi+1} / ${m.flashcards.length}`;fl.classList.remove('on')};
@@ -1094,7 +1169,7 @@ function lessonNotes(I,m){const id=m.id;
       const fit=()=>{ta.style.height='auto';ta.style.height=Math.max(64,ta.scrollHeight+2)+'px'};fit();
       ta.addEventListener('input',()=>{fit();const t=ta.value;if(t.trim())SN[sec]={t,h:secHead(root),at:Date.now()};else delete SN[sec];save()});
       ta.addEventListener('blur',()=>{if(!ta.value.trim())ta.closest('.rnote').remove()});richNote(ta,fit)}
-    if(focus)ta.focus()};
+    if(focus){const wrap=ta.closest('.rnote');if(wrap.classList.contains('editing'))ta.focus();else $('.noteview',wrap).click()}};
   $$(HLROOT).forEach(root=>{const h3=root.querySelector('h3');if(!h3)return;const b=document.createElement('button');b.className='snbtn small';b.type='button';b.title='Note for this section';b.setAttribute('aria-label','Note for this section');b.textContent='✎';b.onclick=()=>noteBox(root.id,true);h3.append(b);if(SN[root.id])noteBox(root.id)});
   // selection toolbar
   const tb=document.createElement('div');tb.className='seltb';tb.hidden=true;
@@ -1124,7 +1199,7 @@ function lessonNotes(I,m){const id=m.id;
       <textarea placeholder="Note for this highlight… (saved automatically)">${esc(h.n||'')}</textarea>
       <div class="row"><button class="small" data-a="card">${h.card&&S.my.some(c=>c.id===h.card)?'Edit flashcard':'Make flashcard'}</button><span class="spacer"></span><button class="small danger" data-a="del">Remove highlight</button></div>`;
     pop.hidden=false;const rc=mk.getBoundingClientRect(),w=pop.offsetWidth;pop.style.left=Math.max(8,Math.min(innerWidth-w-8,rc.left))+scrollX+'px';pop.style.top=rc.bottom+scrollY+8+'px';
-    const ta=$('textarea',pop);if(focus)ta.focus();
+    const ta=$('textarea',pop);if(focus)ta.focus();richNote(ta);
     ta.oninput=()=>{h.n=ta.value;save();$$(`mark.uh[data-h="${h.id}"]`).forEach(x=>{x.classList.toggle('nt',!!h.n.trim());x.title=h.n})};
     pop.onclick=e=>{e.stopPropagation();const b=e.target.closest('button');if(!b)return;
       if(b.dataset.c){h.c=+b.dataset.c;save();repaintHL(h);openPop(h)}
@@ -1265,7 +1340,7 @@ sq.addEventListener('keydown',e=>{const as=$$('a',sres);if(e.key==='ArrowDown'||
   if(e.key==='Enter'&&as[sel]){if(as[sel].dataset.cf)sessionStorage.setItem('cf',as[sel].dataset.cf);goSec(as[sel]);location.hash=as[sel].getAttribute('href');closeS()}if(e.key==='Escape')closeS()});
 dlg.addEventListener('click',e=>{if(e.target===dlg)closeS()});
 $('#sbtn').onclick=openS;
-document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openS()}else if(e.key==='/'&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)){e.preventDefault();openS()}else if(e.key==='Escape')closeS()});
+document.addEventListener('keydown',e=>{if(e.target.isContentEditable||e.target.closest('.ne-menu'))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openS()}else if(e.key==='/'&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)){e.preventDefault();openS()}else if(e.key==='Escape')closeS()});
 
 /* ============ chrome ============ */
 $('#mbtn').onclick=()=>$('#links').classList.toggle('open');

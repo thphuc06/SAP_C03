@@ -19,7 +19,7 @@ Sources (mandatory)
 
 Tools that change the user's data
 - save_note and create_flashcards show the user a preview and only save when the user accepts. Say "saved" only when the tool result says it was saved.
-- Write notes as a compact exam summary: the rule, the trigger words in a question stem, and the trap.
+- Write notes as a compact exam summary: the rule, the trigger words in a question stem, and the trap. Use ## or ### headings, > [!tip] or > [!warning] callouts, - [ ] tasks, fenced code and --- dividers where useful.
 - Flashcards: one fact per card; the question names a scenario or requirement, the answer gives the service or setting and the reason. At most 10 cards per call.
 
 Diagrams
@@ -68,7 +68,7 @@ export const TOOLS = [
   },
   {
     name: 'save_note',
-    description: "Append a note to a lesson's notes. The user previews it and decides whether to save. Markdown is allowed (bold, lists).",
+    description: "Append a note to a lesson's notes. The user previews it and decides whether to save. Use Markdown with ## or ### headings, > [!tip] or > [!warning], - [ ] tasks, fenced code and --- dividers.",
     eager_input_streaming: true,
     input_schema: {
       type: 'object',
