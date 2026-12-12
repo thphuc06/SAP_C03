@@ -514,7 +514,10 @@ function draftDiagram(I,c,u){
       warn.push(`edge "${edge.id}" cannot reach "${target.label||target.id}" (${edge.issues[0]}); move a node or add space`);
     }
     if(edge.labelNeeded&&(!edge.label||edge.label.crowded))warn.push(`edge "${edge.id}" has no clear space for its label; shorten the label or add space between nodes`);
+    if(edge.pts.slice(1).some((q,i)=>Math.abs(q[0]-edge.pts[i][0])>.5&&Math.abs(q[1]-edge.pts[i][1])>.5))warn.push(`edge "${edge.id}" is drawn diagonally; put its two nodes in the same row or column, or give it a route`);
   });
+  // Names keep a minimum font size, so a narrow group only fits its name when drawn large. Check at the small scale a chat panel uses.
+  ArchLayout.layout(a,ArchLayout.sizing(48)).groups.forEach(g=>{if(g.fit!=='full')warn.push(`group "${a.groups[g.index].label}" is too narrow for its name; make it at least ${Math.ceil(g.need*10)/10} wide or shorten the name`)});
   const m=I.modules.some(y=>y.id===x.lesson_id)?x.lesson_id:(c.m||null),D=AI().dg;let d=x.diagram_id&&D.find(y=>y.id===x.diagram_id);
   if(d)Object.assign(d,{a,title:a.title,at:Date.now(),m:m||d.m,v:(d.v||1)+1});else{d={id:'dg-'+uid(),title:a.title,m,a,at:Date.now(),chat:c.id,v:1};D.unshift(d)}
   (c.dg||(c.dg={}))[u.id]=d.id;save();
@@ -1244,7 +1247,7 @@ function drawArch(el,a,color,uid){
     });
     for(const group of groups){
       const g=a.groups[group.index],[gi,gc,gd]=GK[g.kind]||GK.box,[x,y,r,b]=group.rect,[tx,ty]=group.text,gs=group.size;
-      h+=`<g class="ag"><rect x="${x}" y="${y}" width="${r-x}" height="${b-y}" fill="${g.kind==='public'?'#7AA11612':g.kind==='private'?'#00A4A612':'none'}" stroke="${gc}" stroke-width="1.4" ${gd?'stroke-dasharray="6 4"':''}/>${gi?`<image href="assets/aws/grp/${gi}.svg" x="${x}" y="${y}" width="${gs}" height="${gs}"/>`:''}<text x="${tx}" y="${ty}" style="fill:${gc};font-size:${fs}px;font-weight:700">${esc(g.label||'')}</text></g>`;
+      h+=`<g class="ag"><rect x="${x}" y="${y}" width="${r-x}" height="${b-y}" fill="${g.kind==='public'?'#7AA11612':g.kind==='private'?'#00A4A612':'none'}" stroke="${gc}" stroke-width="1.4" ${gd?'stroke-dasharray="6 4"':''}/>${gi?`<image href="assets/aws/grp/${gi}.svg" x="${x}" y="${y}" width="${gs}" height="${gs}"/>`:''}<text x="${tx}" y="${ty}" style="fill:${gc};font-size:${group.fs}px;font-weight:700">${group.fit==='cut'?`<title>${esc(g.label||'')}</title>`:''}${group.lines.map((l,j)=>`<tspan x="${tx}" dy="${j?group.fs+2:0}">${esc(l)}</tspan>`).join('')}</text></g>`;
     }
     for(const {text:[x,y],lines} of layout.notes){
       h+=`<g class="anote"><text x="${x}" y="${y}" style="font-size:${fs}px">${lines.map((l,j)=>`<tspan x="${x}" dy="${j?lh:0}">${md(l).replace(/<[^>]+>/g,'')}</tspan>`).join('')}</text></g>`;
@@ -1258,9 +1261,9 @@ function drawArch(el,a,color,uid){
       }
       h+=`<g class="ae" data-e="${esc(id)}"><path id="${uid}p${esc(id)}" d="${ArchLayout.roundedPath(pts)}" class="${dash?'dash':''}" marker-end="url(#${uid}m)" ${both?`marker-start="url(#${uid}m)"`:''}/>${chip}</g>`;
     }
-    for(const {index,id,icon:[x,y],text:[tx,ty],lines} of layout.nodes){
+    for(const {index,id,icon:[x,y],text:[tx,ty],lines,subs} of layout.nodes){
       const n=a.nodes[index];
-      h+=`<g class="an" data-n="${esc(id)}"><rect class="nh" x="${x-5}" y="${y-5}" width="${isz+10}" height="${isz+10}" rx="9"/>${n.icon?`<image href="assets/aws/${encodeURIComponent(n.icon)}.svg" x="${x}" y="${y}" width="${isz}" height="${isz}"/>`:`<rect x="${x}" y="${y}" width="${isz}" height="${isz}" rx="8" class="nb"/>${n.mark?`<text class="nbm" x="${x+isz/2}" y="${y+isz/2}" text-anchor="middle" dominant-baseline="central" font-size="${Math.round(isz*.42)}">${esc(n.mark)}</text>`:''}`}<text class="nlb" x="${tx}" y="${ty}" text-anchor="middle" style="font-size:${fs}px">${lines.map((l,j)=>`<tspan x="${tx}" dy="${j?lh:0}">${esc(l)}</tspan>`).join('')}${n.sub?`<tspan class="nsub" x="${tx}" dy="${lh}" style="font-size:${fs-1.5}px">${esc(n.sub)}</tspan>`:''}</text></g>`;
+      h+=`<g class="an" data-n="${esc(id)}"><rect class="nh" x="${x-3.5}" y="${y-3.5}" width="${isz+7}" height="${isz+7}" rx="7"/>${n.icon?`<image href="assets/aws/${encodeURIComponent(n.icon)}.svg" x="${x}" y="${y}" width="${isz}" height="${isz}"/>`:`<rect x="${x}" y="${y}" width="${isz}" height="${isz}" rx="8" class="nb"/>${n.mark?`<text class="nbm" x="${x+isz/2}" y="${y+isz/2}" text-anchor="middle" dominant-baseline="central" font-size="${Math.round(isz*.42)}">${esc(n.mark)}</text>`:''}`}<text class="nlb" x="${tx}" y="${ty}" text-anchor="middle" style="font-size:${fs}px">${lines.map((l,j)=>`<tspan x="${tx}" dy="${j?lh:0}">${esc(l)}</tspan>`).join('')}${subs.map((l,j)=>`<tspan class="nsub" x="${tx}" dy="${j||lines.length?lh:0}" style="font-size:${fs-1.5}px">${esc(l)}</tspan>`).join('')}</text></g>`;
     }
     h+=`<circle class="tok" r="5" style="fill:${color}" opacity="0"></circle>`;
     svg.innerHTML=h;nodeX=new Map(layout.nodes.map(n=>[n.id,n.center[0]]));set(cur)};

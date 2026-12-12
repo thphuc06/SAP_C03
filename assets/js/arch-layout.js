@@ -4,6 +4,9 @@
   const EPS = 1e-6;
   const GAP = 4;
   const PORT_GAP = 8;
+  const MIN_PORT_GAP = 5;
+  // Leaving or entering a node on the side turned away from the other end (a loop around it).
+  const BACK_COST = 300;
   const LANE_GAP = 7;
   const BORDER_GAP = 8;
   const APPROACH = 9;
@@ -28,18 +31,64 @@
   // with a hyphen so it never wraps onto a line of its own. Two-digit names such as "Route 53" stay.
   const tidyLabel = text => String(text || '').replace(/(\w)\s*(?:-\s*)?\s([A-Z1-9])$/, '$1-$2');
 
-  function wrap(text, lines, width) {
-    const words = [''];
-    for (const word of String(text || '').split(' ')) {
-      const last = words.length - 1, next = (words[last] + ' ' + word).trim();
-      if (next.length > width && words[last]) words.push(word);
-      else words[last] = next;
+  // Text is measured with the font the page renders (Inter). Outside a browser (the layout
+  // checker runs in Node) Inter's advance widths stand in, in hundredths of the font size, for the
+  // printable ASCII characters at weights 400 and 600, plus 3% to cover kerning and rounding.
+  const FONT = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
+  const ADVANCE = {
+    400: [28,29,47,63,64,98,64,30,36,36,50,66,29,46,29,36,63,41,61,62,65,59,62,57,62,62,29,30,66,66,66,51,97,69,65,73,72,60,59,75,74,27,57,67,57,90,75,76,64,76,64,64,65,74,69,99,68,68,63,36,36,36,47,46,32,56,61,57,61,58,37,61,59,24,24,55,24,88,59,60,61,61,38,53,33,59,56,82,55,56,55,43,33,43,66],
+    600: [25,32,52,64,65,100,66,33,37,37,54,67,32,47,32,38,66,42,62,64,67,61,64,58,64,64,32,33,67,67,67,54,100,73,66,74,72,61,59,75,75,28,58,70,57,92,76,77,65,77,65,65,66,74,73,102,72,71,65,37,38,37,48,47,35,57,62,58,62,59,39,63,61,26,26,57,26,90,61,61,62,62,40,55,35,61,59,84,57,59,57,45,36,45,67]
+  };
+  const estimate = (text, fs, weight) => {
+    const table = ADVANCE[weight >= 600 ? 600 : 400];
+    let sum = 0;
+    for (const ch of text) sum += table[ch.charCodeAt(0) - 32] ?? 64;
+    return sum * fs / 100 * 1.03;
+  };
+  const widths = new Map();
+  let ctx;
+  function measure(text, fs, weight = 600) {
+    text = String(text || '');
+    if (!text) return 0;
+    const key = `${weight}|${fs}|${text}`;
+    let width = widths.get(key);
+    if (width === undefined) {
+      if (ctx === undefined) {
+        try { ctx = typeof document !== 'undefined' && document.createElement('canvas').getContext('2d') || null; } catch { ctx = null; }
+      }
+      if (ctx) {
+        ctx.font = `${weight} ${fs}px ${FONT}`;
+        width = ctx.measureText(text).width;
+      } else width = estimate(text, fs, weight);
+      if (widths.size > 4000) widths.clear();
+      widths.set(key, width);
     }
-    if (words.length > lines) {
-      words.length = lines;
-      words[lines - 1] = words[lines - 1].slice(0, width - 1) + '…';
+    return width;
+  }
+
+  // Shorten text with an ellipsis until it fits the width.
+  function fit(text, width, fs, weight) {
+    if (measure(text, fs, weight) <= width) return text;
+    let cut = text.length;
+    while (cut > 1 && measure(text.slice(0, cut - 1).trimEnd() + '…', fs, weight) > width) cut--;
+    return text.slice(0, cut - 1).trimEnd() + '…';
+  }
+
+  // Break text into at most `lines` lines no wider than `width` pixels. Words never split; a word
+  // wider than the line keeps a line to itself, and text past the last line ends in an ellipsis.
+  function wrap(text, lines, width, fs, weight = 600) {
+    const out = [''];
+    const words = String(text || '').split(/\s+/).filter(Boolean);
+    for (const [i, word] of words.entries()) {
+      const last = out.length - 1, next = (out[last] + ' ' + word).trim();
+      if (measure(next, fs, weight) <= width || !out[last]) { out[last] = next; continue; }
+      if (out.length === lines) {
+        out[last] = fit([out[last], ...words.slice(i)].join(' '), width, fs, weight);
+        return out;
+      }
+      out.push(word);
     }
-    return words;
+    return out;
   }
 
   function sizing(u) {
@@ -48,7 +97,63 @@
       maxc: Math.max(7, Math.floor(u * 1.8 / (fs * .56))) };
   }
 
+  // Nodes joined by an edge that the author placed almost in line (a fraction of a cell apart)
+  // are put exactly in line, so the edge between them runs straight instead of jogging. Each
+  // chain of such nodes takes its most common value, or its median when every value differs. A
+  // node keeps its place when the move would push its caption across a group border.
+  const SNAP = .3;
+  const normalized = new WeakMap();
+  const nodeBox = n => [n.x - .35, n.y - .05, n.x + 1.35, n.y + (n.sub ? 1.45 : 1.25)];
+  function bordersCut(box, groups) {
+    let cuts = 0;
+    for (const g of groups) {
+      const r = [g.x, g.y, g.x + g.w, g.y + g.h];
+      for (const axis of [0, 1]) for (const at of [r[axis], r[axis + 2]]) {
+        const other = 1 - axis;
+        if (at > box[axis] + EPS && at < box[axis + 2] - EPS && box[other] < r[other + 2] && box[other + 2] > r[other]) cuts++;
+      }
+    }
+    return cuts;
+  }
+  function normalize(a) {
+    let out = normalized.get(a);
+    if (out) return out;
+    const nodes = (a.nodes || []).map(n => ({ ...n })), groups = a.groups || [];
+    const index = new Map(nodes.map((n, i) => [n.id, i]));
+    for (const key of ['x', 'y']) {
+      const parent = nodes.map((_, i) => i);
+      const root = i => parent[i] === i ? i : (parent[i] = root(parent[i]));
+      for (const e of a.edges || []) {
+        const i = index.get(e.from), j = index.get(e.to);
+        if (i === undefined || j === undefined || !Number.isFinite(nodes[i][key]) || !Number.isFinite(nodes[j][key])) continue;
+        if (Math.abs(nodes[i][key] - nodes[j][key]) <= SNAP + EPS) parent[root(i)] = root(j);
+      }
+      const chains = new Map();
+      nodes.forEach((n, i) => {
+        const r = root(i);
+        if (!chains.has(r)) chains.set(r, []);
+        chains.get(r).push(n);
+      });
+      for (const chain of chains.values()) {
+        const values = chain.map(n => n[key]).sort((p, q) => p - q);
+        if (new Set(values).size < 2 || values[values.length - 1] - values[0] > SNAP * 2 + EPS) continue;
+        const counts = new Map();
+        for (const v of values) counts.set(v, (counts.get(v) || 0) + 1);
+        const top = Math.max(...counts.values()), modes = [...counts].filter(([, c]) => c === top).map(([v]) => v);
+        const target = modes.length === 1 ? modes[0] : values[Math.floor((values.length - 1) / 2)];
+        for (const n of chain) {
+          const moved = { ...n, [key]: target };
+          if (bordersCut(nodeBox(moved), groups) <= bordersCut(nodeBox(n), groups)) n[key] = target;
+        }
+      }
+    }
+    out = { ...a, nodes };
+    normalized.set(a, out);
+    return out;
+  }
+
   function contentBounds(a) {
+    a = normalize(a);
     let left = a.w, top = a.h, right = 0, bottom = 0;
     function extend(x, y, r, b) {
       left = Math.min(left, x);
@@ -116,6 +221,14 @@
     return out.join(' ');
   }
 
+  // A straight edge less than SHALLOW degrees off level or plumb reads as a crooked line, not
+  // a diagonal: it is drawn level or plumb, or with right-angle bends when the nodes do not line up.
+  const SHALLOW = 15;
+  function shallow(from, to) {
+    const angle = Math.atan2(Math.abs(to[1] - from[1]), Math.abs(to[0] - from[0])) * 180 / Math.PI;
+    return Math.min(angle, 90 - angle) < SHALLOW;
+  }
+
   function sideOf(from, to) {
     const dx = to[0] - from[0], dy = to[1] - from[1];
     return Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 2 : 0) : (dy < 0 ? 3 : 1);
@@ -154,7 +267,10 @@
       edge.ends = ends.map(([node, peer, toward], index) => {
         const side = sideOf(node.center, toward), across = (side + 1) % 2;
         const terminal = { node, peer, side, edge, index, preferred: node.center[across] };
-        if (last === 1) {
+        // A near-level or near-plumb straight edge is drawn exactly level or plumb, so both ends
+        // aim for the same coordinate. A deliberate diagonal aims along the line between centres.
+        if (last === 1 && shallow(from, to)) terminal.preferred = (node.center[across] + peer.center[across]) / 2;
+        else if (last === 1) {
           const axis = side % 2, stop = port(node, side, 0)[axis];
           const delta = toward[axis] - node.center[axis];
           if (Math.abs(delta) > EPS) terminal.preferred += (toward[across] - node.center[across]) * (stop - node.center[axis]) / delta;
@@ -169,10 +285,12 @@
       const { node, side } = bucket[0], across = (side + 1) % 2;
       bucket.sort((a, b) => terminalOrder(a, b, across));
       const start = node.icon[across], end = node.icon[across + 2];
-      const span = (bucket.length - 1) * PORT_GAP;
+      // Ports sit PORT_GAP apart, closer (down to MIN_PORT_GAP) when a small icon has many edges on one side.
+      const gap = node.gaps[side] = Math.min(PORT_GAP, Math.max(MIN_PORT_GAP, (end - start) / bucket.length));
+      const span = (bucket.length - 1) * gap;
       const center = bucket.length === 1 ? bucket[0].preferred : node.center[across];
       const first = clamp(center - span / 2, start, Math.max(start, end - span));
-      bucket.forEach((terminal, i) => { terminal.preferred = first + i * PORT_GAP; });
+      bucket.forEach((terminal, i) => { terminal.preferred = first + i * gap; });
     }
   }
 
@@ -194,16 +312,57 @@
     return choices.flatMap(side => {
       const across = (side + 1) % 2;
       let low = node.icon[across], high = node.icon[across + 2];
+      const gap = node.gaps[side];
       for (const taken of allocated[node.index][side]) {
-        if (terminalOrder(terminal, taken.terminal, across) < 0) high = Math.min(high, taken.cross - PORT_GAP);
-        else low = Math.max(low, taken.cross + PORT_GAP);
+        if (terminalOrder(terminal, taken.terminal, across) < 0) high = Math.min(high, taken.cross - gap);
+        else low = Math.max(low, taken.cross + gap);
       }
       if (low > high + EPS) return [];
       const cross = clamp(side === terminal.side ? terminal.preferred : node.center[across], low, high);
-      const p = port(node, side, cross), [dx, dy] = SIDES[side];
-      return [{ terminal, side, cross, p, tip: [p[0] + dx * APPROACH, p[1] + dy * APPROACH],
-        preference: side === terminal.side ? 0 : terminal.edge.route === 'straight' ? 7 : 14 }];
+      return [{ ...portAt(node, side, cross), terminal, low, high,
+        preference: side === terminal.side ? 0 : side === (facing + 2) % 4 ? BACK_COST : terminal.edge.route === 'straight' ? 7 : 14 }];
     });
+  }
+
+  function portAt(node, side, cross) {
+    const p = port(node, side, cross), [dx, dy] = SIDES[side];
+    return { side, cross, p, tip: [p[0] + dx * APPROACH, p[1] + dy * APPROACH] };
+  }
+
+  // A straight edge is one level or plumb segment between facing sides whose free port ranges
+  // overlap. The shared coordinate is the one nearest the line between the two centres.
+  function straightRoute(edge, starts, ends, context, others) {
+    let best = null;
+    for (const start of starts) for (const end of ends) {
+      if (end.side !== (start.side + 2) % 4) continue;
+      const axis = start.side % 2, across = 1 - axis, dir = SIDES[start.side][axis];
+      const low = Math.max(start.low, end.low), high = Math.min(start.high, end.high);
+      if (low > high + EPS) continue;
+      // Try the coordinate nearest the centre line first, then the rest of the shared range.
+      const a = start.terminal.node.center[across], b = end.terminal.node.center[across], mid = clamp((a + b) / 2, low, high);
+      const tries = [mid, (low + high) / 2, low, high, ...[1, 2, 3].flatMap(k => [mid - k * 4, mid + k * 4])];
+      for (const [k, at] of tries.entries()) {
+        if (at < low - EPS || at > high + EPS) continue;
+        const s = { ...start, ...portAt(start.terminal.node, start.side, at) };
+        const e = { ...end, ...portAt(end.terminal.node, end.side, at) };
+        if ((e.p[axis] - s.p[axis]) * dir < 2 * APPROACH) break;
+        const pts = [s.p, e.p], bias = s.preference + e.preference + (k ? Math.abs(at - mid) * .5 : 0);
+        const score = bias + pathCost(pts, context, others, true, (best?.score ?? Infinity) - bias);
+        if (score < (best?.score ?? Infinity)) best = { pts, start: s, end: e, score };
+      }
+    }
+    return best;
+  }
+
+  function slantRoute(starts, ends, context, others) {
+    let best = null;
+    for (const start of starts) for (const end of ends) {
+      const pts = [start.p, end.p];
+      if (!leavesInDirection(pts, start, end)) continue;
+      const score = start.preference + end.preference + pathCost(pts, context, others, false);
+      if (score < (best?.score ?? Infinity)) best = { pts, start, end, score };
+    }
+    return best;
   }
 
   function routedHint(edge, start, end) {
@@ -552,26 +711,52 @@
     }
   }
 
-  function compute(diagram, { u, isz, fs, lh, maxc }) {
+  // A group's name sits beside its icon on the top border. A name wider than the group is set a
+  // little smaller, then on two lines when nothing inside the group is in the way, and only as a
+  // last resort cut short; `need` is the width in cells that would fit the name at full size.
+  function groupLabel(g, index, nodes, u, fs) {
+    const x = g.x * u, y = g.y * u, size = Math.max(16, Math.min(24, u * .32));
+    const tx = x + (groupStyles[g.kind]?.[0] ? size + 6 : 8), rect = [x, y, x + g.w * u, y + g.h * u];
+    const name = String(g.label || ''), room = rect[2] - tx - 6, base = y + size * .5 + 4;
+    const chipFor = (lines, size2) => [x, y, tx + Math.max(0, ...lines.map(l => measure(l, size2, 700))),
+      Math.max(y + size, base + size2 * .3 + (lines.length - 1) * (size2 + 2))];
+    const result = (lines, size2, fitted) => ({ index, rect, size, lines, fs: size2, fit: fitted,
+      need: (tx - x + measure(name, fs, 700) + 6) / u, chip: chipFor(lines, size2), text: [tx, base] });
+    if (measure(name, fs, 700) <= room) return result([name], fs, 'full');
+    const small = Math.max(8, fs - 2);
+    for (let s = fs - 1; s >= small; s--) {
+      if (measure(name, s, 700) <= room) return result([name], s, 'smaller');
+      const two = wrap(name, 2, room, s, 700);
+      if (two.length === 2 && !two[1].endsWith('…') && two.every(l => measure(l, s, 700) <= room)) {
+        const chip = chipFor(two, s);
+        if (!nodes.some(n => overlaps(chip, pad(n.icon, 2)) || (n.label && overlaps(chip, n.label)))) return result(two, s, 'wrapped');
+      }
+    }
+    return result([fit(name, Math.max(room, 0), small, 700)], small, 'cut');
+  }
+
+  function compute(diagram, { u, isz, fs, lh }) {
+    diagram = normalize(diagram);
+    const maxw = u * 1.8;
     const nodes = (diagram.nodes || []).map((n, index) => {
       const x = (n.x + .5) * u, y = (n.y + .5) * u - (n.label ? lh * .6 : 0), r = isz / 2;
-      const lines = wrap(tidyLabel(n.label), 2, maxc);
-      const textWidth = Math.max(...lines.map(l => l.length * fs * .56), n.sub ? n.sub.length * (fs - 1.5) * .56 : 0);
+      const lines = n.label ? wrap(tidyLabel(n.label), 2, maxw, fs, 600) : [];
+      // The setting line stays on one line (a second line would run into the node below); it may
+      // spread a little wider than the name and is only cut short where it would reach a neighbour.
+      const subs = n.sub ? [fit(String(n.sub), u * 2.1, fs - 1.5, 400)] : [];
+      const textWidth = Math.max(0, ...lines.map(l => measure(l, fs, 600)), ...subs.map(l => measure(l, fs - 1.5, 400)));
       const icon = [x - r, y - r, x + r, y + r];
-      const w = Math.max(isz, textWidth) / 2 + 2;
-      const label = textWidth ? [x - w, y + r, x + w, y + r + fs + 5 + (lines.length - 1) * lh + (n.sub ? lh : 0)] : null;
-      return { id: n.id, index, center: [x, y], icon, label, lines, text: [x, y + r + fs + 3] };
+      // The caption's capitals start below the highlight ring drawn 3.5px around the icon.
+      const base = y + r + 5.5 + fs * .75, w = Math.max(isz, textWidth) / 2 + 2;
+      const rows = lines.length + subs.length;
+      const label = rows ? [x - w, y + r, x + w, base + 2 + (rows - 1) * lh] : null;
+      return { id: n.id, index, center: [x, y], icon, label, lines, subs, text: [x, base], gaps: [PORT_GAP, PORT_GAP, PORT_GAP, PORT_GAP] };
     });
-    const groups = (diagram.groups || []).map((g, index) => {
-      const x = g.x * u, y = g.y * u, size = Math.max(16, Math.min(24, u * .32));
-      const tx = x + (groupStyles[g.kind]?.[0] ? size + 6 : 8);
-      return { index, rect: [x, y, x + g.w * u, y + g.h * u], size,
-        chip: [x, y, tx + String(g.label || '').length * fs * .6, y + size], text: [tx, y + size * .5 + 4] };
-    });
+    const groups = (diagram.groups || []).map((g, index) => groupLabel(g, index, nodes, u, fs));
     const notes = (diagram.notes || []).map(n => {
       const x = n.x * u, y = n.y * u, width = (n.w || 3) * u;
-      const lines = wrap(n.text, 8, Math.max(10, Math.floor(width / (fs * .52))));
-      return { text: [x, y + fs], lines, box: [x, y, x + Math.min(width, Math.max(...lines.map(l => l.length)) * fs * .56), y + lines.length * lh + 4] };
+      const lines = wrap(n.text, 8, width, fs, 400);
+      return { text: [x, y + fs], lines, box: [x, y, x + Math.min(width, Math.max(...lines.map(l => measure(l, fs, 400)))), y + lines.length * lh + 4] };
     });
     const boxes = nodes.flatMap(n => n.label ? [pad(n.icon, 3), pad(n.label, 3)] : [pad(n.icon, 3)]);
     const borders = [[], []];
@@ -592,7 +777,8 @@
         if (badges.has(key)) edge.badge = '';
         else badges.add(key);
       }
-      edge.labelWidth = (edge.badge ? fs * 1.6 : 0) + (edge.text ? edge.text.length * fs * .56 + 8 : 0);
+      // Edge text is measured bold: it turns bold while its step is highlighted.
+      edge.labelWidth = (edge.badge ? fs * 1.6 : 0) + (edge.text ? measure(edge.text, fs - .5, 600) + 12 : 0);
       edge.labelNeeded = Boolean(edge.labelWidth);
     }
     preparePorts(edges);
@@ -608,20 +794,27 @@
     const used = [];
     for (const edge of sorted) {
       const [starts, ends] = edge.ends.map(terminal => portsFor(terminal, allocated));
-      const hinted = routedHint(edge, starts[0], ends[0]);
+      const straight = edge.route === 'straight', diagonal = straight && !shallow(edge.fromNode.center, edge.toNode.center);
+      const hinted = straight && straightRoute(edge, starts, ends, context, used) ||
+        (!straight || diagonal ? routedHint(edge, starts[0], ends[0]) : null);
       let route = hinted && Number.isFinite(pathCost(hinted.pts, context, used, true)) ? hinted : null;
       if (!route) {
         route = simpleRoute(context, starts, ends, used, Infinity, false);
         const direct = distance(edge.fromNode.center, edge.toNode.center);
         if (!route || route.score > direct + 100) route = simpleRoute(context, starts, ends, used, route?.score ?? Infinity, true) || route;
         if (!route) route = searchGrid(context, starts, ends, used, false);
+        // Last resort for a crowded hub: one slanted segment that is still clear of every node.
+        if (!route && straight) route = slantRoute(starts, ends, context, used);
       }
       edge.ok = Boolean(route);
       if (!route) {
         const start = starts[0], end = ends[0];
         const p = start?.p || port(edge.fromNode, edge.ends[0].side, edge.ends[0].preferred);
         const q = end?.p || port(edge.toNode, edge.ends[1].side, edge.ends[1].preferred);
-        const pts = hinted?.pts || hintPoints(p, q, edge.route);
+        // Even the fallback stays orthogonal: a straight edge that cannot run level or plumb doglegs.
+        const aligned = Math.abs(p[0] - q[0]) < EPS || Math.abs(p[1] - q[1]) < EPS;
+        const shape = !straight || diagonal || aligned ? edge.route : edge.ends[0].side % 2 ? 'vhv' : 'hvh';
+        const pts = hinted?.pts || hintPoints(p, q, shape);
         const blocked = nodes.filter(n => n !== edge.fromNode && n !== edge.toNode &&
           segments(pts).some(s => hitsBox(s, n.icon) || (n.label && hitsBox(s, n.label))));
         edge.issues.push(blocked.length ? `the hinted path crosses ${blocked.map(n => `"${n.id}"`).join(', ')}` : 'the bounded search found no clear approach between its ports');

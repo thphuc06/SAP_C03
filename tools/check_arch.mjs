@@ -238,6 +238,15 @@ for (const u of [100, 48, 'desk', 'mob']) for (const [mode, layout] of modes) {
     const name = `${file} ${section}${title ? ` (${title})` : ''} · ${diagram.title || '(untitled)'}`;
     rows.push({ name, counts });
     if (mode === 'routed' && reasons.length) console.log(`u=${u} ${name}\n  ${reasons.join('\n  ')}`);
+    // Drawn by the tutor with nearly aligned nodes: every edge must come out level, plumb or right-angled.
+    if (file === 'tools/fixtures/arch-insights-mcp.json' && mode === 'routed') {
+      const slanted = result.edges.filter(e => !e.ok || e.pts.slice(1).some((q, i) =>
+        Math.abs(q[0] - e.pts[i][0]) > EPS && Math.abs(q[1] - e.pts[i][1]) > EPS)).map(e => e.id);
+      if (slanted.length) {
+        console.error(`u=${u} ${file} has slanted or failed edges: ${slanted.join(', ')}`);
+        process.exitCode = 1;
+      }
+    }
     if (file === fixture && mode === 'routed') {
       const [upper, lower] = ['alb-ec2a', 'alb-ec2b'].map(id => result.edges.find(e => e.id === id));
       const badges = result.edges.filter(edge => String(edge.badge) === '3' && edge.label).length;
