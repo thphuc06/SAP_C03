@@ -313,7 +313,7 @@ const tIco={chat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
   book:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 19V5"/></svg>',tool:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 7l3-3 3 3-3 3M17 4v6"/><circle cx="7" cy="17" r="3"/><path d="M9 15l6-6"/></svg>'};
 
 /* light markdown for answers: paragraphs, headings, lists, tables, code, bold, italic, safe links */
-const mdInl=t=>esc(t).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,;:!?]|$)/g,'$1<i>$2</i>')
+const mdInl=t=>esc(t).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\+\+(.+?)\+\+/g,'<u>$1</u>').replace(/==(.+?)==/g,'<mark>$1</mark>').replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,;:!?]|$)/g,'$1<i>$2</i>')
   .replace(/\[([^\]]+)\]\(((?:#|https:\/\/)[^)\s]+)\)/g,(m,t,u)=>`<a href="${u}"${u[0]==='#'?'':' target="_blank" rel="noopener"'}>${t}</a>`);
 function mdHTML(s){
   const L=String(s||'').replace(/\r/g,'').split('\n'),li=/^\s*([-*•]|\d+[.)])\s+/,tr=/^\s*\|.*\|\s*$/;let o='',i=0;
@@ -326,6 +326,30 @@ function mdHTML(s){
     if(!l.trim()){i++;continue}
     const p=[];while(i<L.length&&L[i].trim()&&!/^(```|#{1,4}\s)/.test(L[i])&&!tr.test(L[i])&&!li.test(L[i]))p.push(L[i++]);o+=`<p>${p.map(mdInl).join('<br>')}</p>`}
   return o}
+/* note formatting: the tutor writes markdown; people get **bold**, ++underline++ and ==highlight== from a toolbar */
+const FMT={b:['**','Bold (Ctrl+B)','<b>B</b>'],u:['++','Underline (Ctrl+U)','<u>U</u>'],m:['==','Highlight (Ctrl+Shift+H)','<mark>H</mark>']};
+function wrapSel(ta,k){const a=FMT[k][0],n=a.length,v=ta.value;let s=ta.selectionStart,e=ta.selectionEnd;
+  const sel=v.slice(s,e);
+  if(v.slice(s-n,s)===a&&v.slice(e,e+n)===a){ta.setRangeText(sel,s-n,e+n,'select')}                       // **[text]** -> text
+  else if(sel.length>=2*n&&sel.startsWith(a)&&sel.endsWith(a)){ta.setRangeText(sel.slice(n,-n),s,e,'select')} // [**text**] -> text
+  else{const lead=sel.match(/^\s*/)[0],core=sel.trim(),trail=core?sel.slice(lead.length+core.length):'';
+    const word=core||'text';ta.setRangeText(lead+a+word+a+trail,s,e,'end');s+=lead.length+n;ta.setSelectionRange(s,s+word.length)}
+  ta.dispatchEvent(new Event('input',{bubbles:true}));ta.focus()}
+function richNote(ta,onEdit){
+  const wrap=document.createElement('div');wrap.className='rnote no-hl';ta.before(wrap);
+  const bar=document.createElement('div');bar.className='fmtbar';bar.setAttribute('role','toolbar');bar.setAttribute('aria-label','Text format');
+  bar.innerHTML=Object.entries(FMT).map(([k,f])=>`<button type="button" data-f="${k}" title="${f[1]}" aria-label="${f[1]}">${f[2]}</button>`).join('')+'<span class="fmthint">Select text, then pick a format</span>';
+  const view=document.createElement('div');view.className='noteview';view.tabIndex=0;view.title='Click to edit';
+  wrap.append(bar,ta,view);
+  const show=edit=>{const empty=!ta.value.trim();edit=edit||empty;wrap.classList.toggle('editing',edit);if(edit)onEdit?.();else view.innerHTML=mdHTML(ta.value)};
+  const edit=()=>{show(true);ta.focus()};
+  bar.addEventListener('mousedown',e=>e.preventDefault());
+  bar.onclick=e=>{const b=e.target.closest('[data-f]');if(b)wrapSel(ta,b.dataset.f)};
+  ta.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const k=e.key.toLowerCase(),f=!e.shiftKey&&k==='b'?'b':!e.shiftKey&&k==='u'?'u':e.shiftKey&&k==='h'?'m':'';if(f){e.preventDefault();wrapSel(ta,f)}});
+  ta.addEventListener('focus',()=>show(true));
+  ta.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==ta&&wrap.isConnected)show(false)}));
+  view.onclick=e=>{if(!e.target.closest('a'))edit()};view.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();edit()}};
+  show(document.activeElement===ta);return wrap}
 
 /* ---- tools that run in the page ---- */
 const STOPW=new Set('the a an and or of to in on for with is are be by as at from that this it what how which when why does do vs into than can use using'.split(' '));
@@ -721,7 +745,7 @@ async function lesson(I,id){
   // done
   $('#done').onclick=e=>{if(S.done[id])delete S.done[id];else{S.done[id]=Date.now();toast(`Lesson ${m.num} marked as completed`)}save();e.target.className=S.done[id]?'':'pri';e.target.textContent=S.done[id]?'✓ Completed':'Mark as completed'};
   // note
-  let nt;$('#note').addEventListener('input',e=>{S.notes[id]=e.target.value;save();clearTimeout(nt);$('#sv').textContent='Saving…';nt=setTimeout(()=>$('#sv').textContent='Saved',500)});
+  let nt;richNote($('#note'));$('#note').addEventListener('input',e=>{S.notes[id]=e.target.value;save();clearTimeout(nt);$('#sv').textContent='Saving…';nt=setTimeout(()=>$('#sv').textContent='Saved',500)});
   $('#tob').onclick=()=>{const v=$('#note').value.trim();if(!v)return toast('Note is empty');addSticky(v,`Lesson ${m.num}`);toast('Added to notes board')};
   // flow
   if(flow) drawFlow(flow,D.c);
@@ -1037,7 +1061,7 @@ function lessonNotes(I,m){const id=m.id;
     if(!ta){ta=document.createElement('textarea');ta.className='snote';ta.placeholder='Note for this section… (saved automatically; leave empty to delete)';ta.value=SN[sec]?.t||'';h3.after(ta);
       const fit=()=>{ta.style.height='auto';ta.style.height=Math.max(64,ta.scrollHeight+2)+'px'};fit();
       ta.addEventListener('input',()=>{fit();const t=ta.value;if(t.trim())SN[sec]={t,h:secHead(root),at:Date.now()};else delete SN[sec];save()});
-      ta.addEventListener('blur',()=>{if(!ta.value.trim())ta.remove()})}
+      ta.addEventListener('blur',()=>{if(!ta.value.trim())ta.closest('.rnote').remove()});richNote(ta,fit)}
     if(focus)ta.focus()};
   $$(HLROOT).forEach(root=>{const h3=root.querySelector('h3');if(!h3)return;const b=document.createElement('button');b.className='snbtn small';b.type='button';b.title='Note for this section';b.setAttribute('aria-label','Note for this section');b.textContent='✎';b.onclick=()=>noteBox(root.id,true);h3.append(b);if(SN[root.id])noteBox(root.id)});
   // selection toolbar
@@ -1133,10 +1157,10 @@ function notes(I){
       const by=new Map();R.forEach(e=>{if(!by.has(e.m))by.set(e.m,[]);by.get(e.m).push(e)});
       $('#nbl').innerHTML=R.length?[...by].map(([m,es])=>`<section class="nbm"><h3><a href="#m${m.id}">Lesson ${m.num} · ${esc(m.title)}</a></h3>${es.map(e=>item(e)).join('')}</section>`).join(''):'<div class="empty" style="margin-top:16px">Nothing matches this filter.</div>'};
     const item=e=>{const go=`<button class="small" data-go="${e.m.id}" data-sec="${e.k==='hl'?e.h.sec:e.sec||''}" data-h="${e.k==='hl'?e.h.id:''}">Open in lesson</button>`;
-      if(e.k==='hl')return `<div class="nbi hl hc${e.h.c}"><blockquote>${esc(e.h.t||e.h.q)}</blockquote>${e.h.n?.trim()?`<p class="nbn">${esc(e.h.n)}</p>`:''}<div class="row nbmeta"><span class="mute small">${esc(e.h.sh||'')}${e.h.lost?' · <b>no longer matches the lesson text</b>':''}</span><span class="spacer"></span>${go}<button class="small" data-card="${e.m.id}|${e.h.id}">${e.h.card&&S.my.some(c=>c.id===e.h.card)?'Edit card':'Flashcard'}</button><button class="small danger" data-delh="${e.m.id}|${e.h.id}">Delete</button></div></div>`;
-      if(e.k==='sn')return `<div class="nbi sn"><div class="small mute">Section note · ${esc(e.o.h)}</div><p class="nbn">${esc(e.o.t)}</p><div class="row nbmeta"><span class="spacer"></span>${go}<button class="small danger" data-dels="${e.m.id}|${e.sec}">Delete</button></div></div>`;
-      if(e.k==='ln')return `<div class="nbi sn"><div class="small mute">Lesson note</div><p class="nbn">${esc(S.notes[e.m.id])}</p><div class="row nbmeta"><span class="spacer"></span><button class="small" data-go="${e.m.id}" data-sec="" data-h="">Open lesson</button></div></div>`;
-      return `<div class="nbi my"><div class="small mute">My card${S.srs[e.c.id]?` · reviewed ${card(e.c.id).reps}×`:' · not reviewed yet'}</div><p class="nbq">${esc(e.c.q)}</p><p class="nbn">${esc(e.c.a)}</p><div class="row nbmeta"><span class="spacer"></span><button class="small" data-edc="${e.c.id}">Edit</button><button class="small danger" data-delc="${e.c.id}">Delete</button></div></div>`};
+      if(e.k==='hl')return `<div class="nbi hl hc${e.h.c}"><blockquote>${esc(e.h.t||e.h.q)}</blockquote>${e.h.n?.trim()?`<div class="nbn md">${mdHTML(e.h.n)}</div>`:''}<div class="row nbmeta"><span class="mute small">${esc(e.h.sh||'')}${e.h.lost?' · <b>no longer matches the lesson text</b>':''}</span><span class="spacer"></span>${go}<button class="small" data-card="${e.m.id}|${e.h.id}">${e.h.card&&S.my.some(c=>c.id===e.h.card)?'Edit card':'Flashcard'}</button><button class="small danger" data-delh="${e.m.id}|${e.h.id}">Delete</button></div></div>`;
+      if(e.k==='sn')return `<div class="nbi sn"><div class="small mute">Section note · ${esc(e.o.h)}</div><div class="nbn md">${mdHTML(e.o.t)}</div><div class="row nbmeta"><span class="spacer"></span>${go}<button class="small danger" data-dels="${e.m.id}|${e.sec}">Delete</button></div></div>`;
+      if(e.k==='ln')return `<div class="nbi sn"><div class="small mute">Lesson note</div><div class="nbn md">${mdHTML(S.notes[e.m.id])}</div><div class="row nbmeta"><span class="spacer"></span><button class="small" data-go="${e.m.id}" data-sec="" data-h="">Open lesson</button></div></div>`;
+      return `<div class="nbi my"><div class="small mute">My card${S.srs[e.c.id]?` · reviewed ${card(e.c.id).reps}×`:' · not reviewed yet'}</div><p class="nbq">${esc(e.c.q)}</p><div class="nbn md">${mdHTML(e.c.a)}</div><div class="row nbmeta"><span class="spacer"></span><button class="small" data-edc="${e.c.id}">Edit</button><button class="small danger" data-delc="${e.c.id}">Delete</button></div></div>`};
     list();
     let qt;$('#nbq').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{F.q=e.target.value;list()},120)};
     $('#nbch').onchange=e=>{F.ch=e.target.value;list()};
