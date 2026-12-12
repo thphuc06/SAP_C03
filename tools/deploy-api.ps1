@@ -1,13 +1,14 @@
-# Deploy the study tutor backend: Lambda (response streaming) behind the existing
-# CloudFront distribution at /api/*, with origin access control.
+# Deploy the study tutor backend: Lambda (response streaming) behind its own CloudFront
+# distribution with origin access control. The API gets a distribution of its own, on the
+# pay-as-you-go plan without a web ACL: the site distribution uses a flat-rate plan whose
+# managed WAF rules block request bodies over 8 KB, and chat requests carry the history.
 # Safe to run again: each step creates what is missing and updates the code.
-# Usage: ./tools/deploy-api.ps1 -DistributionId E2AI5EXHO19JJY [-Region ap-southeast-1] [-Profile name]
+# Usage: ./tools/deploy-api.ps1 [-Region ap-southeast-1] [-Profile name]
 #
 # Before the first run, store the two secrets yourself (they never go into this repo):
 #   aws ssm put-parameter --region ap-southeast-1 --name /sapc03/anthropic-key --type SecureString --value "<your Claude API key>"
 #   aws ssm put-parameter --region ap-southeast-1 --name /sapc03/passcode --type SecureString --value "<a long passcode you will type on the site>"
 param(
-  [Parameter(Mandatory)][string]$DistributionId,
   [string]$Region = 'ap-southeast-1',
   [string]$Profile,
   [int]$CapUsd = 50
@@ -79,18 +80,15 @@ if (-not (Invoke-AwsTry lambda put-function-concurrency --function-name $fn --re
 Invoke-AwsTry logs create-log-group --log-group-name "/aws/lambda/$fn" @r | Out-Null
 Invoke-AwsTry logs put-retention-policy --log-group-name "/aws/lambda/$fn" --retention-in-days 14 @r | Out-Null
 
+
 # 6. Function URL: IAM auth (only CloudFront can call it), streaming responses
 $url = Invoke-AwsTry lambda get-function-url-config --function-name $fn --query FunctionUrl --output text @r
 if ($url) { Invoke-Aws lambda update-function-url-config --function-name $fn --auth-type AWS_IAM --invoke-mode RESPONSE_STREAM @r | Out-Null }
 else { $url = Invoke-Aws lambda create-function-url-config --function-name $fn --auth-type AWS_IAM --invoke-mode RESPONSE_STREAM --query FunctionUrl --output text @r }
-# The function URL answers CORS preflight itself (local previews call the API cross-origin).
+# The function URL answers CORS preflight itself: the site calls the API on another domain.
 $cors = Json @{ AllowOrigins = @('*'); AllowMethods = @('POST'); AllowHeaders = @('content-type', 'x-chat-key', 'x-amz-content-sha256'); MaxAge = 86400 } 'cors.json'
 Invoke-Aws lambda update-function-url-config --function-name $fn --cors $cors @r | Out-Null
 $host_ = ([Uri]$url).Host
-$distArn = "arn:aws:cloudfront::${acct}:distribution/$DistributionId"
-foreach ($a in @(@('cf-url', 'lambda:InvokeFunctionUrl'), @('cf-invoke', 'lambda:InvokeFunction'))) {
-  Invoke-AwsTry lambda add-permission --function-name $fn --statement-id $a[0] --action $a[1] --principal cloudfront.amazonaws.com --source-arn $distArn @r | Out-Null
-}
 
 # 7. Origin access control for Lambda
 $oac = (Invoke-Aws cloudfront list-origin-access-controls --output json @p | ConvertFrom-Json).OriginAccessControlList.Items | Where-Object Name -eq $oacName
@@ -100,33 +98,32 @@ if (-not $oac) {
   Write-Host "Created OAC $oacId"
 } else { $oacId = $oac.Id }
 
-# 8. Distribution: add the Lambda origin and the /api/* behavior if missing
-$d = Invoke-Aws cloudfront get-distribution-config --id $DistributionId --output json @p | ConvertFrom-Json
-$etag = $d.ETag; $c = $d.DistributionConfig; $originId = 'sapc03-chat-lambda'; $changed = $false
-if (-not ($c.Origins.Items | Where-Object Id -eq $originId)) {
-  $c.Origins.Items += [pscustomobject]@{
-    Id = $originId; DomainName = $host_; OriginPath = ''; OriginAccessControlId = $oacId
-    CustomHeaders = @{ Quantity = 0 }; ConnectionAttempts = 3; ConnectionTimeout = 10
-    CustomOriginConfig = @{ HTTPPort = 80; HTTPSPort = 443; OriginProtocolPolicy = 'https-only'; OriginSslProtocols = @{ Quantity = 1; Items = @('TLSv1.2') }; OriginReadTimeout = 60; OriginKeepaliveTimeout = 5 }
-    OriginShield = @{ Enabled = $false }
+# 8. The API's own distribution (found by its comment), every path goes to the function
+$apiComment = 'sapc03-chat-api'
+$dist = (Invoke-Aws cloudfront list-distributions --output json @p | ConvertFrom-Json).DistributionList.Items | Where-Object Comment -eq $apiComment | Select-Object -First 1
+if (-not $dist) {
+  $originId = 'sapc03-chat-lambda'
+  $cfg = @{
+    CallerReference = "$apiComment-$(Get-Date -Format yyyyMMddHHmmss)"; Comment = $apiComment; Enabled = $true
+    PriceClass = 'PriceClass_200'; HttpVersion = 'http2and3'; IsIPV6Enabled = $true
+    Origins = @{ Quantity = 1; Items = @(@{
+          Id = $originId; DomainName = $host_; OriginPath = ''; OriginAccessControlId = $oacId
+          CustomHeaders = @{ Quantity = 0 }; ConnectionAttempts = 3; ConnectionTimeout = 10
+          CustomOriginConfig = @{ HTTPPort = 80; HTTPSPort = 443; OriginProtocolPolicy = 'https-only'; OriginSslProtocols = @{ Quantity = 1; Items = @('TLSv1.2') }; OriginReadTimeout = 60; OriginKeepaliveTimeout = 5 }
+        }) }
+    DefaultCacheBehavior = @{
+      TargetOriginId = $originId; ViewerProtocolPolicy = 'https-only'; Compress = $false
+      AllowedMethods = @{ Quantity = 7; Items = @('GET', 'HEAD', 'OPTIONS', 'PUT', 'POST', 'PATCH', 'DELETE'); CachedMethods = @{ Quantity = 2; Items = @('GET', 'HEAD') } }
+      CachePolicyId = '4135ea2d-6df8-44a3-9df3-4b5a84be39ad'          # Managed-CachingDisabled
+      OriginRequestPolicyId = 'b689b0a8-53d0-40ab-baf2-68738e2966ac'  # Managed-AllViewerExceptHostHeader
+    }
   }
-  $c.Origins.Quantity = $c.Origins.Items.Count; $changed = $true
+  $dist = (Invoke-Aws cloudfront create-distribution --distribution-config (Json $cfg 'dist.json') --output json @p | ConvertFrom-Json).Distribution
+  Write-Host "Created distribution $($dist.Id); CloudFront needs a few minutes to deploy."
 }
-$items = @($c.CacheBehaviors.Items | Where-Object { $_ })
-if (-not ($items | Where-Object PathPattern -eq '/api/*')) {
-  $items += [pscustomobject]@{
-    PathPattern = '/api/*'; TargetOriginId = $originId; ViewerProtocolPolicy = 'https-only'
-    AllowedMethods = @{ Quantity = 7; Items = @('GET', 'HEAD', 'OPTIONS', 'PUT', 'POST', 'PATCH', 'DELETE'); CachedMethods = @{ Quantity = 2; Items = @('GET', 'HEAD') } }
-    SmoothStreaming = $false; Compress = $false; FieldLevelEncryptionId = ''
-    LambdaFunctionAssociations = @{ Quantity = 0 }; FunctionAssociations = @{ Quantity = 0 }; TrustedSigners = @{ Enabled = $false; Quantity = 0 }; TrustedKeyGroups = @{ Enabled = $false; Quantity = 0 }
-    CachePolicyId = '4135ea2d-6df8-44a3-9df3-4b5a84be39ad'          # Managed-CachingDisabled
-    OriginRequestPolicyId = 'b689b0a8-53d0-40ab-baf2-68738e2966ac'  # Managed-AllViewerExceptHostHeader
-  }
-  $c.CacheBehaviors = [pscustomobject]@{ Quantity = $items.Count; Items = $items }; $changed = $true
-}
-if ($changed) {
-  Invoke-Aws cloudfront update-distribution --id $DistributionId --if-match $etag --distribution-config (Json $c 'dist.json') @p | Out-Null
-  Write-Host 'Distribution updated; CloudFront needs a few minutes to deploy.'
+$distArn = "arn:aws:cloudfront::${acct}:distribution/$($dist.Id)"
+foreach ($a in @(@('cf-api-url', 'lambda:InvokeFunctionUrl'), @('cf-api-invoke', 'lambda:InvokeFunction'))) {
+  Invoke-AwsTry lambda add-permission --function-name $fn --statement-id $a[0] --action $a[1] --principal cloudfront.amazonaws.com --source-arn $distArn @r | Out-Null
 }
 Remove-Item -Recurse -Force $tmp
-Write-Host "API ready at https://$((Invoke-Aws cloudfront get-distribution --id $DistributionId --query Distribution.DomainName --output text @p))/api/chat"
+Write-Host "API ready at https://$($dist.DomainName)/api/chat"

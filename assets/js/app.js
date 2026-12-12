@@ -300,7 +300,8 @@ function planPage(I){
 /* ============ TUTOR (Claude) ============ */
 // The page runs the agent loop: /api/chat streams one model response at a time, and tools
 // that touch the user's data (lessons, notes, cards, diagrams) run here in the browser.
-const API=/^(localhost|127\.0\.0\.1|.*\.vercel\.app)$/.test(location.hostname)?'https://dv14a1ry3v9iz.cloudfront.net/api/chat':'/api/chat';
+// The API has its own CloudFront distribution (see tools/deploy-api.ps1), so every host calls it cross-origin.
+const API='https://d2ytznf49zmjg2.cloudfront.net/api/chat';
 const AKEY='sapc03-ai-key';
 const AI=()=>S.ai||(S.ai={chats:[],dg:[],spend:null});
 let CUR={};
