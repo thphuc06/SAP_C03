@@ -685,7 +685,22 @@ async function lesson(I,id){
   const chapter=I.chapters.find(chapter=>chapter.id===m.chapter);
   S.seen[id]=Date.now();save();
   const secs=m.sections||[];
-  const dgm=d=>`<figure class="dgm" data-n="${d.nodes.length}" style="--n:${d.nodes.length}"><div class="dgr">${d.nodes.map((n,k)=>`${k?`<div class="dar"${d.nodes[k-1].edge?'':' data-e=""'}><span>${esc(d.nodes[k-1].edge||'')}</span><i></i></div>`:''}<div class="dnode">${n.icon?`<img src="assets/aws/${encodeURIComponent(n.icon)}.svg" alt="" loading="lazy">`:`<span class="dnb">${k+1}</span>`}<div class="dnt"><b>${esc(n.label)}</b>${n.sub?`<small>${esc(n.sub)}</small>`:''}</div></div>`).join('')}</div>${d.caption?`<figcaption>${md(d.caption)}</figcaption>`:''}</figure>`;
+  // Simple step flows are drawn like the architecture diagrams: one row of nodes on the white canvas,
+  // labelled arrows between them, laid out by the same router.
+  const flowArch=d=>{
+    // spacing in grid units from text length:
+    // each node gets half its widest line on either side, each arrow room for its label
+    // phones draw at the smallest scale (u=40), where one character takes about .12 units and labels wrap at ~12
+    const mob=innerWidth<860,cw=mob?.12:.068;
+    const half=n=>Math.max(.75,Math.max(String(n.sub||'').length,Math.min(String(n.label||'').length,mob?12:22))*cw/2+.1);
+    const gap=n=>Math.max(.9,String(n.edge||'').length*cw+.55);
+    const m=mob?.3:.1,xs=[];d.nodes.forEach((n,k)=>xs.push(k?xs[k-1]+half(d.nodes[k-1])+gap(d.nodes[k-1])+half(n):m+half(n)));
+    const w=xs[xs.length-1]+half(d.nodes[d.nodes.length-1])+m;
+    const h=mob?1.9:1.5;return {title:'',w,h,bounds:[0,0,w,h],groups:[],
+      nodes:d.nodes.map((n,k)=>({id:'n'+k,icon:n.icon,mark:n.icon?'':String(k+1),label:n.label,sub:n.sub,x:xs[k]-.5,y:0})),
+      edges:d.nodes.slice(1).map((n,k)=>({id:'e'+k,from:'n'+k,to:'n'+(k+1),label:d.nodes[k].edge||''}))}};
+  const flowList=s=>[s.diagram,...(s.diagrams||[])].filter(Boolean);
+  const dgm=(d,i,k)=>`<div class="arch aflow" data-af="${i}-${k}"><div class="abody"><div class="stage astatic"><svg role="img" aria-label="${esc(d.nodes.map(n=>n.label).join(' to '))}"></svg></div>${d.caption?`<p class="mute small acap">${md(d.caption)}</p>`:''}</div></div>`;
   const archList=s=>!s.arch?[]:Array.isArray(s.arch)?s.arch:[s.arch];
   const archHTML=(a,i,k)=>{const st=a.steps||[];return `<div class="arch${S.archOff?' off':''}" data-ai="${i}-${k}"><div class="ahead"><span class="atag">Diagram</span><b>${esc(a.title||'Architecture')}</b><span class="spacer"></span>${a.slide?`<button class="small aslide" hidden>Reference image</button>`:''}<button class="small atog">${S.archOff?'Show':'Hide'}</button></div>
     <div class="abody">${a.caption?`<p class="mute small acap">${md(a.caption)}</p>`:''}${st.length?`<div class="story astory"><div class="steps">${st.map((x,j)=>`<div class="step" data-s="${j}"><small>Step ${j+1}</small><h3>${esc(x.title)}</h3><p>${md(x.text)}</p></div>`).join('')}</div><div class="stage"><svg role="img" aria-label="${esc(a.title||'Architecture diagram')}"></svg></div></div>`:`<div class="stage astatic"><svg role="img" aria-label="${esc(a.title||'Architecture diagram')}"></svg></div>`}<div class="aimg" hidden></div></div></div>`};
@@ -695,7 +710,7 @@ async function lesson(I,id){
     ${s.services?.length?`<div class="chips">${serviceChips(s.services)}</div>`:''}
     ${s.points?.length?`<ul>${s.points.map(p=>`<li>${md(p)}</li>`).join('')}</ul>`:''}
     ${s.steps?.length?`<ol class="section-steps">${s.steps.map(step=>`<li>${ico(step.icon,'sm')}<b>${esc(step.title)}</b>${step.zone?` <span class="mute small">· ${esc(step.zone)}</span>`:''}<p>${md(step.text)}</p></li>`).join('')}</ol>`:''}
-    ${[s.diagram,...(s.diagrams||[])].filter(Boolean).map(dgm).join('')}${archList(s).map((a,k)=>archHTML(a,i,k)).join('')}
+    ${flowList(s).map((d,k)=>dgm(d,i,k)).join('')}${archList(s).map((a,k)=>archHTML(a,i,k)).join('')}
     ${[s.table,...(s.tables||[])].filter(Boolean).map(table).join('')}
     ${s.exam?`<div class="exam">${flagI}<div><b>On the exam</b>${paragraphs(s.exam)}</div></div>`:''}</div>`;
   const flow=m.flow?.steps?.length>=2?m.flow:null;
@@ -759,6 +774,7 @@ async function lesson(I,id){
   if(flow) drawFlow(flow,D.c);
   // architecture diagrams
   $$('.arch[data-ai]').forEach(el=>{const [i,k]=el.dataset.ai.split('-').map(Number);const a=archList(secs[i])[k];drawArch(el,a,D.c,`a${i}_${k}`)});
+  $$('.arch[data-af]').forEach(el=>{const [i,k]=el.dataset.af.split('-').map(Number);drawArch(el,flowArch(flowList(secs[i])[k]),D.c,`f${i}_${k}`)});
   const atAll=$('#atall');if(atAll){atAll.onclick=()=>{S.archOff=!S.archOff;save();atAll.textContent=S.archOff?'Show all diagrams':'Hide all diagrams';$$('.arch[data-ai]').forEach(el=>{el.classList.toggle('off',!!S.archOff);$('.atog',el).textContent=S.archOff?'Show':'Hide'})}}
   // flashcards
   if(m.flashcards?.length){let fi=0;const fl=$('#flip');
@@ -811,7 +827,7 @@ function drawArch(el,a,color,uid){
     }
     for(const {index,id,icon:[x,y],text:[tx,ty],lines} of layout.nodes){
       const n=a.nodes[index];
-      h+=`<g class="an" data-n="${esc(id)}"><rect class="nh" x="${x-5}" y="${y-5}" width="${isz+10}" height="${isz+10}" rx="9"/>${n.icon?`<image href="assets/aws/${encodeURIComponent(n.icon)}.svg" x="${x}" y="${y}" width="${isz}" height="${isz}"/>`:`<rect x="${x}" y="${y}" width="${isz}" height="${isz}" rx="8" class="nb"/>`}<text class="nlb" x="${tx}" y="${ty}" text-anchor="middle" style="font-size:${fs}px">${lines.map((l,j)=>`<tspan x="${tx}" dy="${j?lh:0}">${esc(l)}</tspan>`).join('')}${n.sub?`<tspan class="nsub" x="${tx}" dy="${lh}" style="font-size:${fs-1.5}px">${esc(n.sub)}</tspan>`:''}</text></g>`;
+      h+=`<g class="an" data-n="${esc(id)}"><rect class="nh" x="${x-5}" y="${y-5}" width="${isz+10}" height="${isz+10}" rx="9"/>${n.icon?`<image href="assets/aws/${encodeURIComponent(n.icon)}.svg" x="${x}" y="${y}" width="${isz}" height="${isz}"/>`:`<rect x="${x}" y="${y}" width="${isz}" height="${isz}" rx="8" class="nb"/>${n.mark?`<text class="nbm" x="${x+isz/2}" y="${y+isz/2}" text-anchor="middle" dominant-baseline="central" font-size="${Math.round(isz*.42)}">${esc(n.mark)}</text>`:''}`}<text class="nlb" x="${tx}" y="${ty}" text-anchor="middle" style="font-size:${fs}px">${lines.map((l,j)=>`<tspan x="${tx}" dy="${j?lh:0}">${esc(l)}</tspan>`).join('')}${n.sub?`<tspan class="nsub" x="${tx}" dy="${lh}" style="font-size:${fs-1.5}px">${esc(n.sub)}</tspan>`:''}</text></g>`;
     }
     h+=`<circle class="tok" r="5" style="fill:${color}" opacity="0"></circle>`;
     svg.innerHTML=h;nodeX=new Map(layout.nodes.map(n=>[n.id,n.center[0]]));set(cur)};
@@ -831,7 +847,7 @@ function drawArch(el,a,color,uid){
   const sts=$$('.step',el);
   const so=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){sts.forEach(x=>x.classList.toggle('on',x===e.target));set(+e.target.dataset.s)}}),{rootMargin:'-66% 0px -26% 0px'});
   sts.forEach(x=>{so.observe(x);x.addEventListener('click',()=>{sts.forEach(y=>y.classList.toggle('on',y===x));set(+x.dataset.s)})});
-  $('.atog',el).onclick=e=>{const off=el.classList.toggle('off');e.target.textContent=off?'Show':'Hide'};
+  const tg=$('.atog',el);if(tg)tg.onclick=e=>{const off=el.classList.toggle('off');e.target.textContent=off?'Show':'Hide'};
   const bs=$('.aslide',el);if(bs&&a.slide){const src=`local/slides/p${String(a.slide).padStart(3,'0')}.png`;
     fetch(src,{method:'HEAD'}).then(r=>{if(r.ok&&(r.headers.get('content-type')||'').includes('image'))bs.hidden=false}).catch(()=>{});
     bs.onclick=()=>{const box=$('.aimg',el);if(box.hidden){box.innerHTML=`<img src="${src}" alt="Reference image ${a.slide}">`;box.hidden=false;bs.textContent='Hide image'}else{box.hidden=true;bs.textContent='Reference image'}}}

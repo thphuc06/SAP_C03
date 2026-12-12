@@ -56,6 +56,8 @@
       right = Math.max(right, r);
       bottom = Math.max(bottom, b);
     }
+    // a spec may reserve its own content box (step flows reserve room for long captions)
+    if (a.bounds) extend(...a.bounds);
     for (const g of a.groups || []) extend(g.x, g.y, g.x + g.w, g.y + g.h);
     for (const n of a.nodes || []) extend(n.x - .35, n.y - .05, n.x + 1.35, n.y + (n.sub ? 1.45 : 1.25));
     for (const n of a.notes || []) {
